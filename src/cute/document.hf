@@ -687,6 +687,18 @@ rendered r block known from to =
         _ -> []
       in
       wall :: short :: floor ++ covered after
+  switches : List Piece -> List (Int, String)
+  switches [] = []
+  switches (p :: ps) =
+    if p.word /= "box" then switches ps
+    else let own = fst (List.span (\q -> q.word /= "box") ps) in
+         case List.mapMaybe wallAt own of
+         (box, _) :: _ ->
+           ( endOf p
+           , "<input type=\"checkbox\" class=\"cute-switch\" data-draws=\"\(box)\" aria-label=\"Draw this box\" title=\"Draw this box\">"
+           )
+           :: switches ps
+         [] -> switches ps
   marked : List Piece -> (OrdMap.OrdMap Int String, OrdMap.OrdMap Int String)
   marked pieces =
     if OrdMap.null block.walls then (OrdMap.empty, OrdMap.empty)
@@ -696,7 +708,8 @@ rendered r block known from to =
          ( OrdMap.fromList (List.map (\(tag, from, _) -> (from, tag)) ends)
          , OrdMap.fromList
            (List.map (\(_, _, to) -> (to, "</span>")) ends
-            ++ List.map (\(tag, at, _) -> (at, tag)) chips)
+            ++ List.map (\(tag, at, _) -> (at, tag)) chips
+            ++ switches pieces)
          )
   meant : Piece -> String -> String -> Meaning -> String
   meant p scope kind m =

@@ -2,14 +2,9 @@
   let lit = null;
   const codeOf = (box) =>
     document.querySelectorAll(`[data-for="${box}"]`);
-  const isSeen = (figure) => {
-    const { top, bottom } = figure.getBoundingClientRect();
-    return top >= 0 && bottom <= innerHeight;
-  };
   const clear = () => {
     if (!lit) return;
     const { figure, axes } = lit;
-    lit.afloat?.remove();
     figure.className = lit.name;
     figure.querySelector("figcaption").textContent = axes;
     figure
@@ -30,7 +25,7 @@
   };
   const light = (box, walls, line, key) => {
     const figure = document.querySelector(`[data-box="${box}"]`);
-    if (!figure) return;
+    if (!figure?.classList.contains("cute-open")) return;
     const caption = figure.querySelector("figcaption");
     lit = {
       key,
@@ -57,11 +52,6 @@
     caption.textContent = line
       ? line.dataset.note
       : noteOf(box, first, figure);
-    if (!isSeen(figure)) {
-      lit.afloat = figure.cloneNode(true);
-      lit.afloat.classList.add("cute-afloat");
-      document.body.append(lit.afloat);
-    }
   };
   document.addEventListener("pointerover", (event) => {
     if (!(event.target instanceof Element)) return;
@@ -77,5 +67,83 @@
       line,
       at,
     );
+  });
+  const place = (box, figure) => {
+    const body = figure.closest(".cute-body");
+    const from = body.getBoundingClientRect();
+    const start = body
+      .querySelector(`[data-draws="${box}"]`)
+      .getBoundingClientRect();
+    const lines = [...codeOf(box)].map((el) =>
+      el.getBoundingClientRect(),
+    );
+    const right = Math.max(start.right, ...lines.map((at) => at.right));
+    const last = Math.max(
+      start.bottom,
+      ...lines.map((at) => at.bottom),
+    );
+    const room = from.width - figure.offsetWidth - 12;
+    const beside = right - from.left + 16;
+    figure.style.left = `${Math.max(0, Math.min(beside, room))}px`;
+    const top = (beside <= room ? start.top : last + 8) - from.top;
+    const above = [...body.querySelectorAll(".cute-open")]
+      .filter(
+        (other) =>
+          other.compareDocumentPosition(figure) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      )
+      .map((other) => other.offsetTop + other.offsetHeight + 8);
+    figure.style.top = `${Math.max(top, ...above)}px`;
+  };
+  const draw = (input) => {
+    const box = input.dataset.draws;
+    const figure = document.querySelector(`[data-box="${box}"]`);
+    figure.classList.toggle("cute-open", input.checked);
+    if (input.checked) place(box, figure);
+  };
+  const drawAll = (root) =>
+    root.querySelectorAll(".cute-switch").forEach(draw);
+  const key = `cute-open:${location.pathname}`;
+  const nameOf = (details) =>
+    details.querySelector("summary").textContent.trim();
+  const save = () => {
+    const definitions = [
+      ...document.querySelectorAll(".cute-definition[open]"),
+    ].map(nameOf);
+    const boxes = [
+      ...document.querySelectorAll(".cute-switch:checked"),
+    ].map((el) => el.dataset.draws);
+    sessionStorage.setItem(key, JSON.stringify({ definitions, boxes }));
+  };
+  const restore = () => {
+    const { definitions, boxes } = JSON.parse(
+      sessionStorage.getItem(key) ?? '{"definitions":[],"boxes":[]}',
+    );
+    document.querySelectorAll(".cute-switch").forEach((el) => {
+      el.checked = boxes.includes(el.dataset.draws);
+    });
+    document.querySelectorAll(".cute-definition").forEach((el) => {
+      el.open = definitions.includes(nameOf(el));
+    });
+    drawAll(document);
+  };
+  document.addEventListener("change", (event) => {
+    if (!event.target.matches(".cute-switch")) return;
+    drawAll(event.target.closest(".cute-body"));
+    save();
+  });
+  document.addEventListener(
+    "toggle",
+    (event) => {
+      if (!event.target.matches(".cute-definition")) return;
+      drawAll(event.target);
+      save();
+    },
+    true,
+  );
+  addEventListener("resize", () => drawAll(document));
+  document.addEventListener("DOMContentLoaded", () => {
+    restore();
+    document.fonts.ready.then(() => drawAll(document));
   });
 })();

@@ -183,7 +183,8 @@ c \arrow[r, "s"']                & d
 ```
 
 Boxes need no drawing by hand: each one with walls in one or two
-directions is drawn beside its definition, its corners and edges
-computed. Point at a line of the box to light its wall and name the
-edges, or at the drawing to light the line. A double line is an edge
-that stands still, and a dashed one is of the lid.
+directions has a checkbox beside it on its page, which opens a drawing
+with the corners and edges computed. Point at a line of the box to light
+its wall and name the edges, or at the drawing to light the line. A
+double line is an edge that stands still, and a dashed one is of the
+lid.
