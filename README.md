@@ -2,7 +2,7 @@
 
 A proof assistant for cubical type theory, written in heff: a small kernel, higher inductive types, elaboration, controlled unfolding, and a library that proves programs correct and writes them as heff or C.
 
-It needs heff 0.8.0 or later.
+It needs heff 0.8.3 or later.
 
 ```sh
 heff build
