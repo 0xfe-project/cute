@@ -1,0 +1,261 @@
+module test.outputs
+
+import check
+import co
+import cute.emit.configuration
+import cute.emit.output
+import cute.emit.plan
+import cute.emit.target
+import cute.project
+import std.path as Path
+import std.process
+import string as String
+
+shown : List Written -> String
+shown files =
+  String.join
+    "\n"
+    (List.map (\(f : Written) -> "==== \(f.path)\n\(f.contents)") files)
+
+written : String -> String -> Bool -> String -> Target -> Test
+written label path provenOnly definition target = integration label $ do
+  root <- getEnv "HEFF_TEST_ROOT"
+  setWorkingDir (Path.parse (fromMaybe "." root))
+  loaded <- load [path]
+  case loaded of
+    Left why -> failure why
+    Right sources -> do
+      let report = elaborate sources
+      report.problems `assertEqual` []
+      case output
+          (stateOf report path)
+          "Cute.Verify.Soundness"
+          provenOnly
+          definition
+          target of
+        Left why -> golden "\(label).txt" (why ^ "\n")
+        Right files -> golden "\(label).txt" (shown files)
+
+plan : String -> Test
+plan name = integration "plan-\(name)" $ do
+  root <- getEnv "HEFF_TEST_ROOT"
+  setWorkingDir (Path.parse (fromMaybe "." root))
+  loaded <- load ["test/Emission/Plans/\(name).ct"]
+  case loaded of
+    Left why -> failure why
+    Right sources -> golden "plan-\(name).txt" (lined (planOf sources))
+  where
+  lined : List String -> String
+  lined ls = String.join "" (List.map (\l -> l ^ "\n") ls)
+  planOf : List Source -> List String
+  planOf sources = case maybeMap configurationOf (List.last sources) of
+    Just (Right asked) ->
+      let report = elaborate sources in
+      if not (List.null report.problems) then report.problems
+      else case planned asked report of
+        Left why -> [why]
+        Right files -> List.map (\(f : Written) -> f.path) files
+    Just (Left why) -> [why]
+    Nothing -> ["nothing to emit"]
+
+outputs : Test
+outputs =
+  group
+    "outputs"
+    [ written "larger-heff" "examples/Larger.ct" True "larger" (ToHeff Full)
+    , written "larger-plain" "examples/Larger.ct" True "larger" (ToHeff Bare)
+    , written "larger-c" "examples/Larger.ct" True "larger" (ToC Unchecked)
+    , written "fill-heff" "examples/Fill.ct" True "fill" (ToHeff Full)
+    , written "fill-guarded" "examples/Fill.ct" True "fill" (ToHeff Boundary)
+    , written "fill-cbmc" "examples/Fill.ct" True "fill" (ToC (Cbmc 6))
+    , written "fill-acsl" "examples/Fill.ct" True "fill" (ToC Acsl)
+    , written
+      "fill-unproven"
+      "examples/Fill.ct"
+      False
+      "fill-program"
+      (ToHeff Bare)
+    , written "fill-refused" "examples/Fill.ct" True "fill-program" (ToC Acsl)
+    , written
+      "search-heff"
+      "examples/Search.ct"
+      True
+      "binary-search"
+      (ToHeff Full)
+    , written
+      "search-cbmc"
+      "examples/Search.ct"
+      True
+      "binary-search"
+      (ToC (Cbmc 6))
+    , written
+      "search-acsl"
+      "examples/Search.ct"
+      True
+      "binary-search"
+      (ToC Acsl)
+    , written
+      "maximum-heff"
+      "examples/Maximum.ct"
+      True
+      "maximum"
+      (ToHeff Full)
+    , written
+      "maximum-plain"
+      "examples/Maximum.ct"
+      True
+      "maximum"
+      (ToHeff Bare)
+    , written
+      "maximum-cbmc"
+      "examples/Maximum.ct"
+      True
+      "maximum"
+      (ToC (Cbmc 6))
+    , written "maximum-acsl" "examples/Maximum.ct" True "maximum" (ToC Acsl)
+    , written
+      "maximum-unlinked"
+      "examples/Maximum.ct"
+      False
+      "maximum-program"
+      (ToC Acsl)
+    , written "forged" "test/Programs/Forged.ct" True "forged" (ToC Acsl)
+    , written
+      "remainder-c"
+      "test/Emission/Remainder.ct"
+      True
+      "lowest-remainder"
+      (ToC Unchecked)
+    , written "one-name" "test/Emission/Clash.ct" True "the_one" (ToC Acsl)
+    , written
+      "postulated"
+      "test/Emission/Postulated.ct"
+      True
+      "quiet"
+      (ToC Unchecked)
+    , written
+      "nested-heff"
+      "test/Emission/Nested.ct"
+      True
+      "nested"
+      (ToHeff Bare)
+    , written "before-acsl" "test/Emission/Earlier.ct" True "keeps" (ToC Acsl)
+    , written
+      "before-cbmc"
+      "test/Emission/Earlier.ct"
+      True
+      "keeps"
+      (ToC (Cbmc 6))
+    , written
+      "before-heff"
+      "test/Emission/Earlier.ct"
+      True
+      "requires-before"
+      (ToHeff Full)
+    , written
+      "before-loop"
+      "test/Emission/Earlier.ct"
+      False
+      "count-program"
+      (ToC Acsl)
+    , written
+      "index-now"
+      "test/Emission/Earlier.ct"
+      True
+      "index-now"
+      (ToC Acsl)
+    , written
+      "increment-cbmc"
+      "examples/Increment.ct"
+      True
+      "increment"
+      (ToC (Cbmc 6))
+    , written
+      "increment-acsl"
+      "examples/Increment.ct"
+      True
+      "increment"
+      (ToC Acsl)
+    , written
+      "calls-increment-cbmc"
+      "test/Emission/Calling.ct"
+      True
+      "calls-increment"
+      (ToC (Cbmc 6))
+    , written "clear-heff" "examples/Clear.ct" True "clear" (ToHeff Full)
+    , written "clear-cbmc" "examples/Clear.ct" True "clear" (ToC (Cbmc 6))
+    , written "spread-heff" "examples/Info.ct" True "spread" (ToHeff Bare)
+    , written "spread-acsl" "examples/Info.ct" True "spread" (ToC Acsl)
+    , written
+      "lent-to-a-writer"
+      "test/Emission/Passing.ct"
+      True
+      "forgets"
+      (ToC Acsl)
+    , written
+      "given-to-a-reader"
+      "test/Emission/Passing.ct"
+      True
+      "gives"
+      (ToC Acsl)
+    , written
+      "greatest-heff"
+      "examples/Info.ct"
+      True
+      "greatest"
+      (ToHeff Full)
+    , written
+      "greatest-cbmc"
+      "examples/Info.ct"
+      True
+      "greatest"
+      (ToC (Cbmc 6))
+    , written
+      "greatest-acsl"
+      "examples/Info.ct"
+      True
+      "greatest"
+      (ToC Acsl)
+    , plan "Shared"
+    , plan "Conflict"
+    , plan "OtherHelper"
+    , plan "NoHelper"
+    , plan "Helper"
+    , written
+      "library-name"
+      "test/Emission/Names.ct"
+      True
+      "calls-abs"
+      (ToC Unchecked)
+    , written
+      "macro-name"
+      "test/Emission/Names.ct"
+      True
+      "CUTE-larger-H"
+      (ToC Unchecked)
+    , written
+      "every-in-a-premise"
+      "test/Emission/Names.ct"
+      True
+      "bounded-every"
+      (ToC (Cbmc 6))
+    , written
+      "some-beyond-longest"
+      "test/Emission/Names.ct"
+      True
+      "ensures-some"
+      (ToC (Cbmc 6))
+    , written
+      "postulate-in-a-type"
+      "test/Emission/Postulated.ct"
+      True
+      "leaning"
+      (ToC Unchecked)
+    , written
+      "postulate-ending-a-comment"
+      "test/Emission/Postulated.ct"
+      True
+      "closing"
+      (ToC Unchecked)
+    , plan "OneDirectoryInTwoCases"
+    ]

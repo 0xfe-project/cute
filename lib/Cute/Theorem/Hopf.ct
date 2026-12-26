@@ -1,0 +1,84 @@
+open import Cute.Path
+open import Cute.Equiv
+open import Cute.HLevel
+open import Cute.HITs.Circle
+open import Cute.HITs.Suspension
+open import Cute.HITs.Pushout
+open import Cute.HITs.Join
+open import Cute.HITs.Flattening
+open import Cute.Univalence
+
+-- the circle turns itself: y ↦ x · y
+turn : (y : S1) → y ≡ y
+turn base = (loop ◌)
+turn (loop j) = λ i →
+  box k of
+    i = 0 ↦ loop (j ∨ ~ k)
+    i = 1 ↦ loop (j ∧ k)
+    j = 0 ↦ loop (i ∨ ~ k)
+    j = 1 ↦ loop (i ∧ k)
+    ──────────────────────
+    base
+
+times : S1 → S1 → S1
+times base y = y
+times (loop i) y = turn y i
+
+times-base : (x : S1) → times x base ≡ x
+times-base base = refl
+times-base (loop i) = refl
+
+-- what is a proposition everywhere holds on the circle once it holds at the base
+circle-prop {Q : S1 → Type ℓ} (prop : (x : S1) → isProp (Q x)) (b : Q base) : (x : S1) → Q x
+circle-prop base = b
+circle-prop (loop i) = isProp-over {S1} {Q} prop (loop ◌) b b i
+
+times-is-equivalence : (x : S1) → isEquiv (times x)
+times-is-equivalence =
+  circle-prop {λ x → isEquiv (times x)} (λ x → isProp-isEquiv (times x)) (snd (idEquiv S1))
+
+-- the Hopf fibration: a circle over each point of the sphere, turned along each meridian
+Hopf : Susp S1 → Type 0
+Hopf north = S1
+Hopf south = S1
+Hopf (merid x i) = ua (times x , times-is-equivalence x) i
+
+turned : S1 → S1 → S1
+turned y x = transport (along Hopf x) y
+
+turned-is-times (y x : S1) : turned y x ≡ times x y
+turned-is-times = uaBeta (times x , times-is-equivalence x) y
+
+turned-is-equivalence : (y : S1) → isEquiv (turned y)
+turned-is-equivalence =
+  circle-prop {λ y → isEquiv (turned y)} (λ y → isProp-isEquiv (turned y))
+    (subst isEquiv (funExt (λ x → turned-is-times base x ∙ times-base x) ⁻¹)
+       (snd (idEquiv S1)))
+
+-- (x , y) ↦ (y , x · y) takes the pairs of circles to themselves
+shear : S1 × S1 → S1 × S1
+shear (x , y) = (y , turned y x)
+
+unturned (y z : S1) : fiber (turned y) z
+unturned = fst (turned-is-equivalence y z)
+
+unshear : S1 × S1 → S1 × S1
+unshear (y , z) = (fst (unturned y z) , y)
+
+shear-unshear : (s : S1 × S1) → shear (unshear s) ≡ s
+shear-unshear (y , z) = λ i → (y , snd (unturned y z) i)
+
+unshear-shear : (s : S1 × S1) → unshear (shear s) ≡ s
+unshear-shear (x , y) = λ i →
+  (fst (snd (turned-is-equivalence y (turned y x)) (x , refl) i) , y)
+
+shearing : Equiv (S1 × S1) (S1 × S1)
+shearing = isoToEquiv shear unshear shear-unshear unshear-shear
+
+glued-is-join : Glued Hopf ≡ Join S1 S1
+glued-is-join i =
+  Pushout {ua shearing i} {S1} {S1} (λ s → fst (unglue s)) (λ s → snd (unglue s))
+
+-- the total space of the Hopf fibration is the join of two circles
+hopf-total : ((x : Susp S1) × Hopf x) ≡ Join S1 S1
+hopf-total = ◌∙◌ (flattening Hopf ⁻¹) glued-is-join

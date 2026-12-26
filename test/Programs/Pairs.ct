@@ -1,0 +1,56 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Data.Bool
+open import Cute.Data.Logic
+
+swap {A B : Type 0} : A × B → B × A
+swap (a , b) = (b , a)
+
+swap-swap {A B : Type 0} : (p : A × B) → swap (swap p) ≡ p
+swap-swap (a , b) = refl
+
+distribute {A B C : Type 0} : A × Sum B C → Sum (A × B) (A × C)
+distribute (a , left b) = left (a , b)
+distribute (a , right c) = right (a , c)
+
+collect {A B C : Type 0} : Sum (A × B) (A × C) → A × Sum B C
+collect (left (a , b)) = (a , left b)
+collect (right (a , c)) = (a , right c)
+
+collect-distribute {A B C : Type 0} : (p : A × Sum B C) → collect (distribute p) ≡ p
+collect-distribute (a , left b) = refl
+collect-distribute (a , right c) = refl
+
+-- the second part's type depends on the first
+positive : (p : (n : ℕ) × (n ≡ 0 → Empty)) → (m : ℕ) × fst p ≡ suc m
+positive (zero , no) = absurd (no refl)
+positive (suc m , no) = (m , refl)
+
+weigh : ℕ × ℕ → ℕ → ℕ
+weigh (a , b) zero = a
+weigh (a , b) (suc n) = b ℕ.+ weigh (a , b) n
+
+firsts {A B : Type 0} : (n : ℕ) → (ℕ → A × B) → A
+firsts zero f = match f 0 of (a , _) ↦ a
+firsts (suc n) f = firsts n f
+
+nothing {A : Type 0} : ℕ × Empty → A
+nothing (_ , ())
+
+turned : ℕ × ℕ → ℕ × ℕ
+turned (zero , b) = (b , zero)
+turned p = p
+
+weighed : weigh (2 , 3) 4 ≡ 14
+weighed = refl
+normal turned (1 , 5)
+normal turned (0 , 5)
+
+wrong-pair : ℕ → ℕ
+wrong-pair (a , b) = a
+
+wrong-constructor : ℕ × ℕ → ℕ
+wrong-constructor (suc a) = a
+
+missing : ℕ × ℕ → ℕ
+missing (zero , b) = b

@@ -1,0 +1,615 @@
+module test.soundness
+
+import check
+import cute.kernel.check as Kernel
+import cute.kernel.conversion
+import cute.kernel.eval as Eval
+import cute.kernel.interval
+import cute.kernel.level
+import cute.kernel.syntax
+import cute.kernel.value
+import string as String
+import test.terms
+
+refused : String -> List Declaration -> Test
+refused name ds = unit name $ (accepted ds == "accepted") `assertEqual` False
+
+g : Term
+g = Glue (fixed 0) bool []
+
+element : Term -> Term
+element = GlueElement g []
+
+plainGlue, p, line, turned : Term
+plainGlue = Glue (fixed 0) bool []
+p = Const "P" []
+line = Glue (fixed 0) bool [(DimNegate (Var 0), Tuple g (Const "f" []))]
+turned = app (Fst (Const "f" [])) (element true)
+
+folded : Term
+folded = PApp p g plainGlue (Var 0)
+
+setting : List Declaration
+setting =
+  [ Postulate "f" 0 (equiv g bool)
+  , Definition "P" 0 (path u0 g plainGlue) (PLam "i" line)
+  ]
+
+over : Term -> Term
+over = PathP "i" folded (element true)
+
+honest : Declaration
+honest =
+  Definition
+    "x"
+    0
+    (over (element turned))
+    (PLam
+       "i"
+       (GlueElement line [(DimNegate (Var 0), element true)] turned))
+
+forged : Declaration
+forged =
+  Definition
+    "y"
+    0
+    (over (element true))
+    (PLam
+       "i"
+       (GlueElement folded [(DimNegate (Var 0), element true)] true))
+
+ungluedAt : Term -> String -> Term -> Term
+ungluedAt t x end = PLam "i" (Unglue t (PApp (Const x []) (element true) (element end) (Var 0)))
+
+unglued : Test
+unglued =
+  group
+    "unglue"
+    [ unit "setting" $ accepted (setting ++ [honest]) `assertEqual` "accepted"
+    , unit "A: Unglue at a folded glue type, true = f true for every f"
+      $ accepted
+          (setting
+           ++ [ honest
+              , Definition
+                "bad"
+                0
+                (path bool true turned)
+                (ungluedAt folded "x" turned)
+              ])
+        `assertEqual` "bad: unglueing at a type not written as a glue type"
+    , unit "control: Unglue at the literal glue type"
+      $ accepted
+          (setting
+           ++ [ honest
+              , Definition
+                "good"
+                0
+                (path bool turned turned)
+                (ungluedAt line "x" turned)
+              ])
+        `assertEqual` "accepted"
+    , refused
+      "B: a glue element at a folded type whose side is not over its base"
+      (setting ++ [forged])
+    , unit "B: so that f true = true for every f, with only literal Unglue"
+      $ accepted
+          (setting
+           ++ [ forged
+              , Definition
+                "bad"
+                0
+                (path bool turned true)
+                (ungluedAt line "y" true)
+              ])
+        `assertEqual` "y: a side of a glue element that is not over its base"
+    , unit "control: the same side at the literal type"
+      $ accepted
+          (setting
+           ++ [ Definition
+                "y"
+                0
+                (over (element true))
+                (PLam
+                   "i"
+                   (GlueElement line [(DimNegate (Var 0), element true)] true))
+              ])
+        `assertEqual` "y: a side of a glue element that is not over its base"
+    ]
+
+glueing : List (Term, Term) -> Declaration
+glueing sides =
+  Definition
+    "g"
+    0
+    (Glue (fixed 0) bool [])
+    (GlueElement (Glue (fixed 0) bool []) sides true)
+
+nonsense : Test
+nonsense =
+  group
+    "a glue element whose sides are nonsense is refused"
+    [ unit "a face out of scope"
+      $ accepted [glueing [(Var 0, true)]]
+        `assertEqual` "g: a variable out of scope"
+    , unit "a face that is an element"
+      $ accepted [glueing [(true, true)]] `assertEqual` "g: not a dimension"
+    , unit "a side out of scope"
+      $ accepted [glueing [(DimOne, Var 0)]]
+        `assertEqual` "g: a side that mentions what is not in scope"
+    , unit "a side that never holds and names nothing"
+      $ accepted [glueing [(DimZero, Const "nowhere" [])]]
+        `assertEqual` "g: a side that mentions what is not in scope"
+    , unit "a side that never holds, at a level out of scope"
+      $ accepted [glueing [(DimZero, Univ (variable 0))]]
+        `assertEqual` "g: a side that mentions what is not in scope"
+    , unit "a side that never holds and is not settled"
+      $ accepted [glueing [(DimZero, Meta 0)]]
+        `assertEqual` "g: a side that mentions what is not in scope"
+    , unit "control: a side that never holds, all in scope"
+      $ accepted [glueing [(DimZero, Univ (fixed 0))]] `assertEqual` "accepted"
+    ]
+
+hidden : Test
+hidden =
+  unit "glue elements at a named glue type, compared before unfolding"
+  $ accepted
+      [ Definition "G" 0 u0 plainGlue
+      , Postulate "h" 0 (pi named bool)
+      , Definition "k" 0 (pi named bool) (lam (app (Const "h" []) (Var 0)))
+      , Definition
+        "e"
+        0
+        (path bool (at true) (at (app (Const "not" []) false)))
+        (PLam "i" (at true))
+      ]
+    `assertEqual` "accepted"
+  where
+  named : Term
+  named = Const "G" []
+  at : Term -> Term
+  at t = app (Const "k" []) (GlueElement named [] t)
+
+hc : List (Term, Term) -> Term -> Term
+hc bs u = HComp "k" (Data "T" [] []) bs u
+
+aT : Term
+aT = con "T" "a" [] []
+
+torn : Declaration
+torn =
+  Declared
+    { name = "T"
+    , parameters = []
+    , level = fixed 0
+    , higher = False
+    , constructors =
+        [ plain "a" []
+        , { name = "c"
+          , arguments = []
+          , dimensions = ["i", "j"]
+          , boundary = [(DimNegate (Var 1), hc [] aT), (DimNegate (Var 0), aT)]
+          }
+        ]
+    }
+
+dummy : Declaration
+dummy =
+  Declared
+    { name = "T"
+    , parameters = []
+    , level = fixed 0
+    , higher = False
+    , constructors =
+        [ plain "a" []
+        , { name = "d", arguments = [], dimensions = ["i"], boundary = [] }
+        , { name = "c"
+          , arguments = []
+          , dimensions = ["i", "j"]
+          , boundary = [(DimNegate (Var 1), hc [] aT), (DimNegate (Var 0), aT)]
+          }
+        ]
+    }
+
+hollow : Term -> Declaration
+hollow t =
+  Declared
+    { name = "E"
+    , parameters = [(x_, t)]
+    , level = fixed 0
+    , higher = False
+    , constructors = []
+    }
+
+tt : Term
+tt = Data "T" [] []
+
+corner : Term
+corner = PLam "i" (con "T" "c" [] [Var 0, DimZero])
+
+badSide : Term
+badSide = hc [(DimNegate (Var 0), hc [] aT)] aT
+
+illBoundary : Declaration
+illBoundary =
+  Declared
+    { name = "T"
+    , parameters = []
+    , level = fixed 0
+    , higher = False
+    , constructors =
+        [ plain "a" []
+        , { name = "c"
+          , arguments = []
+          , dimensions = ["i", "j"]
+          , boundary = [(DimNegate (Var 1), badSide)]
+          }
+        ]
+    }
+
+dataAt : String
+       -> Int
+       -> List (Binder, Term)
+       -> Level
+       -> List Constructor
+       -> Declaration
+dataAt x count ps l cs =
+  Declared
+    { name = x, parameters = ps, levels = count, level = l, higher = False, constructors = cs }
+
+data1 : String -> List (Binder, Term) -> Int -> List Constructor -> Declaration
+data1 x ps l = dataAt x 0 ps (fixed l)
+
+nat : Term
+nat = Data "Nat" [] []
+
+d0 : Term
+d0 = Data "D" [] []
+
+box : Declaration
+box = dataAt "Box" 1 [(x_, v0)] (variable 0) [plain "box" [argument (Var 0)]]
+
+improper : Test
+improper =
+  group
+    "refused"
+    [ refused "a torn square" [torn]
+    , refused "a torn square after a higher constructor" [dummy]
+    , refused "a boundary ill typed once declared" [illBoundary]
+    , refused "a parameter out of scope" [hollow (Var 7)]
+    , refused "a parameter that is a metavariable" [hollow (Meta 3)]
+    , refused "a parameter that is no type" [hollow true]
+    , refused "a parameter that is a dimension" [hollow DimZero]
+    , refused "a negative universe" [Definition "n" 0 u0 (Univ (fixed (-1)))]
+    , refused
+      "a negative level given"
+      [ Definition "U" 1 (Univ (raised 1 (variable 0))) v0
+      , Definition "n" 0 u0 (Const "U" [fixed (-1)])
+      ]
+    , refused
+      "nonsense on an impossible face"
+      [Definition "g" 0 u0 (Glue (fixed 0) bool [(DimZero, Var 99), (DimZero, Meta 5)])]
+    , refused
+      "nonsense on a contradictory face"
+      [ Definition
+        "g"
+        0
+        (path u0 (Glue (fixed 0) bool []) (Glue (fixed 0) bool []))
+        (PLam "i" (Glue (fixed 0) bool [(DimMeet (Var 0) (DimNegate (Var 0)), Meta 9)]))
+      ]
+    , refused
+      "nested in Box"
+      [box, (data1 "D" [] 0 [plain "mk" [argument (Data "Box" [fixed 0] [d0])]])]
+    , refused
+      "domain of domain"
+      [box, (data1 "D" [] 0 [plain "mk" [argument (pi (pi d0 nat) nat)]])]
+    , refused
+      "path between D in universe"
+      [box, (data1 "D" [] 1 [plain "mk" [argument (path u0 d0 nat)]])]
+    , refused
+      "line of path mentions D left"
+      [ box
+      , (data1
+           "D"
+           []
+           0
+           [ plain
+             "mk"
+             [ argument
+               (path
+                  (pi d0 nat)
+                  (lam (con "Nat" "zero" [] []))
+                  (lam (con "Nat" "zero" [] [])))
+             ]
+           ])
+      ]
+    , refused
+      "universe in a small type"
+      [box, (data1 "D" [] 0 [plain "mk" [argument u0]])]
+    , refused
+      "universe through a parameter"
+      [box, (data1 "D" [(x_, Univ (fixed 1))] 0 [plain "mk" [argument (Var 0)]])]
+    , refused
+      "D applied through beta"
+      [box, (data1 "D" [] 0 [plain "mk" [argument (app (Const "idT" []) d0)]])]
+    , refused
+      "D through transport"
+      [box, (data1 "D" [] 0 [plain "mk" [argument (Transp "i" u0 DimZero d0)]])]
+    , refused
+      "itself inside its own parameter"
+      [ box
+      , (data1
+           "D"
+           [(x_, u0)]
+           0
+           [plain "mk" [argument (Data "D" [] [Data "D" [] [Var 0]])]])
+      ]
+    , refused
+      "parameter mentions D"
+      [box, (data1 "D" [(x_, d0)] 0 [plain "mk" []])]
+    , refused
+      "parameter mentions D, no constructors"
+      [box, (data1 "D" [(x_, d0)] 0 [])]
+    , refused
+      "itself at another level"
+      [ box
+      , (dataAt
+           "D"
+           1
+           []
+           (raised 1 (variable 0))
+           [plain "mk" [argument (Data "D" [raised 1 (variable 0)] [])]])
+      ]
+    , refused
+      "itself at a lower level"
+      [ box
+      , (dataAt "D" 1 [] (raised 1 (variable 0)) [plain "mk" [argument (Data "D" [fixed 0] [])]])
+      ]
+    , refused
+      "boundary at another level"
+      [ box
+      , (dataAt
+           "D"
+           1
+           [(x_, v0)]
+           (variable 0)
+           [ plain "p" [argument (Var 0)]
+           , { name = "c"
+             , arguments = [argument (Var 0)]
+             , dimensions = ["i"]
+             , boundary = [(Var 0, Con "D" [fixed 3] "p" [Var 2] [Var 1] [])]
+             }
+           ])
+      ]
+    , refused
+      "own constructor in boundary"
+      [ box
+      , (data1
+           "D"
+           []
+           0
+           [ { name = "c"
+             , arguments = []
+             , dimensions = ["i"]
+             , boundary = [(Var 0, Con "D" [] "c" [] [] [DimZero])]
+             }
+           ])
+      ]
+    , refused
+      "dimension as term"
+      [box, (Definition "z" 0 nat (Let x_ nat DimZero (Var 0)))]
+    , refused "girard-like" [box, (Definition "z" 0 (Univ (fixed 0)) (pi u0 (Var 0)))]
+    , refused "a universe in Box below it" [box, (Definition "z" 0 u0 (Data "Box" [fixed 0] [u0]))]
+    , refused
+      "Box of a universe as a smaller type"
+      [box, (Definition "z" 0 (Univ (fixed 0)) (Data "Box" [fixed 1] [u0]))]
+    , refused
+      "lower by negative Box"
+      [box, (Definition "z" 0 (Univ (fixed 0)) (Data "Box" [fixed (-1)] [u0]))]
+    , refused
+      "lower by glue"
+      [box, (Definition "z" 0 u0 (Glue (fixed 0) nat [(DimOne, Tuple u0 u0)]))]
+    , refused
+      "hcomp in U1 as U0"
+      [box, (Definition "z" 0 u0 (HComp "k" (Univ (fixed 1)) [] u0))]
+    ]
+
+countdown : Declaration
+countdown =
+  data1
+    "Down"
+    [(x_, nat)]
+    0
+    [ plain "stop" []
+    , plain "down" [argument nat, argument (Data "Down" [] [Var 0])]
+    ]
+
+downAt : Term -> Term
+downAt n = Data "Down" [] [n]
+
+overDown : List String -> Term -> List (String, List String, Term) -> Term
+overDown names motive branches =
+  pi
+    nat
+    (pi (downAt (Var 0)) (Elim "Down" [] [Var 1] names motive branches (Var 0)))
+
+casewise, inductively : Term -> Term -> Term
+casewise a b = overDown ["_"] u0 [("stop", [], a), ("down", ["m", "t"], b)]
+inductively a b =
+  overDown
+    ["n", "_"]
+    u0
+    [("stop", ["n"], a), ("down", ["n", "m", "t", "h"], b)]
+
+neighbour : Int -> Term
+neighbour i = path nat (Var i) (Var i)
+
+besideNeighbours : List String -> List (String, List String, Term) -> Term
+besideNeighbours names branches =
+  pi
+    nat
+    (pi
+       (downAt (Var 0))
+       (pi
+          nat
+          (pi nat (Elim "Down" [] [Var 3] names u0 branches (Var 2)))))
+
+sameTypes : Term -> Term -> Declaration
+sameTypes a b = Definition "same" 0 (path u0 a b) (PLam "i" a)
+
+indexed : Test
+indexed =
+  group
+    "eliminators over indices"
+    [ unit "a branch by cases is accepted" $ do
+        accepted [countdown, Definition "z" 0 u0 (casewise nat bool)]
+          `assertEqual` "accepted"
+    , unit "a branch by induction is accepted" $ do
+        accepted [countdown, Definition "z" 0 u0 (inductively nat (Var 0))]
+          `assertEqual` "accepted"
+    , refused
+      "a hypothesis where there are only cases"
+      [ countdown
+      , Definition
+        "z"
+        0
+        u0
+        (overDown
+           ["_"]
+           u0
+           [("stop", [], nat), ("down", ["m", "t", "h"], Var 0)])
+      ]
+    , refused
+      "a motive over too many indices"
+      [ countdown
+      , Definition
+        "z"
+        0
+        u0
+        (overDown
+           ["a", "b", "_"]
+           u0
+           [ ("stop", ["a", "b"], nat)
+           , ("down", ["a", "b", "m", "t", "h"], nat)
+           ])
+      ]
+    , refused
+      "a motive over no target"
+      [ countdown
+      , Definition
+        "z"
+        0
+        u0
+        (overDown [] u0 [("stop", [], nat), ("down", ["m", "t"], nat)])
+      ]
+    , refused
+      "cases equal to an induction that names a neighbour"
+      [ countdown
+      , sameTypes
+        (besideNeighbours
+           ["_"]
+           [("stop", [], neighbour 1), ("down", ["m", "t"], nat)])
+        (besideNeighbours
+           ["n", "_"]
+           [("stop", ["n"], neighbour 1), ("down", ["n", "m", "t", "h"], nat)])
+      ]
+    , refused
+      "an induction equal to cases that name a neighbour"
+      [ countdown
+      , sameTypes
+        (besideNeighbours
+           ["n", "_"]
+           [("stop", ["n"], neighbour 2), ("down", ["n", "m", "t", "h"], nat)])
+        (besideNeighbours
+           ["_"]
+           [("stop", [], neighbour 0), ("down", ["m", "t"], nat)])
+      ]
+    , refused
+      "a motive that takes the index for the outer variable"
+      [ countdown
+      , Definition
+        "z"
+        0
+        (pi
+           nat
+           (pi
+              (downAt (Var 0))
+              (path nat (Var 1) (Var 1))))
+        (lam
+           (lam
+              (Elim
+                 "Down"
+                 []
+                 [Var 1]
+                 ["n", "_"]
+                 (path nat (Var 3) (Var 1))
+                 [ ("stop", ["n"], PLam "i" (Var 1))
+                 , ("down", ["n", "m", "t", "h"], PLam "i" (Var 4))
+                 ]
+                 (Var 0))))
+      ]
+    ]
+
+composedType, elementOver : Term -> Term
+composedType r = HComp "k" u0 [(r, bool)] bool
+elementOver r = GlueElement (composedType r) [(r, true)] true
+
+restricted : Test
+restricted =
+  group
+    "elements of a composition of types, where its face holds"
+    (List.map
+       (\(name, a, u) -> unit name $ accepted [Definition "it" 0 a u] `assertEqual` "accepted")
+       [ ("open", acrossTheFace, PLam "i" (elementOver (Var 0)))
+       , ("at its end", bool, elementOver DimOne)
+       , ( "in a side"
+         , acrossTheFace
+         , PLam
+           "i"
+           (HComp
+              "k"
+              (composedType (Var 0))
+              [(Var 0, elementOver (Var 1))]
+              (elementOver (Var 0)))
+         )
+       ])
+  where
+  acrossTheFace : Term
+  acrossTheFace = PathP "i" (composedType (Var 0)) (elementOver DimZero) true
+
+nested : Int -> Term -> Term
+nested n t = if n == 0 then t else HComp "k" u0 [(Var 0, bool)] (nested (n - 1) t)
+
+moves : Test
+moves =
+  let ctx : Context = { emptyContext | level = 4 } in
+  let variable : Int -> Value = \l -> VNeutral (NVar l) Rigid in
+  let side : Line = \_ _ r -> Eval.pathApply ctx (variable 0) (variable 1) (variable 2) r in
+  let given : Value = Eval.universeFace ctx side in
+  let applied : Value -> Value = \e -> Eval.call ctx (Eval.mapOf ctx e) (variable 3) in
+  unit "moving along a line, after a substitution of what it does not mention"
+  $ convert ctx (applied given) (applied (Eval.acted ctx [(4, one)] given))
+    `assertEqual` True
+
+nests : Test
+nests =
+  unit "unequal nests of compositions, without comparing each twice"
+  $ equalIn (PLam "j" (nested 40 nat)) (PLam "j" (nested 40 bool))
+    `assertEqual` "different"
+
+tower : Int -> Term -> Term
+tower n t = if n == 0 then t else app (Const "f" []) (tower (n - 1) t)
+
+towers : Test
+towers =
+  let step : Declaration = Definition "f" 0 (pi nat nat) (lam (con "Nat" "suc" [Var 0] [])) in
+  let zero_ : Term = con "Nat" "zero" [] [] in
+  let one_ : Term = con "Nat" "suc" [zero_] [] in
+  refused
+    "unequal towers of a definition, without unfolding each twice"
+    [ step
+    , Definition
+      "p"
+      0
+      (path nat (tower 60 zero_) (tower 60 one_))
+      (PLam "i" (tower 60 zero_))
+    ]

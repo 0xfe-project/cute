@@ -1,0 +1,284 @@
+module cute.emit.output (Written, output, linkedWith, together)
+
+import cute.elab.monad as Elab
+import cute.elab.readback
+import cute.emit.c as C
+import cute.emit.heff as Heff
+import cute.emit.program
+import cute.emit.target
+import cute.kernel.eval as Eval
+import cute.kernel.syntax
+import cute.kernel.value
+import cute.util.result
+import std.ordmap as OrdMap
+import std.path as Path
+import string as String
+
+type Written = { path : String, contents : String }
+
+namesIn : Term -> List String
+namesIn t = case t of
+  Const x _ -> [x]
+  Pi _ a b -> namesIn a ++ namesIn b
+  Lam _ b -> namesIn b
+  App _ a b -> namesIn a ++ namesIn b
+  Sigma _ a b -> namesIn a ++ namesIn b
+  Tuple a b -> namesIn a ++ namesIn b
+  Fst a -> namesIn a
+  Snd a -> namesIn a
+  PathP _ a u v -> namesIn a ++ namesIn u ++ namesIn v
+  PLam _ b -> namesIn b
+  PApp p u v _ -> namesIn p ++ namesIn u ++ namesIn v
+  Transp _ a _ u -> namesIn a ++ namesIn u
+  HComp _ a bs u -> namesIn a ++ sides bs ++ namesIn u
+  Glue _ a bs -> namesIn a ++ sides bs
+  GlueElement a bs u -> namesIn a ++ sides bs ++ namesIn u
+  Unglue a u -> namesIn a ++ namesIn u
+  Data x _ ps -> x :: List.concatMap namesIn ps
+  Con x _ _ ps args _ -> x :: List.concatMap namesIn (ps ++ args)
+  Elim x _ ps _ m bs u ->
+    x
+    :: List.concatMap namesIn ps
+       ++ namesIn m
+       ++ List.concatMap (\(_, _, b) -> namesIn b) bs
+       ++ namesIn u
+  Let _ a u b -> namesIn a ++ namesIn u ++ namesIn b
+  _ -> []
+  where
+  sides : List (Term, Term) -> List String
+  sides bs = List.concatMap (\(_, u) -> namesIn u) bs
+
+namesOf : Inductive -> List String
+namesOf d =
+  List.concatMap (\(_, a) -> namesIn a) d.parameters
+  ++ List.concatMap
+    (\(c : Constructor) ->
+       List.concatMap (\(a : Argument) -> namesIn a.typ) c.arguments
+       ++ List.concatMap (\(_, u) -> namesIn u) c.boundary)
+    d.constructors
+
+type Reached = { seen : OrdMap.OrdMap String Unit, assumed : List String }
+
+assumptions : OrdMap.OrdMap String Global -> Term -> List String
+assumptions globals t =
+  (visit
+     { seen = (OrdMap.empty : OrdMap.OrdMap String Unit), assumed = [] }
+     (namesIn t)).assumed
+  where
+  visit : Reached -> List String -> Reached
+  visit r [] = r
+  visit r (x :: rest) =
+    if OrdMap.member x r.seen then visit r rest
+    else let now = { r | seen = OrdMap.insert x () r.seen } in
+         case OrdMap.lookup x globals of
+         Just (Defined _ _ a u _) -> visit now (List.unique (namesIn a ++ namesIn u) ++ rest)
+         Just (Assumed _ a) ->
+           visit
+             { now | assumed = x :: now.assumed }
+             (List.unique (namesIn a) ++ rest)
+         Just (Family d) -> visit now (List.unique (namesOf d) ++ rest)
+         _ -> visit now rest
+
+headOf : Term -> Term
+headOf (App _ f _) = headOf f
+headOf t = t
+
+data Standing = Proven (List String) | Unproven
+
+assumedBy : Standing -> List String
+assumedBy (Proven xs) = xs
+assumedBy Unproven = []
+
+commentary : String -> Standing -> List String
+commentary name standing = case standing of
+  Proven [] -> ["\(name): proven in cute"]
+  Proven xs -> ["\(name): proven in cute, assuming the postulates \(String.join ", " xs)"]
+  Unproven -> ["\(name): not proven in cute, its contract only checked"]
+
+accompanying : InHeff -> Function -> List Written
+accompanying c f = case c of
+  Bare -> []
+  Boundary -> [{ path = "src/cute_contract.hf", contents = Heff.runtime }]
+  Full ->
+    [ { path = "src/cute_contract.hf", contents = Heff.runtime }
+    , { path = "test/\(f.name).hf", contents = Heff.tests f }
+    ]
+
+files : Target -> Function -> List String -> Result (List Written)
+files target f comments = case target of
+  ToC c -> do
+    h <- C.header c f
+    s <- C.source c f
+    let said = String.join "" (List.map (\l -> "/* \(l) */\n") comments)
+    pure
+        ([ { path = "cute_contract.h", contents = C.runtime }
+         , { path = "\(f.name).h", contents = said ^ h }
+         , { path = "\(f.name).c", contents = said ^ s }
+         ]
+         ++ (case c of
+             Cbmc _ -> [{ path = "\(f.name)__harness.c", contents = C.harness f }]
+             _ -> []))
+  ToHeff c -> do
+    let said = String.join "" (List.map (\l -> "-- \(l)\n") comments)
+    pure
+        ({ path = "src/\(f.name).hf", contents = said ^ Heff.source c f }
+         :: accompanying c f)
+
+quoted : Context -> Bool -> Value -> Result Term
+quoted ctx eager v =
+  quote
+    { base = 0, indexOf = \_ -> Nothing, forbidden = -1, eager = eager }
+    ctx
+    v
+
+libraryOf : Term -> Maybe Term
+libraryOf (App _ (App _ _ library) _) = Just library
+libraryOf _ = Nothing
+
+argumentsOf : Term -> List Term
+argumentsOf t = go t []
+  where
+  go : Term -> List Term -> List Term
+  go (App _ f a) args = go f (a :: args)
+  go _ args = args
+
+decreasingIn : Context -> Bool -> Value -> Result (Maybe Term)
+decreasingIn _ False _ = pure Nothing
+decreasingIn ctx True v = do
+  let about = Eval.second ctx (Eval.second ctx (Eval.second ctx v))
+  variant <- quoted ctx True (Eval.first ctx about)
+  pure (Just variant)
+
+type Names = { trusted : String, called : String -> String }
+
+theirs : Names -> String -> Term -> Bool
+theirs names x t = case headOf t of
+  Const y _ -> y == "\(names.trusted).\(x)"
+  _ -> False
+
+type Link = { definition : String, recursive : Bool, alone : Bool }
+
+linksOf : Names -> OrdMap.OrdMap String Global -> Term -> Result (List Link)
+linksOf names globals library = case argumentsOf library of
+  [] ->
+    if theirs names "standalone" library then pure []
+    else case library of
+      Const x _ -> case OrdMap.lookup x globals of
+        Just (Defined _ _ _ u _) -> linksOf names globals u
+        _ -> refuse "a library \(names.called x) that is not defined"
+      _ -> refuse strange
+  [_, _, earlier, _, linked] ->
+    if theirs names "link" library
+    then do
+      others <- linksOf names globals earlier
+      case (linked, argumentsOf linked) of
+        (Const x _, _) -> pure ({ definition = x, recursive = False, alone = False } :: others)
+        (_, [_, _, _, _, Const x _]) -> do
+          require (theirs names "brought" linked) unnamed
+          pure ({ definition = x, recursive = False, alone = True } :: others)
+        _ -> refuse unnamed
+    else if theirs names "link-recursive" library
+    then do
+      others <- linksOf names globals earlier
+      case linked of
+        Const x _ -> pure ({ definition = x, recursive = True, alone = False } :: others)
+        _ -> refuse unnamed
+    else refuse strange
+  _ -> refuse strange
+  where
+  strange, unnamed : String
+  strange = "a library that is not made of link and standalone"
+  unnamed = "a function linked without its name"
+
+calleesOf : Names -> Context -> List Link -> Result (List Callee)
+calleesOf _ _ [] = pure []
+calleesOf names ctx (link :: earlier) = do
+  others <- calleesOf names ctx earlier
+  let x = names.called link.definition
+  let v = Eval.eval ctx empty (Const link.definition [])
+  program <- quoted ctx True (Eval.first ctx v)
+  decreasing <- decreasingIn ctx link.recursive v
+  f <-
+    within
+      x
+      (functionOf (if link.alone then [] else others) decreasing x program)
+  pure (calleeOf f :: others)
+
+definitionIn : Elab.State -> String -> Result (String, Global)
+definitionIn state name = case Elab.meaningsIn state name of
+  [x] -> case OrdMap.lookup x state.globals of
+    Just g -> pure (x, g)
+    Nothing -> refuse "no definition named \(name)"
+  [] -> refuse "no definition named \(name)"
+  _ -> refuse "\(name) is more than one definition"
+
+namesFor : Elab.State -> String -> Names
+namesFor state trusted = { trusted = trusted, called = Elab.calledIn state }
+
+linkedWith : Elab.State -> String -> String -> Result (List String)
+linkedWith state trusted name = do
+  (_, found) <- definitionIn state name
+  let names = namesFor state trusted
+  case found of
+    Defined _ _ a _ _ ->
+      if theirs names "Verified" a || theirs names "Recursive" a
+      then case libraryOf a of
+        Just library -> do
+          links <- linksOf names state.globals library
+          pure (List.map (\(l : Link) -> names.called l.definition) links)
+        Nothing -> pure []
+      else pure []
+    _ -> pure []
+
+output : Elab.State -> String -> Bool -> String -> Target -> Result (List Written)
+output state trusted provenOnly name target = do
+  (_, found) <- definitionIn state name
+  let names = namesFor state trusted
+  case found of
+    Defined _ _ a u v -> do
+      let ctx = { emptyContext | globals = state.globals }
+      let recursive = theirs names "Recursive" a
+      let proven = theirs names "Verified" a || recursive
+      require
+          (proven || not provenOnly)
+          "\(name) is not proven; an output says \"unproven\": true to have it so"
+      let program : Value = if proven then Eval.first ctx (force v) else force v
+      let standing : Standing =
+        if proven
+        then Proven
+            (List.map
+               names.called
+               (assumptions state.globals (App Explicit a u)))
+        else Unproven
+      library <- case (proven, libraryOf a) of
+        (True, Just l) -> do
+          links <- linksOf names state.globals l
+          calleesOf names ctx links
+        _ -> pure []
+      normal <- quoted ctx True program
+      decreasing <- decreasingIn ctx (proven && recursive) (force v)
+      f <- within name (functionOf library decreasing name normal)
+      require
+          (List.all
+             (\x -> List.length (String.split "*/" x) == 1)
+             (assumedBy standing))
+          "a postulate whose name would end a comment"
+      within name (files target f (commentary name standing))
+    _ -> refuse "\(name) is no definition"
+
+together : List Written -> Result (List Written)
+together files = go files []
+  where
+  sameFile : Written -> Written -> Bool
+  sameFile a b = Path.lower a.path == Path.lower b.path
+  go : List Written -> List Written -> Result (List Written)
+  go [] kept = pure (List.reverse kept)
+  go (f :: rest) kept = case List.find
+      (sameFile f)
+      kept of
+    Nothing -> go rest (f :: kept)
+    Just k -> do
+      require
+          (k.path == f.path && k.contents == f.contents)
+          "two outputs that would both be written to \(f.path)"
+      go rest kept

@@ -1,0 +1,52 @@
+data Pair (A B : Type 0) : Type 0 where
+  both : (a : A) (b : B) → Pair A B
+
+postulate A : Type 0
+postulate B : A → Type 0
+postulate a : A
+postulate b : B a
+postulate p : a ≡ a
+postulate f : A → A
+postulate ◌+◌ : A → A → A
+postulate ◌*◌ : A → A → A
+postulate ◌-◌ : A → A → A
+postulate ◌∷◌ : A → A → A
+postulate -◌ : A → A
+postulate if◌then◌else◌ : A → A → A → A
+postulate ⟦◌⟧ : A → A
+postulate ◌⊎◌ : Type 0 → Type 0 → Type 0
+
+left ◌+◌ ◌-◌
+left ◌*◌ stronger than ◌+◌
+right ◌∷◌ weaker than ◌+◌
+none if◌then◌else◌ weaker than ◌+◌
+
+normal a + a * a - a
+normal (a + a) * a
+normal a - (a - a)
+normal a ∷ a + a ∷ a
+normal (a ∷ a) ∷ a
+normal (a * a) ∷ a
+normal f (a + a) + f a
+normal (- a) + a
+normal - (a + a)
+normal if a then a ∷ a else a + a
+normal (if a then a else a) + a
+normal ⟦ a + a ⟧ * a
+normal ◌+◌ a
+normal f a ≡ a + a
+normal (A → A) → A → A
+normal A × A → A ⊎ A
+normal (A ⊎ A) ⊎ A
+normal (x : A) → B x
+normal {x : A} → B x → A
+normal (x : A) × B x × A
+normal ((x : A) × B x) × A
+normal λ (x : A) (g : A → A) → g (g x)
+normal ((λ i → p (~ i)) : a ≡ a)
+normal ((λ i j → p (i ∧ (~ j ∨ i))) : PathP (λ i → p i ≡ p i) (λ j → a) (λ j → a))
+normal ((a , b) : (x : A) × B x)
+normal both {A} {a ≡ a} (a + a) p
+normal Pair A (a ≡ a)
+normal Type 0 → Type 1
+normal λ (x : A) → box {A} i of ── x

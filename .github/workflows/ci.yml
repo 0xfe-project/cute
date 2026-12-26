@@ -1,0 +1,114 @@
+# The checkers of C (CBMC, Frama-C) run here only: they are not needed to work on cute.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        suite:
+          - test/interval.hf test/kernel.hf test/levels.hf test/soundness.hf test/surface.hf
+          - test/coherence.hf
+          - test/fuzz.hf
+          - test/programs.hf
+          - test/outputs.hf
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/heff
+      - run: heff test ${{ matrix.suite }}
+
+  emit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/heff
+      - run: heff build
+      - run: .heff/bin/cute check $(find lib examples -name '*.ct')
+      - run: .heff/bin/cute fmt $(find lib examples test -name '*.ct')
+      - run: git diff --exit-code -- '*.ct'
+      - run: .heff/bin/cute emit examples/Info.ct
+      - run: .heff/bin/cute emit test/Emission/Info.ct
+      - uses: actions/upload-artifact@v7
+        with:
+          name: emitted
+          path: |
+            examples/heff
+            examples/c
+            test/Emission/heff
+            test/Emission/c
+
+  agda:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/heff
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq agda-bin
+      - run: heff build
+      - run: ci/agda.sh $(find lib -name '*.ct') test/Programs/Universes.ct
+
+  emitted-heff:
+    needs: emit
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/heff
+      - uses: actions/download-artifact@v8
+        with:
+          name: emitted
+      - run: cd examples/heff && heff test
+      - run: cd test/Emission/heff && heff test
+
+  emitted-c:
+    needs: emit
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: emitted
+      - run: ci/c.sh examples/c
+      - run: ci/c.sh test/Emission/c
+
+  cbmc:
+    needs: emit
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: emitted
+      - env:
+          VERSION: 6.11.0
+        run: |
+          curl -fsSLo "$RUNNER_TEMP/cbmc.deb" "https://github.com/diffblue/cbmc/releases/download/cbmc-$VERSION/ubuntu-24.04-cbmc-$VERSION-Linux.deb"
+          sudo apt-get update -qq && sudo apt-get install -y -qq "$RUNNER_TEMP/cbmc.deb"
+      - run: ci/cbmc.sh examples/c/cbmc
+      - run: ci/cbmc.sh test/Emission/c/cbmc
+
+  frama-c:
+    needs: emit
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: emitted
+      - run: |
+          docker run --rm --user root --entrypoint sh -v "$PWD:/cute" -w /cute docker.io/framac/frama-c:32.1 -c '
+            set -eu
+            export PATH="$PATH:$(dirname "$(find / -path "*/bin/frama-c" 2>/dev/null | head -1)")"
+            ci/frama-c.sh examples/c/acsl
+            ci/frama-c.sh test/Emission/c/acsl'

@@ -1,0 +1,79 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Data.Int
+open import Cute.Data.Bool
+open import Cute.Data.Logic
+open import Cute.Data.Integer
+
+leNat-refl : (n : ℕ) → So (leNat n n)
+leNat-refl zero = star
+leNat-refl (suc n) = leNat-refl n
+
+leNat-trans : (a b c : ℕ) → So (leNat a b) → So (leNat b c) → So (leNat a c)
+leNat-trans zero b c p q = star
+leNat-trans (suc a) zero c p q = absurd p
+leNat-trans (suc a) (suc b) zero p q = absurd q
+leNat-trans (suc a) (suc b) (suc c) p q = leNat-trans a b c p q
+
+leNat-total : (a b : ℕ) → So (not (leNat a b)) → So (leNat b a)
+leNat-total zero b p = absurd p
+leNat-total (suc a) zero p = star
+leNat-total (suc a) (suc b) p = leNat-total a b p
+
+eqNat-refl : (n : ℕ) → So (eqNat n n)
+eqNat-refl zero = star
+eqNat-refl (suc n) = eqNat-refl n
+
+eqNat-path : (a b : ℕ) → So (eqNat a b) → a ≡ b
+eqNat-path zero zero p = refl
+eqNat-path zero (suc b) p = absurd p
+eqNat-path (suc a) zero p = absurd p
+eqNat-path (suc a) (suc b) p = ap suc (eqNat-path a b p)
+
+contradiction : (b : Bool) → So b → So (not b) → Empty
+contradiction true p q = q
+contradiction false p q = p
+
+le-refl : (a : ℤ) → Le a a
+le-refl (pos n) = leNat-refl n
+le-refl (negsuc n) = leNat-refl n
+
+le-trans : (a b c : ℤ) → Le a b → Le b c → Le a c
+le-trans (pos a) (pos b) (pos c) p q = leNat-trans a b c p q
+le-trans (pos a) (pos b) (negsuc c) p q = absurd q
+le-trans (pos a) (negsuc b) c p q = absurd p
+le-trans (negsuc a) (pos b) (pos c) p q = star
+le-trans (negsuc a) (pos b) (negsuc c) p q = absurd q
+le-trans (negsuc a) (negsuc b) (pos c) p q = star
+le-trans (negsuc a) (negsuc b) (negsuc c) p q = leNat-trans c b a q p
+
+le-total : (a b : ℤ) → So (not (le a b)) → Le b a
+le-total (pos a) (pos b) p = leNat-total a b p
+le-total (pos a) (negsuc b) p = star
+le-total (negsuc a) (pos b) p = absurd p
+le-total (negsuc a) (negsuc b) p = leNat-total b a p
+
+le-lt : (a b : ℤ) → Lt a b → Le a b
+le-lt a b = le-total b a
+
+so-not-not : (b : Bool) → So (not (not b)) → So b
+so-not-not true p = star
+so-not-not false p = absurd p
+
+not-lt : (a b : ℤ) → So (not (lt a b)) → Le b a
+not-lt a b = so-not-not (le b a)
+
+lt-le-trans : (a b c : ℤ) → Lt a b → Le b c → Lt a c
+lt-le-trans a b c p q <= match decide (le c a)
+  left r = absurd (contradiction (le b a) (le-trans b c a q r) p)
+  right r = r
+
+eq-refl : (a : ℤ) → So (eq a a)
+eq-refl (pos n) = eqNat-refl n
+eq-refl (negsuc n) = eqNat-refl n
+
+eq-path : (a b : ℤ) → So (eq a b) → a ≡ b
+eq-path (pos a) (pos b) p = ap pos (eqNat-path a b p)
+eq-path (pos a) (negsuc b) p = absurd p
+eq-path (negsuc a) (pos b) p = absurd p
+eq-path (negsuc a) (negsuc b) p = ap negsuc (eqNat-path a b p)

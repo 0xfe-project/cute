@@ -1,0 +1,109 @@
+module cute.manifest (Require, Replace, Package, read, isNewer)
+
+import cute.syntax.tree
+import cute.util.result
+import string as String
+
+type Require = { name : String, path : String, version : String }
+
+type Replace = { name : String, dir : String }
+
+type Package = { path : String, require : List Require, replace : List Replace }
+
+data Literal
+  = Text String
+  | Items (List Literal)
+  | Fields (List (String, Literal))
+
+all : {a b : Type} -> (a -> Result b) -> List a -> Result (List b)
+all _ [] = pure []
+all f (x :: xs) = do
+  y <- f x
+  ys <- all f xs
+  pure (y :: ys)
+
+separated : List Tree -> List (List Tree)
+separated ts = List.dropIf List.null (piecesAt (isLeaf ",") ts)
+
+mutual
+  literal : List Tree -> Result Literal
+  literal ts = case ts of
+    [Quoted _ text] -> pure (Text text)
+    [Group _ Square items] -> do
+      xs <- all literal (separated items)
+      pure (Items xs)
+    [Group _ Curly fields] -> do
+      xs <- all field (separated fields)
+      pure (Fields xs)
+    t :: _ -> refuse "line \(rowOf t): a string, [ … ] or { … } is wanted"
+    [] -> refuse "a value is wanted"
+
+  field : List Tree -> Result (String, Literal)
+  field ts = case ts of
+    Leaf _ name :: Leaf _ "=" :: value -> do
+      v <- literal value
+      pure (name, v)
+    t :: _ -> refuse "line \(rowOf t): NAME = VALUE is wanted"
+    [] -> refuse "NAME = VALUE is wanted"
+
+textAt : String -> List (String, Literal) -> Result String
+textAt name fields = case List.lookup name fields of
+  Just (Text text) -> pure text
+  _ -> refuse "\(name) = \"…\" is wanted"
+
+recordsAt : String -> List (String, Literal) -> Result (List (List (String, Literal)))
+recordsAt name fields = case List.lookup name fields of
+  Nothing -> pure []
+  Just (Items items) -> all record items
+  _ -> refuse "\(name) = [ … ] is wanted"
+  where
+  record : Literal -> Result (List (String, Literal))
+  record item = case item of
+    Fields fs -> pure fs
+    _ -> refuse "\(name) is a list of { … }"
+
+requireOf : List (String, Literal) -> Result Require
+requireOf fields = do
+  name <- textAt "name" fields
+  path <- textAt "path" fields
+  version <- textAt "version" fields
+  pure { name = name, path = path, version = version }
+
+replaceOf : List (String, Literal) -> Result Replace
+replaceOf fields = do
+  name <- textAt "name" fields
+  dir <- textAt "dir" fields
+  pure { name = name, dir = dir }
+
+read : String -> Result Package
+read text = do
+  ts <- trees text
+  lines <- blockOf ts
+  value <- case List.mapMaybe definition lines of
+    [value] -> literal value
+    _ -> refuse "one package = { … } is wanted"
+  case value of
+    Fields fields -> do
+      path <- textAt "module" fields
+      required <- recordsAt "require" fields
+      replaced <- recordsAt "replace" fields
+      require <- all requireOf required
+      replace <- all replaceOf replaced
+      pure { path = path, require = require, replace = replace }
+    _ -> refuse "package is a record { … }"
+  where
+  definition : List Tree -> Maybe (List Tree)
+  definition line = case line of
+    Leaf _ "package" :: Leaf _ "=" :: value -> Just value
+    _ -> Nothing
+
+orderOf : String -> (List Int, String)
+orderOf version = case String.cut "-" version of
+  Just (numbers, commit) -> (numbersOf numbers, commit)
+  Nothing -> (numbersOf version, "")
+  where
+  numbersOf : String -> List Int
+  numbersOf v = List.map (\n -> fromMaybe 0 (parseInt n)) (String.split "." v)
+
+isNewer : String -> String -> Bool
+isNewer a b = orderOf a > orderOf b

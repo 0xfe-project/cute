@@ -1,0 +1,1223 @@
+module test.fuzzgen
+  ( pick
+  , sub
+  , Held(..)
+  , genType
+  , genTerm
+  , close
+  , homed
+  , mutate
+  , render
+  , size
+  )
+
+import cute.elab.terms
+import cute.kernel.level
+import cute.kernel.syntax
+import string as String
+import test.terms
+
+data Held = Dim | El Term
+
+sub : Int -> Int -> Int
+sub s k =
+  let a =
+    (s * 6364136223846793005 + k * 1442695040888963407 + 1013904223)
+    % 2305843009213693951
+  in
+  2 * ((a / 7919 + a * 48271 + k) % 1152921504606846976) + s % 2
+
+pick : Int -> Int -> Int
+pick s n = (sub s 77 / 1024) % n
+
+wild : Int -> Int -> Bool
+wild s n = s % 2 == 1 && pick (sub s 999) n == 0
+
+choose : {a : Type} -> Int -> List a -> a -> a
+choose s xs d = fromMaybe d (List.index (pick s (max 1 (List.length xs))) xs)
+
+list : (Term -> String) -> List Term -> String
+list f ts = String.join " " (List.map f ts)
+
+render : Term -> String
+render t = case t of
+  Var i -> "#\(i)"
+  Const x k -> "\(x)\(at k)"
+  Meta m -> "?\(m)"
+  Univ l -> "U\(at [l])"
+  Pi _ a b -> "(Pi \(render a) \(render b))"
+  Lam _ b -> "(Lam \(render b))"
+  App _ a b -> "(\(render a) \(render b))"
+  Sigma _ a b -> "(Sigma \(render a) \(render b))"
+  Tuple a b -> "(Tuple \(render a) \(render b))"
+  Fst a -> "(Fst \(render a))"
+  Snd a -> "(Snd \(render a))"
+  PathP _ a u v -> "(PathP \(render a) \(render u) \(render v))"
+  PLam _ b -> "(PLam \(render b))"
+  PApp p u v r -> "(PApp \(render p) \(render u) \(render v) \(render r))"
+  DimZero -> "0"
+  DimOne -> "1"
+  DimMeet a b -> "(/\\ \(render a) \(render b))"
+  DimJoin a b -> "(\\/ \(render a) \(render b))"
+  DimNegate a -> "(~ \(render a))"
+  Transp _ a r u -> "(transp \(render a) \(render r) \(render u))"
+  HComp _ a bs u -> "(hcomp \(render a) [\(system bs)] \(render u))"
+  Glue _ a bs -> "(Glue \(render a) [\(system bs)])"
+  GlueElement a bs u -> "(glue \(render a) [\(system bs)] \(render u))"
+  Unglue a u -> "(unglue \(render a) \(render u))"
+  Data x k ps -> "(Data \(x)\(at k) \(list render ps))"
+  Con x k c ps args dims ->
+    "(Con \(x)\(at k).\(c) {\(list render ps)} \(list render args) @\(list render dims))"
+  Elim x k ps _ m bs u ->
+    "(Elim \(x)\(at k) {\(list render ps)} \(render m) [\(String.join "; " (List.map (\(c, xs, b) -> "\(c)/\(List.length xs) \(render b)") bs))] \(render u))"
+  Numeral _ n -> "\(n)"
+  Let _ a u b -> "(Let \(render a) \(render u) \(render b))"
+  where
+  at : List Level -> String
+  at ls = String.join "" (List.map (\l -> "^\(debug l)") ls)
+  system : List (Term, Term) -> String
+  system bs = String.join "; " (List.map (\(r, u) -> "\(render r) -> \(render u)") bs)
+
+size : Term -> Int
+size t = List.foldl (\n u -> n + size u) 1 (childrenOf t)
+
+same : Term -> Term -> Bool
+same a b = render a == render b
+
+nat, circleT, base_ : Term
+nat = Data "ℕ" [] []
+circleT = Data "S1" [] []
+base_ = con "S1" "base" [] []
+
+loopAt : Term -> Term
+loopAt r = con "S1" "loop" [] [r]
+
+tier : Term -> Level
+tier a = case a of
+  Data "Raise" [l, k] _ -> highest l k
+  Data _ [l] _ -> l
+  Univ l -> raised 1 l
+  Pi _ b c -> highest (tier b) (tier c)
+  Sigma _ b c -> highest (tier b) (tier c)
+  PathP _ b _ _ -> tier b
+  Elim _ _ _ _ (Univ l) _ _ -> l
+  Let _ _ _ b -> tier b
+  _ -> fixed 0
+
+ground : Term -> Term
+ground a = if tier a == fixed 0 then a else nat
+
+raisedTo : Level -> Term -> Term
+raisedTo k a = Data "Raise" [tier a, k] [a]
+
+raising : List Level -> Term -> Term -> Term
+raising ls a u = Con "Raise" ls "raise" [a] [u] []
+
+listOf, suspOf, truncOf, walkAt, teeAt, fullOf, leafAt : Term -> Term
+listOf a = Data "List" [tier a] [a]
+suspOf a = Data "Susp" [tier a] [a]
+truncOf a = Data "Trunc" [tier a] [a]
+walkAt b = Data "Walk" [] [b]
+teeAt b = Data "Tee" [] [b]
+fullOf a = Data "Full" [] [ground a]
+leafAt b = Con "Tee" [] "tip" [b] [Numeral "ℕ" 0] []
+
+ann : Term -> Term -> Term
+ann a u = Let x_ a u (Var 0)
+
+at0 : Term -> Term -> Term
+at0 r = instantiateWith r
+
+twisted : String -> Term -> Term
+twisted p r = PApp (Const p []) bool bool r
+
+cover : Term -> Term
+cover q = app (Const "cover" []) q
+
+glueNot : Term -> Term
+glueNot r =
+  Glue
+    (fixed 0)
+    bool
+    [ (DimNegate r, Tuple bool (Const "notE" []))
+    , (r, Tuple bool (app (Const "idEquiv" [fixed 0]) bool))
+    ]
+
+dimsOf : List Held -> List Int
+dimsOf g =
+  List.mapMaybe
+    (\(i, h) -> case h of
+     Dim -> Just i
+     El _ -> Nothing)
+    (List.indexed g)
+
+genDim : Int -> List Held -> Term
+genDim s g =
+  let ds = List.map (\i -> Var i) (dimsOf g) in
+  let one : Term = choose (sub s 1) ds DimZero in
+  let two : Term = choose (sub s 2) ds DimOne in
+  case pick s 12 of
+  0 -> DimZero
+  1 -> DimOne
+  2 -> DimNegate one
+  3 -> DimMeet one two
+  4 -> DimJoin one two
+  5 -> DimMeet one (DimNegate two)
+  6 -> DimNegate (DimJoin one (DimNegate two))
+  _ -> one
+
+replaceDim : Int -> (Term -> Term) -> Term -> Term
+replaceDim d f = substituteFrom (\n -> if n == d + 1 then f (Var n) else Var n) 0
+
+byDims : Int -> List Held -> Term -> (Term, Term)
+byDims s g ty = case dimsOf g of
+  [] -> (weaken 1 ty, genDim (sub s 1) g)
+  ds ->
+    let d : Int = choose (sub s 2) ds 0 in
+    case pick s 3 of
+    0 ->
+      ( replaceDim d (\v -> DimMeet v (Var 0)) (weaken 1 ty)
+      , DimNegate (Var d)
+      )
+    1 ->
+      ( replaceDim d (\v -> DimJoin v (DimNegate (Var 0))) (weaken 1 ty)
+      , Var d
+      )
+    _ -> (weaken 1 ty, genDim (sub s 1) g)
+
+lineByDims : Int -> List Held -> Term -> (Term, Term)
+lineByDims s g ty = case byDims s g ty of
+  (l, r) -> (l, if wild s 4 then genDim (sub s 8) g else r)
+
+genLoop : Int -> Int -> Term
+genLoop s n =
+  if n <= 0 then loopAt (Var 0)
+  else case pick s 8 of
+    0 -> base_
+    1 -> loopAt (DimNegate (Var 0))
+    2 -> loopAt (DimMeet (Var 0) (DimNegate (Var 0)))
+    3 -> loopAt (DimJoin (Var 0) (DimNegate (Var 0)))
+    4 ->
+      HComp
+        "k"
+        circleT
+        [ (DimNegate (Var 0), base_)
+        , (Var 0, weakenFrom 1 1 (genLoop (sub s 1) (n - 1)))
+        ]
+        (genLoop (sub s 2) (n - 1))
+    5 ->
+      HComp
+        "k"
+        circleT
+        [ (DimNegate (Var 0), genLoop' (sub s 1) (n - 1))
+        , (Var 0, genLoop' (sub s 1) (n - 1))
+        ]
+        base_
+    6 -> at0 (DimNegate (Var 0)) (weakenFrom 1 1 (genLoop (sub s 1) (n - 1)))
+    _ -> loopAt (Var 0)
+  where
+  genLoop' : Int -> Int -> Term
+  genLoop' r m = weakenFrom 1 1 (genLoop r m)
+
+lineTo : Int -> List Held -> Term -> Term
+lineTo s g ty = case ty of
+  Data "Bool" _ [] -> case pick s 6 of
+    0 -> bool
+    1 -> twisted "notPath" (Var 0)
+    2 -> twisted "notPath" (DimNegate (Var 0))
+    3 -> twisted "twice" (Var 0)
+    4 -> cover (weakenFrom (List.length g) 1 (genLoop (sub s 1) 2))
+    _ -> glueNot (Var 0)
+  Data x k [a] -> Data x k [lineTo (sub s 1) g a]
+  Pi x a b ->
+    if mentionsBelow 1 b then fst (lineByDims s g ty)
+    else Pi
+        x
+        (lineTo (sub s 1) g a)
+        (weaken 1 (lineTo (sub s 2) g (at0 DimZero b)))
+  Sigma x a b ->
+    if mentionsBelow 1 b then fst (lineByDims s g ty)
+    else Sigma
+        x
+        (lineTo (sub s 1) g a)
+        (weaken 1 (lineTo (sub s 2) g (at0 DimZero b)))
+  _ -> fst (lineByDims s g ty)
+
+uses : Int -> Term -> Bool
+uses d = occurs { nothing | variable = \k i -> i == k + d } 0
+
+pathBetween : Term -> Term -> Term -> Term
+pathBetween l u v = case v of
+  Transp x m DimZero w ->
+    if same m l && same w u
+    then PLam
+        "i"
+        (Transp
+           x
+           (at0
+              (DimMeet (Var 0) (Var 1))
+              (weakenFrom 2 1 l))
+           (DimNegate (Var 0))
+           (weaken 1 u))
+    else PLam "i" (weaken 1 u)
+  HComp x a bs w ->
+    if same w u && not (same v u)
+    then PLam
+        "i"
+        (HComp
+           x
+           (weaken 1 a)
+           ((DimNegate (Var 0), weaken 2 u)
+            :: List.map
+              (\(r, t) ->
+                 ( weaken 1 r
+                 , at0 (DimMeet (Var 0) (Var 1)) (weakenFrom 2 1 t)
+                 ))
+              bs)
+           (weaken 1 u))
+    else PLam "i" (weaken 1 u)
+  _ -> PLam "i" (weaken 1 u)
+
+canonical : Int -> List Held -> Term -> Term
+canonical s g ty = case ty of
+  Data "Bool" _ _ -> if pick s 2 == 0 then true else false
+  Data "ℕ" _ _ -> Numeral "ℕ" (pick s 5)
+  Data "S1" _ _ -> base_
+  Data "List" _ [a] -> Con "List" [tier a] "nil" [a] [] []
+  Data "Susp" _ [a] ->
+    Con
+      "Susp"
+      [tier a]
+      (if pick s 2 == 0 then "north" else "south")
+      [a]
+      []
+      []
+  Data "Trunc" _ [a] -> Con "Trunc" [tier a] "inc" [a] [canonical (sub s 1) g a] []
+  Data "Raise" ls [a] -> raising ls a (canonical (sub s 1) g a)
+  Univ _ -> if pick s 2 == 0 then bool else nat
+  Data "Walk" _ [b] -> Con "Walk" [] "start" [b] [] []
+  Data "Tee" _ [b] -> Con "Tee" [] "tip" [b] [Numeral "ℕ" (pick s 3)] []
+  Data "Full" _ [a] -> Con "Full" [] "leaf" [a] [canonical (sub s 1) g a] []
+  Pi _ a b -> lam (canonical (sub s 1) (El a :: g) b)
+  Sigma _ a b ->
+    let u = canonical (sub s 1) g a in
+    Tuple u (canonical (sub s 2) g (at0 (ann a u) b))
+  PathP _ l u v -> pathBetween l u v
+  Elim "Bool" k [] x m [(_, _, a), (_, _, b)] u ->
+    Elim
+      "Bool"
+      []
+      []
+      ["x"]
+      (Elim
+         "Bool"
+         k
+         []
+         x
+         (weakenFrom 1 1 m)
+         [("false", [], weaken 1 a), ("true", [], weaken 1 b)]
+         (Var 0))
+      [ ("false", [], canonical (sub s 1) g a)
+      , ("true", [], canonical (sub s 2) g b)
+      ]
+      u
+  _ -> case List.keepIf (\d -> uses d ty) (dimsOf g) of
+    [] -> if pick s 2 == 0 then true else false
+    ds ->
+      Transp
+        "j"
+        (substituteFrom
+           (\n -> if List.elem (n - 1) ds then DimMeet (Var n) (Var 0) else Var n)
+           0
+           (weaken 1 ty))
+        (List.foldl
+           (\r d -> DimMeet r (DimNegate (Var d)))
+           (DimNegate (choose 0 (List.map (\d -> Var d) ds) DimZero))
+           ds)
+        (if pick s 2 == 0 then true else false)
+
+variables : List Held -> Term -> List Term
+variables g ty =
+  List.mapMaybe
+    (\(i, h) -> case h of
+     El a -> if same (weaken (i + 1) a) ty then Just (Var i) else Nothing
+     Dim -> Nothing)
+    (List.indexed g)
+
+mutual
+  genType : Int -> Int -> List Held -> Term
+  genType s n g =
+    if n <= 0 then choose s [bool, nat, circleT, bool] bool
+    else case pick s 24 of
+      0 -> bool
+      1 -> nat
+      2 -> circleT
+      3 -> listOf (genType (sub s 1) (n - 1) g)
+      4 -> suspOf (genType (sub s 1) (n - 1) g)
+      5 -> truncOf (genType (sub s 1) (n - 1) g)
+      6 ->
+        let a = genType (sub s 1) (n - 1) g in
+        pi a (genType (sub s 2) (n - 1) (El a :: g))
+      7 ->
+        let a = genType (sub s 1) (n - 1) g in
+        Sigma x_ a (genType (sub s 2) (n - 1) (El a :: g))
+      8 -> twisted "notPath" (genDim (sub s 1) g)
+      9 -> glueNot (genDim (sub s 1) g)
+      10 -> twisted "twice" (genDim (sub s 1) g)
+      11 ->
+        cover
+          (at0
+             (genDim (sub s 1) g)
+             (weakenFrom (List.length g) 1 (genLoop (sub s 2) 2)))
+      12 ->
+        let a = genType (sub s 1) (n - 1) g in
+        let l = lineTo (sub s 2) g a in
+        let u = genTerm (sub s 3) (n - 1) g (at0 DimZero l) in
+        PathP "i" l u (Transp "i" l DimZero u)
+      13 ->
+        let a = genType (sub s 1) (n - 1) g in
+        let u = genTerm (sub s 3) (n - 1) g a in
+        PathP
+          "i"
+          (weaken 1 a)
+          u
+          (if wild s 3 then genTerm (sub s 4) (n - 1) g a else u)
+      14 ->
+        let a = genType (sub s 1) (n - 1) g in
+        let b = genType (sub s 2) (n - 1) g in
+        Elim
+          "Bool"
+          []
+          []
+          ["_"]
+          (Univ (tier a))
+          [("false", [], a), ("true", [], if tier b == tier a then b else a)]
+          (genTerm (sub s 3) (n - 1) g bool)
+      15 -> walkAt (genTerm (sub s 1) (n - 1) g bool)
+      16 -> teeAt (genTerm (sub s 1) (n - 1) g bool)
+      17 -> teeAt (genTerm (sub s 1) (n - 1) g bool)
+      18 -> fullOf (genType (sub s 1) (n - 1) g)
+      19 -> fullOf (genType (sub s 1) (n - 1) g)
+      20 -> higher (sub s 1) (genType (sub s 2) (n - 1) g)
+      21 -> higher (sub s 1) (genType (sub s 2) (n - 1) g)
+      22 -> Univ (fixed 0)
+      _ ->
+        let a = genType (sub s 1) (n - 1) g in
+        let c = composition (sub s 2) (n - 1) g a in
+        case c of
+        HComp k t bs u -> PathP "i" (weaken 1 a) u c
+        _ -> bool
+
+  higher : Int -> Term -> Term
+  higher s a = raisedTo (choose s [fixed 1, variable 0, raised 1 (variable 0), fixed 0] (fixed 1)) a
+
+  composition : Int -> Int -> List Held -> Term -> Term
+  composition s n g a =
+    if wild s 3 then loose s n g a
+    else case pick s 3 of
+      0 ->
+        let l = genTerm (sub s 1) n (Dim :: g) (weaken 1 a) in
+        HComp
+          "k"
+          a
+          (List.generate
+             (pick (sub s 2) 4)
+             (\k -> (genDim (sub s (10 + k)) g, l)))
+          (at0 DimZero l)
+      1 -> case dimsOf g of
+        [] -> HComp "k" a [] (genTerm (sub s 1) n g a)
+        ds ->
+          let d : Int = choose (sub s 3) ds 0 in
+          if uses d a then HComp "k" a [] (genTerm (sub s 1) n g a)
+          else let m = genTerm (sub s 1) n (Dim :: Dim :: g) (weaken 2 a) in
+               let base = at0 DimZero (at0 DimZero m) in
+               let left =
+                 replaceDim
+                   d
+                   (\_ -> DimZero)
+                   (at0 (Var 0) (at0 DimZero (weakenFrom 1 2 m)))
+               in
+               let right = replaceDim d (\_ -> DimOne) (at0 DimZero m) in
+               HComp "k" a [(DimNegate (Var d), left), (Var d, right)] base
+      _ ->
+        let l = genTerm (sub s 1) n (Dim :: g) (weaken 1 a) in
+        let d = genDim (sub s 2) g in
+        HComp "k" a [(DimNegate d, l), (d, l)] (at0 DimZero l)
+
+  loose : Int -> Int -> List Held -> Term -> Term
+  loose s n g a =
+    let line : Int -> Term = \k ->
+        genTerm
+          (sub s k)
+          (pick (sub s (k + 50)) (max 1 n))
+          (Dim :: g)
+          (weaken 1 a)
+    in
+    let l = line 1 in
+    HComp
+      "k"
+      a
+      ((genDim (sub s 11) g, l)
+       :: (genDim (sub s 12) g, weaken 1 (at0 DimZero l))
+       :: (if pick (sub s 15) 3 == 0
+           then [(genDim (sub s 13) g, line (2 + pick s 2))]
+           else []))
+      (at0 (if pick (sub s 14) 6 == 0 then DimOne else DimZero) l)
+
+  glued : Int -> Int -> List Held -> Term
+  glued s n g =
+    let r = genDim (sub s 1) g in
+    let q : Term = if pick (sub s 2) 3 == 0 then genDim (sub s 3) g else DimNegate r in
+    let e : Int -> Term = \k ->
+        if pick (sub s k) 2 == 0 then Const "notE" []
+        else app (Const "idEquiv" [fixed 0]) bool
+    in
+    let t : Term = Glue (fixed 0) bool [(q, Tuple bool (e 4)), (r, Tuple bool (e 5))] in
+    let b : Int -> Term = \k -> genTerm (sub s k) (pick (sub s (k + 1)) (max 1 n)) g bool in
+    Unglue t (GlueElement t [(q, b 10), (r, b 20)] (b 30))
+
+  genTerm : Int -> Int -> List Held -> Term -> Term
+  genTerm s n g ty =
+    let vs = variables g ty in
+    if wild (sub s 95) 12 && n > 0
+    then let b = genType (sub s 7) (n - 2) g in
+         Elim
+           "Trunc"
+           [tier b]
+           [b]
+           ["_"]
+           (weaken 1 ty)
+           [ ( "inc"
+             , ["a"]
+             , genTerm (sub s 1) (n - 1) (El b :: g) (weaken 1 ty)
+             )
+           , ( "squash"
+             , ["x", "y", "h", "k", "i"]
+             , if pick (sub s 3) 2 == 0 then Var (1 + pick (sub s 4) 2)
+             else HComp
+                 "j"
+                 (weaken 5 ty)
+                 [(DimNegate (Var 0), Var 3), (Var 0, Var (2 + pick s 2))]
+                 (Var (1 + pick (sub s 4) 2))
+             )
+           ]
+           (genTerm (sub s 2) (n - 1) g (truncOf b))
+    else if not (List.null vs) && pick (sub s 90) 3 == 0
+    then choose (sub s 91) vs true
+    else if n <= 0 then canonical s g ty
+    else case pick s 37 of
+      0 -> composition (sub s 1) (n - 1) g ty
+      1 -> composition (sub s 1) (n - 1) g ty
+      2 ->
+        let (l, r) = lineByDims (sub s 1) g ty in
+        Transp "i" l r (genTerm (sub s 2) (n - 1) g (at0 DimZero l))
+      3 -> along
+      4 -> along
+      5 -> along
+      6 ->
+        Elim
+          "Bool"
+          []
+          []
+          ["_"]
+          (weaken 1 ty)
+          [("false", [], self 1), ("true", [], self 2)]
+          (genTerm (sub s 3) (n - 1) g bool)
+      7 ->
+        Elim
+          "ℕ"
+          []
+          []
+          ["_"]
+          (weaken 1 ty)
+          [ ("zero", [], self 1)
+          , ( "suc"
+            , ["n", "h"]
+            , genTerm
+              (sub s 2)
+              (n - 1)
+              (El (weaken 1 ty) :: El nat :: g)
+              (weaken 2 ty)
+            )
+          ]
+          (genTerm (sub s 3) (n - 1) g nat)
+      8 ->
+        let l = genTerm (sub s 1) (n - 1) (Dim :: g) (weaken 1 ty) in
+        let side = weakenFrom 1 1 l in
+        Elim
+          "S1"
+          []
+          []
+          ["_"]
+          (weaken 1 ty)
+          [ ("base", [], at0 DimOne l)
+          , ( "loop"
+            , ["i"]
+            , if wild s 3 then l
+            else HComp
+                "k"
+                (weaken 1 ty)
+                [(DimNegate (Var 0), side), (Var 0, side)]
+                (weaken 1 (at0 DimZero l))
+            )
+          ]
+          (genTerm (sub s 3) (n - 1) g circleT)
+      9 ->
+        let a = genType (sub s 4) (n - 2) g in
+        let l = genTerm (sub s 1) (n - 1) (Dim :: g) (weaken 1 ty) in
+        Elim
+          "Susp"
+          [tier a]
+          [a]
+          ["_"]
+          (weaken 1 ty)
+          [ ("north", [], at0 DimZero l)
+          , ("south", [], if wild s 4 then self 7 else at0 DimOne l)
+          , ("merid", ["a", "i"], weakenFrom 1 1 l)
+          ]
+          (genTerm (sub s 3) (n - 1) g (suspOf a))
+      10 ->
+        let a = genType (sub s 4) (n - 2) g in
+        Elim
+          "List"
+          [tier a]
+          [a]
+          ["_"]
+          (weaken 1 ty)
+          [ ("nil", [], self 1)
+          , ( "cons"
+            , ["a", "as", "h"]
+            , genTerm
+              (sub s 2)
+              (n - 1)
+              (El (weaken 2 ty)
+               :: El (weaken 1 (listOf a))
+               :: El a
+               :: g)
+              (weaken 3 ty)
+            )
+          ]
+          (genTerm (sub s 3) (n - 1) g (listOf a))
+      11 ->
+        let a = genType (sub s 4) (n - 1) g in
+        Let
+          x_
+          a
+          (genTerm (sub s 1) (n - 1) g a)
+          (genTerm (sub s 2) (n - 1) (El a :: g) (weaken 1 ty))
+      12 ->
+        let a = genType (sub s 4) (n - 2) g in
+        app
+          (ann
+             (pi a (weaken 1 ty))
+             (lam (genTerm (sub s 2) (n - 1) (El a :: g) (weaken 1 ty))))
+          (genTerm (sub s 1) (n - 1) g a)
+      13 ->
+        let a = genType (sub s 4) (n - 2) g in
+        Snd
+          (ann
+             (Sigma x_ a (weaken 1 ty))
+             (genTerm (sub s 1) (n - 1) g (Sigma x_ a (weaken 1 ty))))
+      14 ->
+        let a = genType (sub s 4) (n - 2) g in
+        Fst
+          (ann
+             (Sigma x_ ty (weaken 1 a))
+             (genTerm (sub s 1) (n - 1) g (Sigma x_ ty (weaken 1 a))))
+      15 ->
+        let l = genTerm (sub s 1) (n - 1) (Dim :: g) (weaken 1 ty) in
+        let a = at0 DimZero l in
+        let b = at0 DimOne l in
+        PApp
+          (ann (PathP "i" (weaken 1 ty) a b) (PLam "i" l))
+          a
+          b
+          (genDim (sub s 2) g)
+      16 -> walked 1
+      17 -> walked 1
+      18 -> walked 0
+      25 -> teed
+      26 -> teed
+      27 -> teed
+      28 -> fulled
+      29 -> fulled
+      30 -> throughFunction
+      31 -> throughFunction
+      32 -> rebuilt
+      33 -> rebuilt
+      34 -> lowering
+      35 -> lowering
+      _ -> intro
+    where
+    self : Int -> Term
+    self k = genTerm (sub s k) (n - 1) g ty
+    lowering : Term
+    lowering = case higher (sub s 1) (genType (sub s 2) (n - 2) g) of
+      Data x ls [a] ->
+        Elim
+          x
+          ls
+          [a]
+          ["_"]
+          (weaken 1 ty)
+          [("raise", ["a"], genTerm (sub s 3) (n - 1) (El a :: g) (weaken 1 ty))]
+          (genTerm (sub s 4) (n - 1) g (Data x ls [a]))
+      _ -> self 1
+    walked : Int -> Term
+    walked indices =
+      let l = genTerm (sub s 1) (n - 1) (Dim :: g) (weaken 1 ty) in
+      let general = List.replicate indices "b" in
+      let hypotheses = List.replicate indices "h" in
+      let elements = 2 + 2 * indices in
+      let recursive = indices == 1 && pick (sub s 4) 3 == 0 in
+      let flipped : Term = if recursive then Var 0 else weaken elements (at0 DimZero l) in
+      let undone : Term =
+        if recursive then weaken (elements + 1) (at0 DimOne l)
+        else weakenFrom elements 1 l
+      in
+      Elim
+        "Walk"
+        []
+        [genTerm (sub s 2) (n - 1) g bool]
+        (general ++ ["_"])
+        (weaken (1 + indices) ty)
+        [ ("start", general, weaken indices (at0 DimOne l))
+        , ("flip", general ++ ["c", "w"] ++ hypotheses, flipped)
+        , ("undo", general ++ ["c", "w"] ++ hypotheses ++ ["i"], undone)
+        ]
+        (genTerm
+           (sub s 3)
+           (n - 1)
+           g
+           (walkAt (genTerm (sub s 2) (n - 1) g bool)))
+    throughFunction : Term
+    throughFunction =
+      let t = genTerm (sub s 1) (n - 1) g bool in
+      let l = genTerm (sub s 2) (n - 1) (Dim :: g) (weaken 1 ty) in
+      let motive = pi (walkAt (Var 1)) (weaken 3 ty) in
+      app
+        (Elim
+           "Walk"
+           []
+           [t]
+           ["b", "_"]
+           motive
+           [ ("start", ["b"], lam (weaken 2 (at0 DimOne l)))
+           , ("flip", ["b", "c", "w", "h"], lam (weaken 5 (at0 DimZero l)))
+           , ( "undo"
+             , ["b", "c", "w", "h", "i"]
+             , lam
+               (weaken 1 (weakenFrom 4 1 l))
+             )
+           ]
+           (genTerm (sub s 3) (n - 1) g (walkAt t)))
+        (genTerm (sub s 4) (n - 1) g (walkAt t))
+    teed : Term
+    teed =
+      let v = self 1 in
+      let at : Int -> Term = \k -> weaken k v in
+      let t = genTerm (sub s 2) (n - 1) g bool in
+      Elim
+        "Tee"
+        []
+        [t]
+        ["b", "_"]
+        (weaken 2 ty)
+        [ ("tip", ["b", "n"], at 2)
+        , ("node", ["b", "l", "r", "hl", "hr"], Var (pick (sub s 3) 2))
+        , ("both", ["b", "f", "h"], app (Var 0) (genTerm (sub s 4) 0 [] bool))
+        , ( "seam"
+          , ["b", "c", "d", "q", "p", "h", "i"]
+          , if pick (sub s 5) 4 == 0 then at 7
+          else PApp
+              (Var 1)
+              (at 7)
+              (at 7)
+              (choose
+                 (sub s 6)
+                 [Var 0, DimNegate (Var 0), DimMeet (Var 0) (DimNegate (Var 0))]
+                 (Var 0))
+          )
+        ]
+        (genTerm (sub s 7) (n - 1) g (teeAt t))
+    fulled : Term
+    fulled =
+      let a = ground (genType (sub s 1) (n - 2) g) in
+      Elim
+        "Full"
+        []
+        [a]
+        ["X", "_"]
+        (pi (pi (Var 1) (weaken 3 ty)) (weaken 3 ty))
+        [ ("leaf", ["X", "a"], lam (app (Var 0) (Var 1)))
+        , ( "node"
+          , ["X", "t", "h"]
+          , lam
+            (app
+               (Var 1)
+               (lam
+                  (app
+                     (Var 1)
+                     (if pick (sub s 5) 2 == 0 then Fst (Var 0)
+                      else Snd (Var 0)))))
+          )
+        ]
+        (genTerm (sub s 2) (n - 1) g (fullOf a))
+      |> \e -> app e (genTerm (sub s 3) (n - 1) g (pi a (weaken 1 ty)))
+    rebuilt : Term
+    rebuilt = case ty of
+      Data "Walk" _ [b] ->
+        Elim
+          "Walk"
+          []
+          [b]
+          ["b", "_"]
+          (walkAt (Var 1))
+          [ ("start", ["b"], Con "Walk" [] "start" [Var 0] [] [])
+          , ( "flip"
+            , ["b", "c", "w", "h"]
+            , Con
+              "Walk"
+              []
+              "flip"
+              [Var 3]
+              [Var 2, choose (sub s 5) [Var 0, Var 1] (Var 0)]
+              []
+            )
+          , ( "undo"
+            , ["b", "c", "w", "h", "i"]
+            , Con
+              "Walk"
+              []
+              "undo"
+              [Var 4]
+              [Var 3, choose (sub s 5) [Var 1, Var 2] (Var 1)]
+              [Var 0]
+            )
+          ]
+          (self 1)
+      Data "Tee" _ [b] ->
+        Elim
+          "Tee"
+          []
+          [b]
+          ["b", "_"]
+          (teeAt (Var 1))
+          [ ("tip", ["b", "n"], Con "Tee" [] "tip" [Var 1] [Var 0] [])
+          , ( "node"
+            , ["b", "l", "r", "hl", "hr"]
+            , Con
+              "Tee"
+              []
+              "node"
+              [Var 4]
+              [Var (choose (sub s 5) [1, 3] 1), Var (choose (sub s 6) [0, 2] 0)]
+              []
+            )
+          , ( "both"
+            , ["b", "f", "h"]
+            , Con "Tee" [] "both" [Var 2] [Var (pick (sub s 7) 2)] []
+            )
+          , ( "seam"
+            , ["b", "c", "d", "q", "p", "h", "i"]
+            , Con
+              "Tee"
+              []
+              "seam"
+              [Var 6]
+              [Var 5, Var 4, Var 3, Var (1 + pick (sub s 8) 2)]
+              [Var 0]
+            )
+          ]
+          (self 1)
+      Data "Full" _ [a] ->
+        app
+          (app
+             (app (app (Const "fullmap" []) a) a)
+             (genTerm (sub s 2) (n - 1) g (pi a (weaken 1 a))))
+          (self 1)
+      Data "ℕ" _ _ ->
+        let a = ground (genType (sub s 1) (n - 2) g) in
+        if pick (sub s 9) 3 == 0
+        then app
+            (app (Const "tsize" []) true)
+            (genTerm (sub s 3) (n - 1) g (teeAt true))
+        else app
+            (app
+               (app (Const "sum" []) a)
+               (genTerm (sub s 2) (n - 1) g (pi a nat)))
+            (genTerm (sub s 3) (n - 1) g (fullOf a))
+      _ -> self 1
+    along : Term
+    along =
+      let l = lineTo (sub s 1) g ty in
+      let r : Term = if same l (weaken 1 ty) || wild s 4 then genDim (sub s 5) g else DimZero in
+      Transp "i" l r (genTerm (sub s 2) (n - 1) g (at0 DimZero l))
+    intro : Term
+    intro = case ty of
+      Data "Bool" _ _ ->
+        if wild s 3 then glued s n g
+        else case pick (sub s 6) 8 of
+          0 -> app (Const "not" []) (self 1)
+          1 ->
+            app
+              (app (Const "leq" []) (genTerm (sub s 1) (n - 1) g nat))
+              (genTerm (sub s 2) (n - 1) g nat)
+          2 ->
+            let r = genDim (sub s 3) g in
+            Unglue (glueNot r) (genTerm (sub s 1) (n - 1) g (glueNot r))
+          3 ->
+            Transp
+              "i"
+              (cover (weakenFrom (List.length g) 1 (genLoop (sub s 1) 3)))
+              DimZero
+              (self 2)
+          _ -> canonical s g ty
+      Data "ℕ" _ _ -> case pick (sub s 6) 5 of
+        0 -> con "ℕ" "suc" [self 1] []
+        1 -> app (app (Const "ℕ.◌+◌" []) (self 1)) (self 2)
+        2 -> app (app (Const "slow" []) (self 1)) (self 2)
+        3 -> app (app (Const "ℕ.◌+◌" []) (Numeral "ℕ" 3)) (self 2)
+        _ -> canonical s g ty
+      Data "S1" _ _ -> case pick (sub s 6) 3 of
+        0 -> loopAt (genDim (sub s 1) g)
+        1 ->
+          at0
+            (genDim (sub s 1) g)
+            (weakenFrom (List.length g) 1 (genLoop (sub s 2) 2))
+        _ -> base_
+      Data "List" _ [a] ->
+        Con
+          "List"
+          [tier a]
+          "cons"
+          [a]
+          [genTerm (sub s 1) (n - 1) g a, self 2]
+          []
+      Data "Susp" _ [a] ->
+        Con
+          "Susp"
+          [tier a]
+          "merid"
+          [a]
+          [genTerm (sub s 1) (n - 1) g a]
+          [genDim (sub s 2) g]
+      Data "Walk" _ [b] ->
+        let c = genTerm (sub s 1) (n - 1) g bool in
+        let w = genTerm (sub s 2) (n - 1) g (walkAt c) in
+        case pick (sub s 6) 3 of
+        0 -> Con "Walk" [] "start" [b] [] []
+        1 -> Con "Walk" [] "flip" [b] [c, w] []
+        _ -> Con "Walk" [] "undo" [b] [c, w] [genDim (sub s 3) g]
+      Data "Full" _ [a] ->
+        if pick (sub s 6) 3 == 0
+        then Con "Full" [] "leaf" [a] [genTerm (sub s 1) (n - 1) g a] []
+        else Con
+            "Full"
+            []
+            "node"
+            [a]
+            [genTerm (sub s 1) (n - 1) g (fullOf (Sigma x_ a (weaken 1 a)))]
+            []
+      Data "Tee" _ [b] -> case pick (sub s 6) 4 of
+        0 -> Con "Tee" [] "tip" [b] [genTerm (sub s 1) (n - 1) g nat] []
+        1 ->
+          Con
+            "Tee"
+            []
+            "node"
+            [b]
+            [ genTerm (sub s 1) (n - 1) g (teeAt true)
+            , genTerm (sub s 2) (n - 1) g (teeAt false)
+            ]
+            []
+        2 ->
+          Con
+            "Tee"
+            []
+            "both"
+            [b]
+            [genTerm (sub s 1) (n - 1) g (pi bool (teeAt (Var 0)))]
+            []
+        _ ->
+          let c = genTerm (sub s 1) (n - 1) g bool in
+          let u : Term = PLam "i" (leafAt (weaken 1 c)) in
+          Con
+            "Tee"
+            []
+            "seam"
+            [b]
+            [c, c, PLam "i" (weaken 1 c), u]
+            [genDim (sub s 3) g]
+      Data "Trunc" _ [a] -> case pick (sub s 6) 3 of
+        0 ->
+          let b = genType (sub s 7) (n - 2) g in
+          Elim
+            "Trunc"
+            [tier b]
+            [b]
+            ["_"]
+            (weaken 1 ty)
+            [ ( "inc"
+              , ["a"]
+              , genTerm (sub s 1) (n - 1) (El b :: g) (weaken 1 ty)
+              )
+            , ( "squash"
+              , ["x", "y", "h", "k", "i"]
+              , Con "Trunc" [tier a] "squash" [weaken 5 a] [Var 2, Var 1] [Var 0]
+              )
+            ]
+            (genTerm (sub s 2) (n - 1) g (truncOf b))
+        1 -> Con "Trunc" [tier a] "squash" [a] [self 1, self 2] [genDim (sub s 3) g]
+        _ -> Con "Trunc" [tier a] "inc" [a] [genTerm (sub s 1) (n - 1) g a] []
+      Data "Raise" ls [a] -> raising ls a (genTerm (sub s 1) (n - 1) g a)
+      Univ _ -> ground (genType (sub s 1) (n - 1) g)
+      Pi _ a b -> lam (genTerm (sub s 1) (n - 1) (El a :: g) b)
+      Sigma _ a b ->
+        let u = genTerm (sub s 1) (n - 1) g a in
+        Tuple u (genTerm (sub s 2) (n - 1) g (at0 (ann a u) b))
+      PathP _ l u v -> case l of
+        Data "S1" _ _ ->
+          if same u base_ && same v base_
+          then PLam "i" (weakenFrom (List.length g) 1 (genLoop (sub s 1) 3))
+          else pathBetween l u v
+        _ -> pathBetween l u v
+      Elim "Bool" k [] x m [(_, _, a), (_, _, b)] u ->
+        Elim
+          "Bool"
+          []
+          []
+          ["x"]
+          (Elim
+             "Bool"
+             k
+             []
+             x
+             (weakenFrom 1 1 m)
+             [("false", [], weaken 1 a), ("true", [], weaken 1 b)]
+             (Var 0))
+          [ ("false", [], genTerm (sub s 1) (n - 1) g a)
+          , ("true", [], genTerm (sub s 2) (n - 1) g b)
+          ]
+          u
+      _ -> canonical s g ty
+
+close : List Held -> Term -> Term -> (Term, Term)
+close [] t ty = (t, ty)
+close (h :: g) t ty = case h of
+  Dim -> close g (PLam "i" t) (PathP "i" ty (at0 DimZero t) (at0 DimOne t))
+  El a -> close g (lam t) (pi a ty)
+
+inner : Int -> Term -> List (Int, Term)
+inner k t = case t of
+  Pi _ a b -> [(k, a), (k + 1, b)]
+  Lam _ b -> [(k + 1, b)]
+  Sigma _ a b -> [(k, a), (k + 1, b)]
+  PathP _ a u v -> [(k + 1, a), (k, u), (k, v)]
+  PLam _ b -> [(k + 1, b)]
+  Transp _ a r u -> [(k + 1, a), (k, r), (k, u)]
+  HComp _ a bs u ->
+    (k, a)
+    :: (k, u)
+    :: List.concatMap (\(r, w) -> [(k, r), (k + 1, w)]) bs
+  Elim _ _ ps names m bs u ->
+    (k + List.length names, m)
+    :: (k, u)
+    :: List.map (\p -> (k, p)) ps
+       ++ List.map (\(_, xs, b) -> (k + List.length xs, b)) bs
+  Let _ a u b -> [(k, a), (k, u), (k + 1, b)]
+  _ -> List.map (\u -> (k, u)) (childrenOf t)
+
+under : Int -> Term -> List (Int, Term)
+under k t = (k, t) :: List.concatMap (\(j, u) -> under j u) (inner k t)
+
+paired : List Term -> List (Term, Term)
+paired (r :: u :: rest) = (r, u) :: paired rest
+paired _ = []
+
+fromParts : Term -> List Term -> Term
+fromParts t us = case (t, us) of
+  (Pi x _ _, [a, b]) -> Pi x a b
+  (Lam x _, [b]) -> Lam x b
+  (App i _ _, [a, b]) -> App i a b
+  (Sigma x _ _, [a, b]) -> Sigma x a b
+  (Tuple _ _, [a, b]) -> Tuple a b
+  (Fst _, [a]) -> Fst a
+  (Snd _, [a]) -> Snd a
+  (PathP x _ _ _, [a, u, v]) -> PathP x a u v
+  (PLam x _, [b]) -> PLam x b
+  (PApp _ _ _ _, [p, u, v, r]) -> PApp p u v r
+  (DimMeet _ _, [a, b]) -> DimMeet a b
+  (DimJoin _ _, [a, b]) -> DimJoin a b
+  (DimNegate _, [a]) -> DimNegate a
+  (Transp x _ _ _, [a, r, u]) -> Transp x a r u
+  (HComp x _ _ _, a :: u :: bs) -> HComp x a (paired bs) u
+  (Glue l _ _, a :: bs) -> Glue l a (paired bs)
+  (GlueElement _ _ _, a :: u :: bs) -> GlueElement a (paired bs) u
+  (Unglue _ _, [a, u]) -> Unglue a u
+  (Data x k _, ps) -> Data x k ps
+  (Con x k c ps args _, all) ->
+    let (qs, rest) = List.split (List.length ps) all in
+    let (vs, rs) = List.split (List.length args) rest in
+    Con x k c qs vs rs
+  (Elim x k ps name _ bs _, m :: u :: rest) ->
+    let (qs, es) = List.split (List.length ps) rest in
+    Elim
+      x
+      k
+      qs
+      name
+      m
+      (List.zipWith (\(c, xs, _) e -> (c, xs, e)) bs es)
+      u
+  (Let x _ _ _, [a, u, b]) -> Let x a u b
+  _ -> t
+
+homed : (String -> String) -> Term -> Term
+homed home t = case fromParts t (List.map (\(_, u) -> homed home u) (inner 0 t)) of
+  Const x k -> Const (home x) k
+  Data x k ps -> Data (home x) k ps
+  Con x k c ps args dims -> Con (home x) k c ps args dims
+  Elim x k ps names m bs u -> Elim (home x) k ps names m bs u
+  Numeral x n -> Numeral (home x) n
+  u -> u
+
+mutual
+  walk : Int -> (Int -> Term -> Term) -> Int -> Int -> Term -> (Term, Int)
+  walk target f k n u =
+    if n == target then (f k u, n + size u)
+    else if n > target || n + size u <= target then (u, n + size u)
+    else (fromParts u (walkAll target f (n + 1) (inner k u)), n + size u)
+
+  walkAll : Int
+          -> (Int -> Term -> Term)
+          -> Int
+          -> List (Int, Term)
+          -> List Term
+  walkAll _ _ _ [] = []
+  walkAll target f n ((k, u) :: rest) = case walk target f k n u of
+    (v, m) -> v :: walkAll target f m rest
+
+rewriteAt : Int -> (Int -> Term -> Term) -> Term -> Term
+rewriteAt target f t = fst (walk target f 0 0 t)
+
+mutate : Int -> Term -> Term
+mutate s t = let n = size t in rewriteAt (pick (sub s 1) n) (\k u -> changed k u) t
+  where
+  escapesBelow : Int -> Term -> Bool
+  escapesBelow m u = mentionsBelow m u
+  donors : Int -> List Term
+  donors k =
+    List.mapMaybe
+      (\(j, u) ->
+         if j == k then Just u
+         else if j < k then Just (weaken (k - j) u)
+         else if escapesBelow (j - k) u then Nothing
+         else Just (weaken (k - j) u))
+      (under 0 t)
+  donor : Int -> Int -> Term -> Term
+  donor r k u = choose (sub s r) (donors k) u
+  moved : List Level -> List Level
+  moved ls = List.map (raised (pick (sub s 4) 3 - 1)) ls
+  tweaked : Int -> Term -> Term
+  tweaked k u = case u of
+    Var i ->
+      if pick (sub s 4) 2 == 0 then Var (max 0 (i + pick (sub s 5) 3 - 1))
+      else DimNegate u
+    DimZero -> DimOne
+    DimOne -> DimZero
+    DimMeet a b -> choose (sub s 4) [DimJoin a b, a, b, DimMeet a (DimNegate b)] a
+    DimJoin a b -> choose (sub s 4) [DimMeet a b, a, b, DimJoin a (DimNegate b)] a
+    DimNegate a -> a
+    Const x k -> Const x (moved k)
+    Univ l -> Univ (raised (pick (sub s 4) 3 - 1) l)
+    Data x k ps -> Data x (moved k) ps
+    Con x k c ps args dims -> case (x, pick (sub s 4) 4) of
+      ("Bool", _) -> Con x k (if c == "true" then "false" else "true") ps args dims
+      ("Susp", 0) -> Con x k (if c == "north" then "south" else "north") ps [] []
+      (_, 1) -> Con x (List.map (raised 1) k) c ps args dims
+      (_, 2) -> Con x k c ps (List.reverse args) dims
+      _ -> Con x k c ps args (List.reverse dims)
+    Numeral d m -> Numeral d (m + 1)
+    Tuple a b -> if pick (sub s 4) 2 == 0 then Tuple b a else Tuple a (donor 6 k b)
+    Transp x a r v -> case pick (sub s 4) 5 of
+      0 -> Transp x a DimOne v
+      1 -> Transp x a (DimNegate r) v
+      2 -> v
+      3 -> Transp x (weaken 1 (at0 DimZero a)) r v
+      _ -> Transp x (at0 (DimNegate (Var 0)) (weakenFrom 1 1 a)) r v
+    HComp x a bs v -> case pick (sub s 4) 6 of
+      0 -> HComp x a (List.drop 1 bs) v
+      1 -> HComp x a (List.reverse bs) v
+      2 -> v
+      3 ->
+        HComp
+          x
+          a
+          (List.zipWith (\(r, _) (_, w) -> (r, w)) bs (List.reverse bs))
+          v
+      4 -> HComp x a (List.map (\(r, w) -> (DimNegate r, w)) bs) v
+      _ ->
+        HComp
+          x
+          a
+          (List.map (\(r, w) -> (r, weaken 1 (at0 DimZero w))) bs)
+          v
+    Glue l a bs -> case pick (sub s 4) 4 of
+      0 -> Glue l a (List.drop 1 bs)
+      1 -> Glue l a (List.zipWith (\(r, _) (_, w) -> (r, w)) bs (List.reverse bs))
+      2 -> a
+      _ -> Glue l a (List.map (\(r, w) -> (DimNegate r, w)) bs)
+    GlueElement a bs v -> case pick (sub s 4) 4 of
+      0 -> GlueElement a (List.drop 1 bs) v
+      1 ->
+        GlueElement
+          a
+          (List.zipWith (\(r, _) (_, w) -> (r, w)) bs (List.reverse bs))
+          v
+      2 -> v
+      _ -> GlueElement a (List.map (\(r, w) -> (r, donor 7 k w)) bs) v
+    Unglue a v -> if pick (sub s 4) 2 == 0 then v else Unglue (donor 6 k a) v
+    Elim x j ps m p bs v -> case pick (sub s 4) 5 of
+      0 -> v
+      1 -> Elim x (List.map (raised 1) j) ps m p bs v
+      2 ->
+        Elim
+          x
+          j
+          ps
+          m
+          p
+          (List.zipWith
+             (\(c, xs, _) (_, ys, b) -> (c, xs, if List.length xs == List.length ys then b else b))
+             bs
+             (List.reverse bs))
+          v
+      3 ->
+        Elim
+          x
+          j
+          ps
+          m
+          p
+          (List.map
+             (\(c, xs, b) -> (c, xs, donor (20 + String.length c) (k + List.length xs) b))
+             bs)
+          v
+      _ -> Elim x j (List.map (\q -> donor 8 k q) ps) m p bs v
+    PathP x a v w -> case pick (sub s 4) 3 of
+      0 -> PathP x a w v
+      1 -> PathP x a v v
+      _ -> PathP x (at0 (DimNegate (Var 0)) (weakenFrom 1 1 a)) v w
+    PApp p a b r -> case pick (sub s 4) 3 of
+      0 -> PApp p b a r
+      1 -> PApp p a b (DimNegate r)
+      _ -> PApp (donor 6 k p) a b r
+    Fst a -> Snd a
+    Snd a -> Fst a
+    App i a b -> App i a (donor 6 k b)
+    _ -> donor 3 k u
+  changed : Int -> Term -> Term
+  changed k u = case pick (sub s 2) 4 of
+    0 -> donor 3 k u
+    _ -> tweaked k u

@@ -1,0 +1,77 @@
+module cute.syntax.namespace
+  ( qualified
+  , memberOf
+  , isQualified
+  , meaning
+  , shortest
+  , Choice(..)
+  , Importing
+  , plainly
+  , covers
+  , seenThrough
+  )
+
+import string as String
+
+data Choice = Everything | Only (List String) | Except (List String)
+
+type Importing =
+  { from : String
+  , called : String
+  , opened : Bool
+  , public : Bool
+  , choice : Choice
+  , renamed : List (String, String)
+  }
+
+plainly : String -> Importing
+plainly name =
+  { from = name
+  , called = name
+  , opened = False
+  , public = False
+  , choice = Everything
+  , renamed = []
+  }
+
+qualified : String -> String -> String
+qualified "" x = x
+qualified space x = "\(space).\(x)"
+
+isQualified : String -> Bool
+isQualified x = case String.cut "." x of
+  Just (space, member) -> space /= "" && member /= "" && not (String.contains "◌" space)
+  Nothing -> False
+
+memberOf : String -> String -> Maybe String
+memberOf "" x = if isQualified x then Nothing else Just x
+memberOf space x =
+  if String.startsWith (space ^ ".") x
+  then let rest = String.trimPrefix (space ^ ".") x in
+       if isQualified rest then Nothing else Just rest
+  else Nothing
+
+meaning : (String -> Bool) -> List String -> String -> String
+meaning exists spaces x =
+  fromMaybe
+    x
+    (List.find exists (List.map (\space -> qualified space x) spaces))
+
+shortest : (String -> Bool) -> List String -> String -> String
+shortest exists spaces x =
+  fromMaybe
+    x
+    (List.find
+       (\y -> meaning exists spaces y == x)
+       (List.mapMaybe (\space -> memberOf space x) spaces))
+
+covers : String -> String -> Bool
+covers x y = x == y || String.startsWith (x ^ ".") y
+
+seenThrough : Importing -> String -> Maybe String
+seenThrough i x = case List.find (\(old, _) -> covers old x) i.renamed of
+  Just (old, new) -> Just (new ^ String.trimPrefix old x)
+  Nothing -> case i.choice of
+    Everything -> Just x
+    Only names -> if List.any (\y -> covers y x) names then Just x else Nothing
+    Except names -> if List.any (\y -> covers y x) names then Nothing else Just x

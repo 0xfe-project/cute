@@ -1,0 +1,48 @@
+module cute.emit.configuration (Request, Configuration, configurationOf)
+
+import cute.emit.target
+import cute.project
+import cute.syntax.presyntax
+import cute.util.result
+
+type Request =
+  { definition : String
+  , target : Target
+  , directory : String
+  , provenOnly : Bool
+  }
+
+type Configuration = { from : String, trusted : String, requests : List Request }
+
+configurationOf : Source -> Result Configuration
+configurationOf s = do
+  let statements : List Statement = List.map (\(l : Located) -> l.statement) s.statements
+  trusted <- case List.concatMap trustedIn statements of
+    [name] -> pure name
+    [] ->
+      refuse
+        "\(s.path): trust Cute.Verify.Soundness is wanted, the module whose Verified is believed"
+    _ -> refuse "\(s.path): one trust is wanted"
+  let requests = List.concatMap requestsIn statements
+  require (not (List.null requests)) "\(s.path): no emit"
+  pure { from = s.path, trusted = trusted, requests = requests }
+  where
+  trustedIn : Statement -> List String
+  trustedIn st = case st of
+    Trust name -> [name]
+    _ -> []
+  requestsIn : Statement -> List Request
+  requestsIn st = case st of
+    Emit e ->
+      List.concatMap
+        (\x ->
+           List.map
+             (\(d : Destination) ->
+                { definition = x
+                , target = d.target
+                , directory = beside s.path d.directory
+                , provenOnly = e.provenOnly
+                })
+             e.destinations)
+        e.names
+    _ -> []

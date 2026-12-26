@@ -1,0 +1,183 @@
+open import Cute.Data.Nat
+open import Cute.Data.Int
+open import Cute.Data.Bool
+open import Cute.Data.Logic
+open import Cute.Data.Integer
+open import Cute.Data.Order
+open import Cute.Data.Division
+
+open ℤ
+
+chain (a b c : ℤ) (p : Le a b) (q : Lt b c) : Lt a c
+chain = linear p q
+
+shift (a b : ℤ) (p : Lt a b) : Le (a + pos 1) b
+shift = linear p
+
+doubled (a b : ℤ) (p : Le (a + a) (b + b)) : Le a b
+doubled = linear p
+
+weighted (a b c : ℤ) (p : Le (a + (a + b)) c) (q : Le (pos 3) b) (r : Le c (pos 9))
+  : Le a (pos 3)
+weighted = linear p q r
+
+antisymmetric (a b : ℤ) (p : Le a b) (q : Le b a) : a ≡ b
+antisymmetric = linear p q
+
+rearranged (a b c : ℤ) : a + b - c ≡ b + (a - c)
+rearranged = linear
+
+sizes (n : ℕ) (i : ℤ) (p : Lt i (pos 0)) : Lt i (pos n)
+sizes = linear p
+
+bounds (i n : ℤ) (p : Le (pos 0) i × Lt i n) (q : Le n (pos 100))
+  : Le (pos 0) (i + pos 1) × Le (i + pos 1) (pos 100)
+bounds = linear p q
+
+nonsense (A : Type 0) (a : ℤ) (p : Lt a a) : A
+nonsense = linear p
+
+negated (a b : ℤ) (p : So (not (lt a b))) : Le b a
+negated = linear p
+
+big (a : ℤ) (p : Le a (pos 9223372036854775806))
+  : Le (a + pos 1) (pos 9223372036854775807)
+big = linear p
+
+refuse
+  wrong (a b : ℤ) (p : Le a b) : Lt a b
+  wrong = linear p
+
+nothing-below-zero (a : ℤ) : (b : ℕ) → Lt a (pos b) → Le (pos 0) a → So (eqNat b b)
+nothing-below-zero zero below above = absurd (linear below above)
+nothing-below-zero (suc b) below above = eqNat-refl b
+
+doubling (a b : ℤ) (p : Le (pos 2 * a) (pos 2 * b)) : Le a b
+doubling = linear p
+
+tripled (a : ℤ) : pos 3 * a ≡ a + (a + a)
+tripled = linear
+
+negative (a b : ℤ) (p : Le a b) : Le (negsuc 1 * b) (negsuc 1 * a)
+negative = linear p
+
+from-the-right (a b : ℤ) (p : Lt a b)
+  : Le (a * pos 4 + pos 4) (b * pos 4)
+from-the-right = linear p
+
+nested (a b : ℤ)
+  : pos 2 * (a * negsuc 2 - b) ≡ negsuc 5 * a - (b + b)
+nested = linear
+
+wide (a : ℤ) (p : Le a (pos 1000000))
+  : Le (pos 1000000 * a) (pos 1000000 * a + pos 5)
+wide = linear p
+
+product (a b : ℤ) (p : Le (a * b) (pos 3)) : Lt (a * b) (pos 4)
+product = linear p
+
+refuse
+  swapped (a b : ℤ) (p : Le (a * b) (pos 3)) : Le (b * a) (pos 3)
+  swapped = linear p
+
+refuse
+  reversed (a b : ℤ) (p : Le a b) : Le (negsuc 1 * a) (negsuc 1 * b)
+  reversed = linear p
+
+parity (a b : ℤ) (p : a + a ≡ b + b + pos 1) : Empty
+parity = linear p
+
+rounding-down (a : ℤ) (p : Le (pos 2 * a) (pos 7)) : Le a (pos 3)
+rounding-down = linear p
+
+refuse
+  rounding-further (a : ℤ) (p : Le (pos 2 * a) (pos 7)) : Le a (pos 2)
+  rounding-further = linear p
+
+rounding-up (a : ℤ) (p : Lt (negsuc 6) (pos 3 * a)) : Lt (negsuc 2) a
+rounding-up = linear p
+
+between (a : ℤ) (p : Lt (pos 4) (pos 5 * a)) (q : Lt (pos 5 * a) (pos 10))
+  : a ≡ pos 1
+between = linear p q
+
+thirds (a b c : ℤ) (p : pos 3 * a ≡ pos 6 * b + pos 9 * c)
+  : a ≡ pos 2 * b + pos 3 * c
+thirds = linear p
+
+twice-rounded (a b : ℤ) (p : Le (pos 2 * a) (pos 2 * b + pos 1))
+  (q : Le (pos 3 * b) (pos 5))
+  : Le a (pos 1)
+twice-rounded = linear p q
+
+refuse
+  even-or-odd (a b : ℤ) (p : a + a ≡ b + b + pos 2) : Empty
+  even-or-odd = linear p
+
+from-scope (a b c : ℤ) (p : Le a b) (q : Lt b c) : Lt a c
+from-scope = linear
+
+from-both (a b c : ℤ) (p : Le a b) (q : Lt b c) : Lt a c
+from-both = linear q
+
+from-inside (a b : ℤ) (p : Type 0 × Le a b) : Le a (b + pos 1)
+from-inside = linear
+
+from-a-binder (a b : ℤ) : Le a b → So (not (eq b (pos 0))) → Le a (b + pos 1)
+from-a-binder = λ p q → linear
+
+refuse
+  nothing-in-scope (a b c : ℤ) (p : Le a b) (f : Le a b → Lt b c) : Lt a c
+  nothing-in-scope = linear
+
+counting (m n : ℕ) : Lt (pos m) (pos (n ℕ.+ suc m))
+counting = linear
+
+counted (m n : ℕ) (p : Le (pos (suc m)) (pos n)) : Lt (pos m) (pos n)
+counted = linear p
+
+doubles (m n : ℕ) : pos (2 ℕ.* m ℕ.+ n) ≡ pos n + pos m * pos 2
+doubles = linear
+
+halves (a : ℤ) (p : Le (pos 0) a)
+  : Le (pos 2 * quotient a (pos 2)) a
+    × Le a (pos 2 * quotient a (pos 2) + pos 1)
+halves = linear p
+
+middle (lo hi : ℤ) (p : Lt lo hi)
+  : Le lo (lo + quotient (hi - lo) (pos 2))
+    × Lt (lo + quotient (hi - lo) (pos 2)) hi
+middle = linear p
+
+whole (a : ℤ) : a ≡ pos 7 * quotient a (pos 7) + remainder a (pos 7)
+whole = linear
+
+small-remainder (a : ℤ) : Lt (remainder a (pos 10)) (pos 10)
+small-remainder = linear
+
+natural-remainder (a : ℤ) (p : Le (pos 0) a) : Le (pos 0) (remainder a (pos 10))
+natural-remainder = linear
+
+refuse
+  signed-remainder (a : ℤ) : Le (pos 0) (remainder a (pos 10))
+  signed-remainder = linear
+
+below-zero (a : ℤ) (p : Le a (pos 0)) : Le (quotient a (pos 3)) (pos 0)
+below-zero = linear
+
+exactly (a : ℤ) (p : a ≡ pos 17) : quotient a (pos 5) ≡ pos 3
+exactly = linear
+
+multiple (a b : ℤ) (p : a ≡ pos 4 * b) (q : Le (pos 0) b) : quotient a (pos 4) ≡ b
+multiple = linear
+
+within-another (a : ℤ) (p : Le (pos 0) a)
+  : Le (quotient (quotient a (pos 2)) (pos 2)) (quotient a (pos 2))
+within-another = linear
+
+of-naturals (n : ℕ) : Le (quotient (pos n) (pos 2)) (pos n)
+of-naturals = linear
+
+refuse
+  by-a-variable (a b : ℤ) (p : Le (pos 0) a) (q : Lt (pos 0) b) : Le (quotient a b) a
+  by-a-variable = linear

@@ -1,0 +1,71 @@
+open import Cute.Path
+
+fiber {A : Type ℓ} {B : Type ℓ'} (f : A → B) (y : B) : Type (ℓ ⊔ ℓ')
+fiber = (x : A) × f x ≡ y
+
+isEquiv {A : Type ℓ} {B : Type ℓ'} (f : A → B) : Type (ℓ ⊔ ℓ')
+isEquiv = (y : B) → isContr (fiber f y)
+
+Equiv (A : Type ℓ) (B : Type ℓ') : Type (ℓ ⊔ ℓ')
+Equiv = (f : A → B) × isEquiv f
+
+idEquiv (A : Type ℓ) : Equiv A A
+idEquiv = ((◌) , λ y → ((y , refl) , λ z i → (snd z (~ i) , λ j → snd z (~ i ∨ j))))
+
+ua {A B : Type ℓ} (e : Equiv A B) : A ≡ B
+ua i = Glue B [ i = 0 ↦ A , e | i = 1 ↦ B , idEquiv B ]
+
+uaBeta {A B : Type ℓ} (e : Equiv A B) (a : A) : transport (ua e) a ≡ fst e a
+uaBeta i = unglue (transp (λ j → ua e (~ i ∧ j)) i a)
+
+isoFill {A : Type ℓ} {B : Type ℓ'} (f : A → B) (g : B → A) (t : (a : A) → g (f a) ≡ a) {y : B} (x : A)
+  (p : f x ≡ y)
+  : g y ≡ x
+isoFill i <= box
+  i = 0 ↦ refl
+  i = 1 ↦ t x
+  ────────────
+  g (p (~ i))
+
+isoToIsEquiv {A : Type ℓ} {B : Type ℓ'} (f : A → B) (g : B → A) (s : (b : B) → f (g b) ≡ b)
+  (t : (a : A) → g (f a) ≡ a)
+  : isEquiv f
+isoToIsEquiv y =
+  let joined : (x0 x1 : A) (p0 : f x0 ≡ y) (p1 : f x1 ≡ y) → Path (fiber f y) (x0 , p0) (x1 , p1) =
+    λ x0 x1 p0 p1 →
+      let fill0 : PathP (λ i → _ ≡ _) _ _ =
+        λ i j → hfill (λ k → [ i = 0 ↦ g y | i = 1 ↦ t x0 k ]) (g (p0 (~ i))) j in
+      let fill1 : PathP (λ i → _ ≡ _) _ _ =
+        λ i j → hfill (λ k → [ i = 0 ↦ g y | i = 1 ↦ t x1 k ]) (g (p1 (~ i))) j in
+      let fill2 : PathP (λ i → _ ≡ _) _ _ =
+        λ i j → hfill (λ k → [ i = 0 ↦ fill0 k 1 | i = 1 ↦ fill1 k 1 ]) (g y) j in
+      let sq : PathP (λ i → _ ≡ _) _ _ =
+        λ i j →
+          box k of
+            i = 1 ↦ fill1 j (~ k)
+            i = 0 ↦ fill0 j (~ k)
+            j = 1 ↦ t (fill2 i 1) (~ k)
+            j = 0 ↦ g y
+            ───────────────────────────
+            fill2 i j in
+      λ i →
+        (fill2 i 1
+         , λ j →
+             box of
+               i = 1 ↦ s (p1 j)
+               i = 0 ↦ s (p0 j)
+               j = 0 ↦ s (f (fill2 i 1))
+               j = 1 ↦ s y
+               ─────────────────────────
+               f (sq i (~ j))) in
+  ((g y , s y) , λ z → joined (g y) (fst z) (s y) (snd z))
+
+isoToEquiv {A : Type ℓ} {B : Type ℓ'} (f : A → B) (g : B → A) (s : (b : B) → f (g b) ≡ b)
+  (t : (a : A) → g (f a) ≡ a)
+  : Equiv A B
+isoToEquiv = (f , isoToIsEquiv f g s t)
+
+isoToPath {A B : Type ℓ} (f : A → B) (g : B → A) (s : (b : B) → f (g b) ≡ b)
+  (t : (a : A) → g (f a) ≡ a)
+  : A ≡ B
+isoToPath = ua (isoToEquiv f g s t)

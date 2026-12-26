@@ -1,0 +1,211 @@
+module cute.kernel.conversion
+  ( folded
+  , convert
+  , sameSystem
+  , branchArguments
+  , motiveArguments
+  )
+
+import cute.kernel.eval
+import cute.kernel.interval
+import cute.kernel.syntax
+import cute.kernel.value
+import std.ordmap as OrdMap
+
+folded : Context -> Value -> Value
+folded ctx v = case v of
+  VLazy l -> folded ctx (force l)
+  VNeutral n _ -> if stale ctx n then resettled ctx (rebuilt ctx [] n) else v
+  _ -> whnf ctx v
+  where
+  resettled : Context -> Value -> Value
+  resettled c w = case w of
+    VNeutral _ _ -> w
+    _ -> folded c w
+
+unfolds : Context -> Value -> Bool
+unfolds ctx (VNeutral _ (Unfolds h _)) = ctx.visible h
+unfolds ctx (VNeutral _ (Calculates h _ _ _)) = ctx.visible h
+unfolds _ _ = False
+
+branchArguments : Context -> Eliminator -> String -> (Context, List Value)
+branchArguments ctx e x =
+  let c = constructorNamed ctx e.family x in
+  let arguments = argumentsFor ctx e x in
+  let elements =
+    List.length e.motiveNames
+    - 1
+    + List.length arguments
+    + List.length (List.keepIf recursive arguments)
+  in
+  let total = elements + List.length c.dimensions in
+  ( { ctx | level = ctx.level + total }
+  , List.generate
+    total
+    (\n ->
+       if n < elements
+       then VNeutral (NVar (ctx.level + n)) Rigid
+       else VDim (dimension (ctx.level + n)))
+  )
+  where
+  recursive : Argument -> Bool
+  recursive a = a.shape /= NonRecursive
+
+motiveArguments : Context -> Eliminator -> (Context, List Value)
+motiveArguments ctx e =
+  let count = List.length e.motiveNames in
+  ( { ctx | level = ctx.level + count }
+  , List.generate count (\n -> VNeutral (NVar (ctx.level + n)) Rigid)
+  )
+
+sameSystem : {a : Type}
+           -> Context
+           -> (Context -> a -> a -> Bool)
+           -> System a
+           -> System a
+           -> Bool
+sameSystem ctx same bs cs = covered same bs cs && covered (\_ _ _ -> True) cs bs
+  where
+  meets : (Context -> a -> a -> Bool) -> System a -> Face -> a -> Bool
+  meets match ys f x = case restrictFace ctx.faces f of
+    Nothing -> True
+    Just g ->
+      let c = under ctx g in
+      if consistent g
+      then case active c ys of
+        Total y -> match c x y
+        Partial _ -> False
+      else List.any
+          (\(h, _) -> maybe False (entails g) (restrictFace ctx.faces h))
+          ys
+  covered : (Context -> a -> a -> Bool) -> System a -> System a -> Bool
+  covered match xs ys = List.all (\(f, x) -> meets match ys f x) xs
+
+mutual
+  convert : Context -> Value -> Value -> Bool
+  convert ctx v w = compared ctx (folded ctx v) (folded ctx w)
+
+  compared : Context -> Value -> Value -> Bool
+  compared ctx v w = case v of
+    VNeutral n _ -> case w of
+      VNeutral m _ ->
+        if unfolds ctx v || unfolds ctx w
+        then convertNeutral { ctx | visible = \_ -> False } n m
+          || convertRigid ctx (whnf ctx v) (whnf ctx w)
+        else convertNeutral ctx n m
+      _ -> convertRigid ctx (whnf ctx v) w
+    _ -> convertRigid ctx v (whnf ctx w)
+
+  convertAll : Context -> List Value -> List Value -> Bool
+  convertAll _ [] [] = True
+  convertAll ctx (v :: vs) (w :: ws) = convert ctx v w && convertAll ctx vs ws
+  convertAll _ _ _ = False
+
+  convertClosure : Context -> Clo -> Clo -> Bool
+  convertClosure ctx b c =
+    let inner = extend ctx in
+    convert
+      inner
+      (instantiate b inner (fresh ctx))
+      (instantiate c inner (fresh ctx))
+
+  convertLine : Context -> Line -> Line -> Bool
+  convertLine ctx b c =
+    let inner = extend ctx in
+    convert inner (at b inner (freshDim ctx)) (at c inner (freshDim ctx))
+
+  convertSystem : Context -> System Line -> System Line -> Bool
+  convertSystem ctx bs cs = sameSystem ctx convertLine bs cs
+
+  convertRigid : Context -> Value -> Value -> Bool
+  convertRigid ctx (VUniv l) (VUniv k) = sameLevel ctx l k
+  convertRigid ctx (VPi x a b) (VPi y c d) = convert ctx a c && convertClosure ctx b d
+  convertRigid ctx (VSigma _ a b) (VSigma _ c d) = convert ctx a c && convertClosure ctx b d
+  convertRigid ctx (VPathP _ a u v) (VPathP _ b w z) =
+    convertLine ctx a b && convert ctx u w && convert ctx v z
+  convertRigid ctx (VDim r) (VDim s) = sameInterval (restrict ctx.faces r) (restrict ctx.faces s)
+  convertRigid ctx (VLam _ b) (VLam _ c) = convertClosure ctx b c
+  convertRigid ctx (VLam x b) w = convertClosure ctx b (\s c v -> apply c x.icit (act c s w) v)
+  convertRigid ctx v (VLam x c) = convertClosure ctx (\s d w -> apply d x.icit (act d s v) w) c
+  convertRigid ctx (VTuple a b) w = convert ctx a (first ctx w) && convert ctx b (second ctx w)
+  convertRigid ctx v (VTuple c d) = convert ctx (first ctx v) c && convert ctx (second ctx v) d
+  convertRigid ctx (VPLam _ b) w =
+    convertLine
+      ctx
+      b
+      (lineBy ctx (\c r -> pathApply c w (at b c zero) (at b c one) r))
+  convertRigid ctx v (VPLam _ b) =
+    convertLine
+      ctx
+      (lineBy ctx (\c r -> pathApply c v (at b c zero) (at b c one) r))
+      b
+  convertRigid ctx (VGlue l a bs) (VGlue k b cs) =
+    sameLevel ctx l k && convert ctx a b && sameSystem ctx convert bs cs
+  convertRigid ctx (VGlueElement t bs u) w = convertGlued ctx t (VGlueElement t bs u) w
+  convertRigid ctx v (VGlueElement t cs w) = convertGlued ctx t v (VGlueElement t cs w)
+  convertRigid ctx (VData x s ps) (VData y k qs) =
+    x == y && sameLevels ctx s k && convertAll ctx ps qs
+  convertRigid _ (VNumeral _ m) (VNumeral _ n) = m == n
+  convertRigid ctx (VNumeral d n) (VCon x s c ps vs rs) =
+    convertRigid ctx (expanded ctx (VNumeral d n)) (VCon x s c ps vs rs)
+  convertRigid ctx (VCon x s c ps vs rs) (VNumeral d n) =
+    convertRigid ctx (VCon x s c ps vs rs) (expanded ctx (VNumeral d n))
+  convertRigid ctx (VCon _ _ c _ vs rs) (VCon _ _ d _ ws ss) =
+    c == d && convertAll ctx vs ws && sameDimensions ctx rs ss
+  convertRigid ctx (VHComp _ bs u) (VHComp _ cs w) = convert ctx u w && convertSystem ctx bs cs
+  convertRigid ctx (VNeutral n _) (VNeutral m _) = convertNeutral ctx n m
+  convertRigid _ _ _ = False
+
+  sameDimensions : Context -> List Interval -> List Interval -> Bool
+  sameDimensions ctx rs ss =
+    List.all
+      (\(r, s) -> sameInterval (restrict ctx.faces r) (restrict ctx.faces s))
+      (List.zip rs ss)
+
+  convertGlued : Context -> Value -> Value -> Value -> Bool
+  convertGlued ctx t v w =
+    let glue = glueForm { ctx | visible = \_ -> True } t in
+    convert ctx (unglue ctx glue v) (unglue ctx glue w)
+    && (case glue of
+        VGlue _ _ es -> case active ctx es of
+          Partial fs -> List.all (\(f, _) -> convert (under ctx f) v w) (inhabited fs)
+          Total _ -> convert ctx v w
+        _ -> False)
+
+  convertNeutral : Context -> Neutral -> Neutral -> Bool
+  convertNeutral _ (NVar i) (NVar j) = i == j
+  convertNeutral ctx (NConst x s) (NConst y k) = x == y && sameLevels ctx s k
+  convertNeutral _ (NMeta m) (NMeta n) = m == n
+  convertNeutral ctx (NApp n _ v) (NApp m _ w) = convertNeutral ctx n m && convert ctx v w
+  convertNeutral ctx (NFst n) (NFst m) = convertNeutral ctx n m
+  convertNeutral ctx (NSnd n) (NSnd m) = convertNeutral ctx n m
+  convertNeutral ctx (NPApp n _ _ r) (NPApp m _ _ s) =
+    sameInterval (restrict ctx.faces r) (restrict ctx.faces s)
+    && convertNeutral ctx n m
+  convertNeutral ctx (NTransp _ a r u) (NTransp _ b s w) =
+    sameInterval (restrict ctx.faces r) (restrict ctx.faces s)
+    && convertLine ctx a b
+    && convert ctx u w
+  convertNeutral ctx (NHComp a bs u) (NHComp b cs w) =
+    convert ctx a b && convert ctx u w && convertSystem ctx bs cs
+  convertNeutral ctx (NUnglue _ n) (NUnglue _ m) = convertNeutral ctx n m
+  convertNeutral ctx (NElim e n) (NElim f m) =
+    e.family == f.family
+    && List.length e.motiveNames == List.length f.motiveNames
+    && convertNeutral ctx n m
+    && convertMotive ctx e f
+    && convertBranches ctx e e.branches f.branches
+  convertNeutral _ _ _ = False
+
+  convertMotive : Context -> Eliminator -> Eliminator -> Bool
+  convertMotive ctx e f =
+    let (inner, vs) = motiveArguments ctx e in
+    convert inner (e.motive [] inner vs) (f.motive [] inner vs)
+
+  convertBranches : Context -> Eliminator -> List Branch -> List Branch -> Bool
+  convertBranches ctx e ((c, _, b) :: bs) ((_, _, d) :: ds) =
+    let (inner, vs) = branchArguments ctx e c in
+    convert inner (b [] inner vs) (d [] inner vs)
+    && convertBranches ctx e bs ds
+  convertBranches _ _ [] [] = True
+  convertBranches _ _ _ _ = False

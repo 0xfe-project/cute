@@ -1,0 +1,35 @@
+open import Cute.Path
+open import Cute.Equiv
+
+data Bool : Type 0 where
+  false true : Bool
+
+data Empty : Type 0
+
+data Unit : Type 0 where
+  star : Unit
+
+not : Bool → Bool
+not false = true
+not true = false
+
+notnot : (b : Bool) → not (not b) ≡ b
+notnot false = refl
+notnot true = refl
+
+notPath : Bool ≡ Bool
+notPath = isoToPath not not notnot notnot
+
+absurd {A : Type ℓ} : Empty → A
+absurd ()
+
+distinguish : Bool → Type 0
+distinguish false = Empty
+distinguish true = Unit
+
+true-is-not-false : true ≡ false → Empty
+true-is-not-false p = transp (λ i → distinguish (p i)) 0 star
+
+and : Bool → Bool → Bool
+and false _ = false
+and true b = b

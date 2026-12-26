@@ -1,0 +1,101 @@
+open import Cute.Verify
+open import Cute.Path
+open import Cute.Data.Order
+open import Cute.Data.Linear
+
+open ℤ
+
+data FillVariable : Type 0 where
+  what count at : FillVariable
+
+data FillArray : Type 0 where
+  cells : FillArray
+
+fill-program : Function FillVariable FillArray
+fill-program =
+  function (declare what int64 ∷ declare count uint64 ∷ nil)
+    (declare cells int64 ∷ nil)
+    (declare at uint64 ∷ nil)
+    at
+    (relation equal (current count) (size cells))
+    (conjunction (relation equal (current at) (size cells))
+       (every (number (pos 0)) (size cells)
+          (relation equal (current-element cells (bound 0)) (current what))))
+    (sequence (assign at (literal uint64 (pos 0)))
+       (while (compare less uint64 (variable at) (variable count))
+          (conjunction (relation at-most (number (pos 0)) (current at))
+             (conjunction (relation at-most (current at) (size cells))
+                (every (number (pos 0)) (current at)
+                   (relation equal (current-element cells (bound 0)) (current what)))))
+          (arithmetic subtracting (size cells) (current at))
+          (sequence (store int64 cells (variable at) (variable what))
+             (assign at (binary adding uint64 (variable at) (literal uint64 (pos 1)))))))
+
+fill-names : Names FillVariable FillArray
+fill-names = ((λ x → match x of what ↦ 0 ; count ↦ 1 ; at ↦ 2) , λ a → 0)
+
+Filled (xs : Array) (n end : ℤ) : Type 0
+Filled = (k : ℤ) → Le (pos 0) k → Lt k end → So (eq (read xs k) n)
+
+either-is (b : Bool) (n x : ℤ) : (So (not b) → So (eq x n)) → So (eq (choose b n x) n)
+either-is other <= match b
+  true = eq-refl n
+  false = other star
+
+fills-one-more (xs : Array) (n i : ℤ) (below : Filled xs n i)
+  : Filled (written xs i n) n (i + pos 1)
+fills-one-more k p q =
+  either-is (eqNat (magnitude k) (magnitude i)) n (read xs k)
+    (λ apart →
+       match decide (lt k i) of
+         left early ↦ below k p early
+         right late ↦
+           let here : k ≡ i = linear q late in
+           absurd
+             (contradiction (eqNat (magnitude k) (magnitude i))
+                (subst (λ z → So (eqNat (magnitude k) (magnitude z))) here
+                   (eqNat-refl (magnitude k)))
+                apart))
+
+fill-meaningful : Meaningful fill-names fill-program
+fill-meaningful =
+  ((λ s typed arrays → (star , star))
+   , λ s t typed arrays before same →
+       ((star , star) , λ _ → (star , (star , λ k p q → ((star , linear p q) , star)))))
+
+fill : Verified standalone fill-names
+fill =
+  (fill-program
+   , (star
+      , (fill-meaningful
+         , λ s typed arrays before →
+             (star
+              , ((linear , (linear , λ k p q → linear p q))
+                 , λ t same now →
+                     let whole : pos (fst (snd t cells)) ≡ pos (fst (snd s cells)) =
+                       ap pos (fst (snd same cells)) in
+                     let counted : fst t count ≡ fst s count = fst same count star in
+                     let short = fst arrays in
+                     ((star , star)
+                      , ((λ more →
+                            let within-cells : Lt (fst t at) (pos (fst (snd t cells))) =
+                              linear more whole counted before in
+                            let start = fst now in
+                            (linear (fst (snd now))
+                             , (star
+                                , (star
+                                   , (linear start within-cells
+                                      , ((star
+                                          , (star
+                                             , (star
+                                                , linear start within-cells whole short)))
+                                         , ((linear start
+                                             , (linear within-cells
+                                                , fills-one-more (snd t cells) (fst t what)
+                                                    (fst t at)
+                                                    (snd (snd now))))
+                                            , linear)))))))
+                         , λ stop →
+                             let done : fst t at ≡ pos (fst (snd t cells)) =
+                               linear stop whole counted before (fst (snd now)) in
+                             (linear done , λ k p q → snd (snd now) k p (linear q done)))))))))

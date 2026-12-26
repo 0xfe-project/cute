@@ -1,0 +1,37 @@
+open import Cute.Verify
+open import Cute.Data.Linear
+
+data V : Type 0 where
+  r : V
+
+ns : Names V Empty
+ns = ((λ v → 0) , λ a → absurd a)
+
+the-one : Verified standalone ns
+the-one =
+  (function nil nil (declare r int32 ∷ nil) r always
+     (relation equal (current r) (number (pos 1)))
+     (assign r (literal int32 (pos 1)))
+   , (star
+      , (((λ s typed arrays → star) , λ s t typed arrays before same → (star , star))
+         , λ s i a q → (star , star))))
+
+lib-one : Checked
+lib-one = link standalone ns the-one
+
+caller : Verified lib-one ns
+caller =
+  (function nil nil (declare r int32 ∷ nil) r always always (call r 0 nil nil)
+   , (star
+      , (((λ s typed arrays → star) , λ s t typed arrays before same → star)
+         , λ s i a q → (star , (star , ((star , (star , star)) , λ r g → star))))))
+
+lib-two : Checked
+lib-two = link lib-one ns caller
+
+the_one : Verified lib-two ns
+the_one =
+  (function nil nil (declare r int32 ∷ nil) r always always (call r 0 nil nil)
+   , (star
+      , (((λ s typed arrays → star) , λ s t typed arrays before same → star)
+         , λ s i a q → (star , (star , ((star , (star , star)) , λ r g → star))))))

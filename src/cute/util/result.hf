@@ -1,0 +1,25 @@
+module cute.util.result
+
+type Result a = Either String a
+
+pure : {a : Type} -> a -> Result a
+pure x = Right x
+
+bind : {a b : Type} -> Result a -> (a -> Result b) -> Result b
+bind (Left e) _ = Left e
+bind (Right x) k = k x
+
+refuse : {a : Type} -> String -> Result a
+refuse why = Left why
+
+require : Bool -> String -> Result Unit
+require True _ = Right ()
+require False why = Left why
+
+within : {a : Type} -> String -> Result a -> Result a
+within _ (Right x) = Right x
+within place (Left e) = Left (place ^ ": " ^ e)
+
+each : {a : Type} -> (a -> Result Unit) -> List a -> Result Unit
+each _ [] = Right ()
+each f (x :: xs) = bind (f x) (\_ -> each f xs)

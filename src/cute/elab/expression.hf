@@ -1,0 +1,1253 @@
+module cute.elab.expression
+  ( check
+  , inferred
+  , typeOf
+  , levelMeant
+  , sidesUnder
+  , definedBy
+  , dimensionOf
+  )
+
+import cute.elab.clauses
+import cute.elab.linear
+import cute.elab.monad
+import cute.elab.scope
+import cute.elab.terms
+import cute.elab.unify
+import cute.kernel.check as Kernel
+import cute.kernel.conversion
+import cute.kernel.equivalence
+import cute.kernel.eval as Eval
+import cute.kernel.interval
+import cute.kernel.level
+import cute.kernel.syntax
+import cute.kernel.value
+import cute.syntax.namespace
+import cute.syntax.presyntax
+import std.ordmap as OrdMap
+import string as String
+
+stripped : Expression -> Expression
+stripped (At _ e) = stripped e
+stripped e = e
+
+spineHead : Expression -> Expression
+spineHead e = case e of
+  At _ f -> spineHead f
+  Application _ f _ -> spineHead f
+  _ -> e
+
+binderOf : Icit -> String -> Binder
+binderOf i x = { name = x, icit = i }
+
+dimensionOf : Scope -> Expression -> Elab Term
+dimensionOf s e = case e of
+  At row f -> located row (dimensionOf s f)
+  Digits 0 -> pure DimZero
+  Digits 1 -> pure DimOne
+  Name x -> case List.lookup x s.names of
+    Just h -> case h.entry of
+      Dimension -> pure (here s h)
+      Element _ -> fail "\(x) is an element, where a dimension is wanted"
+    Nothing -> fail "no dimension \(x)"
+  Meet a b -> do
+    r <- dimensionOf s a
+    t <- dimensionOf s b
+    pure (DimMeet r t)
+  Join a b -> do
+    r <- dimensionOf s a
+    t <- dimensionOf s b
+    pure (DimJoin r t)
+  Negated a -> do
+    r <- dimensionOf s a
+    pure (DimNegate r)
+  _ -> fail "a dimension is wanted"
+
+sidesUnder : {a b : Type}
+           -> Scope
+           -> (Scope -> a -> Elab b)
+           -> List (Expression, a)
+           -> Elab (List (Term, b))
+sidesUnder s side pieces = do
+  all <- traverse one pieces
+  pure (List.concat all)
+  where
+  one : (Expression, a) -> Elab (List (Term, b))
+  one (r, x) = do
+    t <- dimensionOf s r
+    phi <- evaluateDim s t
+    parts <-
+      traverse
+        (\f -> case underFace s f of
+         Nothing -> pure []
+         Just inner -> do
+           u <- side inner x
+           pure [(readFace s f, u)])
+        (solutions phi)
+    pure (List.concat parts)
+
+sidePairs : List Side -> List (Expression, Expression)
+sidePairs = List.map (\(MkSide r u) -> (r, u))
+
+type Owner = { family : Inductive, constructor : Constructor, levels : Maybe (List Level) }
+
+ownerOf : String -> Maybe Value -> Elab (Maybe Owner)
+ownerOf c expected = do
+  s <- look
+  case OrdMap.lookup c s.owners of
+    Nothing -> pure Nothing
+    Just families -> case expected of
+      Just (VData d ls _) -> if List.elem d families then found d (Just ls) else latest families
+      _ -> latest families
+  where
+  found : String -> Maybe (List Level) -> Elab (Maybe Owner)
+  found d ls = do
+    s <- look
+    case OrdMap.lookup d s.globals of
+      Just (Family i) -> case constructorOf c i of
+        Just con -> pure (Just { family = i, constructor = con, levels = ls })
+        Nothing -> pure Nothing
+      _ -> pure Nothing
+  latest : List String -> Elab (Maybe Owner)
+  latest [] = pure Nothing
+  latest (d :: _) = found d Nothing
+
+levelsFor : String -> Int -> Elab (List Level)
+levelsFor x count = do
+  s <- look
+  if s.current == Just x then pure (identity count) else newLevels count
+
+levelMeant : LevelSyntax -> Elab Level
+levelMeant l = case l of
+  LevelFixed n -> pure (fixed n)
+  LevelUnknown -> do
+    l <- newLevel
+    modify (\s -> { s | blanks = (s.row, l) :: s.blanks })
+    pure l
+  LevelRaised k n -> do
+    m <- levelMeant k
+    pure (raised n m)
+  LevelHighest a b -> do
+    m <- levelMeant a
+    n <- levelMeant b
+    pure (highest m n)
+  LevelNamed x -> do
+    s <- look
+    case List.indexOf x s.universes of
+      Just v -> pure (variable v)
+      Nothing ->
+        if s.binding
+        then do
+          modify (\t -> { t | universes = t.universes ++ [x] })
+          pure (variable (List.length s.universes))
+        else fail "the type of what is defined here has no level \(x)"
+
+constructorFunction : Inductive -> Constructor -> List Level -> (Term, Term)
+constructorFunction d c ls =
+  let parameterCount = List.length d.parameters in
+  let argumentCount = List.length c.arguments in
+  let dimensionCount = List.length c.dimensions in
+  let count = parameterCount + argumentCount in
+  let wholeAt : List Level -> Int -> List Term -> Term = \at_ n dims ->
+      let at : Int -> Term = \i -> Var (n + count - 1 - i) in
+      Con
+        d.name
+        at_
+        c.name
+        (List.generate parameterCount at)
+        (List.generate argumentCount (\i -> at (parameterCount + i)))
+        dims
+  in
+  let own = identity d.levels in
+  let family : Int -> Term = \n ->
+      Data
+        d.name
+        own
+        (List.generate parameterCount (\i -> Var (n + count - 1 - i)))
+  in
+  let dimsAt : Int -> List Term = \n -> List.generate n (\i -> Var (n - 1 - i)) in
+  let body =
+    List.foldr
+      (\x b -> PLam x b)
+      (wholeAt ls dimensionCount (dimsAt dimensionCount))
+      c.dimensions
+  in
+  let arguments = List.map (\(a : Argument) -> (a.binder, a.typ)) c.arguments in
+  let parameters =
+    List.map
+      (\(b : (Binder, Term)) -> (binderOf Implicit (fst b).name, snd b))
+      d.parameters
+  in
+  let telescope = parameters ++ arguments in
+  ( List.foldr (\(x, _) b -> Lam x b) body telescope
+  , List.foldr
+    (\(x, a) b -> Pi x a b)
+    (paths (wholeAt own) family dimsAt 0 c.dimensions)
+    telescope
+  )
+  where
+  corner : (Int -> List Term -> Term)
+         -> (Int -> List Term)
+         -> Int
+         -> List String
+         -> Term
+         -> Term
+  corner whole dimsAt n rest end =
+    let m = List.length rest in
+    List.foldr
+      (\x b -> PLam x b)
+      (whole (n + m) (List.map (weaken m) (dimsAt n) ++ [end] ++ dimsAt m))
+      rest
+  paths : (Int -> List Term -> Term)
+        -> (Int -> Term)
+        -> (Int -> List Term)
+        -> Int
+        -> List String
+        -> Term
+  paths _ family _ n [] = family n
+  paths whole family dimsAt n (x :: rest) =
+    PathP
+      x
+      (paths whole family dimsAt (n + 1) rest)
+      (corner whole dimsAt n rest DimZero)
+      (corner whole dimsAt n rest DimOne)
+
+familyFunction : Inductive -> List Level -> (Term, Term)
+familyFunction d ls =
+  let count = List.length d.parameters in
+  ( List.foldr
+    (\(x, _) b -> Lam x b)
+    (Data d.name ls (List.generate count (\i -> Var (count - 1 - i))))
+    d.parameters
+  , List.foldr (\(x, a) b -> Pi x a b) (Univ d.level) d.parameters
+  )
+
+type Evidence = { lower : Value, upper : Value, strict : Bool, proof : Term }
+
+type Fact = { sides : (Combination, Combination), proof : Term }
+
+called : String -> List Term -> Term
+called x args = List.foldl (\f a -> App Explicit f a) (Const x []) args
+
+star : Term
+star = Con "Cute.Data.Bool.Unit" [] "star" [] [] []
+
+integerTerm : Int -> Term
+integerTerm n =
+  if n >= 0 then Con "Cute.Data.Int.ℤ" [] "pos" [] [Numeral "Cute.Data.Nat.ℕ" n] []
+  else Con "Cute.Data.Int.ℤ" [] "negsuc" [] [Numeral "Cute.Data.Nat.ℕ" (-n - 1)] []
+
+listTerm : Term -> List Term -> Term
+listTerm a ts =
+  List.foldr
+    (\t rest -> Con "Cute.Data.Logic.List" [fixed 0] "◌∷◌" [a] [t, rest] [])
+    (Con "Cute.Data.Logic.List" [fixed 0] "nil" [a] [] [])
+    ts
+
+shapeTerm : Combination -> Term
+shapeTerm s = case s of
+  Atom k -> Con "Cute.Data.Linear.Linear" [] "atom" [] [Numeral "Cute.Data.Nat.ℕ" k] []
+  Constant n -> Con "Cute.Data.Linear.Linear" [] "constant" [] [integerTerm n] []
+  Sum a b -> Con "Cute.Data.Linear.Linear" [] "sum" [] [shapeTerm a, shapeTerm b] []
+  Opposite a -> Con "Cute.Data.Linear.Linear" [] "opposite" [] [shapeTerm a] []
+  Scaled k a -> Con "Cute.Data.Linear.Linear" [] "scaled" [] [integerTerm k, shapeTerm a] []
+  ScaledBy a k -> Con "Cute.Data.Linear.Linear" [] "scaled-by" [] [shapeTerm a, integerTerm k] []
+
+shapesOf : Context
+         -> List Value
+         -> List Evidence
+         -> (List Value, List (Combination, Combination))
+shapesOf _ atoms [] = (atoms, [])
+shapesOf ctx atoms (e :: rest) =
+  let (a, some_) = shapeIn ctx atoms e.lower in
+  let (b, more) = shapeIn ctx some_ e.upper in
+  let (all, others) = shapesOf ctx more rest in
+  (all, (if e.strict then Sum a (Constant 1) else a, b) :: others)
+
+isNatural : Context -> Value -> Bool
+isNatural ctx v = case Eval.whnf ctx v of
+  VCon "Cute.Data.Int.ℤ" _ "pos" _ _ _ -> True
+  _ -> False
+
+rowsFrom : List Value -> List Fact -> List Row
+rowsFrom atoms facts =
+  List.map
+    (\(n, f) -> rowOf (List.length atoms) (List.length facts) n (f : Fact).sides)
+    (List.indexed facts)
+
+naturals : Context -> Int -> List Value -> List Fact
+naturals ctx start atoms =
+  List.concatMap
+    (\(k, v) ->
+       if k >= start && isNatural ctx v
+       then [({ sides = (Constant 0, Atom k), proof = star } : Fact)]
+       else [])
+    (List.indexed atoms)
+
+joining : Context
+        -> List Value
+        -> List Fact
+        -> List Evidence
+        -> (List Value, List Fact)
+joining ctx before facts evidence =
+  let (atoms, stated) = shapesOf ctx before evidence in
+  let given : List Fact =
+    List.map
+      (\(sides, e) -> ({ sides = sides, proof = (e : Evidence).proof } : Fact))
+      (List.zip stated evidence)
+  in
+  (atoms, facts ++ given ++ naturals ctx (List.length before) atoms)
+
+factsTerm : List Fact -> Term
+factsTerm facts =
+  listTerm
+    (Const "Cute.Data.Linear.Fact" [])
+    (List.map
+       (\(f : Fact) ->
+          let (a, b) = f.sides in
+          Tuple (shapeTerm a) (shapeTerm b))
+       facts)
+
+proofsOf : List Fact -> Term
+proofsOf = List.foldr (\(f : Fact) rest -> Tuple f.proof rest) star
+
+weightsTerm : List Int -> Term
+weightsTerm ws = listTerm (Data "Cute.Data.Nat.ℕ" [] []) (List.map (Numeral "Cute.Data.Nat.ℕ") ws)
+
+mutual
+  used : Term -> List Fact -> Row -> List (Int, Fact)
+  used env facts r =
+    List.keepIf (\(w, _) -> w /= 0) (List.zip r.weights facts)
+    ++ List.map (\(w, c) -> (w, cutBy env facts c)) r.cuts
+
+  cutBy : Term -> List Fact -> Cut -> Fact
+  cutBy env facts cut =
+    let r = beforeCut cut in
+    let below = used env facts r in
+    let whole = rounded r in
+    let b =
+      List.foldl
+        (\sum_ (k, n) -> if n == 0 then sum_ else Sum sum_ (Scaled n (Atom k)))
+        (Constant whole.constant)
+        (List.indexed whole.factors)
+    in
+    { sides = (Constant 0, b)
+    , proof =
+        atMostBy
+          env
+          (List.map (\(_, f) -> f) below)
+          (Constant 0)
+          b
+          (divisorOf r.factors :: List.map (\(w, _) -> w) below)
+    }
+
+  atMostBy : Term
+           -> List Fact
+           -> Combination
+           -> Combination
+           -> List Int
+           -> Term
+  atMostBy env facts a b ws =
+    called
+      "Cute.Data.Linear.linear-le"
+      ([env, factsTerm facts]
+       ++ [shapeTerm a, shapeTerm b, weightsTerm ws, star, proofsOf facts])
+
+mutual
+  check : Scope -> Expression -> Value -> Elab Term
+  check s e expected = case e of
+    At row f -> located row (check s f expected)
+    Arithmetic hypotheses -> arithmetic s hypotheses expected
+    _ -> do
+      ty <- settled s expected
+      case ty of
+        VPi x a b ->
+          if x.icit == Implicit && not (hiddenAbstraction e)
+          then do
+            inner <- bindingUnnamed s x.name a
+            ctx <- context inner
+            t <- check inner e (Eval.instantiate b ctx (fresh s.kernel.ctx))
+            pure (Lam x t)
+          else checked s e expected ty
+        _ -> checked s e expected ty
+
+  bindingUnnamed : Scope -> String -> Value -> Elab Scope
+  bindingUnnamed s x a = do
+    inner <- binding s x a
+    pure { inner | names = s.names }
+
+  hiddenAbstraction : Expression -> Bool
+  hiddenAbstraction e = case e of
+    Abstraction Implicit _ _ _ -> True
+    _ -> False
+
+  checked : Scope -> Expression -> Value -> Value -> Elab Term
+  checked s e goal ty = case e of
+    Abstraction i x domain b -> abstraction s i x domain b ty
+    PairOf a b -> case ty of
+      VSigma _ c d -> do
+        u <- check s a c
+        v <- evaluate s u
+        ctx <- context s
+        w <- check s b (Eval.instantiate d ctx v)
+        pure (Tuple u w)
+      _ -> wrong s "a pair" ty
+    Local x annotation u b -> do
+      (inner, make) <- local s x annotation u
+      t <- check inner b goal
+      pure (make t)
+    Match u clauses -> do
+      (t, a) <- inferred s u
+      matching check s t a clauses goal
+    Unknown -> unknownOf s goal
+    Goal x -> do
+      t <- unknown s
+      shown <- display s goal
+      entries <- traverse (\(y, h) -> entryShown s y h) (List.reverse s.names)
+      modify
+          (\st ->
+             { st
+             | reports =
+                 { row = st.row
+                 , message = "?\(x)\n" ^ String.join "" entries ^ "  : " ^ shown
+                 }
+                 :: st.reports
+             })
+      pure t
+    Digits n -> case ty of
+      VData d _ _ -> do
+        ctx <- context s
+        if isNumeric (Eval.familyNamed ctx d) then pure (Numeral d n)
+        else failAbout d (\y -> "no numerals in \(y)")
+      _ -> wrong s "a numeral" ty
+    Composition x Nothing sides u -> do
+      a <- readIn s ty
+      composition s x a ty sides u
+    Filling x Nothing sides u r -> do
+      a <- readIn s ty
+      filling s x a ty sides u r
+    Glued sides u -> do
+      ctx <- context s
+      case Eval.glueForm ctx ty of
+        VGlue k b es -> do
+          a <- check s u b
+          base <- evaluate s a
+          pieces <-
+            sidesUnder
+              s
+              (\inner w -> do
+               t <- check inner w ty
+               v <- evaluate inner t
+               now <- context inner
+               unify now (Eval.unglue now (VGlue k b es) v) base
+               pure t)
+              (sidePairs sides)
+          t <- readIn s ty
+          pure (GlueElement t pieces a)
+        _ -> wrong s "an element of a glue type" ty
+    Framed frame u -> within frame (check s u goal)
+    _ -> do
+      (t, got) <- inferredAs s (Just ty) e
+      ctx <- context s
+      unify ctx got ty
+      pure t
+
+  entryShown : Scope -> String -> Held -> Elab String
+  entryShown s x h = case h.entry of
+    Dimension -> pure "  \(x) : dimension\n"
+    Element a -> do
+      shown <- display s a
+      pure "  \(x) : \(shown)\n"
+
+  wrong : {a : Type} -> Scope -> String -> Value -> Elab a
+  wrong s what ty = do
+    shown <- display s ty
+    fail "\(what) where an element of\n  \(shown)\nis wanted"
+
+  abstraction : Scope
+              -> Icit
+              -> String
+              -> Maybe Expression
+              -> Expression
+              -> Value
+              -> Elab Term
+  abstraction s i x domain b ty = case ty of
+    VPi y a c ->
+      if y.icit /= i then fail "an abstraction of another kind"
+      else do
+        case domain of
+          Nothing -> pure ()
+          Just d -> do
+            (t, _) <- typeOf s d
+            v <- evaluate s t
+            ctx <- context s
+            unify ctx v a
+        inner <- binding s x a
+        ctx <- context inner
+        t <- check inner b (Eval.instantiate c ctx (fresh s.kernel.ctx))
+        pure (Lam (binderOf i x) t)
+    VPathP _ a u v -> do
+      inner <- bindingDim s x
+      ctx <- context inner
+      t <- check inner b (Eval.at a ctx (freshDim s.kernel.ctx))
+      line <- evaluateLine s t
+      now <- context s
+      unify now (Eval.at line now zero) u
+      after <- context s
+      unify after (Eval.at line after one) v
+      pure (PLam x t)
+    _ -> do
+      ctx <- context s
+      if blocked ctx ty then functionOf ctx else wrong s "an abstraction" ty
+    where
+    functionOf : Context -> Elab Term
+    functionOf ctx = do
+      a <- case domain of
+        Nothing -> unknown s
+        Just d -> do
+          (t, _) <- typeOf s d
+          pure t
+      v <- evaluate s a
+      inner <- binding s x v
+      c <- unknown inner
+      f <- evaluate s (Pi (binderOf i x) a c)
+      now <- context s
+      unify now ty f
+      again <- settled s f
+      abstraction s i x Nothing b again
+
+  evaluateLine : Scope -> Term -> Elab Line
+  evaluateLine s t = pure (Eval.line s.kernel.env t)
+
+  local : Scope
+        -> String
+        -> Maybe Expression
+        -> Expression
+        -> Elab (Scope, Term -> Term)
+  local s x annotation u = do
+    (t, a) <- case annotation of
+      Nothing -> inferred s u
+      Just e -> do
+        (c, _) <- typeOf s e
+        v <- evaluate s c
+        w <- check s u v
+        pure (w, v)
+    c <- readIn s a
+    v <- evaluate s t
+    pure (defining s x v a, \b -> Let (explicit x) c t b)
+
+  typeOf : Scope -> Expression -> Elab (Term, Level)
+  typeOf s e = do
+    (t, a) <- inferred s e
+    ty <- settled s a
+    case ty of
+      VUniv l -> pure (t, l)
+      _ -> do
+        ctx <- context s
+        if blocked ctx ty
+        then do
+          l <- newLevel
+          unify ctx ty (VUniv l)
+          sorting s t (VUniv l)
+          pure (t, l)
+        else wrong s "a type" ty
+
+  levelIn : Scope -> Term -> Elab Level
+  levelIn s t = do
+    size <- universeOf s.kernel t
+    case size of
+      Just l -> pure l
+      Nothing -> do
+        l <- newLevel
+        sorting s t (VUniv l)
+        pure l
+
+  inferred : Scope -> Expression -> Elab (Term, Value)
+  inferred s e = inferredAs s Nothing e
+
+  inferredAs : Scope -> Maybe Value -> Expression -> Elab (Term, Value)
+  inferredAs s expected e = do
+    (t, a) <- infer s expected e
+    (u, b) <-
+      if hiddenAbstraction (stripped e) then pure (t, a)
+      else inserted s expected t a
+    w <- recursiveCall s u
+    pure (w, b)
+
+  inserted : Scope -> Maybe Value -> Term -> Value -> Elab (Term, Value)
+  inserted s expected t a = do
+    ty <- settled s a
+    case ty of
+      VPi x d b ->
+        if x.icit == Implicit
+        then do
+          m <- unknownOf s d
+          v <- evaluate s m
+          ctx <- context s
+          inserted s expected (applied Implicit t m) (Eval.instantiate b ctx v)
+        else pure (t, a)
+      _ -> pure (t, a)
+
+  infer : Scope -> Maybe Value -> Expression -> Elab (Term, Value)
+  infer s expected e = case e of
+    At row f -> located row (infer s expected f)
+    Name x -> named s expected x
+    Unknown -> do
+      a <- unknown s
+      t <- unknown s
+      v <- evaluate s a
+      pure (t, v)
+    Goal _ -> do
+      a <- unknown s
+      v <- evaluate s a
+      t <- check s e v
+      pure (t, v)
+    Digits _ -> fail "a numeral whose type is not known"
+    Universe written_ -> do
+      l <- levelMeant written_
+      pure (Univ l, VUniv (raised 1 l))
+    Function i x a b -> former s (binderOf i x) a b (\y c d -> Pi y c d)
+    Pairs x a b -> former s (explicit x) a b (\y c d -> Sigma y c d)
+    Abstraction i x (Just d) b -> do
+      (a, _) <- typeOf s d
+      v <- evaluate s a
+      inner <- binding s x v
+      (t, c) <- inferred inner b
+      cod <- readIn inner c
+      ty <- evaluate s (Pi (binderOf i x) a cod)
+      pure (Lam (binderOf i x) t, ty)
+    Abstraction _ _ Nothing _ -> fail "an abstraction whose type is not known"
+    Application i f u -> do
+      (g, a) <- infer s (if i == Implicit then Nothing else expected) f
+      application s i g a u
+    PairOf a b -> do
+      (t, c) <- inferred s a
+      (u, d) <- inferred s b
+      x <- readIn s c
+      y <- readIn s d
+      ty <- evaluate s (Sigma (explicit "_") x (weaken 1 y))
+      pure (Tuple t u, ty)
+    FirstOf u -> do
+      (t, a) <- inferred s u
+      (c, _) <- pairType s a
+      pure (firstOf t, c)
+    SecondOf u -> do
+      (t, a) <- inferred s u
+      (_, d) <- pairType s a
+      v <- evaluate s (firstOf t)
+      ctx <- context s
+      pure (secondOf t, Eval.instantiate d ctx v)
+    Path a b -> do
+      attempted <- attempt (inferred s a)
+      (t, u, c) <- case attempted of
+        Right (x, ty) -> do
+          y <- check s b ty
+          pure (x, y, ty)
+        Left why -> do
+          other <- attempt (inferred s b)
+          case other of
+            Right (y, ty) -> do
+              x <- check s a ty
+              pure (x, y, ty)
+            Left _ -> located why.row (fail why.message)
+      ty <- readIn s c
+      l <- levelIn s ty
+      pure (PathP "_" (weaken 1 ty) t u, VUniv l)
+    PathOver i a u v -> do
+      inner <- bindingDim s i
+      (t, l) <- typeOf inner a
+      line <- evaluateLine s t
+      ctx <- context s
+      x <- check s u (Eval.at line ctx zero)
+      now <- context s
+      y <- check s v (Eval.at line now one)
+      pure (PathP i t x y, VUniv l)
+    Transport i a r u -> do
+      inner <- bindingDim s i
+      (t, _) <- typeOf inner a
+      phi <- dimensionOf s r
+      line <- evaluateLine s t
+      ctx <- context s
+      x <- check s u (Eval.at line ctx zero)
+      now <- context s
+      pure (Transp i t phi x, Eval.at line now one)
+    Composition i (Just a) sides u -> do
+      (t, _) <- typeOf s a
+      v <- evaluate s t
+      w <- composition s i t v sides u
+      pure (w, v)
+    Composition i Nothing sides u -> do
+      (_, v) <- inferred s u
+      t <- readIn s v
+      w <- composition s i t v sides u
+      pure (w, v)
+    Heterogeneous i a sides u -> heterogeneous s i a sides u
+    Filling i (Just a) sides u r -> do
+      (t, _) <- typeOf s a
+      v <- evaluate s t
+      w <- filling s i t v sides u r
+      pure (w, v)
+    Filling i Nothing sides u r -> do
+      (_, v) <- inferred s u
+      t <- readIn s v
+      w <- filling s i t v sides u r
+      pure (w, v)
+    GlueType a pieces -> do
+      (t, l) <- typeOf s a
+      v <- evaluate s t
+      ps <-
+        sidesUnder
+          s
+          (\inner (b, f) -> do
+           (c, k) <- typeOf inner b
+           w <- evaluate inner c
+           ctx <- context inner
+           g <-
+             check
+               inner
+               f
+               (Eval.call
+                  ctx
+                  (Eval.call ctx (Eval.eval ctx empty equivalenceType) w)
+                  v)
+           pure (Tuple c g, k))
+          (List.map (\(r, b, f) -> (r, (b, f))) pieces)
+      let whole = List.foldl (\m (_, (_, k)) -> highest m k) l ps
+      each (\(_, (_, k)) -> unifyLevel k whole) ps
+      pure (Glue whole t (List.map (\(r, (w, _)) -> (r, w)) ps), VUniv whole)
+    Unglued u -> do
+      (t, a) <- inferred s u
+      ctx <- context s
+      case Eval.glueForm ctx a of
+        VGlue _ b es -> case active ctx es of
+          Total e -> do
+            piece <- readIn s e
+            pure (App Explicit (Fst (Snd piece)) t, b)
+          Partial _ -> do
+            g <- readIn s (Eval.exposed ctx a)
+            pure (Unglue g t, b)
+        _ -> wrong s "an element of a glue type" a
+    Local x annotation u b -> do
+      (inner, make) <- local s x annotation u
+      (t, a) <- inferred inner b
+      pure (make t, a)
+    Annotated u a -> do
+      (c, _) <- typeOf s a
+      v <- evaluate s c
+      t <- check s u v
+      pure (annotated c t, v)
+    Match _ _ -> fail "a match whose type is not known"
+    Framed frame u -> within frame (inferred s u)
+    Glued _ _ -> fail "a glue element whose type is not known"
+    Arithmetic _ -> fail "a proof by linear arithmetic of what is not known"
+    _ -> fail "a dimension where an element is wanted"
+
+  annotated : Term -> Term -> Term
+  annotated c t = case t of
+    Lam _ _ -> Let (explicit "it") c t (Var 0)
+    Tuple _ _ -> Let (explicit "it") c t (Var 0)
+    PLam _ _ -> Let (explicit "it") c t (Var 0)
+    _ -> t
+
+  former : Scope
+         -> Binder
+         -> Expression
+         -> Expression
+         -> (Binder -> Term -> Term -> Term)
+         -> Elab (Term, Value)
+  former s x a b make = do
+    (t, l) <- typeOf s a
+    v <- evaluate s t
+    inner <- binding s x.name v
+    (u, k) <- typeOf inner b
+    pure (make x t u, VUniv (highest l k))
+
+  pairType : Scope -> Value -> Elab (Value, Clo)
+  pairType s a = do
+    ty <- settled s a
+    case ty of
+      VSigma _ c d -> pure (c, d)
+      _ -> do
+        shown <- display s ty
+        fail "projecting from an element of\n  \(shown)"
+
+  named : Scope -> Maybe Value -> String -> Elab (Term, Value)
+  named s expected x = case List.lookup x s.names of
+    Just h -> case h.entry of
+      Element a -> pure (here s h, a)
+      Dimension -> fail "\(x) is a dimension, where an element is wanted"
+    Nothing -> do
+      st <- look
+      case meaningsIn st x of
+        [] -> constructed s expected x
+        [y] -> case s.recursive of
+          Just r ->
+            if r.name == y
+            then pure (Const y (identity (List.length st.universes)), r.typ)
+            else global s x y
+          Nothing -> global s x y
+        several -> ambiguous x several
+
+  closed : Context -> List Level -> Term -> Value
+  closed ctx ls a = Eval.eval ctx { values = [], levels = ls } a
+
+  global : Scope -> String -> String -> Elab (Term, Value)
+  global s said x = do
+    st <- look
+    ctx <- context s
+    case OrdMap.lookup x st.globals of
+      Just (Defined _ count a _ _) -> do
+        ls <- levelsFor x count
+        pure (Const x ls, closed ctx ls a)
+      Just (Assumed count a) -> do
+        ls <- levelsFor x count
+        pure (Const x ls, closed ctx ls a)
+      Just (Family d) -> do
+        ls <- levelsFor x d.levels
+        let (t, a) = familyFunction d ls
+        pure (t, closed ctx ls a)
+      Nothing -> fail "no name \(said)"
+
+  constructed : Scope -> Maybe Value -> String -> Elab (Term, Value)
+  constructed s expected x = do
+    ctx <- context s
+    found <- ownerOf x expected
+    case found of
+      Just owner -> do
+        let d = owner.family
+        ls <- maybe (levelsFor d.name d.levels) pure owner.levels
+        let (t, a) = constructorFunction d owner.constructor ls
+        constructorAt ctx d.name t (closed ctx ls a)
+      Nothing -> fail "no name \(x)"
+    where
+    applyAll : Context -> Term -> Value -> List Value -> Elab (Term, Value)
+    applyAll _ t a [] = pure (t, a)
+    applyAll ctx t a (p :: ps) = do
+      u <- readIn s p
+      case Eval.whnf ctx a of
+        VPi _ _ b -> applyAll ctx (applied Implicit t u) (Eval.instantiate b ctx p) ps
+        _ -> pure (t, a)
+    constructorAt : Context -> String -> Term -> Value -> Elab (Term, Value)
+    constructorAt ctx d t a = case expected of
+      Just (VData y _ ps) -> if y == d then applyAll ctx t a ps else pure (t, a)
+      _ -> pure (t, a)
+
+  application : Scope
+              -> Icit
+              -> Term
+              -> Value
+              -> Expression
+              -> Elab (Term, Value)
+  application s i f a u = do
+    ty <- settled s a
+    case ty of
+      VPi x c d ->
+        if x.icit == Implicit && i == Explicit
+        then do
+          m <- unknownOf s c
+          v <- evaluate s m
+          ctx <- context s
+          application s i (applied Implicit f m) (Eval.instantiate d ctx v) u
+        else if x.icit /= i
+        then fail "a hidden argument given to what takes none here"
+        else do
+          t <- check s u c
+          v <- evaluate s t
+          ctx <- context s
+          pure (applied i f t, Eval.instantiate d ctx v)
+      VPathP _ c x y -> do
+        r <- dimensionOf s u
+        j <- evaluateDim s r
+        l <- readIn s x
+        m <- readIn s y
+        ctx <- context s
+        pure (pathApplied f l m r, Eval.at c ctx j)
+      _ -> do
+        shown <- display s ty
+        fail "applying an element of\n  \(shown)"
+
+  side : Scope -> String -> Value -> Value -> Scope -> Expression -> Elab Term
+  side _ x ty base inner w = do
+    opened <- bindingDim inner x
+    t <- check opened w ty
+    line <- evaluateLine inner t
+    ctx <- context inner
+    unify ctx (Eval.at line ctx zero) base
+    pure t
+
+  composition : Scope
+              -> String
+              -> Term
+              -> Value
+              -> List Side
+              -> Expression
+              -> Elab Term
+  composition s x a ty sides u = do
+    t <- check s u ty
+    base <- evaluate s t
+    pieces <- sidesUnder s (side s x ty base) (sidePairs sides)
+    pure (HComp x a pieces t)
+
+  filling : Scope
+          -> String
+          -> Term
+          -> Value
+          -> List Side
+          -> Expression
+          -> Expression
+          -> Elab Term
+  filling s x a ty sides u r = do
+    t <- check s u ty
+    base <- evaluate s t
+    j <- dimensionOf s r
+    pieces <- sidesUnder s (side s x ty base) (sidePairs sides)
+    let shrunk : Term -> Term =
+      substituteFrom
+        (\n -> if n == 0 then DimMeet (Var 0) (weaken 1 j) else Var n)
+        0
+    end <- evaluateDim s (DimNegate j)
+    let ends = List.map (\f -> (readFace s f, weaken 1 t)) (solutions end)
+    pure (HComp x a (List.map (\(f, w) -> (f, shrunk w)) pieces ++ ends) t)
+
+  heterogeneous : Scope
+                -> String
+                -> Expression
+                -> List Side
+                -> Expression
+                -> Elab (Term, Value)
+  heterogeneous s x a sides u = do
+    inner <- bindingDim s x
+    (t, _) <- typeOf inner a
+    line <- evaluateLine s t
+    ctx <- context s
+    w <- check s u (Eval.at line ctx zero)
+    base <- evaluate s w
+    pieces <-
+      sidesUnder
+        s
+        (\under e -> do
+         opened <- bindingDim under x
+         now <- context opened
+         b <- check opened e (Eval.at line now (freshDim under.kernel.ctx))
+         sideLine <- evaluateLine under b
+         after <- context under
+         unify after (Eval.at sideLine after zero) base
+         pure b)
+        (sidePairs sides)
+    let rising =
+      substituteFrom
+        (\n -> if n == 0 then DimJoin (Var 0) (Var 1) else Var (n + 1))
+        0
+        t
+    let end = instantiateWith DimOne t
+    now <- context s
+    pure
+        ( HComp
+          x
+          end
+          (List.map (\(f, b) -> (f, Transp x rising (Var 0) b)) pieces)
+          (Transp x t DimZero w)
+        , Eval.at line now one
+        )
+
+  arithmetic : Scope -> List Expression -> Value -> Elab Term
+  arithmetic s hypotheses goal = do
+    wake
+    given <- traverse (\h -> inferred s h) hypotheses
+    facts <-
+      traverse
+        (\(t, a) -> factsOf (wrong s "a fact of linear arithmetic") s t a)
+        given
+    let listed = List.concat facts
+    orElse (provedBy s listed goal) (do
+      around <- factsInScope s
+      provedBy s (listed ++ around) goal)
+
+  factsInScope : Scope -> Elab (List Evidence)
+  factsInScope s = do
+    found <-
+      traverse
+        (\(i, e) -> case e of
+         Element a -> factsOf (\_ -> pure []) s (Var i) a
+         Dimension -> pure [])
+        (List.indexed s.kernel.entries)
+    pure (List.concat found)
+
+  factsOf : (Value -> Elab (List Evidence))
+          -> Scope
+          -> Term
+          -> Value
+          -> Elab (List Evidence)
+  factsOf otherwise_ s t a = do
+    ctx <- context s
+    case propositionOf ctx a of
+      Conjoined first rest -> do
+        some_ <- factsOf otherwise_ s (Fst t) first
+        v <- evaluate s (Fst t)
+        others <- factsOf otherwise_ s (Snd t) (Eval.instantiate rest ctx v)
+        pure (some_ ++ others)
+      Both c d -> do
+        x <- readIn s c
+        y <- readIn s d
+        let so : Value -> Value = \b ->
+            Eval.apply ctx Explicit (Eval.eval ctx empty (Const "Cute.Data.Logic.So" [])) b
+        some_ <- factsOf otherwise_ s (called "Cute.Data.Logic.and-left" [x, y, t]) (so c)
+        others <- factsOf otherwise_ s (called "Cute.Data.Logic.and-right" [x, y, t]) (so d)
+        pure (some_ ++ others)
+      Related r -> case r of
+        AtMost x y -> pure [{ lower = x, upper = y, strict = False, proof = t }]
+        Below x y -> do
+          a_ <- readIn s x
+          b_ <- readIn s y
+          pure
+              [ { lower = x
+                , upper = y
+                , strict = True
+                , proof = called "Cute.Data.Linear.lt-next" [a_, b_, t]
+                }
+              ]
+        NotBelow x y -> do
+          a_ <- readIn s x
+          b_ <- readIn s y
+          pure
+              [ { lower = y
+                , upper = x
+                , strict = False
+                , proof = called "Cute.Data.Order.not-lt" [a_, b_, t]
+                }
+              ]
+        Differs _ _ -> otherwise_ a
+        Equals x y -> twoWays s "Cute.Data.Linear.eq-le" "Cute.Data.Linear.eq-ge" x y t
+        SamePoint x y -> twoWays s "Cute.Data.Linear.path-le" "Cute.Data.Linear.path-ge" x y t
+      Trivial -> pure []
+      Absurd -> pure []
+      Opaque -> otherwise_ a
+
+  twoWays : Scope
+          -> String
+          -> String
+          -> Value
+          -> Value
+          -> Term
+          -> Elab (List Evidence)
+  twoWays s up down x y t = do
+    a <- readIn s x
+    b <- readIn s y
+    pure
+        [ { lower = x, upper = y, strict = False, proof = called up [a, b, t] }
+        , { lower = y
+          , upper = x
+          , strict = False
+          , proof = called down [a, b, t]
+          }
+        ]
+
+  provedBy : Scope -> List Evidence -> Value -> Elab Term
+  provedBy s facts goal = do
+    ctx <- context s
+    case propositionOf ctx goal of
+      Conjoined first rest -> do
+        t <- provedBy s facts first
+        v <- evaluate s t
+        u <- provedBy s facts (Eval.instantiate rest ctx v)
+        pure (Tuple t u)
+      Both c d -> do
+        x <- readIn s c
+        y <- readIn s d
+        let so : Value -> Value = \b ->
+            Eval.apply ctx Explicit (Eval.eval ctx empty (Const "Cute.Data.Logic.So" [])) b
+        t <- provedBy s facts (so c)
+        u <- provedBy s facts (so d)
+        pure (called "Cute.Data.Logic.so-and" [x, y, t, u])
+      Related r -> case r of
+        AtMost x y -> settledBy s facts x y False
+        Below x y -> settledBy s facts x y True
+        NotBelow x y -> do
+          t <- settledBy s facts y x False
+          a <- readIn s x
+          b <- readIn s y
+          pure (called "Cute.Data.Linear.le-not-lt" [a, b, t])
+        Equals x y -> bothWays s facts "Cute.Data.Linear.le-eq" x y
+        Differs x y -> do
+          a <- readIn s x
+          b <- readIn s y
+          orElse
+              (do
+               t <- settledBy s facts x y True
+               pure (called "Cute.Data.Linear.lt-differs" [a, b, t])) (do
+                t <- settledBy s facts y x True
+                pure (called "Cute.Data.Linear.gt-differs" [a, b, t]))
+        SamePoint x y -> bothWays s facts "Cute.Data.Linear.le-path" x y
+      Trivial -> pure star
+      Absurd -> contradiction s facts
+      Opaque -> do
+        t <- contradiction s facts
+        a <- readIn s goal
+        l <- levelIn s a
+        pure (App Explicit (App Implicit (Const "Cute.Data.Bool.absurd" [l]) a) t)
+
+  bothWays : Scope -> List Evidence -> String -> Value -> Value -> Elab Term
+  bothWays s facts lemma x y = do
+    t <- settledBy s facts x y False
+    u <- settledBy s facts y x False
+    a <- readIn s x
+    b <- readIn s y
+    pure (called lemma [a, b, t, u])
+
+  settledBy : Scope -> List Evidence -> Value -> Value -> Bool -> Elab Term
+  settledBy s evidence x y strict = do
+    ctx <- context s
+    let (a, first) = shapeIn ctx [] x
+    let (b, both) = shapeIn ctx first y
+    (atoms, facts) <- known s both evidence
+    settledFrom s atoms facts x y strict
+
+  settledFrom : Scope
+              -> List Value
+              -> List Fact
+              -> Value
+              -> Value
+              -> Bool
+              -> Elab Term
+  settledFrom s before facts x y strict = do
+    ctx <- context s
+    let (a, first) = shapeIn ctx before x
+    let (b, atoms) = shapeIn ctx first y
+    env <- environment s atoms
+    x_ <- readIn s x
+    y_ <- readIn s y
+    let later : Term -> Term = \t -> weaken 1 t
+    let denied : Fact =
+      if strict
+      then { sides = (b, a)
+           , proof = called "Cute.Data.Order.not-lt" [later x_, later y_, Var 0]
+           }
+      else { sides = (Sum b (Constant 1), a)
+           , proof = called "Cute.Data.Linear.lt-next" [later y_, later x_, Var 0]
+           }
+    case refutation (\r -> r) (rowsFrom atoms (denied :: facts)) of
+      Just r ->
+        pure
+          (if strict
+           then called
+               "Cute.Data.Linear.linear-lt"
+               ([env, factsTerm facts]
+                ++ [ shapeTerm a
+                   , shapeTerm b
+                   , weightsTerm r.weights
+                   , star
+                   , proofsOf facts
+                   ])
+           else atMostBy env facts a b r.weights)
+      Nothing -> do
+        let under : Fact -> Fact = \f -> { f | proof = later f.proof }
+        t <-
+          refuted
+            rounded
+            (later env)
+            atoms
+            (denied :: List.map under facts)
+        pure
+            (called
+               "Cute.Data.Linear.by-refutation"
+               [ called (if strict then "Cute.Data.Integer.lt" else "Cute.Data.Integer.le") [x_, y_]
+               , Lam (explicit "denied") t
+               ])
+
+  contradiction : Scope -> List Evidence -> Elab Term
+  contradiction s evidence = do
+    (atoms, facts) <- known s [] evidence
+    env <- environment s atoms
+    orElse
+        (refuted (\r -> r) env atoms facts)
+        (refuted rounded env atoms facts)
+
+  refuted : (Row -> Row) -> Term -> List Value -> List Fact -> Elab Term
+  refuted tightened env atoms facts = case refutation
+      tightened
+      (rowsFrom atoms facts) of
+    Nothing -> fail unreachable
+    Just r -> do
+      let needed = used env facts r
+      let chosen = List.map (\(_, f) -> f) needed
+      pure
+          (called
+             "Cute.Data.Linear.linear-absurd"
+             ([env, factsTerm chosen]
+              ++ [ weightsTerm (List.map (\(w, _) -> w) needed)
+                 , star
+                 , proofsOf chosen
+                 ]))
+
+  environment : Scope -> List Value -> Elab Term
+  environment s atoms = do
+    ts <- traverse (\v -> readIn s v) atoms
+    pure (listTerm (Data "Cute.Data.Int.ℤ" [] []) ts)
+
+  known : Scope
+        -> List Value
+        -> List Evidence
+        -> Elab (List Value, List Fact)
+  known s before evidence = do
+    ctx <- context s
+    require
+        (OrdMap.member "Cute.Data.Linear.linear-le" ctx.globals)
+        "linear arithmetic needs Cute.Data.Linear"
+    let begun = naturals ctx 0 before
+    let (atoms, facts) = joining ctx before begun evidence
+    if OrdMap.member "Cute.Data.Division.Shares" ctx.globals
+    then sharing s [] 0 atoms facts
+    else pure (atoms, facts)
+
+  sharing : Scope
+          -> List (Value, Int)
+          -> Int
+          -> List Value
+          -> List Fact
+          -> Elab (List Value, List Fact)
+  sharing s done n atoms facts = case List.index n atoms of
+    Nothing -> pure (atoms, facts)
+    Just v -> do
+      ctx <- context s
+      case divisionIn ctx v of
+        Just (x, k)
+          | not
+              (List.any (\(y, j) -> j == k && convert ctx x y) done) -> do
+            shares <- sharesOf s atoms facts x k
+            let (more, all) = joining ctx atoms facts shares
+            sharing s ((x, k) :: done) (n + 1) more all
+        _ -> sharing s done (n + 1) atoms facts
+
+  sharesOf : Scope
+           -> List Value
+           -> List Fact
+           -> Value
+           -> Int
+           -> Elab (List Evidence)
+  sharesOf s atoms facts x k = do
+    a <- readIn s x
+    zero <- evaluate s (integerTerm 0)
+    let m : Term = Numeral "Cute.Data.Nat.ℕ" (k - 1)
+    let stated : Term
+      -> Int
+      -> Int
+      -> Elab (List Evidence) = \proof low high -> do
+      ty <-
+        evaluate
+          s
+          (called "Cute.Data.Division.Shares" [m, a, integerTerm low, integerTerm high])
+      factsOf (wrong s "a fact of linear arithmetic") s proof ty
+    orElse
+        (do
+         p <- settledFrom s atoms facts zero x False
+         stated (called "Cute.Data.Division.shares-upward" [m, a, p]) 0 (k - 1))
+        (orElse
+           (do
+            p <- settledFrom s atoms facts x zero False
+            stated (called "Cute.Data.Division.shares-downward" [m, a, p]) (1 - k) 0)
+           (stated (called "Cute.Data.Division.shares" [m, a]) (1 - k) (k - 1)))
+
+definedBy : Scope -> List Held -> Body -> Value -> Elab Term
+definedBy s prefix body ty = case body of
+  Direct e -> check s e ty
+  Clauses clauses -> compile check s prefix clauses ty

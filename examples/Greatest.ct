@@ -1,0 +1,122 @@
+open import Cute.Verify
+open import Cute.Path
+open import Cute.Data.Order
+open import Maximum
+
+open ℤ
+
+data GreatestVariable : Type 0 where
+  upto top : GreatestVariable
+
+data GreatestArray : Type 0 where
+  numbers : GreatestArray
+
+greatest-names : Names GreatestVariable GreatestArray
+greatest-names = ((λ x → match x of upto ↦ 0 ; top ↦ 1) , λ a → 0)
+
+one-less : Expression GreatestVariable GreatestArray
+one-less = binary subtracting uint64 (variable upto) (literal uint64 (pos 1))
+
+greatest-program : Function GreatestVariable GreatestArray
+greatest-program =
+  function (declare upto uint64 ∷ nil) (declare numbers int32 ∷ nil)
+    (declare top int32 ∷ nil)
+    top
+    (conjunction (relation at-most (number (pos 1)) (current upto))
+       (relation at-most (current upto) (size numbers)))
+    (conjunction
+       (every (number (pos 0)) (current upto)
+          (relation at-most (current-element numbers (bound 0)) (current top)))
+       (some (number (pos 0)) (current upto)
+          (relation equal (current top) (current-element numbers (bound 0)))))
+    (branch (compare equal uint64 (variable upto) (literal uint64 (pos 1)))
+       (assign top (element int32 numbers (literal uint64 (pos 0))))
+       (sequence (call top 0 (one-less ∷ nil) (lent numbers ∷ nil))
+          (call top 1 (variable top ∷ element int32 numbers one-less ∷ nil) nil)))
+
+Upto (xs : Array) (n top : ℤ) : Type 0
+Upto = Bounded xs n top × Reached xs n top
+
+more-than-one (n : ℤ) (least : Le (pos 1) n) (other : So (not (eq n (pos 1))))
+  : Lt (pos 1) n
+more-than-one <= match decide (lt (pos 1) n)
+  left more = more
+  right late = absurd (contradiction (eq n (pos 1)) (linear late least) other)
+
+greatest-gives (n : ℤ) (xs : Array) (r : Result)
+  (gave : snd (promised greatest-names greatest-program) (n ∷ nil) (xs ∷ nil) r)
+  : Upto xs n (fst r)
+greatest-gives <= match gave
+  (t , (answers , (_ , (same , upto-all)))) =
+    let same-numbers : snd t numbers ≡ xs = snd (snd same numbers) star in
+    let same-upto : fst t upto ≡ n = fst same upto star in
+    subst (Upto xs n ◌) answers
+      (subst (Upto xs ◌ (fst t top)) same-upto
+         (subst (Upto ◌ (fst t upto) (fst t top)) same-numbers upto-all))
+
+greatest-meaningful : Meaningful greatest-names greatest-program
+greatest-meaningful =
+  ((λ s typed arrays → ((star , star) , λ _ → (star , star)))
+   , λ s t typed arrays before same →
+       let within-numbers : Le (fst t upto) (Length (snd t numbers)) =
+         linear (snd before) (fst same upto star)
+           (ap pos (fst (snd same numbers))) in
+       ((star , (star , λ k p q → ((star , linear p q within-numbers) , star)))
+        , λ _ → (star , (star , λ k p q → (star , (star , linear p q within-numbers))))))
+
+greatest : Recursive with-larger greatest-names
+greatest =
+  (greatest-program
+   , (star
+      , (greatest-meaningful
+         , (current upto
+            , ((λ s typed arrays before → star)
+               , λ s typed arrays before →
+                   let xs = snd s numbers in
+                   let n = fst s upto in
+                   let last = n - pos 1 in
+                   ((star , star)
+                    , ((λ yes →
+                          let start = read xs (pos 0) in
+                          ((star , linear before)
+                           , ((λ k p q →
+                                 bounded-grows xs (pos 0) start start
+                                   (λ j a b → absurd (linear a b))
+                                   linear
+                                   linear
+                                   k
+                                   p
+                                   (linear q yes))
+                              , (pos 0 , (star , (linear yes , eq-refl start))))))
+                       , λ no →
+                           let small : Within uint64 last =
+                             linear (fst typed) (fst before) in
+                           let here : Inside xs last = linear before in
+                           (((star , (star , (star , small))) , star)
+                            , (star
+                               , ((((small , star)
+                                    , (arrays
+                                       , linear (more-than-one n (fst before) no) before))
+                                   , linear (fst before))
+                                  , λ r gave →
+                                      let found = greatest-gives last xs r gave in
+                                      ((star
+                                        , (((star , (star , (star , small))) , here) , star))
+                                       , (star
+                                          , (((reached-fits xs last (fst r)
+                                                 (fst (snd arrays))
+                                                 (linear (snd before))
+                                                 (snd found)
+                                               , (fst (snd arrays) last here , star))
+                                              , (star , star))
+                                             , λ q given →
+                                                 let gives =
+                                                   larger-gives (fst r) (read xs last) q given in
+                                                 let reached =
+                                                   reached-grows xs last (fst r) (fst q) (fst here) (snd found) (snd (snd gives)) in
+                                                 ((λ k a b →
+                                                     bounded-grows xs last (fst r) (fst q) (fst found) (fst gives) (fst (snd gives)) k a (linear b))
+                                                  , (fst reached
+                                                     , (fst (snd reached)
+                                                        , (linear (fst (snd (snd reached)))
+                                                           , snd (snd (snd reached)))))))))))))))))))

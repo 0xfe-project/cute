@@ -1,0 +1,23 @@
+open import Cute.Path
+open import Cute.Data.Int
+open import Cute.HLevel
+open import Cute.HITs.Circle
+open import Cute.HITs.Suspension
+open import Cute.Theorem.Hopf
+
+Loop2 : Type 0
+Loop2 = Path (north {S1} ≡ north) refl refl
+
+-- a loop of dimension two turns the fibre over the pole, and the turning winds
+degree : Loop2 → ℤ
+degree p = winding (λ i → transp (λ j → Hopf (p i j)) 0 base)
+
+-- each point of the circle gives a loop of the sphere, over its meridian and back
+over (x : S1) : north {S1} ≡ north
+over = (merid x ◌) ∙ (merid base ◌) ⁻¹
+
+over-base : over base ≡ refl
+over-base = cancel ((merid {S1} base ◌) ⁻¹)
+
+once : Loop2
+once = over-base ⁻¹ ∙ ap over (loop ◌) ∙ over-base

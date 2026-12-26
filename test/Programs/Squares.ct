@@ -1,0 +1,20 @@
+open import Cute.Path
+open import Cute.Data.Nat
+
+data L : Type 0 where
+  p : (n : ℕ) → L
+  c : (q : Path L (p 1) (p 0)) (i j : 𝕀) → L [ i = 0 ↦ q j | i = 1 ↦ p 0 | j = 1 ↦ p 0 ]
+
+m : L → L
+m (p a) = p a
+m (c q i j) = c (λ k → m (q k)) i j
+
+side : (q : Path L (p 1) (p 0)) → m (c q 1 0) ≡ p 0
+side = λ q → refl
+
+normal m (p 3)
+
+refuse
+  crooked : L → L
+  crooked (p a) = p (suc a)
+  crooked (c q i j) = c (λ k → m (q k)) i j

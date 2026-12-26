@@ -1,0 +1,70 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Data.Int
+open import Cute.Data.Bool
+open import Cute.Data.Integer
+open import Cute.Data.Multiples
+open import Cute.Data.Linear
+
+open ℤ
+
+divided-from : (k m n j c : ℕ)
+               → c ℕ.+ j ≡ m
+               → pos (k ℕ.* suc m) + (pos c + pos n)
+                 ≡ pos (divideFrom k m n j ℕ.* suc m) +
+                     pos (remainderFrom c m n j)
+                 × Le (pos (remainderFrom c m n j)) (pos m)
+divided-from k m zero j c p =
+  let q : pos (c ℕ.+ j) ≡ pos m = ap pos p in (linear , linear q)
+divided-from k m (suc n) zero c p =
+  let q : pos (c ℕ.+ 0) ≡ pos m = ap pos p in
+  let z : pos (c ℕ.+ 0) ≡ pos c = ap pos (add-zero c) in
+  let rest = divided-from (suc k) m n m 0 refl in (linear q z (fst rest) , snd rest)
+divided-from k m (suc n) (suc j) c p =
+  let rest = divided-from k m n j (suc c) (add-suc c j ⁻¹ ∙ p) in
+  (linear (fst rest) , snd rest)
+
+Shares (m : ℕ) (a low high : ℤ) : Type 0
+Shares =
+  a ≡ pos (suc m) * quotient a (pos (suc m)) + remainder a (pos (suc m))
+  × Le low (remainder a (pos (suc m)))
+  × Le (remainder a (pos (suc m))) high
+
+shares-pos (m n : ℕ) : Shares m (pos n) (pos 0) (pos m)
+shares-pos =
+  let whole = divided-from 0 m n m 0 refl in
+  let turned : pos (suc m ℕ.* divNat n (suc m)) ≡ pos (divNat n (suc m) ℕ.* suc m) =
+    ap pos (mul-comm (suc m) (divNat n (suc m))) in
+  (linear (fst whole) turned , (star , snd whole))
+
+times-negNat (m : ℕ) : (n : ℕ) → pos m * negNat n ≡ neg (pos m * pos n)
+times-negNat zero =
+  ap pos (mul-zero m) ∙ ap negNat (mul-zero m ⁻¹)
+times-negNat (suc n) = refl
+
+shares-neg (m n : ℕ) : Shares m (negsuc n) (neg (pos m)) (pos 0)
+shares-neg =
+  let whole = shares-pos m (suc n) in
+  let d = divNat (suc n) (suc m) in
+  let r = remNat (suc n) (suc m) in
+  let turned : pos (suc m) * negNat d ≡ neg (pos (suc m) * pos d) =
+    times-negNat (suc m) d in
+  let sum : pos (suc n) ≡ pos (suc m) * pos d + pos r = fst whole in
+  let top : Le (pos r) (pos m) = snd (snd whole) in
+  let equation : neg (pos (suc n)) ≡ pos (suc m) * negNat d + neg (pos r) =
+    linear turned sum in
+  let bounds : Le (neg (pos m)) (neg (pos r)) × Le (neg (pos r)) (pos 0) = linear top in
+  (equation , bounds)
+
+shares-upward (m : ℕ) : (a : ℤ) → Le (pos 0) a → Shares m a (pos 0) (pos m)
+shares-upward (pos n) p = shares-pos m n
+shares-upward (negsuc n) p = absurd p
+
+shares-downward (m : ℕ) : (a : ℤ) → Le a (pos 0) → Shares m a (neg (pos m)) (pos 0)
+shares-downward (pos zero) p = let whole = shares-pos m 0 in (fst whole , linear)
+shares-downward (pos (suc n)) p = absurd p
+shares-downward (negsuc n) p = shares-neg m n
+
+shares (m : ℕ) : (a : ℤ) → Shares m a (neg (pos m)) (pos m)
+shares (pos n) = let whole = shares-pos m n in (fst whole , linear (snd whole))
+shares (negsuc n) = let whole = shares-neg m n in (fst whole , linear (snd whole))

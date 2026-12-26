@@ -1,0 +1,120 @@
+open import Cute.Path
+open import Cute.Equiv
+open import Cute.Data.Bool
+open import Cute.HITs.Circle
+open import Cute.HITs.Pushout
+open import Cute.HITs.Truncation
+
+refuse
+  bad-set-map {A B : Type 0} (f : A → B) : SetTrunc A → SetTrunc B
+  bad-set-map (el a) = el (f a)
+  bad-set-map (trunc x y p q i j) =
+    trunc (bad-set-map f x) (bad-set-map f y) (λ k → bad-set-map f (q k))
+      (λ k → bad-set-map f (p k))
+      i
+      j
+
+refuse
+  bad-map {A B : Type 0} (f : A → B) : Trunc A → Trunc B
+  bad-map (inc a) = inc (f a)
+  bad-map (squash x y i) = squash (bad-map f y) (bad-map f x) i
+
+refuse
+  untrunc {A : Type 0} : Trunc A → A
+  untrunc (inc a) = a
+  untrunc (squash x y i) = untrunc x
+
+refuse
+  swap-bad {A B C : Type 0} {f : A → B} {g : A → C} : Pushout f g → Pushout g f
+  swap-bad (inl b) = inr b
+  swap-bad (inr c) = inl c
+  swap-bad (push-path a i) = push-path a i
+
+refuse
+  p1 : loop ∙ loop ⁻¹ ≡ refl
+  p1 = refl
+
+refuse
+  p2 : loop ∙ refl ≡ loop
+  p2 = refl
+
+refuse
+  p3 : loop ⁻¹ ≡ loop
+  p3 = refl
+
+refuse
+  p4 {A : Type 0} {a b : A} (p q : a ≡ b) : p ≡ q
+  p4 = refl
+
+refuse
+  p5 {A : Type 0} (a : A) : transport (refl {_} {A}) a ≡ a
+  p5 = refl
+
+refuse
+  p6 {A B : Type 0} (e f : Equiv A B) : Path (A ≡ B) (ua e) (ua f)
+  p6 = refl {A ≡ B} {ua e}
+
+refuse
+  p7 {A : Type 0} (x y : Trunc A) (i' : x ≡ y) : i' ≡ (λ i → squash x y i)
+  p7 = refl
+
+refuse
+  p8 {A : Type 0} {a b : A} (p : a ≡ b) : Path ((box _ of 0 ↦ a ── a) ≡ a) refl refl
+  p8 = refl
+
+refuse
+  p9 : true ≡ false
+  p9 = λ i → transp (λ j → notPath (i ∧ j)) (~ i) true
+
+refuse
+  q1 : true ≡ false
+  q1 = λ i → box j of i = 1 ↦ false ── true
+
+refuse
+  q2 : Bool
+  q2 = transp (λ i → notPath i) 1 true
+
+refuse
+  q3 : PathP (λ i → notPath i) true true
+  q3 = λ i → glue [ i = 0 ↦ true | i = 1 ↦ true ] true
+
+q4 : PathP (λ i → notPath i) true false
+q4 = λ i → glue [ i = 0 ↦ true | i = 1 ↦ false ] false
+
+refuse
+  q5 {A B : Type 0} (e : Equiv A B) (a : A) (b : B) : PathP (λ i → ua e i) a b
+  q5 = λ i → glue [ i = 0 ↦ a | i = 1 ↦ b ] b
+
+refuse
+  data Bad1 : Type 0 where
+    mk : (a : (Bad1 → Bool) → Bool) → Bad1
+
+refuse
+  data Bad2 : Type 0 where
+    mk : (A : Type 0) (a : A) → Bad2
+
+refuse
+  data Bad3 : Type 0 where
+    mk : (a : Trunc Bad3) → Bad3
+
+refuse
+  data Bad4 : Type 0 where
+    a b : Bad4
+    c : (i : 𝕀) → Bad4 [ i = 0 ↦ a | i = 0 ↦ b ]
+
+data Ok : Type 1 where
+  mk : (A : Type 0) (a : A) → Ok
+
+refuse
+  lower : Type 0
+  lower = Ok
+
+Ok2 : Type 1
+Ok2 = Ok
+
+data V : Type 1 where
+  set : (A : Type 0) (f : A → V) → V
+  ext : (A B : Type 0) (f : A → V) (g : B → V) (p : Path (Type 0) A B)
+          (h : PathP (λ i → p i → V) f g)
+          (i : 𝕀)
+        → V [ i = 0 ↦ set A f | i = 1 ↦ set B g ]

@@ -1,0 +1,24 @@
+open import Cute.Equiv
+open import Cute.Data.Bool
+
+G : Type 0
+G = Glue Bool [ ]
+
+flip : Equiv G Bool
+flip =
+  isoToEquiv {G} {Bool} (λ x → not (unglue x)) (λ b → glue [ ] (not b)) notnot
+    (λ x i → glue [ ] (notnot (unglue x) i))
+
+P : G ≡ Glue Bool [ ]
+P = λ i → Glue Bool [ i = 0 ↦ G , flip ]
+
+x : PathP (λ i → P i) (glue [ ] true) (glue [ ] false)
+x = λ i → glue [ i = 0 ↦ glue [ ] true ] false
+
+true-is-false : true ≡ false
+true-is-false = λ i → unglue (x i)
+
+falsum : Empty
+falsum = true-is-not-false true-is-false
+
+normal falsum

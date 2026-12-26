@@ -1,0 +1,176 @@
+==== src/fill.hf
+-- fill: proven in cute
+module fill (fill, fill__requires, fill__guarded, fill__checked)
+
+import array as Array
+import array.unsafe as Unsafe
+import cute_contract as Contract
+import int32 as Int32
+import int64 as Int64
+import uint32 as UInt32
+import uint64 as UInt64
+
+fill__loop1 : Int64 -> UInt64 -> UInt64 -> Array Int64 -> (UInt64, Array Int64)
+fill__loop1 what count at cells =
+  if at < count
+  then
+    let cells__1 : Array Int64 = Unsafe.set (UInt64.toInt at) what cells
+    in
+      let at__2 : UInt64 = (at + (1 : UInt64))
+      in
+        fill__loop1 what count at__2 cells__1
+  else
+    (at, cells)
+
+fill : Int64 -> UInt64 -> Array Int64 -> (UInt64, Array Int64)
+fill what count cells =
+  let at : UInt64 = 0
+  in
+  let at__1 : UInt64 = (0 : UInt64)
+  in
+    case ((
+      fill__loop1 what count at__1 cells
+    ) : (UInt64, Array Int64)) of
+      (at__2, cells__2) ->
+        (at__2, cells__2)
+
+fill__requires : Int64 -> UInt64 -> Array Int64 -> Bool
+fill__requires what count cells =
+  (UInt64.toInt count) == (Array.length cells)
+
+fill__guarded : Int64 -> UInt64 -> Array Int64 -> (UInt64, Array Int64)
+fill__guarded what count cells =
+  if fill__requires what count cells
+  then fill what count cells
+  else abandonWith "fill: requires broken: count == cells__length"
+
+fill__loop1__checked : Int64 -> UInt64 -> UInt64 -> Array Int64 -> Int64 -> UInt64 -> Array Int64 -> Maybe Int -> Contract.Checked (UInt64, Array Int64)
+fill__loop1__checked what count at cells what__in count__in cells__in before__ =
+  let now__ : Int = ((Array.length cells) - (UInt64.toInt at))
+  in Contract.invariant "(0 <= at) && ((at <= cells__length) && (every k__0 in 0 .. at: (cells[k__0] == what)))" ((0 <= (UInt64.toInt at)) && (((UInt64.toInt at) <= (Array.length cells)) && (Contract.every 0 (UInt64.toInt at) (\k__0 -> (Int64.toInt (Unsafe.index k__0 cells)) == (Int64.toInt what))))) before__ now__ (\_ ->
+    if at < count
+    then
+      Contract.defined "storing in cells" (Contract.fits 0 (Array.length cells - 1) (UInt64.toInt at)) (\_ ->
+        let cells__1 : Array Int64 = Unsafe.set (UInt64.toInt at) what cells
+        in
+          Contract.defined "assigning at" (Contract.fits 0 18446744073709551615 ((UInt64.toInt at) + 1)) (\_ ->
+            let at__2 : UInt64 = (at + (1 : UInt64))
+            in
+              fill__loop1__checked what count at__2 cells__1 what__in count__in cells__in (Just now__)
+          )
+      )
+    else
+      Right (at, cells)
+  )
+
+fill__checked : Int64 -> UInt64 -> Array Int64 -> Contract.Checked (UInt64, Array Int64)
+fill__checked what count cells =
+  Contract.requires "count == cells__length" (fill__requires what count cells) (\_ ->
+    Contract.ensures "(at == cells__length) && (every k__0 in 0 .. cells__length: (cells[k__0] == what))" (\r__ -> case r__ of
+      (at__out, cells__out) -> ((UInt64.toInt at__out) == (Array.length cells__out)) && (Contract.every 0 (Array.length cells__out) (\k__0 -> (Int64.toInt (Unsafe.index k__0 cells__out)) == (Int64.toInt what))))
+    (
+      let at : UInt64 = 0
+      in
+      let at__1 : UInt64 = (0 : UInt64)
+      in
+        Contract.andThen
+          ((
+            fill__loop1__checked what count at__1 cells what count cells Nothing
+            ) : Contract.Checked (UInt64, Array Int64))
+          (\r__ -> case r__ of
+            (at__2, cells__2) ->
+              Right (at__2, cells__2)
+          )
+    ))
+
+
+==== src/cute_contract.hf
+module cute_contract
+  ( Checked
+  , requires
+  , ensures
+  , invariant
+  , defined
+  , andThen
+  , every
+  , some
+  , fits
+  , quotient
+  , remainder
+  )
+
+Checked : Type -> Type
+Checked a = Either String a
+
+demand : {a : Type} -> String -> String -> Bool -> (Unit -> Checked a) -> Checked a
+demand kind clause holds body =
+  if holds then body MkUnit else Left (kind ^ " broken: " ^ clause)
+
+requires : {a : Type} -> String -> Bool -> (Unit -> Checked a) -> Checked a
+requires = demand "requires"
+
+defined : {a : Type} -> String -> Bool -> (Unit -> Checked a) -> Checked a
+defined = demand "arithmetic"
+
+invariant : {a : Type} -> String -> Bool -> Maybe Int -> Int -> (Unit -> Checked a) -> Checked a
+invariant clause holds before now body = demand "invariant" clause holds (\_ ->
+  demand "decreases" clause (shrinks before) body)
+  where
+  shrinks : Maybe Int -> Bool
+  shrinks Nothing = True
+  shrinks (Just b) = 0 <= b && now < b
+
+ensures : {a : Type} -> String -> (a -> Bool) -> Checked a -> Checked a
+ensures clause holds (Left why) = Left why
+ensures clause holds (Right result) =
+  demand "ensures" clause (holds result) (\_ -> Right result)
+
+andThen : {a b : Type} -> Checked a -> (a -> Checked b) -> Checked b
+andThen (Left why) _ = Left why
+andThen (Right x) k = k x
+
+every : Int -> Int -> (Int -> Bool) -> Bool
+every from to p = if from >= to then True else p from && every (from + 1) to p
+
+some : Int -> Int -> (Int -> Bool) -> Bool
+some from to p = if from >= to then False else p from || some (from + 1) to p
+
+fits : Int -> Int -> Int -> Bool
+fits low high n = low <= n && n <= high
+
+quotient : Int -> Int -> Int
+quotient a b = if (a < 0) == (b < 0) then absolute a / absolute b else -(absolute a / absolute b)
+  where
+  absolute : Int -> Int
+  absolute n = if n < 0 then -n else n
+
+remainder : Int -> Int -> Int
+remainder a b = a - b * quotient a b
+
+==== test/fill.hf
+module test.fill
+
+import array as Array
+import check
+import co
+import fill as Program
+import generator as Generator
+import int32 as Int32
+import int64 as Int64
+import uint32 as UInt32
+import uint64 as UInt64
+
+contracts : Test
+contracts = property "fill: what requires allows, the contract holds" $ do
+  cells__ns <- forAll (Generator.list 0 9 (Generator.int -9 9))
+  cells__sorted <- forAll Generator.bool
+  let cells__given : List Int = if cells__sorted then List.sort cells__ns else cells__ns
+  let cells : Array Int64 = Array.fromList (List.map Int64.fromInt cells__given)
+  what__n <- forAll (Generator.int -9 9)
+  let what : Int64 = Int64.fromInt what__n
+  let count__n : Int = Array.length cells
+  let count : UInt64 = UInt64.fromInt count__n
+  assume (Program.fill__requires what count cells)
+  case Program.fill__checked what count cells of
+    Left why -> failure why
+    Right result -> result `assertEqual` Program.fill what count cells

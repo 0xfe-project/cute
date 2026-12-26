@@ -1,0 +1,70 @@
+==== cute_contract.h
+#ifndef CUTE_CONTRACT_H
+#define CUTE_CONTRACT_H
+
+#include <limits.h>
+#include <stddef.h>
+#include <stdint.h>
+
+_Static_assert(CHAR_BIT == 8, "a byte of 8 bits");
+_Static_assert(sizeof(int) == 4, "an int of 32 bits");
+_Static_assert(sizeof(size_t) == 8, "a size_t of 64 bits");
+
+#ifdef CUTE_CBMC
+#define CUTE_GHOST(p) , p
+#define CUTE_REQUIRES(p) __CPROVER_requires(p)
+#define CUTE_ENSURES(p) __CPROVER_ensures(p)
+#define CUTE_ASSIGNS(...) __CPROVER_assigns(__VA_ARGS__)
+#define CUTE_INVARIANT(p) __CPROVER_loop_invariant(p)
+#define CUTE_DECREASES(e) __CPROVER_decreases(e)
+#else
+#define CUTE_GHOST(p)
+#define CUTE_REQUIRES(p)
+#define CUTE_ENSURES(p)
+#define CUTE_ASSIGNS(...)
+#define CUTE_INVARIANT(p)
+#define CUTE_DECREASES(e)
+#endif
+
+#endif
+
+==== greatest.h
+/* greatest: proven in cute */
+#ifndef CUTE_greatest_H
+#define CUTE_greatest_H
+
+#include "cute_contract.h"
+
+/*@
+    requires \valid_read(numbers + (0 .. numbers__length - 1)) && numbers__length <= 9223372036854775807;
+    requires 1 <= upto;
+    requires upto <= numbers__length;
+    decreases upto;
+    assigns \nothing;
+    ensures (\forall integer k__0; 0 <= k__0 < upto ==> (numbers[k__0] <= \result));
+    ensures (\exists integer k__0; 0 <= k__0 < upto && (\result == numbers[k__0]));
+*/
+int32_t greatest(uint64_t upto, const int32_t *numbers, uint64_t numbers__length);
+
+#endif
+
+==== greatest.c
+/* greatest: proven in cute */
+#include "greatest.h"
+#include "larger.h"
+
+int32_t greatest(uint64_t upto, const int32_t *numbers, uint64_t numbers__length)
+{
+  (void)numbers;
+  (void)numbers__length;
+  (void)upto;
+  int32_t top = 0;
+  (void)top;
+  if (upto == UINT64_C(1)) {
+    top = numbers[UINT64_C(0)];
+  } else {
+    top = greatest((upto - UINT64_C(1)), numbers, numbers__length);
+    top = larger(top, numbers[(upto - UINT64_C(1))]);
+  }
+  return top;
+}

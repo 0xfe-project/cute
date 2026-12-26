@@ -1,0 +1,211 @@
+module cute.elab.course (CourseOfValues, belowName, coursesOf, earlierValue)
+
+import cute.elab.monad
+import cute.elab.scope
+import cute.elab.terms
+import cute.kernel.conversion
+import cute.kernel.eval as Eval
+import cute.kernel.level
+import cute.kernel.syntax
+import cute.kernel.value
+
+type CourseOfValues = { stepType : Term, finished : Term -> Term }
+
+type Split =
+  { before : List (Binder, Term)
+  , binder : Binder
+  , family : Inductive
+  , levels : List Level
+  , parameters : List Term
+  , result : Term
+  , whole : Term
+  }
+
+belowName : String
+belowName = "% below"
+
+direct : Argument -> Bool
+direct a = a.shape == Recursive
+
+paired : (Term -> Term -> Term) -> Term -> List Term -> Term
+paired _ none [] = none
+paired _ _ [t] = t
+paired pair none (t :: rest) = pair t (paired pair none rest)
+
+product : Term -> Term -> Term
+product a b = Sigma (explicit "_") a (weaken 1 b)
+
+earlierIn : Constructor -> List (Int, Int)
+earlierIn c = go 0 0 c.arguments
+  where
+  go : Int -> Int -> List Argument -> List (Int, Int)
+  go _ _ [] = []
+  go n h (a :: rest) =
+    if direct a then (n, h) :: go (n + 1) (h + 1) rest
+    else go (n + 1) (if a.shape == NonRecursive then h else h + 1) rest
+
+folding : Split
+        -> Term
+        -> (Int -> Term -> Term -> Term)
+        -> (Term -> Term -> Term)
+        -> (Int -> Term)
+        -> Term
+folding s motive component pair none =
+  Elim
+    s.family.name
+    s.levels
+    (List.map (weaken 1) s.parameters)
+    ["x"]
+    motive
+    (List.map branch s.family.constructors)
+    (Var 0)
+  where
+  branch : Constructor -> (String, List String, Term)
+  branch c =
+    let arguments = List.length c.arguments in
+    let hypotheses = List.count (\(a : Argument) -> a.shape /= NonRecursive) c.arguments in
+    let count = arguments + hypotheses in
+    ( c.name
+    , List.map (\(a : Argument) -> a.binder.name) c.arguments
+      ++ List.replicate hypotheses "ih"
+    , paired
+      pair
+      (none count)
+      (List.map
+         (\(n, h) ->
+            component
+              count
+              (Var (count - 1 - n))
+              (Var (hypotheses - 1 - h)))
+         (earlierIn c))
+    )
+
+belowType : Level -> Split -> Term
+belowType level s =
+  folding
+    s
+    (Univ level)
+    (\count smaller below ->
+       product
+         (substituteFrom
+            (\i -> if i == 0 then smaller else Var (i + count))
+            0
+            s.result)
+         below)
+    product
+    (\_ -> Pi (explicit "x") s.whole s.whole)
+
+courseOf : Level -> Split -> CourseOfValues
+courseOf level s = { stepType = stepType, finished = finished }
+  where
+  below : Term
+  below = belowType level s
+  itself : Term
+  itself = Data s.family.name s.levels s.parameters
+  over : (Binder -> Term -> Term -> Term) -> Term -> Term
+  over make body =
+    List.foldr
+      (\(b, a) t -> make b a t)
+      body
+      (s.before ++ [(s.binder, itself)])
+  stepType : Term
+  stepType =
+    over
+      Pi
+      (Pi { name = belowName, icit = Implicit } below (weaken 1 s.result))
+  stepAt : Int -> Term -> Term -> Term
+  stepAt count smaller earlier =
+    let size = List.length s.before in
+    let step =
+      List.foldl
+        (\f (n, (b, _)) -> App b.icit f (Var (count + size - n)))
+        (Var (count + size + 1))
+        (List.indexed s.before)
+    in
+    App Implicit (App s.binder.icit step smaller) earlier
+  everything : Term
+  everything =
+    folding
+      s
+      (substituteFrom (\i -> if i == 0 then Var 0 else Var (i + 1)) 0 below)
+      (\count smaller earlier -> Tuple (stepAt count smaller earlier) earlier)
+      (\a b -> Tuple a b)
+      (\_ -> Lam (explicit "x") (Var 0))
+  finished : Term -> Term
+  finished step =
+    Let
+      (explicit "step")
+      stepType
+      step
+      (List.foldr
+         (\(b, _) t -> Lam b t)
+         (stepAt 0 (Var 0) everything)
+         (s.before ++ [(s.binder, itself)]))
+
+coursesOf : Scope -> Int -> Level -> Term -> Elab (List CourseOfValues)
+coursesOf scope skipped level typ = go scope 0 [] typ
+  where
+  repeats : Inductive -> Bool
+  repeats d =
+    not d.higher
+    && d.indices == 0
+    && List.any
+      (\(c : Constructor) -> List.any direct c.arguments)
+      d.constructors
+  go : Scope
+     -> Int
+     -> List (Binder, Term)
+     -> Term
+     -> Elab (List CourseOfValues)
+  go s n before t = case t of
+    Pi b a rest -> do
+      v <- evaluate s a
+      ty <- settled s v
+      here_ <- case ty of
+        VData d k ps -> do
+          ctx <- context s
+          parameters <- traverse (readIn s) ps
+          let family = Eval.familyNamed ctx d
+          pure
+              (if n >= skipped && b.icit == Explicit && repeats family
+               then [ courseOf
+                      level
+                      { before = before
+                      , binder = b
+                      , family = family
+                      , levels = k
+                      , parameters = parameters
+                      , result = rest
+                      , whole = typ
+                      }
+                    ]
+               else [])
+        _ -> pure []
+      inner <- binding s b.name v
+      others <- go inner (n + 1) (before ++ [(b, a)]) rest
+      pure (here_ ++ others)
+    _ -> pure []
+
+earlierValue : Context -> Value -> Value -> Term -> Maybe Term
+earlierValue ctx wanted whole below = case Eval.whnf ctx whole of
+  VCon d _ x _ args _ -> case constructorOf x (Eval.familyNamed ctx d) of
+    Just c ->
+      let smaller =
+        List.concatMap
+          (\(a, v) -> if direct a then [v] else [])
+          (List.zip c.arguments args)
+      in
+      among smaller below
+    Nothing -> Nothing
+  _ -> Nothing
+  where
+  at : Value -> Term -> Maybe Term
+  at v t =
+    if convert ctx v wanted then Just (firstOf t)
+    else earlierValue ctx wanted v (secondOf t)
+  among : List Value -> Term -> Maybe Term
+  among [] _ = Nothing
+  among [v] t = at v t
+  among (v :: rest) t = case at v (firstOf t) of
+    Just u -> Just u
+    Nothing -> among rest (secondOf t)

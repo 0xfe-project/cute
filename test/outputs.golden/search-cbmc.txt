@@ -1,0 +1,106 @@
+==== cute_contract.h
+#ifndef CUTE_CONTRACT_H
+#define CUTE_CONTRACT_H
+
+#include <limits.h>
+#include <stddef.h>
+#include <stdint.h>
+
+_Static_assert(CHAR_BIT == 8, "a byte of 8 bits");
+_Static_assert(sizeof(int) == 4, "an int of 32 bits");
+_Static_assert(sizeof(size_t) == 8, "a size_t of 64 bits");
+
+#ifdef CUTE_CBMC
+#define CUTE_GHOST(p) , p
+#define CUTE_REQUIRES(p) __CPROVER_requires(p)
+#define CUTE_ENSURES(p) __CPROVER_ensures(p)
+#define CUTE_ASSIGNS(...) __CPROVER_assigns(__VA_ARGS__)
+#define CUTE_INVARIANT(p) __CPROVER_loop_invariant(p)
+#define CUTE_DECREASES(e) __CPROVER_decreases(e)
+#else
+#define CUTE_GHOST(p)
+#define CUTE_REQUIRES(p)
+#define CUTE_ENSURES(p)
+#define CUTE_ASSIGNS(...)
+#define CUTE_INVARIANT(p)
+#define CUTE_DECREASES(e)
+#endif
+
+#endif
+
+==== binary_search.h
+/* binary-search: proven in cute */
+#ifndef CUTE_binary_search_H
+#define CUTE_binary_search_H
+
+#ifndef CUTE_LONGEST
+#define CUTE_LONGEST 6
+#endif
+
+#include "cute_contract.h"
+
+int32_t binary_search(int32_t n, int32_t key, const int32_t *xs, uint64_t xs__length)
+CUTE_REQUIRES(xs__length <= CUTE_LONGEST)
+CUTE_REQUIRES(__CPROVER_is_fresh(xs, xs__length * sizeof(*xs)))
+CUTE_REQUIRES((__int128)n == (__int128)xs__length)
+CUTE_REQUIRES((((__int128)INT64_C(0) >= (__int128)xs__length || (0 <= (__int128)INT64_C(0) && (__int128)xs__length <= CUTE_LONGEST)) && __CPROVER_forall { int64_t k__1; (0 <= k__1 && k__1 < CUTE_LONGEST) ==> (((__int128)INT64_C(0) <= k__1 && k__1 < (__int128)xs__length) ==> ((((__int128)k__1 >= (__int128)xs__length || (0 <= (__int128)k__1 && (__int128)xs__length <= CUTE_LONGEST)) && __CPROVER_forall { int64_t k__1b; (0 <= k__1b && k__1b < CUTE_LONGEST) ==> (((__int128)k__1 <= k__1b && k__1b < (__int128)xs__length) ==> ((__int128)xs[(__int128)k__1] <= (__int128)xs[(__int128)k__1b])) }))) }))
+CUTE_ASSIGNS()
+CUTE_ENSURES((__int128)__CPROVER_return_value < (__int128)xs__length)
+CUTE_ENSURES((!((__int128)INT64_C(0) <= (__int128)__CPROVER_return_value) || ((__int128)xs[(__int128)__CPROVER_return_value] == (__int128)key)))
+CUTE_ENSURES((!((__int128)__CPROVER_return_value < (__int128)INT64_C(0)) || ((((__int128)INT64_C(0) >= (__int128)xs__length || (0 <= (__int128)INT64_C(0) && (__int128)xs__length <= CUTE_LONGEST)) && __CPROVER_forall { int64_t k__2r; (0 <= k__2r && k__2r < CUTE_LONGEST) ==> (((__int128)INT64_C(0) <= k__2r && k__2r < (__int128)xs__length) ==> ((__int128)xs[(__int128)k__2r] != (__int128)key)) }))))
+;
+
+#endif
+
+==== binary_search.c
+/* binary-search: proven in cute */
+#include "binary_search.h"
+
+int32_t binary_search(int32_t n, int32_t key, const int32_t *xs, uint64_t xs__length)
+{
+  (void)xs;
+  (void)xs__length;
+  (void)n;
+  (void)key;
+  int32_t lo = 0;
+  (void)lo;
+  int32_t hi = 0;
+  (void)hi;
+  int32_t mid = 0;
+  (void)mid;
+  int32_t found = 0;
+  (void)found;
+  found = (-INT32_C(1));
+  lo = INT32_C(0);
+  hi = n;
+  while (lo < hi)
+  CUTE_ASSIGNS(mid, lo, hi, found)
+  CUTE_INVARIANT(((__int128)INT64_C(0) <= (__int128)lo) && ((__int128)lo <= (__int128)hi) && ((__int128)hi <= (__int128)xs__length) && ((__int128)found < (__int128)xs__length) && ((!((__int128)INT64_C(0) <= (__int128)found) || ((__int128)xs[(__int128)found] == (__int128)key))) && ((!((__int128)found < (__int128)INT64_C(0)) || (((((__int128)INT64_C(0) >= (__int128)lo || (0 <= (__int128)INT64_C(0) && (__int128)lo <= CUTE_LONGEST)) && __CPROVER_forall { int64_t k__5rl; (0 <= k__5rl && k__5rl < CUTE_LONGEST) ==> (((__int128)INT64_C(0) <= k__5rl && k__5rl < (__int128)lo) ==> ((__int128)xs[(__int128)k__5rl] < (__int128)key)) })) && ((((__int128)hi >= (__int128)xs__length || (0 <= (__int128)hi && (__int128)xs__length <= CUTE_LONGEST)) && __CPROVER_forall { int64_t k__5rr; (0 <= k__5rr && k__5rr < CUTE_LONGEST) ==> (((__int128)hi <= k__5rr && k__5rr < (__int128)xs__length) ==> ((__int128)key < (__int128)xs[(__int128)k__5rr])) }))))))
+  CUTE_DECREASES(((__int128)hi - (__int128)lo))
+  {
+    mid = (lo + ((hi - lo) / INT32_C(2)));
+    if (xs[mid] < key) {
+      lo = (mid + INT32_C(1));
+    } else {
+      if (key < xs[mid]) {
+        hi = mid;
+      } else {
+        found = mid;
+        hi = lo;
+      }
+    }
+  }
+  return found;
+}
+
+==== binary_search__harness.c
+#include "binary_search.h"
+
+void binary_search__harness(void)
+{
+  int32_t n;
+  int32_t key;
+  int32_t *xs;
+  uint64_t xs__length;
+  binary_search(n, key, xs, xs__length);
+}

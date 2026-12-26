@@ -1,0 +1,214 @@
+module cute.elab.readback (Renaming, quote, quoteLine, escaped, occursIn)
+
+import cute.elab.terms
+import cute.kernel.conversion
+import cute.kernel.eval as Eval
+import cute.kernel.interval
+import cute.kernel.level
+import cute.kernel.syntax
+import cute.kernel.value
+import cute.util.result
+import std.ordmap as OrdMap
+
+type Renaming = { base : Int, indexOf : Int -> Maybe Int, forbidden : Int, eager : Bool }
+
+escaped, occursIn : String
+escaped = "a variable out of scope"
+occursIn = "a metavariable in its own solution"
+
+indexAt : Renaming -> Context -> Int -> Result Int
+indexAt n ctx l =
+  if l >= n.base then pure (ctx.level - 1 - l)
+  else case n.indexOf l of
+    Just i -> pure (i + ctx.level - n.base)
+    Nothing -> refuse escaped
+
+literalsOf : Interval -> List Int
+literalsOf (Join fs) = List.concatMap (\f -> List.map levelOf f) fs
+
+every : {a b : Type} -> (a -> Result b) -> List a -> Result (List b)
+every _ [] = pure []
+every f (x :: xs) = do
+  y <- f x
+  ys <- every f xs
+  pure (y :: ys)
+
+quoteDim : Renaming -> Context -> Interval -> Result Term
+quoteDim n ctx s = do
+  let r = restrict ctx.faces s
+  _ <- every (indexAt n ctx) (literalsOf r)
+  pure
+      (intervalTerm
+         (\l -> Var (either (\_ -> 0) (\i -> i) (indexAt n ctx l)))
+         r)
+  where
+  either : {a b c : Type} -> (a -> c) -> (b -> c) -> Either a b -> c
+  either f _ (Left x) = f x
+  either _ g (Right y) = g y
+
+folded : Context -> Value -> Value
+folded ctx v = case v of
+  VLazy l -> folded ctx (force l)
+  VNeutral m _ -> if Eval.stale ctx m then again (Eval.rebuilt ctx [] m) else v
+  _ -> Eval.whnf ctx v
+  where
+  again : Value -> Value
+  again w = case w of
+    VNeutral _ _ -> w
+    _ -> folded ctx w
+
+headOf : Renaming -> Context -> Value -> Value
+headOf n ctx v = if n.eager then Eval.whnf ctx v else folded ctx v
+
+settledIn : Context -> List Level -> List Level
+settledIn ctx ls = List.map (settledLevel ctx) ls
+
+possible : {a : Type} -> Context -> System a -> System a
+possible ctx = List.keepIf (\(f, _) -> maybe False (\_ -> True) (restrictFace ctx.faces f))
+
+mutual
+  quote : Renaming -> Context -> Value -> Result Term
+  quote n ctx v = case (headOf n ctx v : Value) of
+    VNeutral m u -> case quoteNeutral n ctx m of
+      Right t -> pure t
+      Left why -> case u of
+        Unfolds h w -> if ctx.visible h then quote n ctx (force w) else refuse why
+        Calculates h _ f vs ->
+          if ctx.visible h then quote n ctx (Eval.applyAll ctx (force f) vs)
+          else refuse why
+        Rigid -> refuse why
+    VUniv l -> pure (Univ (settledLevel ctx l))
+    VNumeral d k -> pure (Numeral d k)
+    VPi x a b -> do
+      s <- quote n ctx a
+      t <- quoteClosure n ctx b
+      pure (Pi x s t)
+    VLam x b -> do
+      t <- quoteClosure n ctx b
+      pure (Lam x t)
+    VSigma x a b -> do
+      s <- quote n ctx a
+      t <- quoteClosure n ctx b
+      pure (Sigma x s t)
+    VTuple a b -> do
+      s <- quote n ctx a
+      t <- quote n ctx b
+      pure (Tuple s t)
+    VPathP x a u w -> do
+      s <- quoteLine n ctx a
+      l <- quote n ctx u
+      r <- quote n ctx w
+      pure (PathP x s l r)
+    VPLam x b -> do
+      t <- quoteLine n ctx b
+      pure (PLam x t)
+    VDim r -> quoteDim n ctx r
+    VGlue l a es -> do
+      s <- quote n ctx a
+      ts <- quotePieces n ctx es
+      pure (Glue (settledLevel ctx l) s ts)
+    VGlueElement t es a -> do
+      s <- quote n ctx t
+      ts <- quotePieces n ctx es
+      b <- quote n ctx a
+      pure (GlueElement s ts b)
+    VData x s ps -> do
+      ts <- every (quote n ctx) ps
+      pure (Data x (settledIn ctx s) ts)
+    VCon x s c ps args dims -> do
+      ts <- every (quote n ctx) ps
+      us <- every (quote n ctx) args
+      rs <- every (quoteDim n ctx) dims
+      pure (Con x (settledIn ctx s) c ts us rs)
+    VHComp a bs u -> quoteComposition n ctx a bs u
+    VLazy l -> quote n ctx (force l)
+
+  quoteClosure : Renaming -> Context -> Clo -> Result Term
+  quoteClosure n ctx b =
+    let inner = extend ctx in
+    quote n inner (Eval.instantiate b inner (fresh ctx))
+
+  quoteLine : Renaming -> Context -> Line -> Result Term
+  quoteLine n ctx b = let inner = extend ctx in quote n inner (Eval.at b inner (freshDim ctx))
+
+  quotePieces : Renaming
+              -> Context
+              -> System Value
+              -> Result (List (Term, Term))
+  quotePieces n ctx es =
+    every
+      (\(f, e) -> do
+       r <- quoteDim n ctx (faceInterval f)
+       t <- if consistent f then quote n (under ctx f) e else pure (Univ (fixed 0))
+       pure (r, t))
+      (possible ctx es)
+
+  quoteComposition : Renaming
+                   -> Context
+                   -> Value
+                   -> System Line
+                   -> Value
+                   -> Result Term
+  quoteComposition n ctx a bs u = do
+    s <- quote n ctx a
+    ts <-
+      every
+        (\(f, b) -> do
+         r <- quoteDim n ctx (faceInterval f)
+         t <- if consistent f then quoteLine n (under ctx f) b else pure (Univ (fixed 0))
+         pure (r, t))
+        (possible ctx bs)
+    t <- quote n ctx u
+    pure (HComp "i" s ts t)
+
+  quoteNeutral : Renaming -> Context -> Neutral -> Result Term
+  quoteNeutral n ctx m = case m of
+    NVar l -> do
+      i <- indexAt n ctx l
+      pure (Var i)
+    NConst x s -> pure (Const x (settledIn ctx s))
+    NMeta k -> if k == n.forbidden then refuse occursIn else pure (Meta k)
+    NApp f i u -> do
+      s <- quoteNeutral n ctx f
+      t <- quote n ctx u
+      pure (App i s t)
+    NFst p -> do
+      s <- quoteNeutral n ctx p
+      pure (Fst s)
+    NSnd p -> do
+      s <- quoteNeutral n ctx p
+      pure (Snd s)
+    NPApp p u v r -> do
+      s <- quoteNeutral n ctx p
+      a <- quote n ctx u
+      b <- quote n ctx v
+      t <- quoteDim n ctx r
+      pure (PApp s a b t)
+    NTransp x a r u -> do
+      s <- quoteLine n ctx a
+      t <- quoteDim n ctx r
+      w <- quote n ctx u
+      pure (Transp x s t w)
+    NHComp a bs u -> quoteComposition n ctx a bs u
+    NUnglue t p -> do
+      s <- quote n ctx t
+      u <- quoteNeutral n ctx p
+      pure (Unglue s u)
+    NElim e p -> do
+      ps <- every (quote n ctx) e.parameters
+      let (over, vs) = motiveArguments ctx e
+      b <- quote n over (e.motive [] over vs)
+      bs <- every (quoteBranch n ctx e) e.branches
+      u <- quoteNeutral n ctx p
+      pure (Elim e.family (settledIn ctx e.levels) ps e.motiveNames b bs u)
+
+  quoteBranch : Renaming
+              -> Context
+              -> Eliminator
+              -> Branch
+              -> Result (String, List String, Term)
+  quoteBranch n ctx e (c, xs, b) =
+    let (inner, vs) = branchArguments ctx e c in
+    do
+    t <- quote n inner (b [] inner vs)
+    pure (c, xs, t)

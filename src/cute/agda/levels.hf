@@ -1,0 +1,256 @@
+module cute.agda.levels (leveledType, leveled, levelMark)
+
+import cute.elab.terms
+import cute.kernel.check as Kernel
+import cute.kernel.eval as Eval
+import cute.kernel.interval
+import cute.kernel.level
+import cute.kernel.syntax
+import cute.kernel.value
+import cute.util.result
+
+every : {a b : Type} -> (a -> Result b) -> List a -> Result (List b)
+every _ [] = pure []
+every f (x :: xs) = do
+  y <- f x
+  ys <- every f xs
+  pure (y :: ys)
+
+evaluate : Kernel.Scope -> Term -> Value
+evaluate s = Eval.eval s.ctx s.env
+
+endOf : Kernel.Scope -> Term -> Interval -> Value
+endOf s a r = Eval.at (Eval.line s.env a) s.ctx r
+
+markName : String
+markName = "of universe"
+
+marked : Level -> Term -> Term
+marked l t = App Explicit (Const markName [l]) t
+
+levelMark : Term -> Maybe (Level, Term)
+levelMark t = case t of
+  App _ (Const x [l]) a -> if x == markName then Just (l, a) else Nothing
+  _ -> Nothing
+
+mutual
+  typed : Kernel.Scope -> Term -> Result (Term, Level)
+  typed s a = do
+    (t, ty) <- infer s a
+    case Eval.whnf s.ctx ty of
+      VUniv l -> pure (t, l)
+      _ -> refuse "not a type"
+
+  onFaces : Kernel.Scope
+          -> Term
+          -> Term
+          -> (Kernel.Scope -> Term -> Result Term)
+          -> Result Term
+  onFaces s r w side = go (solutions (Eval.evalDim s.ctx s.env r))
+    where
+    go : List Face -> Result Term
+    go [] = pure w
+    go (f :: rest) = case restrictFace s.ctx.faces f of
+      Nothing -> go rest
+      Just g -> side (Kernel.underFace s g) w
+
+  system : Kernel.Scope
+         -> List (Term, Term)
+         -> (Kernel.Scope -> Term -> Result Term)
+         -> Result (List (Term, Term))
+  system s bs side =
+    every
+      (\(r, w) -> do
+       u <- onFaces s r w side
+       pure (r, u))
+      bs
+
+  telescope : Kernel.Scope
+            -> Environment
+            -> List Term
+            -> List Term
+            -> Result (List Term, Environment)
+  telescope s env (a :: rest) (u :: us) = do
+    v <- check s u (Eval.eval s.ctx env a)
+    (vs, whole) <- telescope s (Eval.bind env (evaluate s u)) rest us
+    pure (v :: vs, whole)
+  telescope _ env _ _ = pure ([], env)
+
+  parametersOf : Kernel.Scope
+               -> String
+               -> List Level
+               -> List Term
+               -> Result (Inductive, List Term, Environment)
+  parametersOf s x ls ps =
+    let d = Eval.familyNamed s.ctx x in
+    do
+    (qs, env) <-
+      telescope
+        s
+        { values = [], levels = ls }
+        (List.map snd d.parameters)
+        ps
+    pure (d, qs, env)
+
+  former : Kernel.Scope
+         -> (Term -> Term -> Term)
+         -> Term
+         -> Term
+         -> Result (Term, Value)
+  former s make a b = do
+    (c, l) <- typed s a
+    (d, k) <- typed (Kernel.binding s (evaluate s a)) b
+    pure (make c d, VUniv (highest l k))
+
+  infer : Kernel.Scope -> Term -> Result (Term, Value)
+  infer s t = case t of
+    Pi x a b -> former s (Pi x) a b
+    Sigma x a b -> former s (Sigma x) a b
+    App i f u -> do
+      (g, ty) <- infer s f
+      case Eval.whnf s.ctx ty of
+        VPi _ a b -> do
+          v <- check s u a
+          pure (App i g v, Eval.instantiate b s.ctx (evaluate s u))
+        _ -> refuse "applying what is not a function"
+    Fst u -> do
+      (v, ty) <- infer s u
+      case Eval.whnf s.ctx ty of
+        VSigma _ a _ -> pure (Fst v, a)
+        _ -> refuse "projecting from what is not a pair"
+    Snd u -> do
+      (v, ty) <- infer s u
+      case Eval.whnf s.ctx ty of
+        VSigma _ _ b ->
+          pure
+            ( Snd v
+            , Eval.instantiate b s.ctx (Eval.first s.ctx (evaluate s u))
+            )
+        _ -> refuse "projecting from what is not a pair"
+    PathP x a u v -> do
+      (b, l) <- typed (Kernel.bindingDim s) a
+      w <- check s u (endOf s a zero)
+      z <- check s v (endOf s a one)
+      pure (PathP x (marked l b) w z, VUniv l)
+    PApp p u v r -> do
+      (q, ty) <- infer s p
+      case Eval.whnf s.ctx ty of
+        VPathP _ a _ _ -> do
+          w <- check s u (Eval.at a s.ctx zero)
+          z <- check s v (Eval.at a s.ctx one)
+          pure (PApp q w z r, Eval.at a s.ctx (Eval.evalDim s.ctx s.env r))
+        _ -> refuse "applying what is not a path"
+    Transp x a r u -> do
+      (b, l) <- typed (Kernel.bindingDim s) a
+      v <- check s u (endOf s a zero)
+      pure (Transp x (marked l b) r v, endOf s a one)
+    HComp x a bs u -> do
+      (b, l) <- typed s a
+      let ty = evaluate s a
+      v <- check s u ty
+      cs <- system s bs (\r w -> check (Kernel.bindingDim r) w ty)
+      pure (HComp x (marked l b) cs v, ty)
+    Glue l a bs -> do
+      (b, k) <- typed s a
+      cs <-
+        system
+          s
+          bs
+          (\r w -> check r w (Kernel.partialType l (evaluate s a)))
+      pure (Glue l (marked k b) cs, VUniv l)
+    GlueElement a bs u -> do
+      (b, _) <- typed s a
+      let ty = evaluate s a
+      v <- case Eval.glueForm s.ctx ty of
+        VGlue _ c _ -> check s u c
+        _ -> refuse "a glue element of what is not a glue type"
+      cs <- system s bs (\r w -> check r w ty)
+      pure (GlueElement b cs v, ty)
+    Unglue a u -> do
+      (b, _) <- typed s a
+      v <- check s u (evaluate s a)
+      case a of
+        Glue _ c _ -> pure (Unglue b v, evaluate s c)
+        HComp _ _ _ c -> pure (Unglue b v, evaluate s c)
+        _ -> refuse "unglueing at a type not written as a glue type"
+    Data x ls ps -> do
+      (d, qs, _) <- parametersOf s x ls ps
+      pure (Data x ls qs, VUniv (Eval.levelIn { values = [], levels = ls } d.level))
+    Con x ls c ps args dims -> do
+      (_, qs, env) <- parametersOf s x ls ps
+      (us, _) <-
+        telescope
+          s
+          env
+          (List.map
+             (\(a : Argument) -> a.typ)
+             (Eval.constructorNamed s.ctx x c).arguments)
+          args
+      pure (Con x ls c qs us dims, VData x ls (List.map (evaluate s) ps))
+    Elim x ls ps names m bs u -> do
+      (d, qs, _) <- parametersOf s x ls ps
+      let e : Eliminator = Eval.eliminatorOf s.ctx s.env x ls ps names m bs
+      let (inner, general) = Kernel.bindIndices s d e
+      (n, l) <- typed (Kernel.binding inner (VData x ls general.parameters)) m
+      cs <-
+        every
+          (\(c, (y, xs, b)) -> do
+           let opened = Kernel.openBranch s d e c
+           w <- check opened.scope b opened.goal
+           pure (y, xs, w))
+          (List.zip d.constructors bs)
+      v <- check s u (VData x ls (List.map (evaluate s) ps))
+      pure
+          ( Elim x ls qs names (marked l n) cs v
+          , Eval.motiveAt s.ctx e (evaluate s u)
+          )
+    Let x a u b -> do
+      (c, v, inner) <- opened s a u
+      (w, ty) <- infer inner b
+      pure (Let x c v w, ty)
+    _ -> do
+      ty <- Kernel.infer s t
+      pure (t, ty)
+
+  opened : Kernel.Scope -> Term -> Term -> Result (Term, Term, Kernel.Scope)
+  opened s a u = do
+    (c, _) <- typed s a
+    let ty = evaluate s a
+    v <- check s u ty
+    pure (c, v, Kernel.defining s (evaluate s u) (Element ty : Kernel.Entry))
+
+  check : Kernel.Scope -> Term -> Value -> Result Term
+  check s t ty = case t of
+    Lam x b -> case Eval.whnf s.ctx ty of
+      VPi _ a cod -> do
+        let inner = Kernel.binding s a
+        c <- check inner b (Eval.instantiate cod inner.ctx (fresh s.ctx))
+        pure (Lam x c)
+      _ -> refuse "a function where none is wanted"
+    Tuple u v -> case Eval.whnf s.ctx ty of
+      VSigma _ a b -> do
+        w <- check s u a
+        z <- check s v (Eval.instantiate b s.ctx (evaluate s u))
+        pure (Tuple w z)
+      _ -> refuse "a pair where none is wanted"
+    PLam x b -> case Eval.whnf s.ctx ty of
+      VPathP _ a _ _ -> do
+        let inner = Kernel.bindingDim s
+        c <- check inner b (Eval.at a inner.ctx (freshDim s.ctx))
+        pure (PLam x c)
+      _ -> refuse "a path where none is wanted"
+    Let x a u b -> do
+      (c, v, inner) <- opened s a u
+      w <- check inner b ty
+      pure (Let x c v w)
+    _ -> do
+      (u, _) <- infer s t
+      pure u
+
+leveledType : Kernel.Scope -> Term -> Result Term
+leveledType s t = do
+  (a, _) <- typed s t
+  pure a
+
+leveled : Kernel.Scope -> Term -> Value -> Result Term
+leveled = check

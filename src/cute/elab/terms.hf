@@ -1,0 +1,165 @@
+module cute.elab.terms
+
+import cute.kernel.interval
+import cute.kernel.level
+import cute.kernel.syntax
+
+descend : (Int -> Term -> Term) -> Int -> Term -> Term
+descend f k t = case t of
+  Pi x a b -> Pi x (f k a) (f (k + 1) b)
+  Lam x b -> Lam x (f (k + 1) b)
+  App i a b -> App i (f k a) (f k b)
+  Sigma x a b -> Sigma x (f k a) (f (k + 1) b)
+  Tuple a b -> Tuple (f k a) (f k b)
+  Fst a -> Fst (f k a)
+  Snd a -> Snd (f k a)
+  PathP x a u v -> PathP x (f (k + 1) a) (f k u) (f k v)
+  PLam x b -> PLam x (f (k + 1) b)
+  PApp p u v r -> PApp (f k p) (f k u) (f k v) (f k r)
+  DimMeet a b -> DimMeet (f k a) (f k b)
+  DimJoin a b -> DimJoin (f k a) (f k b)
+  DimNegate a -> DimNegate (f k a)
+  Transp x a r u -> Transp x (f (k + 1) a) (f k r) (f k u)
+  HComp x a bs u -> HComp x (f k a) (system 1 bs) (f k u)
+  Glue l a bs -> Glue l (f k a) (system 0 bs)
+  GlueElement a bs u -> GlueElement (f k a) (system 0 bs) (f k u)
+  Unglue a u -> Unglue (f k a) (f k u)
+  Data x s ps -> Data x s (List.map (f k) ps)
+  Con x s c ps args dims ->
+    Con x s c (List.map (f k) ps) (List.map (f k) args) (List.map (f k) dims)
+  Elim x s ps m b bs u ->
+    Elim
+      x
+      s
+      (List.map (f k) ps)
+      m
+      (f (k + List.length m) b)
+      (List.map (\(c, xs, e) -> (c, xs, f (k + List.length xs) e)) bs)
+      (f k u)
+  Let x a u b -> Let x (f k a) (f k u) (f (k + 1) b)
+  _ -> t
+  where
+  system : Int -> List (Term, Term) -> List (Term, Term)
+  system n = List.map (\(r, u) -> (f k r, f (k + n) u))
+
+atLevels : (Level -> Level) -> Term -> Term
+atLevels f t = case t of
+  Univ l -> Univ (f l)
+  Glue l a bs -> below (Glue (f l) a bs)
+  Const x ls -> Const x (List.map f ls)
+  Data x ls ps -> below (Data x (List.map f ls) ps)
+  Con x ls c ps args dims -> below (Con x (List.map f ls) c ps args dims)
+  Elim x ls ps m b bs u -> below (Elim x (List.map f ls) ps m b bs u)
+  _ -> below t
+  where
+  below : Term -> Term
+  below = descend (\_ -> atLevels f) 0
+
+weakenFrom : Int -> Int -> Term -> Term
+weakenFrom n k t =
+  if n == 0 then t
+  else case t of
+    Var i -> if i >= k then Var (i + n) else t
+    _ -> descend (weakenFrom n) k t
+
+weaken : Int -> Term -> Term
+weaken n t = weakenFrom n 0 t
+
+mutual
+  substituteFrom : (Int -> Term) -> Int -> Term -> Term
+  substituteFrom f k t = case t of
+    Var i -> if i >= k then weaken k (f (i - k)) else t
+    App i a b -> applied i (substituteFrom f k a) (substituteFrom f k b)
+    Fst a -> firstOf (substituteFrom f k a)
+    Snd a -> secondOf (substituteFrom f k a)
+    PApp p u v r ->
+      pathApplied
+        (substituteFrom f k p)
+        (substituteFrom f k u)
+        (substituteFrom f k v)
+        (substituteFrom f k r)
+    _ -> descend (substituteFrom f) k t
+
+  instantiateWith : Term -> Term -> Term
+  instantiateWith u b = substituteFrom (\n -> if n == 0 then u else Var (n - 1)) 0 b
+
+  applied : Icit -> Term -> Term -> Term
+  applied _ (Lam _ b) u = instantiateWith u b
+  applied i f u = App i f u
+
+  pathApplied : Term -> Term -> Term -> Term -> Term
+  pathApplied (PLam _ b) _ _ r = instantiateWith r b
+  pathApplied p u v r = PApp p u v r
+
+  firstOf : Term -> Term
+  firstOf (Tuple a _) = a
+  firstOf t = Fst t
+
+  secondOf : Term -> Term
+  secondOf (Tuple _ b) = b
+  secondOf t = Snd t
+
+literalTerm : (Int -> Term) -> Literal -> Term
+literalTerm variable l =
+  if l % 2 == 1 then variable (levelOf l) else DimNegate (variable (levelOf l))
+
+faceTerm : (Int -> Term) -> Face -> Term
+faceTerm _ [] = DimOne
+faceTerm variable [l] = literalTerm variable l
+faceTerm variable (l :: ls) = DimMeet (literalTerm variable l) (faceTerm variable ls)
+
+intervalTerm : (Int -> Term) -> Interval -> Term
+intervalTerm variable (Join fs) = joined fs
+  where
+  joined : List Face -> Term
+  joined [] = DimZero
+  joined [f] = faceTerm variable f
+  joined (f :: gs) = DimJoin (faceTerm variable f) (joined gs)
+
+zonk : (Int -> Maybe Term) -> Term -> Term
+zonk solution t = go 0 t
+  where
+  go : Int -> Term -> Term
+  go k u = case u of
+    Meta m -> case solution m of
+      Just v -> go 0 v
+      Nothing -> u
+    App i a b -> applied i (go k a) (go k b)
+    Fst a -> firstOf (go k a)
+    Snd a -> secondOf (go k a)
+    PApp p a b r -> pathApplied (go k p) (go k a) (go k b) (go k r)
+    _ -> descend go k u
+
+childrenOf : Term -> List Term
+childrenOf t = case t of
+  Pi _ a b -> [a, b]
+  Lam _ b -> [b]
+  App _ a b -> [a, b]
+  Sigma _ a b -> [a, b]
+  Tuple a b -> [a, b]
+  Fst a -> [a]
+  Snd a -> [a]
+  PathP _ a u v -> [a, u, v]
+  PLam _ b -> [b]
+  PApp p u v r -> [p, u, v, r]
+  DimMeet a b -> [a, b]
+  DimJoin a b -> [a, b]
+  DimNegate a -> [a]
+  Transp _ a r u -> [a, r, u]
+  HComp _ a bs u -> a :: u :: system bs
+  Glue _ a bs -> a :: system bs
+  GlueElement a bs u -> a :: u :: system bs
+  Unglue a u -> [a, u]
+  Data _ _ ps -> ps
+  Con _ _ _ ps args dims -> ps ++ args ++ dims
+  Elim _ _ ps _ m bs u -> m :: u :: ps ++ List.map (\(_, _, b) -> b) bs
+  Let _ a u b -> [a, u, b]
+  _ -> []
+  where
+  system : List (Term, Term) -> List Term
+  system bs = List.concatMap (\(r, u) -> [r, u]) bs
+
+metasIn : Term -> List Int
+metasIn t = case t of
+  Meta m -> [m]
+  _ -> List.concatMap metasIn (childrenOf t)

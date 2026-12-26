@@ -1,0 +1,140 @@
+==== src/clear.hf
+-- clear: proven in cute
+module clear (clear, clear__requires, clear__guarded, clear__checked)
+
+import fill
+import array as Array
+import array.unsafe as Unsafe
+import cute_contract as Contract
+import int32 as Int32
+import int64 as Int64
+import uint32 as UInt32
+import uint64 as UInt64
+
+clear : UInt64 -> Array Int64 -> (UInt64, Array Int64)
+clear length buffer =
+  let filled : UInt64 = 0
+  in
+  case ((
+    fill (0 : Int64) length buffer
+  ) : (UInt64, Array Int64)) of
+    (filled__1, buffer__1) ->
+      (filled__1, buffer__1)
+
+clear__requires : UInt64 -> Array Int64 -> Bool
+clear__requires length buffer =
+  (UInt64.toInt length) == (Array.length buffer)
+
+clear__guarded : UInt64 -> Array Int64 -> (UInt64, Array Int64)
+clear__guarded length buffer =
+  if clear__requires length buffer
+  then clear length buffer
+  else abandonWith "clear: requires broken: length == buffer__length"
+
+clear__checked : UInt64 -> Array Int64 -> Contract.Checked (UInt64, Array Int64)
+clear__checked length buffer =
+  Contract.requires "length == buffer__length" (clear__requires length buffer) (\_ ->
+    Contract.ensures "every k__0 in 0 .. buffer__length: (buffer[k__0] == 0)" (\r__ -> case r__ of
+      (filled__out, buffer__out) -> Contract.every 0 (Array.length buffer__out) (\k__0 -> (Int64.toInt (Unsafe.index k__0 buffer__out)) == 0))
+    (
+      let filled : UInt64 = 0
+      in
+      Contract.andThen
+        ((
+          fill__checked (0 : Int64) length buffer
+          ) : Contract.Checked (UInt64, Array Int64))
+        (\r__ -> case r__ of
+          (filled__1, buffer__1) ->
+            Right (filled__1, buffer__1)
+        )
+    ))
+
+
+==== src/cute_contract.hf
+module cute_contract
+  ( Checked
+  , requires
+  , ensures
+  , invariant
+  , defined
+  , andThen
+  , every
+  , some
+  , fits
+  , quotient
+  , remainder
+  )
+
+Checked : Type -> Type
+Checked a = Either String a
+
+demand : {a : Type} -> String -> String -> Bool -> (Unit -> Checked a) -> Checked a
+demand kind clause holds body =
+  if holds then body MkUnit else Left (kind ^ " broken: " ^ clause)
+
+requires : {a : Type} -> String -> Bool -> (Unit -> Checked a) -> Checked a
+requires = demand "requires"
+
+defined : {a : Type} -> String -> Bool -> (Unit -> Checked a) -> Checked a
+defined = demand "arithmetic"
+
+invariant : {a : Type} -> String -> Bool -> Maybe Int -> Int -> (Unit -> Checked a) -> Checked a
+invariant clause holds before now body = demand "invariant" clause holds (\_ ->
+  demand "decreases" clause (shrinks before) body)
+  where
+  shrinks : Maybe Int -> Bool
+  shrinks Nothing = True
+  shrinks (Just b) = 0 <= b && now < b
+
+ensures : {a : Type} -> String -> (a -> Bool) -> Checked a -> Checked a
+ensures clause holds (Left why) = Left why
+ensures clause holds (Right result) =
+  demand "ensures" clause (holds result) (\_ -> Right result)
+
+andThen : {a b : Type} -> Checked a -> (a -> Checked b) -> Checked b
+andThen (Left why) _ = Left why
+andThen (Right x) k = k x
+
+every : Int -> Int -> (Int -> Bool) -> Bool
+every from to p = if from >= to then True else p from && every (from + 1) to p
+
+some : Int -> Int -> (Int -> Bool) -> Bool
+some from to p = if from >= to then False else p from || some (from + 1) to p
+
+fits : Int -> Int -> Int -> Bool
+fits low high n = low <= n && n <= high
+
+quotient : Int -> Int -> Int
+quotient a b = if (a < 0) == (b < 0) then absolute a / absolute b else -(absolute a / absolute b)
+  where
+  absolute : Int -> Int
+  absolute n = if n < 0 then -n else n
+
+remainder : Int -> Int -> Int
+remainder a b = a - b * quotient a b
+
+==== test/clear.hf
+module test.clear
+
+import array as Array
+import check
+import co
+import clear as Program
+import generator as Generator
+import int32 as Int32
+import int64 as Int64
+import uint32 as UInt32
+import uint64 as UInt64
+
+contracts : Test
+contracts = property "clear: what requires allows, the contract holds" $ do
+  buffer__ns <- forAll (Generator.list 0 9 (Generator.int -9 9))
+  buffer__sorted <- forAll Generator.bool
+  let buffer__given : List Int = if buffer__sorted then List.sort buffer__ns else buffer__ns
+  let buffer : Array Int64 = Array.fromList (List.map Int64.fromInt buffer__given)
+  let length__n : Int = Array.length buffer
+  let length : UInt64 = UInt64.fromInt length__n
+  assume (Program.clear__requires length buffer)
+  case Program.clear__checked length buffer of
+    Left why -> failure why
+    Right result -> result `assertEqual` Program.clear length buffer

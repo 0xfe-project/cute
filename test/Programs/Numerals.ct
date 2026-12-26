@@ -1,0 +1,39 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Data.Int
+open import Cute.Data.Integer
+
+open ℕ
+
+normal 1000000007 + 65536 * 65536
+normal divNat 1000000007 1000
+normal remNat 1000000007 1000
+normal monus 5 1000000
+normal leNat 2147483647 2147483648
+normal eqNat 18446744073709551615 18446744073709551615
+normal quotient (negsuc 6) (pos 2)
+normal remainder (negsuc 6) (pos 2)
+normal pos 5 ℤ.+ neg (pos 2147483648)
+
+fast : 1000000 + 1 ≡ 1000001
+fast = refl
+
+successors : (n : ℕ) → 3 + n ≡ suc (suc (suc n))
+successors = λ n → refl
+
+slowly : ℕ → ℕ → ℕ
+slowly zero n = n
+slowly (suc m) n = suc (suc (slowly m n))
+
+refuse
+  accelerate slowly addition
+
+refuse
+  accelerate ◌+◌ multiplication
+
+refuse
+  accelerate leNat sameness
+
+refuse
+  off : 1000000 + 1 ≡ 1000002
+  off = refl

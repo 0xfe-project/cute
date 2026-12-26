@@ -1,0 +1,1273 @@
+module cute.kernel.eval
+
+import cute.kernel.equivalence
+import cute.kernel.interval
+import cute.kernel.level
+import cute.kernel.syntax
+import cute.kernel.value
+import std.ordmap as OrdMap
+
+panicking : {a : Type} -> String -> a
+panicking why = abandonWith ("cute.kernel.eval: " ^ why)
+
+familyNamed : Context -> String -> Inductive
+familyNamed ctx x = case OrdMap.lookup x ctx.globals of
+  Just (Family d) -> d
+  _ -> panicking ("no inductive type " ^ x)
+
+constructorNamed : Context -> String -> String -> Constructor
+constructorNamed ctx d c = case constructorOf c (familyNamed ctx d) of
+  Just k -> k
+  Nothing -> panicking ("no constructor " ^ c)
+
+nth : {a : Type} -> Int -> List a -> a
+nth _ [] = panicking "out of scope"
+nth i (x :: xs) = if i == 0 then x else nth (i - 1) xs
+
+newestFirst : List Value -> List Value -> List Value
+newestFirst vs env = List.foldl (\acc v -> v :: acc) env vs
+
+environmentOf : List Level -> List Value -> Environment
+environmentOf s ps = { values = List.reverse ps, levels = s }
+
+levelIn : Environment -> Level -> Level
+levelIn env l =
+  if List.null env.levels then l
+  else instantiated
+      (\v -> fromMaybe (variable v) (List.index v env.levels))
+      l
+
+levelsIn : Environment -> List Level -> List Level
+levelsIn env ls = List.map (levelIn env) ls
+
+bind : Environment -> Value -> Environment
+bind env v = { env | values = v :: env.values }
+
+argumentsFor : Context -> Eliminator -> String -> List Argument
+argumentsFor ctx e c =
+  let arguments = (constructorNamed ctx e.family c).arguments in
+  if List.length e.motiveNames == (familyNamed ctx e.family).indices + 1
+  then arguments
+  else List.map (\(a : Argument) -> { a | shape = NonRecursive }) arguments
+
+unfoldingBy : (Value -> Value) -> Unfolding -> Unfolding
+unfoldingBy _ Rigid = Rigid
+unfoldingBy f (Unfolds h v) = Unfolds h ~(f (force v))
+unfoldingBy f (Calculates h _ v _) = Unfolds h ~(f (force v))
+
+instantiate : Clo -> Context -> Value -> Value
+instantiate b ctx v = b [] ctx v
+
+at : Line -> Context -> Interval -> Value
+at b ctx r = b [] ctx r
+
+afterward : {a : Type}
+          -> Substitution
+          -> (Substitution -> a)
+          -> Substitution
+          -> a
+afterward s f t = f (andThen s t)
+
+data Calculated = Natural Int | Truth Bool
+
+primitively : Primitive -> List Int -> Calculated
+primitively p ns = case (p, ns) of
+  (Adds, [m, n]) -> Natural (m + n)
+  (Multiplies, [m, n]) -> Natural (m * n)
+  (Subtracts, [m, n]) -> Natural (max 0 (m - n))
+  (Divides, [k, m, n, j]) -> Natural (k + max 0 (n + m - j) / (m + 1))
+  (Remains, [k, m, n, j]) -> Natural (if n > j then (n - j - 1) % (m + 1) else k + n)
+  (Compares, [m, n]) -> Truth (m <= n)
+  (Matches, [m, n]) -> Truth (m == n)
+  _ -> panicking "a primitive at the wrong number of numerals"
+
+data Found = MkFound Shape Value Value
+
+unreachable : Value
+unreachable = VLazy ~(panicking "a side on a face that never holds")
+
+mutual
+  eval : Context -> Environment -> Term -> Value
+  eval ctx env t = case t of
+    Var i -> nth i env.values
+    Const x s -> constant ctx x (levelsIn env s)
+    Meta m -> meta ctx m
+    Univ l -> VUniv (levelIn env l)
+    Numeral d n -> VNumeral d n
+    Pi x a b -> VPi x (delayed ctx env a) (closure env b)
+    Lam x b -> VLam x (closure env b)
+    App i f u -> apply ctx i (eval ctx env f) (delayed ctx env u)
+    Sigma x a b -> VSigma x (delayed ctx env a) (closure env b)
+    Tuple a b -> VTuple (delayed ctx env a) (delayed ctx env b)
+    Fst u -> first ctx (eval ctx env u)
+    Snd u -> second ctx (eval ctx env u)
+    PathP x a u v -> VPathP x (line env a) (delayed ctx env u) (delayed ctx env v)
+    PLam x b -> VPLam x (line env b)
+    PApp p u v r ->
+      pathApply
+        ctx
+        (eval ctx env p)
+        (delayed ctx env u)
+        (delayed ctx env v)
+        (evalDim ctx env r)
+    DimZero -> VDim zero
+    DimOne -> VDim one
+    DimMeet r s -> VDim (meet (evalDim ctx env r) (evalDim ctx env s))
+    DimJoin r s -> VDim (join (evalDim ctx env r) (evalDim ctx env s))
+    DimNegate r -> VDim (negate (evalDim ctx env r))
+    Transp x a r u -> transport ctx x (line env a) (evalDim ctx env r) (delayed ctx env u)
+    HComp _ a bs u -> compose ctx (eval ctx env a) (evalSides ctx env bs) (delayed ctx env u)
+    Glue l a bs -> VGlue (levelIn env l) (delayed ctx env a) (evalPieces ctx env bs)
+    GlueElement a bs u -> VGlueElement (eval ctx env a) (evalPieces ctx env bs) (delayed ctx env u)
+    Unglue a u -> unglue ctx (eval ctx env a) (eval ctx env u)
+    Data x s ps -> VData x (levelsIn env s) (delayedAll ctx env ps)
+    Con x s c ps args dims ->
+      VCon
+        x
+        (levelsIn env s)
+        c
+        (delayedAll ctx env ps)
+        (delayedAll ctx env args)
+        (List.map (evalDim ctx env) dims)
+    Elim x s ps m b bs u -> eliminate ctx (eliminatorOf ctx env x s ps m b bs) (eval ctx env u)
+    Let _ _ u b -> eval ctx (bind env (delayed ctx env u)) b
+
+  eliminatorOf : Context
+               -> Environment
+               -> String
+               -> List Level
+               -> List Term
+               -> List String
+               -> Term
+               -> List (String, List String, Term)
+               -> Eliminator
+  eliminatorOf ctx env x s ps m b bs =
+    { family = x
+    , levels = levelsIn env s
+    , parameters = delayedAll ctx env ps
+    , motiveNames = m
+    , motive = multi env b
+    , branches = List.map (\(c, xs, k) -> (c, xs, multi env k)) bs
+    , hypotheses = []
+    }
+
+  delayed : Context -> Environment -> Term -> Value
+  delayed ctx env t = case t of
+    Var i -> nth i env.values
+    Univ l -> VUniv (levelIn env l)
+    Lam x b -> VLam x (closure env b)
+    PLam x b -> VPLam x (line env b)
+    _ -> VLazy ~(eval ctx env t)
+
+  delayedAll : Context -> Environment -> List Term -> List Value
+  delayedAll ctx env ts = List.map (delayed ctx env) ts
+
+  closure : Environment -> Term -> Substitution -> Context -> Value -> Value
+  closure env b s ctx v = eval ctx (bind (actEnvironment ctx s env) v) b
+
+  line : Environment -> Term -> Substitution -> Context -> Interval -> Value
+  line env b s ctx r = eval ctx (bind (actEnvironment ctx s env) (VDim r)) b
+
+  multi : Environment -> Term -> Substitution -> Context -> List Value -> Value
+  multi env b s ctx vs =
+    eval
+      ctx
+      { env | values = newestFirst vs (actEnvironment ctx s env).values }
+      b
+
+  evalDim : Context -> Environment -> Term -> Interval
+  evalDim ctx env t = intervalOf ctx (eval ctx env t)
+
+  intervalOf : Context -> Value -> Interval
+  intervalOf ctx v = case v of
+    VDim r -> restrict ctx.faces r
+    VLazy l -> intervalOf ctx (force l)
+    _ -> panicking "not a dimension"
+
+  evalSides : Context -> Environment -> List (Term, Term) -> System Line
+  evalSides ctx env bs = List.concatMap (\(r, u) -> onFaces (evalDim ctx env r) (line env u)) bs
+
+  evalPieces : Context -> Environment -> List (Term, Term) -> System Value
+  evalPieces ctx env bs =
+    List.concatMap
+      (\(r, u) ->
+         List.map
+           (\f -> (f, delayed (under ctx f) env u))
+           (facesOf (evalDim ctx env r)))
+      bs
+
+  constant : Context -> String -> List Level -> Value
+  constant ctx x s = case OrdMap.lookup x ctx.globals of
+    Just (Defined faster _ _ b v) ->
+      let value : ~Value =
+        if List.null s then v
+        else ~(eval { ctx | faces = [] } { values = [], levels = s } b)
+      in
+      VNeutral
+        (NConst x s) (case faster of
+          Just p -> Calculates x p value []
+          Nothing -> Unfolds x value)
+    Just (Assumed _ _) -> VNeutral (NConst x s) Rigid
+    _ -> panicking ("no definition " ^ x)
+
+  meta : Context -> Int -> Value
+  meta ctx m = case OrdMap.lookup m ctx.metas of
+    Just v -> v
+    Nothing -> VNeutral (NMeta m) Rigid
+
+  act : Context -> Substitution -> Value -> Value
+  act ctx s v =
+    if List.null s then v
+    else case v of
+      VUniv _ -> v
+      VNumeral _ _ -> v
+      VDim r -> VDim (substitute s r)
+      VNeutral (NVar _) _ -> v
+      _ -> VLazy ~(acted ctx s v)
+
+  actEnvironment : Context -> Substitution -> Environment -> Environment
+  actEnvironment ctx s env =
+    if List.null s then env
+    else { env | values = List.map (act ctx s) env.values }
+
+  acted : Context -> Substitution -> Value -> Value
+  acted ctx s v = case v of
+    VUniv _ -> v
+    VNumeral _ _ -> v
+    VDim r -> VDim (substitute s r)
+    VLazy l -> acted ctx s (force l)
+    VPi x a b -> VPi x (act ctx s a) (afterward s b)
+    VLam x b -> VLam x (afterward s b)
+    VSigma x a b -> VSigma x (act ctx s a) (afterward s b)
+    VTuple a b -> VTuple (act ctx s a) (act ctx s b)
+    VPathP x a u w -> VPathP x (afterward s a) (act ctx s u) (act ctx s w)
+    VPLam x b -> VPLam x (afterward s b)
+    VGlue l a es -> VGlue l (act ctx s a) (actPieces ctx s es)
+    VGlueElement t es a -> VGlueElement (act ctx s t) (actPieces ctx s es) (act ctx s a)
+    VData x k ps -> VData x k (List.map (act ctx s) ps)
+    VCon x k c ps args dims ->
+      VCon
+        x
+        k
+        c
+        (List.map (act ctx s) ps)
+        (List.map (act ctx s) args)
+        (List.map (substitute s) dims)
+    VHComp a bs u -> compose ctx (act ctx s a) (actSides s bs) (act ctx s u)
+    VNeutral n _ -> rebuilt ctx s n
+
+  actFace : Substitution -> Face -> List Face
+  actFace s f = if List.null s then [f] else facesOf (substitute s (faceInterval f))
+
+  actSides : Substitution -> System Line -> System Line
+  actSides s bs =
+    if List.null s
+    then bs
+    else List.concatMap
+        (\(f, b) -> List.map (\g -> (g, afterward s b)) (actFace s f))
+        bs
+
+  actPieces : Context -> Substitution -> System Value -> System Value
+  actPieces ctx s es =
+    if List.null s
+    then es
+    else List.concatMap
+        (\(f, e) ->
+           List.map
+             (\g -> (g, if consistent g then act (under ctx g) s e else unreachable))
+             (actFace s f))
+        es
+
+  actEliminator : Context -> Substitution -> Eliminator -> Eliminator
+  actEliminator ctx s e =
+    if List.null s
+    then e
+    else { e
+         | parameters = List.map (act ctx s) e.parameters
+         , motive = afterward s e.motive
+         , branches = List.map (\(c, xs, b) -> (c, xs, afterward s b)) e.branches
+         , hypotheses =
+             List.map
+               (\(l, k, ty, h) -> (l, k, act ctx s ty, act ctx s h))
+               e.hypotheses
+         }
+
+  rebuilt : Context -> Substitution -> Neutral -> Value
+  rebuilt ctx s n = case n of
+    NVar _ -> VNeutral n Rigid
+    NConst x k -> constant ctx x k
+    NMeta m -> meta ctx m
+    NApp m i u -> apply ctx i (rebuilt ctx s m) (act ctx s u)
+    NFst m -> first ctx (rebuilt ctx s m)
+    NSnd m -> second ctx (rebuilt ctx s m)
+    NPApp m u v r ->
+      pathApply
+        ctx
+        (rebuilt ctx s m)
+        (act ctx s u)
+        (act ctx s v)
+        (substitute s r)
+    NElim e m -> eliminate ctx (actEliminator ctx s e) (rebuilt ctx s m)
+    NTransp x a r u -> transport ctx x (afterward s a) (substitute s r) (act ctx s u)
+    NHComp a bs u -> compose ctx (act ctx s a) (actSides s bs) (act ctx s u)
+    NUnglue t m -> unglue ctx (act ctx s t) (rebuilt ctx s m)
+
+  whnf : Context -> Value -> Value
+  whnf ctx v = case exposed ctx v of
+    VGlue l a es -> case active ctx es of
+      Total e -> whnf ctx (first ctx e)
+      Partial _ -> VGlue l a es
+    VHComp (VUniv k) bs u -> case active ctx bs of
+      Total b -> whnf ctx (at b ctx one)
+      Partial _ -> VHComp (VUniv k) bs u
+    w -> w
+
+  glueForm : Context -> Value -> Value
+  glueForm ctx v = case exposed ctx v of
+    VHComp (VUniv l) bs u -> VGlue l u (List.map (\(f, b) -> (f, universeFace (under ctx f) b)) bs)
+    w -> w
+
+  exposed : Context -> Value -> Value
+  exposed ctx v = case v of
+    VLazy l -> exposed ctx (force l)
+    VNeutral n u ->
+      if stale ctx n
+      then settled ctx (rebuilt ctx [] n)
+      else unfolded ctx v u
+    VGlueElement _ es _ -> case active ctx es of
+      Total e -> exposed ctx e
+      Partial _ -> v
+    VCon x s c ps args (d :: ds) -> case boundaryOf
+        ctx
+        x
+        s
+        c
+        ps
+        args
+        (d :: ds) of
+      Just w -> exposed ctx w
+      Nothing -> v
+    VHComp (VUniv _) _ _ -> v
+    VHComp _ bs _ -> case active ctx bs of
+      Total l -> exposed ctx (at l ctx one)
+      Partial _ -> v
+    _ -> v
+
+  settled : Context -> Value -> Value
+  settled ctx v = case v of
+    VNeutral _ u -> unfolded ctx v u
+    _ -> exposed ctx v
+
+  unfolded : Context -> Value -> Unfolding -> Value
+  unfolded ctx v u = case u of
+    Rigid -> v
+    Unfolds h w -> if ctx.visible h then exposed ctx (force w) else v
+    Calculates h _ f vs -> if ctx.visible h then exposed ctx (applyAll ctx (force f) vs) else v
+
+  stale : Context -> Neutral -> Bool
+  stale ctx n = (ctx.volatile || not (List.null ctx.faces)) && outdated ctx n
+
+  outdated : Context -> Neutral -> Bool
+  outdated ctx n = case n of
+    NVar _ -> False
+    NConst _ _ -> False
+    NMeta m -> OrdMap.member m ctx.metas
+    NApp m _ _ -> outdated ctx m
+    NFst m -> outdated ctx m
+    NSnd m -> outdated ctx m
+    NPApp m _ _ r -> isEnd (restrict ctx.faces r) || outdated ctx m
+    NElim _ m -> outdated ctx m
+    NTransp _ _ _ _ -> True
+    NHComp _ _ _ -> True
+    NUnglue _ _ -> True
+
+  isEnd : Interval -> Bool
+  isEnd r = isZero r || isOne r
+
+  apply : Context -> Icit -> Value -> Value -> Value
+  apply ctx i f u = case f of
+    VLam _ b -> instantiate b ctx u
+    VNeutral n g -> VNeutral (NApp n i u) (applying ctx i u g)
+    _ -> case exposed ctx f of
+      VLam _ b -> instantiate b ctx u
+      VNeutral n g -> VNeutral (NApp n i u) (applying ctx i u g)
+      _ -> panicking "applying what is not a function"
+
+  applying : Context -> Icit -> Value -> Unfolding -> Unfolding
+  applying ctx i u g = case g of
+    Calculates h p f vs ->
+      let args = vs ++ [u] in
+      if List.length args == arity p
+      then Unfolds h ~(calculated ctx p (force f) args)
+      else Calculates h p f args
+    _ -> unfoldingBy (\v -> apply ctx i v u) g
+
+  applyAll : Context -> Value -> List Value -> Value
+  applyAll ctx f vs = List.foldl (\g v -> call ctx g v) f vs
+
+  calculated : Context -> Primitive -> Value -> List Value -> Value
+  calculated ctx p f vs = case numerals ctx vs of
+    Just (d, ns) -> case primitively p ns of
+      Natural n -> VNumeral d n
+      Truth b -> applyAll ctx f [VNumeral d (if b then 0 else 1), VNumeral d 0]
+    Nothing -> applyAll ctx f vs
+
+  numeral : Context -> Value -> Maybe (String, Int)
+  numeral ctx v = case whnf ctx v of
+    VNumeral d n -> Just (d, n)
+    VCon d _ _ _ [] _ -> Just (d, 0)
+    VCon _ _ _ _ [w] _ -> case numeral ctx w of
+      Just (d, n) -> Just (d, n + 1)
+      Nothing -> Nothing
+    _ -> Nothing
+
+  numerals : Context -> List Value -> Maybe (String, List Int)
+  numerals _ [] = Nothing
+  numerals ctx (v :: vs) = case numeral ctx v of
+    Nothing -> Nothing
+    Just (d, n) -> case vs of
+      [] -> Just (d, [n])
+      _ -> case numerals ctx vs of
+        Just (_, ns) -> Just (d, n :: ns)
+        Nothing -> Nothing
+
+  expanded : Context -> Value -> Value
+  expanded ctx v = case v of
+    VNumeral d n -> case (familyNamed ctx d).constructors of
+      [z, s] ->
+        if n == 0 then VCon d [] z.name [] [] []
+        else VCon d [] s.name [] [VNumeral d (n - 1)] []
+      _ -> panicking "a numeral of what has none"
+    _ -> v
+
+  call : Context -> Value -> Value -> Value
+  call ctx f u = apply ctx Explicit f u
+
+  first : Context -> Value -> Value
+  first ctx p = case p of
+    VTuple a _ -> a
+    VNeutral n g -> VNeutral (NFst n) (unfoldingBy (first ctx) g)
+    _ -> case exposed ctx p of
+      VTuple a _ -> a
+      VNeutral n g -> VNeutral (NFst n) (unfoldingBy (first ctx) g)
+      _ -> panicking "projecting from what is not a pair"
+
+  second : Context -> Value -> Value
+  second ctx p = case p of
+    VTuple _ b -> b
+    VNeutral n g -> VNeutral (NSnd n) (unfoldingBy (second ctx) g)
+    _ -> case exposed ctx p of
+      VTuple _ b -> b
+      VNeutral n g -> VNeutral (NSnd n) (unfoldingBy (second ctx) g)
+      _ -> panicking "projecting from what is not a pair"
+
+  pathApply : Context -> Value -> Value -> Value -> Interval -> Value
+  pathApply ctx p u v s =
+    let r = restrict ctx.faces s in
+    if isZero r
+    then u
+    else if isOne r
+    then v
+    else case p of
+      VPLam _ b -> at b ctx r
+      VNeutral n g -> VNeutral (NPApp n u v r) (unfoldingBy (\q -> pathApply ctx q u v r) g)
+      _ -> case exposed ctx p of
+        VPLam _ b -> at b ctx r
+        VNeutral n g -> VNeutral (NPApp n u v r) (unfoldingBy (\q -> pathApply ctx q u v r) g)
+        _ -> panicking "applying what is not a path"
+
+  unglue : Context -> Value -> Value -> Value
+  unglue ctx t u =
+    let ty = exposed ctx t in
+    case glueForm ctx ty of
+    VGlue _ _ es -> case active ctx es of
+      Total e -> call ctx (mapOf ctx e) u
+      Partial _ -> case exposed ctx u of
+        VGlueElement _ _ a -> a
+        VNeutral n g -> VNeutral (NUnglue ty n) (unfoldingBy (unglue ctx ty) g)
+        _ -> panicking "unglueing what is not glued"
+    _ -> panicking "unglueing at what is not a glue type"
+
+  mapOf : Context -> Value -> Value
+  mapOf ctx e = first ctx (second ctx e)
+
+  proofOf : Context -> Value -> Value
+  proofOf ctx e = second ctx (second ctx e)
+
+  boundaryOf : Context
+             -> String
+             -> List Level
+             -> String
+             -> List Value
+             -> List Value
+             -> List Interval
+             -> Maybe Value
+  boundaryOf ctx x s c ps args dims =
+    let env = boundaryEnvironment s ps args dims in
+    let faces : System Term =
+      List.concatMap
+        (\(r, u) -> onFaces (evalDim ctx env r) u)
+        (constructorNamed ctx x c).boundary
+    in
+    case active ctx faces of
+    Total u -> Just (eval ctx env u)
+    Partial _ -> Nothing
+
+  boundaryEnvironment : List Level
+                      -> List Value
+                      -> List Value
+                      -> List Interval
+                      -> Environment
+  boundaryEnvironment s ps args dims =
+    { values =
+        newestFirst
+          (List.map (\r -> VDim r) dims)
+          (newestFirst args (List.reverse ps))
+    , levels = s
+    }
+
+  abstract : Int -> Value -> Line
+  abstract l v s ctx r = act ctx ((l, r) :: s) v
+
+  lineBy : Context -> (Context -> Interval -> Value) -> Line
+  lineBy ctx f = abstract ctx.level (VLazy ~(f (extend ctx) (freshDim ctx)))
+
+  sidesOn : Context -> Interval -> (Context -> Interval -> Value) -> System Line
+  sidesOn ctx r f = sidesOnFaces ctx (facesOf (restrict ctx.faces r)) f
+
+  sidesOnFaces : Context
+               -> List Face
+               -> (Context -> Interval -> Value)
+               -> System Line
+  sidesOnFaces ctx fs g = List.map (\f -> (f, lineBy (under ctx f) g)) fs
+
+  mapSides : Context
+           -> (Context -> Interval -> Value -> Value)
+           -> System Line
+           -> System Line
+  mapSides ctx g bs =
+    List.map
+      (\(f, b) -> (f, lineBy (under ctx f) (\c j -> g c j (at b c j))))
+      bs
+
+  transport : Context -> String -> Line -> Interval -> Value -> Value
+  transport ctx x a s u =
+    let r = restrict ctx.faces s in
+    let inner = extend ctx in
+    if isOne r
+    then u
+    else case whnf inner (at a inner (freshDim ctx)) of
+      VUniv _ -> u
+      VPi b dom cod -> VLam b (transportFunction b.icit ctx.level dom cod r u)
+      VSigma _ dom cod -> transportPair ctx dom cod r u
+      VPathP y b v w -> VPLam y (lineBy ctx (\c j -> transportPath c ctx.level b v w r u j))
+      VGlue k b es -> transportGlue ctx (VGlue k b es) k b es [] r u
+      VHComp (VUniv k) bs t -> case glueForm inner (VHComp (VUniv k) bs t) of
+        VGlue _ b es ->
+          transportGlue
+            ctx
+            (VHComp (VUniv k) bs t)
+            k
+            b
+            es
+            (case active inner bs of
+             Partial fs -> List.map snd (actSides [(ctx.level, one)] fs)
+             Total _ -> [])
+            r
+            u
+        _ -> panicking "a composition of types that is no glue type"
+      VData d k ps -> if List.null ps then u else transportData ctx x a r u d k ps
+      VNeutral _ _ -> VNeutral (NTransp x a r u) Rigid
+      _ -> panicking "transporting along what is not a type"
+
+  transportFunction : Icit -> Int -> Value -> Clo -> Interval -> Value -> Clo
+  transportFunction i l dom cod q u s c v =
+    let r = substitute s q in
+    let back =
+      lineBy
+        c
+        (\d k ->
+           transport
+             d
+             "i"
+             (lineBy d (\e t -> act e ((l, join k (negate t)) :: s) dom))
+             (join r k)
+             v)
+    in
+    transport
+      c
+      "i"
+      (lineBy c (\d k -> cod ((l, k) :: s) d (at back d k)))
+      r
+      (apply c i (act c s u) (at back c zero))
+
+  transportPair : Context -> Value -> Clo -> Interval -> Value -> Value
+  transportPair ctx dom cod r u =
+    let l = ctx.level in
+    let forth =
+      lineBy
+        ctx
+        (\d k ->
+           transport
+             d
+             "i"
+             (lineBy d (\e t -> act e [(l, meet k t)] dom))
+             (join r (negate k))
+             (first d u))
+    in
+    VTuple
+      (VLazy ~(at forth ctx one))
+      (VLazy
+         ~(transport
+             ctx
+             "i"
+             (lineBy ctx (\d k -> cod [(l, k)] d (at forth d k)))
+             r
+             (second ctx u)))
+
+  transportPath : Context
+                -> Int
+                -> Line
+                -> Value
+                -> Value
+                -> Interval
+                -> Value
+                -> Interval
+                -> Value
+  transportPath c l b v w r u j =
+    let here : Context -> Value = \d -> pathApply d u (act d [(l, zero)] v) (act d [(l, zero)] w) j
+    in
+    composition
+      c
+      (lineBy c (\d k -> b [(l, k)] d j))
+      (sidesOn c r (\d _ -> here d)
+       ++ sidesOn c (negate j) (\d k -> act d [(l, k)] v)
+       ++ sidesOn c j (\d k -> act d [(l, k)] w))
+      (here c)
+
+  composition : Context -> Line -> System Line -> Value -> Value
+  composition ctx a bs u =
+    compose
+      ctx
+      (at a ctx one)
+      (arriving ctx a bs)
+      (transport ctx "i" a zero u)
+
+  arriving : Context -> Line -> System Line -> System Line
+  arriving ctx a =
+    mapSides
+      ctx
+      (\c j v -> transport c "i" (lineBy c (\d i -> at a d (join j i))) j v)
+
+  grounded : Context -> System Line -> Value -> System Line
+  grounded ctx bs u =
+    let walls = List.foldl (\r (f, _) -> join r (faceInterval f)) zero bs in
+    bs ++ sidesOn ctx (negate (restrict ctx.faces walls)) (\_ _ -> u)
+
+  groundedCompose : Context -> Value -> System Line -> Value -> Value
+  groundedCompose ctx a bs u = compose ctx a (grounded ctx bs u) u
+
+  groundedComposition : Context -> Line -> System Line -> Value -> Value
+  groundedComposition ctx a bs u =
+    groundedCompose
+      ctx
+      (at a ctx one)
+      (arriving ctx a bs)
+      (transport ctx "i" a zero u)
+
+  filler : Context -> Line -> System Line -> Value -> Interval -> Value
+  filler ctx a bs u r =
+    composition
+      ctx
+      (lineBy ctx (\c s -> at a c (meet r s)))
+      (shortened ctx bs u r)
+      u
+
+  fill : Context -> Value -> System Line -> Value -> Interval -> Value
+  fill ctx a bs u r = compose ctx a (shortened ctx bs u r) u
+
+  shortened : Context -> System Line -> Value -> Interval -> System Line
+  shortened ctx bs u r =
+    List.map
+      (\(f, b) -> (f, lineBy (under ctx f) (\c s -> at b c (meet r s))))
+      bs
+    ++ sidesOn ctx (negate r) (\_ _ -> u)
+
+  compose : Context -> Value -> System Line -> Value -> Value
+  compose ctx a system u =
+    let ty = whnf ctx a in
+    case active ctx system of
+    Total b -> case ty of
+      VUniv k -> VHComp (VUniv k) system u
+      _ -> at b ctx one
+    Partial bs -> case ty of
+      VPi x _ cod ->
+        VLam
+          x
+          (\s c v ->
+             compose
+               c
+               (cod s c v)
+               (mapSides c (\d _ w -> apply d x.icit w v) (actSides s bs))
+               (apply c x.icit (act c s u) v))
+      VSigma _ dom cod ->
+        let firsts = mapSides ctx (\d _ v -> first d v) bs in
+        let base = first ctx u in
+        VTuple
+          (VLazy ~(compose ctx dom firsts base))
+          (VLazy
+             ~(composition
+                 ctx
+                 (lineBy
+                    ctx
+                    (\d r -> instantiate cod d (fill d dom firsts base r)))
+                 (mapSides ctx (\d _ v -> second d v) bs)
+                 (second ctx u)))
+      VPathP x b v w ->
+        VPLam
+          x
+          (lineBy
+             ctx
+             (\c k ->
+                compose
+                  c
+                  (at b c k)
+                  (mapSides c (\d _ p -> pathApply d p v w k) bs
+                   ++ sidesOn c (negate k) (\_ _ -> v)
+                   ++ sidesOn c k (\_ _ -> w))
+                  (pathApply c u v w k)))
+      VUniv k -> VHComp (VUniv k) bs u
+      VGlue _ b es -> composeGlue ctx ty b es bs u
+      VHComp (VUniv _) _ _ -> case glueForm ctx ty of
+        VGlue _ b es -> composeGlue ctx ty b es bs u
+        _ -> panicking "a composition of types that is no glue type"
+      VData d k ps ->
+        if (familyNamed ctx d).higher
+        then VHComp ty bs u
+        else composeData ctx ty d k ps bs u
+      VNeutral _ _ -> VNeutral (NHComp ty bs u) Rigid
+      _ -> panicking "composing in what is not a type"
+
+  universeFace : Context -> Line -> Value
+  universeFace c b =
+    let back : Line = lineBy c (\d r -> at b d (negate r)) in
+    VTuple
+      (VLazy ~(at b c one))
+      (VTuple (carrier c back one) (VLazy ~(carrierProof c back)))
+
+  carrier : Context -> Line -> Interval -> Value
+  carrier ctx a r =
+    VLam
+      (explicit "x")
+      (\s c v ->
+         let q = substitute s r in
+         transport
+           c
+           "i"
+           (lineBy c (\d t -> a s d (meet q t)))
+           (negate q)
+           v)
+
+  carrierProof : Context -> Line -> Value
+  carrierProof ctx a =
+    let start = at a ctx zero in
+    transport
+      ctx
+      "i"
+      (lineBy
+         ctx
+         (\c r ->
+            call
+              c
+              (call c (call c (eval c empty provenType) start) (at a c r))
+              (carrier c a r)))
+      zero
+      (second ctx (call ctx (eval ctx empty identityEquivalence) start))
+
+  composeGlue : Context
+              -> Value
+              -> Value
+              -> System Value
+              -> System Line
+              -> Value
+              -> Value
+  composeGlue ctx ty b es bs u =
+    let glued : System Value =
+      List.map
+        (\(f, e) -> (f, VLazy ~(compose (under ctx f) (first (under ctx f) e) bs u)))
+        es
+    in
+    let images : System Line =
+      List.map
+        (\(f, e) ->
+           ( f
+           , lineBy
+             (under ctx f)
+             (\c j -> call c (mapOf c e) (fill c (first c e) bs u j))
+           ))
+        es
+    in
+    VGlueElement
+      ty
+      glued
+      (VLazy
+         ~(compose
+             ctx
+             b
+             (mapSides ctx (\c _ v -> unglue c ty v) bs ++ images)
+             (unglue ctx ty u)))
+
+  transportGlue : Context
+                -> Value
+                -> Level
+                -> Value
+                -> System Value
+                -> List Line
+                -> Interval
+                -> Value
+                -> Value
+  transportGlue ctx written k b system lines r u =
+    let l = ctx.level in
+    let es : System Value = case active (extend ctx) system of
+      Partial fs -> fs
+      Total _ -> panicking "a glue type on its face"
+    in
+    let source : Value = acted ctx [(l, zero)] written in
+    let target : Value = acted ctx [(l, one)] (VGlue k b es) in
+    let targets : System Value = case target of
+      VGlue _ _ fs -> fs
+      _ -> panicking "a glue type that is none at its end"
+    in
+    let result = act ctx [(l, one)] b in
+    let staying : System Value = List.dropIf (\(f, _) -> mentions l f) es in
+    let along : Context -> Value -> Interval -> Value = \c e k ->
+        transport
+          c
+          "i"
+          (lineBy c (\d t -> first d (act d [(l, meet k t)] e)))
+          (join r (negate k))
+          u
+    in
+    let start = unglue ctx source u in
+    let middle : Value =
+      VLazy
+        ~(groundedComposition
+            ctx
+            (lineBy ctx (\c k -> act c [(l, k)] b))
+            (sidesOn ctx r (\_ _ -> start)
+             ++ List.map
+               (\(f, e) ->
+                  ( f
+                  , lineBy
+                    (under ctx f)
+                    (\c k -> call c (mapOf c (act c [(l, k)] e)) (along c e k))
+                  ))
+               staying)
+            start)
+    in
+    let lifted : Context -> Value -> Value = \c e ->
+        let contraction = call c (proofOf c e) middle in
+        let center = first c contraction in
+        let contracted : Context -> Value -> Interval -> Value = \d w j ->
+            let point : Value = VTuple w (VPLam "_" (\s k _ -> act k s middle)) in
+            pathApply d (call d (second d contraction) point) center point j
+        in
+        let fiber =
+          call
+            c
+            (call
+               c
+               (call c (call c (eval c empty fiberType) (first c e)) result)
+               (mapOf c e))
+            middle
+        in
+        groundedCompose
+          c
+          fiber
+          (sidesOn c r (\d j -> contracted d u j)
+           ++ List.map
+             (\(f, t) ->
+                ( f
+                , lineBy (under c f) (\d j -> contracted d (along d t one) j)
+                ))
+             staying)
+          center
+    in
+    let carried : Context -> Line -> Value = \c a ->
+        arrival
+          c
+          (lineBy c (\d t -> at a d (negate t)))
+          (sidesOn c r (\_ _ -> u)
+           ++ List.map
+             (\(f, t) -> (f, lineBy (under c f) (\d _ -> along d t one)))
+             staying)
+          middle
+    in
+    let lifts : System Value =
+      if List.null lines
+      then List.map (\(f, e) -> (f, VLazy ~(lifted (under ctx f) e))) targets
+      else List.map
+          (\((f, _), a) -> (f, VLazy ~(carried (under ctx f) a)))
+          (List.zip targets lines)
+    in
+    let corrections : System Line =
+      List.map
+        (\((f, e), (_, w)) ->
+           ( f
+           , lineBy
+             (under ctx f)
+             (\c j ->
+                pathApply
+                  c
+                  (second c w)
+                  (call c (mapOf c e) (first c w))
+                  middle
+                  (negate j))
+           ))
+        (List.zip targets lifts)
+    in
+    VGlueElement
+      (acted ctx [(l, one)] written)
+      (List.map (\(f, w) -> (f, VLazy ~(first (under ctx f) w))) lifts)
+      (VLazy
+         ~(groundedCompose
+             ctx
+             result
+             (corrections ++ sidesOn ctx r (\_ _ -> middle))
+             middle))
+
+  arrival : Context -> Line -> System Line -> Value -> Value
+  arrival ctx a origins end =
+    let onward : Context -> Interval -> Value -> Value = \c i v ->
+        transport
+          c
+          "i"
+          (lineBy c (\d t -> at a d (meet t i)))
+          (negate i)
+          v
+    in
+    let homeward : Line = lineBy ctx (\c i -> at a c (negate i)) in
+    let sides : System Line = mapSides ctx (\c i v -> onward c (negate i) v) origins in
+    let start : Value = VLazy ~(groundedComposition ctx homeward sides end) in
+    VTuple
+      start
+      (VPLam
+         "j"
+         (lineBy
+            ctx
+            (\c j ->
+               composition
+                 c
+                 a
+                 (mapSides c onward origins
+                  ++ sidesOn c (negate j) (\d i -> onward d i start)
+                  ++ sidesOn
+                    c
+                    j
+                    (\d i ->
+                       let r = negate i in
+                       groundedComposition
+                         d
+                         (lineBy d (\e s -> at homeward e (meet r s)))
+                         (shortened d sides end r)
+                         end))
+                 start)))
+
+  valuesAt : List Line -> Context -> Interval -> List Value
+  valuesAt fs ctx r = List.map (\f -> at f ctx r) fs
+
+  transportData : Context
+                -> String
+                -> Line
+                -> Interval
+                -> Value
+                -> String
+                -> List Level
+                -> List Value
+                -> Value
+  transportData ctx x a r u d k ps = case whnf ctx u of
+    VCon _ _ c _ args dims ->
+      let con = constructorNamed ctx d c in
+      let l = ctx.level in
+      let parametersAt : Context -> Interval -> List Value = \c s -> List.map (act c [(l, s)]) ps in
+      let fills = transportFills ctx parametersAt r k con.arguments args [] in
+      let moved : Value = VCon d k c (parametersAt ctx one) (valuesAt fills ctx one) dims in
+      let environmentAt : Context -> Interval -> Environment = \c s ->
+          boundaryEnvironment k (parametersAt c s) (valuesAt fills c s) dims
+      in
+      if List.null dims
+      then moved
+      else compose
+          ctx
+          (at a ctx one)
+          (sidesOn ctx r (\_ _ -> u)
+           ++ List.concatMap
+             (\(q, w) ->
+                sidesOn
+                  ctx
+                  (evalDim ctx (environmentAt ctx zero) q)
+                  (\c j ->
+                     transport
+                       c
+                       x
+                       (lineBy c (\e i -> at a e (join i (negate j))))
+                       (join r (negate j))
+                       (eval c (environmentAt c (negate j)) w)))
+             con.boundary)
+          moved
+    VHComp _ bs base ->
+      compose
+        ctx
+        (at a ctx one)
+        (mapSides ctx (\c _ v -> transport c x a r v) bs)
+        (transport ctx x a r base)
+    VNeutral _ _ -> VNeutral (NTransp x a r u) Rigid
+    _ -> panicking "transporting what is no element of a data type"
+
+  transportFills : Context
+                 -> (Context -> Interval -> List Value)
+                 -> Interval
+                 -> List Level
+                 -> List Argument
+                 -> List Value
+                 -> List Line
+                 -> List Line
+  transportFills _ _ _ _ [] _ done = done
+  transportFills _ _ _ _ _ [] done = done
+  transportFills ctx parametersAt r k (t :: ts) (v :: vs) done =
+    let typeAt : Context -> Interval -> Value = \c s ->
+        eval
+          c
+          { values = newestFirst (valuesAt done c s) (List.reverse (parametersAt c s))
+          , levels = k
+          }
+          t.typ
+    in
+    let next =
+      lineBy
+        ctx
+        (\c s ->
+           transport
+             c
+             "i"
+             (lineBy c (\d i -> typeAt d (meet s i)))
+             (join r (negate s))
+             v)
+    in
+    transportFills ctx parametersAt r k ts vs (done ++ [next])
+
+  composeData : Context
+              -> Value
+              -> String
+              -> List Level
+              -> List Value
+              -> System Line
+              -> Value
+              -> Value
+  composeData ctx ty d k ps bs u = case expanded ctx (whnf ctx u) of
+    VCon _ _ c _ args _ -> case sidesOfConstructor ctx c (List.length args) bs of
+      Just sides ->
+        let fills =
+          composeFills
+            ctx
+            k
+            ps
+            (constructorNamed ctx d c).arguments
+            args
+            (List.generate
+               (List.length args)
+               (\n ->
+                  List.map
+                    (\(f, vs) -> (f, abstract ctx.level (nth n vs)))
+                    sides))
+            []
+        in
+        VCon d k c ps (valuesAt fills ctx one) []
+      Nothing -> VNeutral (NHComp ty bs u) Rigid
+    _ -> VNeutral (NHComp ty bs u) Rigid
+
+  sidesOfConstructor : Context
+                     -> String
+                     -> Int
+                     -> System Line
+                     -> Maybe (System (List Value))
+  sidesOfConstructor _ _ _ [] = Just []
+  sidesOfConstructor ctx c count ((f, b) :: bs) =
+    let others = sidesOfConstructor ctx c count bs in
+    let inner = extend (under ctx f) in
+    if not (consistent f)
+    then maybeMap
+        (\rest -> (f, List.replicate count unreachable) :: rest)
+        others
+    else case expanded inner (whnf inner (at b inner (freshDim ctx))) of
+      VCon _ _ e _ args _ ->
+        if e == c
+        then maybeMap (\rest -> (f, args) :: rest) others
+        else Nothing
+      _ -> Nothing
+
+  composeFills : Context
+               -> List Level
+               -> List Value
+               -> List Argument
+               -> List Value
+               -> List (System Line)
+               -> List Line
+               -> List Line
+  composeFills ctx k ps (t :: ts) (v :: vs) (bs :: rest) done =
+    let typeAt =
+      lineBy
+        ctx
+        (\c s ->
+           eval
+             c
+             { values = newestFirst (valuesAt done c s) (List.reverse ps)
+             , levels = k
+             }
+             t.typ)
+    in
+    let next =
+      lineBy
+        ctx
+        (if t.dependent
+         then \c s -> filler c typeAt bs v s
+         else \c s -> fill c (at typeAt c zero) bs v s)
+    in
+    composeFills ctx k ps ts vs rest (done ++ [next])
+  composeFills _ _ _ _ _ _ done = done
+
+  eliminate : Context -> Eliminator -> Value -> Value
+  eliminate ctx e u = case expanded ctx (exposed ctx u) of
+    VCon _ _ c ps args dims ->
+      let whole = { e | parameters = ps } in
+      let hs =
+        inductionHypotheses
+          ctx
+          whole
+          (argumentsFor ctx e c)
+          args
+      in
+      branchNamed
+        c
+        e.branches
+        []
+        ctx
+        (indicesOf whole ++ args ++ hs ++ List.map (\r -> VDim r) dims)
+    VHComp ty bs base ->
+      composition
+        ctx
+        (lineBy ctx (\c r -> motiveAt c e (fill c ty bs base r)))
+        (mapSides ctx (\c _ v -> eliminate c e v) bs)
+        (eliminate ctx e base)
+    VNeutral n g -> case hypothesis ctx e n of
+      Just (MkFound _ _ h) -> h
+      Nothing -> VNeutral (NElim e n) (unfoldingBy (eliminate ctx e) g)
+    _ -> panicking "eliminating what is no element of a data type"
+
+  indicesOf : Eliminator -> List Value
+  indicesOf e =
+    let indices = List.length e.motiveNames - 1 in
+    List.drop (List.length e.parameters - indices) e.parameters
+
+  motiveAt : Context -> Eliminator -> Value -> Value
+  motiveAt ctx e u = e.motive [] ctx (indicesOf e ++ [u])
+
+  eliminatorAt : Context -> Eliminator -> Value -> Eliminator
+  eliminatorAt ctx e ty = case e.motiveNames of
+    [_] -> e
+    _ -> case whnf ctx ty of
+      VData _ _ ps -> { e | parameters = ps }
+      _ -> panicking "a recursive argument of another type"
+
+  branchNamed : String
+              -> List Branch
+              -> Substitution
+              -> Context
+              -> List Value
+              -> Value
+  branchNamed c [] _ _ _ = panicking ("no branch for " ^ c)
+  branchNamed c ((d, _, b) :: rest) s ctx vs =
+    if c == d then b s ctx vs else branchNamed c rest s ctx vs
+
+  inductionHypotheses : Context
+                      -> Eliminator
+                      -> List Argument
+                      -> List Value
+                      -> List Value
+  inductionHypotheses ctx e ts args =
+    hypothesesFrom ctx e (environmentOf e.levels e.parameters) ts args
+
+  hypothesesFrom : Context
+                 -> Eliminator
+                 -> Environment
+                 -> List Argument
+                 -> List Value
+                 -> List Value
+  hypothesesFrom ctx e env (t :: ts) (v :: vs) =
+    let rest = hypothesesFrom ctx e (bind env v) ts vs in
+    case t.shape of
+    NonRecursive -> rest
+    s -> inductionHypothesis ctx e s (delayed ctx env t.typ) v :: rest
+  hypothesesFrom _ _ _ _ _ = []
+
+  inductionHypothesis : Context
+                      -> Eliminator
+                      -> Shape
+                      -> Value
+                      -> Value
+                      -> Value
+  inductionHypothesis ctx e s ty v = case s of
+    NonRecursive -> v
+    Recursive -> VLazy ~(eliminate ctx (eliminatorAt ctx e ty) v)
+    RecursivePi t -> case whnf ctx ty of
+      VPi x _ b ->
+        VLam
+          x
+          (\k c w ->
+             inductionHypothesis
+               c
+               (actEliminator c k e)
+               t
+               (b k c w)
+               (apply c x.icit (act c k v) w))
+      _ -> panicking "a recursive argument that is no function"
+    RecursivePath t -> case whnf ctx ty of
+      VPathP x b l r ->
+        VPLam
+          x
+          (lineBy
+             ctx
+             (\c j -> inductionHypothesis c e t (at b c j) (pathApply c v l r j)))
+      _ -> panicking "a recursive argument that is no path"
+
+  hypothesis : Context -> Eliminator -> Neutral -> Maybe Found
+  hypothesis ctx e n =
+    if List.null e.hypotheses then Nothing
+    else case n of
+      NVar l -> hypothesisAt l e.hypotheses
+      NApp m i u -> case hypothesis ctx e m of
+        Just (MkFound (RecursivePi t) ty h) -> case whnf ctx ty of
+          VPi _ _ b -> Just (MkFound t (instantiate b ctx u) (apply ctx i h u))
+          _ -> Nothing
+        _ -> Nothing
+      NPApp m l r j -> case hypothesis ctx e m of
+        Just (MkFound (RecursivePath t) ty h) -> case whnf ctx ty of
+          VPathP _ b _ _ ->
+            Just
+              (MkFound
+                 t
+                 (at b ctx j)
+                 (pathApply
+                    ctx
+                    h
+                    (inductionHypothesis ctx e t (at b ctx zero) l)
+                    (inductionHypothesis ctx e t (at b ctx one) r)
+                    j))
+          _ -> Nothing
+        _ -> Nothing
+      _ -> Nothing
+
+  hypothesisAt : Int -> List (Int, Shape, Value, Value) -> Maybe Found
+  hypothesisAt _ [] = Nothing
+  hypothesisAt l ((k, s, ty, h) :: rest) =
+    if k == l then Just (MkFound s ty h) else hypothesisAt l rest

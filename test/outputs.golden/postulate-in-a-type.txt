@@ -1,0 +1,52 @@
+==== cute_contract.h
+#ifndef CUTE_CONTRACT_H
+#define CUTE_CONTRACT_H
+
+#include <limits.h>
+#include <stddef.h>
+#include <stdint.h>
+
+_Static_assert(CHAR_BIT == 8, "a byte of 8 bits");
+_Static_assert(sizeof(int) == 4, "an int of 32 bits");
+_Static_assert(sizeof(size_t) == 8, "a size_t of 64 bits");
+
+#ifdef CUTE_CBMC
+#define CUTE_GHOST(p) , p
+#define CUTE_REQUIRES(p) __CPROVER_requires(p)
+#define CUTE_ENSURES(p) __CPROVER_ensures(p)
+#define CUTE_ASSIGNS(...) __CPROVER_assigns(__VA_ARGS__)
+#define CUTE_INVARIANT(p) __CPROVER_loop_invariant(p)
+#define CUTE_DECREASES(e) __CPROVER_decreases(e)
+#else
+#define CUTE_GHOST(p)
+#define CUTE_REQUIRES(p)
+#define CUTE_ENSURES(p)
+#define CUTE_ASSIGNS(...)
+#define CUTE_INVARIANT(p)
+#define CUTE_DECREASES(e)
+#endif
+
+#endif
+
+==== leaning.h
+/* leaning: proven in cute, assuming the postulates secret, harmless */
+#ifndef CUTE_leaning_H
+#define CUTE_leaning_H
+
+#include "cute_contract.h"
+
+int32_t leaning(void)
+;
+
+#endif
+
+==== leaning.c
+/* leaning: proven in cute, assuming the postulates secret, harmless */
+#include "leaning.h"
+
+int32_t leaning(void)
+{
+  int32_t r = 0;
+  (void)r;
+  return r;
+}

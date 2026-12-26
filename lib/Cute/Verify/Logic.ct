@@ -1,0 +1,248 @@
+open import Cute.Data.Nat
+open import Cute.Data.Int
+open import Cute.Data.Bool
+open import Cute.Data.Logic
+open import Cute.Data.Integer
+open import Cute.Verify.Language
+open import Cute.Verify.Semantics
+
+quantity {V A : Type 0} (o s : State V A) : Quantity V A → List ℤ → ℤ
+quantity (current x) ks = fst s x
+quantity (before x) ks = fst o x
+quantity (bound k) ks = lookup ks k
+quantity (number n) ks = n
+quantity (arithmetic p a b) ks = calculate p (quantity o s a ks) (quantity o s b ks)
+quantity (current-element a i) ks = read (snd s a) (quantity o s i ks)
+quantity (element-before a i) ks = read (snd o a) (quantity o s i ks)
+quantity (size a) ks = pos (fst (snd s a))
+
+holds {V A : Type 0} (o s : State V A) : Assertion V A → List ℤ → Type 0
+holds always ks = Unit
+holds (relation c a b) ks = So (related c (quantity o s a ks) (quantity o s b ks))
+holds (conjunction p q) ks = holds o s p ks × holds o s q ks
+holds (disjunction p q) ks = Sum (holds o s p ks) (holds o s q ks)
+holds (implication p q) ks = holds o s p ks → holds o s q ks
+holds (every from to p) ks =
+  (k : ℤ)
+  → Le (quantity o s from ks) k
+  → Lt k (quantity o s to ks)
+  → holds o s p (k ∷ ks)
+holds (some from to p) ks =
+  (k : ℤ)
+  × Le (quantity o s from ks) k × Lt k (quantity o s to ks) × holds o s p (k ∷ ks)
+
+Readable-quantity {V A : Type 0} (o s : State V A) : Quantity V A → List ℤ → Type 0
+Readable-quantity (current x) ks = Unit
+Readable-quantity (before x) ks = Unit
+Readable-quantity (bound k) ks = Unit
+Readable-quantity (number n) ks = Unit
+Readable-quantity (arithmetic p a b) ks =
+  Readable-quantity o s a ks
+  × Readable-quantity o s b ks
+  × So (divisible p (quantity o s b ks))
+Readable-quantity (current-element a i) ks =
+  Readable-quantity o s i ks × Inside (snd s a) (quantity o s i ks)
+Readable-quantity (element-before a i) ks =
+  Readable-quantity o s i ks × Inside (snd o a) (quantity o s i ks)
+Readable-quantity (size a) ks = Unit
+
+readable {V A : Type 0} (o s : State V A) : Assertion V A → List ℤ → Type 0
+readable always ks = Unit
+readable (relation c a b) ks = Readable-quantity o s a ks × Readable-quantity o s b ks
+readable (conjunction p q) ks = readable o s p ks × (holds o s p ks → readable o s q ks)
+readable (disjunction p q) ks = readable o s p ks × readable o s q ks
+readable (implication p q) ks = readable o s p ks × (holds o s p ks → readable o s q ks)
+readable (every from to p) ks =
+  Readable-quantity o s from ks
+  × Readable-quantity o s to ks
+  × ((k : ℤ)
+     → Le (quantity o s from ks) k
+     → Lt k (quantity o s to ks)
+     → readable o s p (k ∷ ks))
+readable (some from to p) ks =
+  Readable-quantity o s from ks
+  × Readable-quantity o s to ks
+  × ((k : ℤ)
+     → Le (quantity o s from ks) k
+     → Lt k (quantity o s to ks)
+     → readable o s p (k ∷ ks))
+
+Readable {V A : Type 0} (o s : State V A) (p : Assertion V A) : Type 0
+Readable = readable o s p nil
+
+Holds {V A : Type 0} (o s : State V A) (p : Assertion V A) : Type 0
+Holds = holds o s p nil
+
+measure {V A : Type 0} (o s : State V A) (q : Quantity V A) : ℤ
+measure = quantity o s q nil
+
+Defined {V A : Type 0} (s : State V A) : Expression V A → Type 0
+Defined (variable x) = Unit
+Defined (literal t n) = So (within t n)
+Defined (binary o t a b) =
+  Defined s a
+  × Defined s b
+  × So (divisible o (value s b))
+  × Within t (calculate o (value s a) (value s b))
+Defined (element t a i) = Defined s i × Inside (snd s a) (value s i)
+Defined (convert t e) = Defined s e × Within t (value s e)
+
+All-defined {V A : Type 0} (s : State V A) : List (Expression V A) → Type 0
+All-defined nil = Unit
+All-defined (e ∷ es) = Defined s e × All-defined s es
+
+Testable {V A : Type 0} (s : State V A) : Condition V A → Type 0
+Testable (compare c t a b) = Defined s a × Defined s b
+Testable (both p q) = Testable s p × Testable s q
+Testable (either p q) = Testable s p × Testable s q
+Testable (negation p) = Testable s p
+
+Same {V A : Type 0} (free : V → Bool) (fixed : A → Bool) (s t : State V A) : Type 0
+Same =
+  ((x : V) → So (free x) → fst t x ≡ fst s x)
+  × ((a : A) → fst (snd t a) ≡ fst (snd s a) × (So (fixed a) → snd t a ≡ snd s a))
+
+unassigned {V A : Type 0} (names : Names V A) : Statement V A → V → Bool
+unassigned skip y = true
+unassigned (assign x e) y = not (eqNat (fst names y) (fst names x))
+unassigned (call x f es ps) y = not (eqNat (fst names y) (fst names x))
+unassigned (store t a i e) y = true
+unassigned (sequence c d) y = and (unassigned names c y) (unassigned names d y)
+unassigned (branch p c d) y = and (unassigned names c y) (unassigned names d y)
+unassigned (while p invariant variant c) y = unassigned names c y
+
+spared {V A : Type 0} (names : Names V A) (b : A) : List (Passing A) → Bool
+spared nil = true
+spared (lent a ∷ ps) = spared names b ps
+spared (given a ∷ ps) =
+  and (not (eqNat (snd names b) (snd names a))) (spared names b ps)
+
+unstored {V A : Type 0} (names : Names V A) : Statement V A → A → Bool
+unstored skip b = true
+unstored (assign x e) b = true
+unstored (call x f es ps) b = spared names b ps
+unstored (store t a i e) b = not (eqNat (snd names b) (snd names a))
+unstored (sequence c d) b = and (unstored names c b) (unstored names d b)
+unstored (branch p c d) b = and (unstored names c b) (unstored names d b)
+unstored (while p invariant variant c) b = unstored names c b
+
+Kept {V A : Type 0} (names : Names V A) (c : Statement V A) (s t : State V A) : Type 0
+Kept = Same (unassigned names c) (unstored names c) s t
+
+Predicate (V A : Type 0) : Type 1
+Predicate = State V A → Type 0
+
+contains {X : Type 0} (value : X → ℤ) : List (Declared X) → Type 0
+contains nil = Unit
+contains (declare x t ∷ ds) = Within t (value x) × contains value ds
+
+arrays-contain {X : Type 0} (value : X → Array) : List (Declared X) → Type 0
+arrays-contain nil = Unit
+arrays-contain (declare a t ∷ ds) =
+  Within int64 (pos (fst (value a)))
+  × ((i : ℤ) → Inside (value a) i → Within t (read (value a) i))
+  × arrays-contain value ds
+
+Meaningful {V A : Type 0} (names : Names V A) : Function V A → Type 0
+Meaningful (function inputs arrays locals output requires ensures body) =
+  ((s : State V A)
+   → contains (fst s) inputs
+   → arrays-contain (snd s) arrays
+   → Readable s s requires)
+  × ((s t : State V A)
+     → contains (fst s) inputs
+     → arrays-contain (snd s) arrays
+     → Holds s s requires
+     → Kept names body s t
+     → Readable s t ensures)
+
+Meaningful-variant {V A : Type 0} (variant : Quantity V A) : Function V A → Type 0
+Meaningful-variant (function inputs arrays locals output requires ensures body) =
+  (s : State V A)
+  → contains (fst s) inputs
+  → arrays-contain (snd s) arrays
+  → Holds s s requires
+  → Readable-quantity s s variant nil
+
+Contract : Type 1
+Contract = (List ℤ → List Array → Type 0) × (List ℤ → List Array → Result → Type 0)
+
+Contracts : Type 1
+Contracts = ℕ → Contract
+
+weakest {V A : Type 0} (contracts : Contracts) (names : Names V A) (o : State V A)
+  : Statement V A → Predicate V A → Predicate V A
+weakest skip post s = post s
+weakest (assign x e) post s = Defined s e × post (assigned names x (value s e) s)
+weakest (call x f es ps) post s =
+  All-defined s es
+  × So (apart names ps)
+  × fst (contracts f) (values s es) (passed s ps)
+  × ((r : Result)
+     → snd (contracts f) (values s es) (passed s ps) r
+     → post (returned names x ps r s))
+weakest (store t a i e) post s =
+  Defined s i
+  × Defined s e
+  × Inside (snd s a) (value s i)
+  × post (stored names a (value s i) (value s e) s)
+weakest (sequence c d) post s =
+  weakest contracts names o c (weakest contracts names o d post) s
+weakest (branch p c d) post s =
+  Testable s p
+  × (So (test s p) → weakest contracts names o c post s)
+  × (So (not (test s p)) → weakest contracts names o d post s)
+weakest (while p invariant variant c) post s =
+  Holds o s invariant
+  × ((t : State V A)
+     → Kept names c s t
+     → Holds o t invariant
+     → Testable t p
+       × (So (test t p)
+          → Le (pos 0) (measure o t variant)
+            × weakest contracts names o c
+                (λ u → Holds o u invariant × Lt (measure o u variant) (measure o t variant))
+                t)
+       × (So (not (test t p)) → post t))
+
+promised {V A : Type 0} (names : Names V A) : Function V A → Contract
+promised (function inputs arrays locals output requires ensures body) =
+  ((λ ks xss →
+      contains (fst (entered names inputs arrays ks xss)) inputs
+      × arrays-contain (snd (entered names inputs arrays ks xss)) arrays
+      × Holds (entered names inputs arrays ks xss) (entered names inputs arrays ks xss)
+          requires)
+   , λ ks xss r →
+       (t : State V A)
+       × fst t output ≡ fst r
+         × contents (snd t) arrays ≡ snd r
+         × Kept names body (entered names inputs arrays ks xss) t
+         × Holds (entered names inputs arrays ks xss) t ensures)
+
+beside-contract (own : Contract) (contracts : Contracts) : Contracts
+beside-contract zero = own
+beside-contract (suc i) = contracts i
+
+Variant-decreases {V A : Type 0} (names : Names V A) (variant : Quantity V A)
+  (s : State V A)
+  : Function V A → List ℤ → List Array → Type 0
+Variant-decreases (function inputs arrays locals output requires ensures body) ks xss =
+  let t = entered names inputs arrays ks xss in
+  Le (pos 0) (measure s s variant) × Lt (measure t t variant) (measure s s variant)
+
+repeating {V A : Type 0} (contracts : Contracts) (names : Names V A) (f : Function V A)
+  (variant : Quantity V A)
+  (s : State V A)
+  : Contracts
+repeating =
+  beside-contract
+    ((λ ks xss → fst (promised names f) ks xss × Variant-decreases names variant s f ks xss)
+     , snd (promised names f))
+    contracts
+
+contracts-of : Library → Contracts
+contracts-of none i = ((λ _ _ → Empty) , λ _ _ _ → Unit)
+contracts-of (linked earlier V A names f) zero = promised names f
+contracts-of (linked earlier V A names f) (suc i) = contracts-of earlier i
+contracts-of (repeated earlier V A names f variant) zero = promised names f
+contracts-of (repeated earlier V A names f variant) (suc i) = contracts-of earlier i

@@ -1,0 +1,138 @@
+module cute.kernel.interval
+
+type Literal = Int
+
+type Face = List Literal
+
+data Interval = Join (List Face)
+
+zero : Interval
+zero = Join []
+
+one : Interval
+one = Join [[]]
+
+dimension : Int -> Interval
+dimension level = Join [[2 * level + 1]]
+
+opposite : Literal -> Literal
+opposite l = if l % 2 == 0 then l + 1 else l - 1
+
+levelOf : Literal -> Int
+levelOf l = l / 2
+
+compareFaces : Face -> Face -> Ordering
+compareFaces [] [] = EQ
+compareFaces [] _ = LT
+compareFaces _ [] = GT
+compareFaces (a :: xs) (b :: ys) = case compare a b of
+  EQ -> compareFaces xs ys
+  other -> other
+
+mergeFaces : Face -> Face -> Face
+mergeFaces [] g = g
+mergeFaces f [] = f
+mergeFaces (a :: xs) (b :: ys) = case compare a b of
+  LT -> a :: mergeFaces xs (b :: ys)
+  EQ -> a :: mergeFaces xs ys
+  GT -> b :: mergeFaces (a :: xs) ys
+
+entails : Face -> Face -> Bool
+entails _ [] = True
+entails [] _ = False
+entails (a :: xs) (b :: ys) = case compare a b of
+  LT -> entails xs (b :: ys)
+  EQ -> entails xs ys
+  GT -> False
+
+insertFace : Face -> List Face -> List Face
+insertFace f [] = [f]
+insertFace f (g :: gs) = case compareFaces f g of
+  LT -> f :: g :: gs
+  EQ -> g :: gs
+  GT -> g :: insertFace f gs
+
+addFace : List Face -> Face -> List Face
+addFace fs f =
+  if List.any (\(g : Face) -> entails f g) fs
+  then fs
+  else insertFace f (List.keepIf (\(g : Face) -> not (entails g f)) fs)
+
+fromFaces : List Face -> Interval
+fromFaces fs = Join (List.foldl addFace [] fs)
+
+join : Interval -> Interval -> Interval
+join (Join xs) (Join ys) = Join (List.foldl addFace xs ys)
+
+meet : Interval -> Interval -> Interval
+meet (Join xs) (Join ys) =
+  fromFaces (List.concatMap (\(a : Face) -> List.map (mergeFaces a) ys) xs)
+
+negateFace : Face -> Interval
+negateFace f = fromFaces (List.map (\(l : Literal) -> [opposite l]) f)
+
+negate : Interval -> Interval
+negate (Join fs) = List.foldl (\acc f -> meet acc (negateFace f)) one fs
+
+isOne : Interval -> Bool
+isOne (Join [[]]) = True
+isOne _ = False
+
+isZero : Interval -> Bool
+isZero (Join []) = True
+isZero _ = False
+
+sameInterval : Interval -> Interval -> Bool
+sameInterval (Join xs) (Join ys) = xs == ys
+
+contradicts : Face -> Literal -> Bool
+contradicts f l = List.elem (opposite l) f
+
+consistent : Face -> Bool
+consistent f = not (List.any (contradicts f) f)
+
+restrictFace : Face -> Face -> Maybe Face
+restrictFace known f =
+  if List.any (contradicts known) f
+  then Nothing
+  else Just (List.dropIf (\(l : Literal) -> List.elem l known) f)
+
+restrict : Face -> Interval -> Interval
+restrict [] r = r
+restrict known (Join fs) = fromFaces (List.concatMap kept fs)
+  where
+  kept : Face -> List Face
+  kept f = maybe [] (\g -> [g]) (restrictFace known f)
+
+solutions : Interval -> List Face
+solutions (Join fs) = List.keepIf consistent fs
+
+facesOf : Interval -> List Face
+facesOf (Join fs) = fs
+
+mentions : Int -> Face -> Bool
+mentions level = List.any (\(l : Literal) -> levelOf l == level)
+
+faceInterval : Face -> Interval
+faceInterval f = Join [f]
+
+type Substitution = List (Int, Interval)
+
+imageOf : Substitution -> Literal -> Interval
+imageOf [] l = Join [[l]]
+imageOf ((k, r) :: rest) l =
+  if k == levelOf l
+  then if l % 2 == 1 then r else negate r
+  else imageOf rest l
+
+substitute : Substitution -> Interval -> Interval
+substitute [] r = r
+substitute s (Join fs) = List.foldl (\acc f -> join acc (image f)) zero fs
+  where
+  image : Face -> Interval
+  image f = List.foldl (\acc l -> meet acc (imageOf s l)) one f
+
+andThen : Substitution -> Substitution -> Substitution
+andThen [] t = t
+andThen s [] = s
+andThen s t = List.map (\(k, r) -> (k, substitute t r)) s ++ t

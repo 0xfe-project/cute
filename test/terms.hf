@@ -1,0 +1,183 @@
+module test.terms
+  ( x_
+  , lam
+  , app
+  , pi
+  , con
+  , plain
+  , argument
+  , boolean
+  , natural
+  , circle
+  , bool
+  , true
+  , false
+  , u0
+  , v0
+  , equiv
+  , path
+  , negation
+  , ua
+  , prelude
+  , loaded
+  , accepted
+  , equalIn
+  , constantLoop
+  )
+
+import cute.kernel.check as Kernel
+import cute.kernel.conversion
+import cute.kernel.equivalence
+import cute.kernel.eval as Eval
+import cute.kernel.level
+import cute.kernel.syntax
+import cute.kernel.value
+import cute.util.result as Result
+
+x_ : Binder
+x_ = explicit "x"
+
+lam : Term -> Term
+lam = Lam x_
+
+app : Term -> Term -> Term
+app = App Explicit
+
+pi : Term -> Term -> Term
+pi = Pi x_
+
+con : String -> String -> List Term -> List Term -> Term
+con d c args dims = Con d [] c [] args dims
+
+plain : String -> List Argument -> Constructor
+plain c args = { name = c, arguments = args, dimensions = [], boundary = [] }
+
+argument : Term -> Argument
+argument t = { binder = x_, shape = NonRecursive, dependent = False, typ = t }
+
+boolean : Declaration
+boolean =
+  Declared
+    { name = "Bool"
+    , parameters = []
+    , level = fixed 0
+    , higher = False
+    , constructors = [plain "true" [], plain "false" []]
+    }
+
+natural : Declaration
+natural =
+  Declared
+    { name = "Nat"
+    , parameters = []
+    , level = fixed 0
+    , higher = False
+    , constructors = [plain "zero" [], plain "suc" [argument (Data "Nat" [] [])]]
+    }
+
+circle : Declaration
+circle =
+  Declared
+    { name = "S1"
+    , parameters = []
+    , level = fixed 0
+    , higher = True
+    , constructors =
+        [ plain "base" []
+        , { name = "loop"
+          , arguments = []
+          , dimensions = ["i"]
+          , boundary =
+              [ (DimNegate (Var 0), con "S1" "base" [] [])
+              , (Var 0, con "S1" "base" [] [])
+              ]
+          }
+        ]
+    }
+
+bool, true, false, u0 : Term
+bool = Data "Bool" [] []
+true = con "Bool" "true" [] []
+false = con "Bool" "false" [] []
+u0 = Univ (fixed 0)
+
+equivAt : Level -> Term -> Term -> Term
+equivAt l a b = app (app (Const "Equiv" [l]) a) b
+
+v0 : Term
+v0 = Univ (variable 0)
+
+equiv : Term -> Term -> Term
+equiv = equivAt (fixed 0)
+
+path : Term -> Term -> Term -> Term
+path = PathP "_"
+
+negation : Term
+negation =
+  lam
+    (Elim
+       "Bool"
+       []
+       []
+       ["_"]
+       bool
+       [("true", [], false), ("false", [], true)]
+       (Var 0))
+
+ua : Term
+ua =
+  lam
+  $ lam
+  $ lam
+  $ PLam "i"
+  $ Glue
+    (variable 0)
+    (Var 2)
+    [ (DimNegate (Var 0), Tuple (Var 3) (Var 1))
+    , (Var 0, Tuple (Var 2) (app (Const "idEquiv" [variable 0]) (Var 2)))
+    ]
+
+prelude : List Declaration
+prelude =
+  [ boolean
+  , natural
+  , circle
+  , Definition
+    "fiber"
+    1
+    (pi v0 (pi v0 (pi (pi (Var 1) (Var 1)) (pi (Var 1) v0))))
+    fiberType
+  , Definition "Equiv" 1 (pi v0 (pi v0 v0)) equivalenceType
+  , Definition "idEquiv" 1 (pi v0 (equivAt (variable 0) (Var 0) (Var 0))) identityEquivalence
+  , Definition "not" 0 (pi bool bool) negation
+  , Definition
+    "ua"
+    1
+    (pi v0 (pi v0 (pi (equivAt (variable 0) (Var 1) (Var 0)) (path v0 (Var 2) (Var 1)))))
+    ua
+  ]
+
+loaded : List Declaration -> Result.Result Context
+loaded ds = go emptyContext ds
+  where
+  go : Context -> List Declaration -> Result.Result Context
+  go ctx [] = Right ctx
+  go ctx (e :: es) = case Kernel.admit ctx e of
+    Left why -> Left why
+    Right next -> go next es
+
+accepted : List Declaration -> String
+accepted ds = case loaded (prelude ++ ds) of
+  Left why -> why
+  Right _ -> "accepted"
+
+equalIn : Term -> Term -> String
+equalIn t u = case loaded prelude of
+  Left why -> why
+  Right ctx ->
+    if convert ctx (Eval.eval ctx empty t) (Eval.eval ctx empty u) then "equal"
+    else "different"
+
+constantLoop : Term
+constantLoop = path (Data "S1" [] []) (con "S1" "base" [] []) (con "S1" "base" [] [])

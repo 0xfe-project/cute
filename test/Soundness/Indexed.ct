@@ -1,0 +1,87 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Data.Bool
+
+data Vector (A : Type 0) (n : ℕ) : Type 0 where
+  empty-at : (none : n ≡ 0) → Vector A n
+  cons-at : (m : ℕ) (more : n ≡ suc m) (head : A) (tail : Vector A m) → Vector A n
+
+data Walk (b : Bool) : Type 0 where
+  start : Walk b
+  flip : (c : Bool) (w : Walk c) → Walk b
+  undo : (c : Bool) (w : Walk c) (i : 𝕀) → Walk b [ i = 0 ↦ flip c w | i = 1 ↦ start ]
+
+data Fan (A : Type 0) (n : ℕ) : Type 0 where
+  tip : (a : A) → Fan A n
+  fan : (m : Bool → ℕ) (f : (b : Bool) → Fan A (m b)) → Fan A n
+  along : (a : A) (k m : ℕ) (q : k ≡ m) (p : PathP (λ i → Fan A (q i)) (tip a) (tip a))
+          → Fan A n
+
+vector-transp {X : Type 0} (A : X → Type 0) {x y : X} (p : x ≡ y) {n m k : ℕ} (q : n ≡ m)
+  (o : n ≡ suc k)
+  (a : A x)
+  (v : Vector (A x) k)
+  : Unit
+vector-transp =
+  let t : PathP (λ j → Vector (A (p j)) (q j)) _ _ =
+    λ j → transp (λ i → Vector (A (p (i ∧ j))) (q (i ∧ j))) (~ j) (cons-at k o a v) in
+  star
+
+vector-hcomp {A : Type 0} {a b c : A} (p : a ≡ b) (q : b ≡ c) {n k : ℕ} (o : n ≡ suc k)
+  (v : Vector A k)
+  : Path (Vector A n) (cons-at k o a v) (cons-at k o c v)
+vector-hcomp =
+  λ i →
+    box l of
+      i = 0 ↦ cons-at k o a v
+      i = 1 ↦ cons-at k o (q l) v
+      ───────────────────────────
+      cons-at k o (p i) v
+
+map {A B : Type 0} (f : A → B) : (n : ℕ) → Vector A n → Vector B n
+map n (empty-at p) = empty-at p
+map n (cons-at m p a t) = cons-at m p (f a) (map f m t)
+
+map-along {A B : Type 0} (f : A → B) {n m : ℕ} (q : n ≡ m) (v : Vector A n)
+  : PathP (λ i → Vector B (q i)) (map f n v) (map f m (transp (λ j → Vector A (q j)) 0 v))
+map-along = λ i → map f (q i) (transp (λ j → Vector A (q (i ∧ j))) (~ i) v)
+
+map-hcomp {A B : Type 0} (f : A → B) {n : ℕ} {u v w : Vector A n} (p : u ≡ v) (q : v ≡ w)
+  : Unit
+map-hcomp =
+  let t : Path (Vector B n) _ _ =
+    λ i → map f n (box l of i = 0 ↦ u ; i = 1 ↦ q l ── p i) in
+  star
+
+walks : (b : Bool) → Walk b → Walk b → Walk b
+walks b start v = v
+walks b (flip c w) v = v
+walks b (undo c w i) v = v
+
+walk-hcomp {b c : Bool} (r : b ≡ c) (w : Walk b) (v : Walk c) : Unit
+walk-hcomp =
+  let t : Path (Walk c) _ _ =
+    λ i → walks c (box l of i = 0 ↦ undo b w l ; i = 1 ↦ start ── undo b w i) v in
+  star
+
+walk-transp {b c d : Bool} (r : b ≡ c) (w : Walk d) : Unit
+walk-transp =
+  let t : Path (PathP (λ j → Walk (r j)) _ _) _ _ =
+    λ k j → transp (λ i → Walk (r (i ∧ j))) (~ j) (undo d w k) in
+  star
+
+turned {A : Type 0} : (n : ℕ) → Fan A n → Fan A n
+turned n (tip a) = tip a
+turned n (fan m f) = fan (λ b → m (not b)) (λ b → turned (m (not b)) (f (not b)))
+turned n (along a k m q p) = along a k m q (λ i → turned (q i) (p i))
+
+turned-transp {X : Type 0} (A : X → Type 0) {x y : X} (p : x ≡ y) {n : ℕ} (m : Bool → ℕ)
+  (f : (b : Bool) → Fan (A x) (m b))
+  : Unit
+turned-transp =
+  let t : PathP (λ j → Fan (A (p j)) n) _ _ =
+    λ j → turned n (transp (λ i → Fan (A (p (i ∧ j))) n) (~ j) (fan m f)) in
+  star
+
+at-two {A : Type 0} {n : ℕ} (v : Vector A (suc n)) (w : v ≡ v) : v ≡ v
+at-two = match v of empty-at p ↦ refl ; cons-at m p a t ↦ refl

@@ -1,0 +1,185 @@
+==== src/maximum.hf
+-- maximum: proven in cute
+module maximum (maximum, maximum__requires, maximum__guarded, maximum__checked)
+
+import larger
+import array as Array
+import array.unsafe as Unsafe
+import cute_contract as Contract
+import int32 as Int32
+import int64 as Int64
+import uint32 as UInt32
+import uint64 as UInt64
+
+maximum__loop1 : UInt64 -> Int32 -> UInt64 -> Array Int32 -> (Int32, UInt64)
+maximum__loop1 count best at items =
+  if at < count
+  then
+    let best__1 : Int32 = larger best (Unsafe.index (UInt64.toInt at) items)
+    in
+      let at__2 : UInt64 = (at + (1 : UInt64))
+      in
+        maximum__loop1 count best__1 at__2 items
+  else
+    (best, at)
+
+maximum : UInt64 -> Array Int32 -> (Int32)
+maximum count items =
+  let best : Int32 = 0
+  in
+  let at : UInt64 = 0
+  in
+  let best__1 : Int32 = (Unsafe.index (UInt64.toInt (0 : UInt64)) items)
+  in
+    let at__2 : UInt64 = (1 : UInt64)
+    in
+      case ((
+        maximum__loop1 count best__1 at__2 items
+      ) : (Int32, UInt64)) of
+        (best__3, at__3) ->
+          best__3
+
+maximum__requires : UInt64 -> Array Int32 -> Bool
+maximum__requires count items =
+  (0 < (Array.length items)) && ((UInt64.toInt count) == (Array.length items))
+
+maximum__guarded : UInt64 -> Array Int32 -> (Int32)
+maximum__guarded count items =
+  if maximum__requires count items
+  then maximum count items
+  else abandonWith "maximum: requires broken: (0 < items__length) && (count == items__length)"
+
+maximum__loop1__checked : UInt64 -> Int32 -> UInt64 -> Array Int32 -> UInt64 -> Array Int32 -> Maybe Int -> Contract.Checked (Int32, UInt64)
+maximum__loop1__checked count best at items count__in items__in before__ =
+  let now__ : Int = ((Array.length items) - (UInt64.toInt at))
+  in Contract.invariant "(1 <= at) && ((at <= items__length) && ((every k__0 in 0 .. at: (items[k__0] <= best)) && (some k__0 in 0 .. at: (best == items[k__0]))))" ((1 <= (UInt64.toInt at)) && (((UInt64.toInt at) <= (Array.length items)) && ((Contract.every 0 (UInt64.toInt at) (\k__0 -> (Int32.toInt (Unsafe.index k__0 items)) <= (Int32.toInt best))) && (Contract.some 0 (UInt64.toInt at) (\k__0 -> (Int32.toInt best) == (Int32.toInt (Unsafe.index k__0 items))))))) before__ now__ (\_ ->
+    if at < count
+    then
+      Contract.defined "calling larger" (Contract.fits 0 (Array.length items - 1) (UInt64.toInt at)) (\_ ->
+        Contract.andThen (larger__checked best (Unsafe.index (UInt64.toInt at) items)) (\best__1 ->
+          Contract.defined "assigning at" (Contract.fits 0 18446744073709551615 ((UInt64.toInt at) + 1)) (\_ ->
+            let at__2 : UInt64 = (at + (1 : UInt64))
+            in
+              maximum__loop1__checked count best__1 at__2 items count__in items__in (Just now__)
+          )
+        )
+      )
+    else
+      Right (best, at)
+  )
+
+maximum__checked : UInt64 -> Array Int32 -> Contract.Checked (Int32)
+maximum__checked count items =
+  Contract.requires "(0 < items__length) && (count == items__length)" (maximum__requires count items) (\_ ->
+    Contract.ensures "(every k__0 in 0 .. items__length: (items[k__0] <= best)) && (some k__0 in 0 .. items__length: (best == items[k__0]))" (\r__ -> case r__ of
+      best__out -> (Contract.every 0 (Array.length items) (\k__0 -> (Int32.toInt (Unsafe.index k__0 items)) <= (Int32.toInt best__out))) && (Contract.some 0 (Array.length items) (\k__0 -> (Int32.toInt best__out) == (Int32.toInt (Unsafe.index k__0 items)))))
+    (
+      let best : Int32 = 0
+      in
+      let at : UInt64 = 0
+      in
+      Contract.defined "assigning best" (Contract.fits 0 (Array.length items - 1) 0) (\_ ->
+        let best__1 : Int32 = (Unsafe.index (UInt64.toInt (0 : UInt64)) items)
+        in
+          let at__2 : UInt64 = (1 : UInt64)
+          in
+            Contract.andThen
+              ((
+                maximum__loop1__checked count best__1 at__2 items count items Nothing
+                ) : Contract.Checked (Int32, UInt64))
+              (\r__ -> case r__ of
+                (best__3, at__3) ->
+                  Right best__3
+              )
+      )
+    ))
+
+
+==== src/cute_contract.hf
+module cute_contract
+  ( Checked
+  , requires
+  , ensures
+  , invariant
+  , defined
+  , andThen
+  , every
+  , some
+  , fits
+  , quotient
+  , remainder
+  )
+
+Checked : Type -> Type
+Checked a = Either String a
+
+demand : {a : Type} -> String -> String -> Bool -> (Unit -> Checked a) -> Checked a
+demand kind clause holds body =
+  if holds then body MkUnit else Left (kind ^ " broken: " ^ clause)
+
+requires : {a : Type} -> String -> Bool -> (Unit -> Checked a) -> Checked a
+requires = demand "requires"
+
+defined : {a : Type} -> String -> Bool -> (Unit -> Checked a) -> Checked a
+defined = demand "arithmetic"
+
+invariant : {a : Type} -> String -> Bool -> Maybe Int -> Int -> (Unit -> Checked a) -> Checked a
+invariant clause holds before now body = demand "invariant" clause holds (\_ ->
+  demand "decreases" clause (shrinks before) body)
+  where
+  shrinks : Maybe Int -> Bool
+  shrinks Nothing = True
+  shrinks (Just b) = 0 <= b && now < b
+
+ensures : {a : Type} -> String -> (a -> Bool) -> Checked a -> Checked a
+ensures clause holds (Left why) = Left why
+ensures clause holds (Right result) =
+  demand "ensures" clause (holds result) (\_ -> Right result)
+
+andThen : {a b : Type} -> Checked a -> (a -> Checked b) -> Checked b
+andThen (Left why) _ = Left why
+andThen (Right x) k = k x
+
+every : Int -> Int -> (Int -> Bool) -> Bool
+every from to p = if from >= to then True else p from && every (from + 1) to p
+
+some : Int -> Int -> (Int -> Bool) -> Bool
+some from to p = if from >= to then False else p from || some (from + 1) to p
+
+fits : Int -> Int -> Int -> Bool
+fits low high n = low <= n && n <= high
+
+quotient : Int -> Int -> Int
+quotient a b = if (a < 0) == (b < 0) then absolute a / absolute b else -(absolute a / absolute b)
+  where
+  absolute : Int -> Int
+  absolute n = if n < 0 then -n else n
+
+remainder : Int -> Int -> Int
+remainder a b = a - b * quotient a b
+
+==== test/maximum.hf
+module test.maximum
+
+import array as Array
+import check
+import co
+import maximum as Program
+import generator as Generator
+import int32 as Int32
+import int64 as Int64
+import uint32 as UInt32
+import uint64 as UInt64
+
+contracts : Test
+contracts = property "maximum: what requires allows, the contract holds" $ do
+  items__ns <- forAll (Generator.list 0 9 (Generator.int -9 9))
+  items__sorted <- forAll Generator.bool
+  let items__given : List Int = if items__sorted then List.sort items__ns else items__ns
+  let items : Array Int32 = Array.fromList (List.map Int32.fromInt items__given)
+  let count__n : Int = Array.length items
+  let count : UInt64 = UInt64.fromInt count__n
+  assume (Program.maximum__requires count items)
+  case Program.maximum__checked count items of
+    Left why -> failure why
+    Right result -> result `assertEqual` Program.maximum count items

@@ -1,0 +1,202 @@
+module test.fuzz
+
+import check
+import co
+import cute.elab.terms
+import cute.kernel.check as Kernel
+import cute.kernel.conversion
+import cute.kernel.eval as Eval
+import cute.kernel.interval
+import cute.kernel.level
+import cute.kernel.syntax
+import cute.kernel.value
+import cute.project
+import std.ordmap as OrdMap
+import std.path as Path
+import std.process
+import string as String
+import test.commuting
+import test.fuzzgen
+import test.terms
+
+scopeOf : Int -> List Held
+scopeOf s = go (pick (sub s 1) 4) []
+  where
+  go : Int -> List Held -> List Held
+  go n g =
+    if n == 0 then g
+    else if pick (sub s (10 + n)) 5 == 0
+    then go (n - 1) (El (genType (sub s (20 + n)) 1 g) :: g)
+    else go (n - 1) (Dim :: g)
+
+home : String -> String
+home x = "\(place x).\(x)"
+  where
+  place : String -> String
+  place y =
+    if List.elem y ["Bool", "not", "notPath"] then "Cute.Data.Bool"
+    else if List.elem y ["ℕ", "ℕ.◌+◌"] then "Cute.Data.Nat"
+    else if y == "S1" then "Cute.HITs.Circle"
+    else if y == "Trunc" then "Cute.HITs.Truncation"
+    else if y == "Raise" then "Cute.Raise"
+    else if y == "idEquiv" then "Cute.Equiv"
+    else "Soundness.Fuzzed"
+
+type Case = { held : List Held, term : Term, typ : Term }
+
+caseOf : Int -> Int -> Case
+caseOf s n =
+  let g = scopeOf (sub s 1) in
+  let ty = genType (sub s 2) (pick (sub s 4) n) g in
+  { held = g, term = genTerm (sub s 3) n g ty, typ = ty }
+
+fitting : Int -> Int -> Case
+fitting s n =
+  let c = caseOf s n in
+  if n == 0 || size c.term + size c.typ <= 150 then c else fitting s (n - 1)
+
+shown : Context -> Int -> Value -> String
+shown ctx n v =
+  if n == 0 then "..."
+  else case Eval.whnf ctx v of
+    VCon _ _ "suc" _ [w] _ -> "S" ^ shown ctx n w
+    VCon _ _ c _ args _ -> "(" ^ String.join " " (c :: List.map (shown ctx (n - 1)) args) ^ ")"
+    VNumeral _ k -> String.join "" (List.replicate k "S") ^ "(zero)"
+    VNeutral _ _ -> "STUCK"
+    VHComp _ _ _ -> "hcomp"
+    VLam _ _ -> "fn"
+    VTuple a b -> "<\(shown ctx (n - 1) a),\(shown ctx (n - 1) b)>"
+    VPLam _ _ -> "path"
+    VGlueElement _ _ a -> "glue \(shown ctx (n - 1) a)"
+    _ -> "type"
+
+discrete : Context -> Value -> Bool
+discrete ctx ty = case Eval.whnf ctx ty of
+  VData x _ ps ->
+    x == home "Bool"
+    || x == home "ℕ"
+    || (x == home "List" && List.all (discrete ctx) ps)
+  VSigma _ a b ->
+    discrete ctx a
+    && discrete
+      { ctx | level = ctx.level + 1 }
+      (Eval.instantiate b { ctx | level = ctx.level + 1 } (fresh ctx))
+  _ -> False
+
+corners : Int -> Term -> List Term
+corners n t =
+  if n == 0 then [t]
+  else List.concatMap
+      (\r -> corners (n - 1) (instantiateWith r t))
+      [DimZero, DimOne]
+
+onlyDims : List Held -> Bool
+onlyDims g =
+  List.all
+    (\h -> case h of
+     Dim -> True
+     El _ -> False)
+    g
+
+canonicity : Context -> Case -> List String
+canonicity ctx c =
+  if not (onlyDims c.held) then []
+  else let n = List.length c.held in
+       let at : Term -> Value = \t -> Eval.eval ctx empty t in
+       let values = List.map (\t -> shown ctx 6 (at t)) (corners n c.term) in
+       let types = List.map at (corners n c.typ) in
+       let stuck = List.any (\v -> String.contains "STUCK" v) values in
+       let scope =
+         List.foldl
+           (\(r : Kernel.Scope) _ -> Kernel.bindingDim r)
+           (Kernel.topScope ctx)
+           c.held
+       in
+       let open = Eval.eval scope.ctx scope.env c.typ in
+       (if stuck then ["NOT CANONICAL " ^ String.join " | " values] else [])
+       ++ (if discrete scope.ctx open
+              && List.length (List.unique values) > 1
+           then ["CORNERS DIFFER " ^ String.join " | " values]
+           else [])
+
+homedHeld : Held -> Held
+homedHeld h = case h of
+  Dim -> Dim
+  El a -> El (homed home a)
+
+type Verdict = { accepted : Bool, why : String, problems : List String }
+
+judged : Context -> Bool -> Case -> Verdict
+judged ctx deep short =
+  let c : Case =
+    { held = List.map homedHeld short.held
+    , term = homed home short.term
+    , typ = homed home short.typ
+    }
+  in
+  let (u, a) = close c.held c.term c.typ in
+  case Kernel.admit ctx (Definition "it" 1 a u) of
+  Left why -> { accepted = False, why = why, problems = [] }
+  Right after ->
+    { accepted = True
+    , why = ""
+    , problems =
+        canonicity ctx c
+        ++ (if deep
+            then case OrdMap.lookup "it" after.globals of
+              Just g -> incoherent after ("it", g)
+              Nothing -> ["lost"]
+            else [])
+    }
+
+mutant : Int -> Case -> Case
+mutant s c =
+  if pick (sub s 1) 4 == 0 then { c | typ = mutate (sub s 2) c.typ }
+  else { c | term = mutate (sub s 2) c.term }
+
+source : String
+source = "test/Soundness/Fuzzed.ct"
+
+type Seed = { accepted : Bool, problems : List String }
+
+examined : Context -> Int -> Seed
+examined ctx s =
+  let c = fitting s 4 in
+  let v = judged ctx True c in
+  { accepted = v.accepted
+  , problems =
+      said "seed \(s)" v
+      ++ (if v.accepted
+          then List.concatMap
+              (\n ->
+                 said
+                   "seed \(s) mutant \(n)"
+                   (judged ctx True (mutant (sub s (100 + n)) c)))
+              [1, 2]
+          else [])
+  }
+  where
+  said : String -> Verdict -> List String
+  said tag v = List.map (\p -> "\(tag): \(p)") v.problems
+
+block : Int -> Test
+block n = integration "seeds from \(n * 50)" $ do
+  root <- getEnv "HEFF_TEST_ROOT"
+  setWorkingDir (Path.parse (fromMaybe "." root))
+  loaded <- load [source]
+  case loaded of
+    Left why -> failure why
+    Right sources -> do
+      let r = elaborate sources
+      r.problems `assertEqual` []
+      let ctx = contextOf (stateOf r source).globals
+      let seeds = List.generate 50 (\k -> examined ctx (n * 50 + k))
+      List.concatMap (\r -> r.problems) seeds `assertEqual` []
+      (List.length (List.keepIf (\r -> r.accepted) seeds) >= 30)
+        `assertEqual` True
+
+fuzz : Test
+fuzz =
+  group
+    "random terms and their mutants: normal forms check, convert and commute with substitution"
+    (List.generate 12 block)

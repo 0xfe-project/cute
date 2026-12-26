@@ -1,0 +1,163 @@
+module cute.kernel.value
+
+import cute.kernel.interval
+import cute.kernel.level
+import cute.kernel.syntax
+import std.ordmap as OrdMap
+
+data GlobalOver v
+  = Defined (Maybe Primitive) Int Term Term ~v
+  | Assumed Int Term
+  | Family Inductive
+
+type ContextOver v =
+  { level : Int
+  , faces : Face
+  , globals : OrdMap.OrdMap String (GlobalOver v)
+  , metas : OrdMap.OrdMap Int v
+  , visible : String -> Bool
+  , volatile : Bool
+  , universes : Int
+  , solved : Int -> Maybe Level
+  }
+
+type EliminatorOver v =
+  { family : String
+  , levels : List Level
+  , parameters : List v
+  , motiveNames : List String
+  , motive : Substitution -> ContextOver v -> List v -> v
+  , branches : List (String, List String, Substitution -> ContextOver v -> List v -> v)
+  , hypotheses : List (Int, Shape, v, v)
+  }
+
+mutual
+  data Value
+    = VUniv Level
+    | VPi Binder Value (Substitution -> ContextOver Value -> Value -> Value)
+    | VLam Binder (Substitution -> ContextOver Value -> Value -> Value)
+    | VSigma Binder Value (Substitution -> ContextOver Value -> Value -> Value)
+    | VTuple Value Value
+    | VPathP String (Substitution
+                     -> ContextOver Value
+                     -> Interval
+                     -> Value) Value Value
+    | VPLam String (Substitution -> ContextOver Value -> Interval -> Value)
+    | VDim Interval
+    | VGlue Level Value (List (Face, Value))
+    | VGlueElement Value (List (Face, Value)) Value
+    | VData String (List Level) (List Value)
+    | VCon String (List Level) String (List Value) (List Value) (List Interval)
+    | VNumeral String Int
+    | VHComp Value (List
+                      ( Face
+                      , Substitution -> ContextOver Value -> Interval -> Value
+                      )) Value
+    | VNeutral Neutral Unfolding
+    | VLazy ~Value
+
+  data Neutral
+    = NVar Int
+    | NConst String (List Level)
+    | NMeta Int
+    | NApp Neutral Icit Value
+    | NFst Neutral
+    | NSnd Neutral
+    | NPApp Neutral Value Value Interval
+    | NTransp String (Substitution
+                      -> ContextOver Value
+                      -> Interval
+                      -> Value) Interval Value
+    | NHComp Value (List
+                      ( Face
+                      , Substitution -> ContextOver Value -> Interval -> Value
+                      )) Value
+    | NUnglue Value Neutral
+    | NElim (EliminatorOver Value) Neutral
+
+  data Unfolding
+    = Rigid
+    | Unfolds String ~Value
+    | Calculates String Primitive ~Value (List Value)
+
+type Context = ContextOver Value
+
+type Eliminator = EliminatorOver Value
+
+type Global = GlobalOver Value
+
+type Branch = (String, List String, Substitution -> Context -> List Value -> Value)
+
+type Clo = Substitution -> Context -> Value -> Value
+
+type Line = Substitution -> Context -> Interval -> Value
+
+type System a = List (Face, a)
+
+type Environment = { values : List Value, levels : List Level }
+
+empty : Environment
+empty = { values = [], levels = [] }
+
+extend : Context -> Context
+extend ctx = { ctx | level = ctx.level + 1 }
+
+fresh : Context -> Value
+fresh ctx = VNeutral (NVar ctx.level) Rigid
+
+freshDim : Context -> Interval
+freshDim ctx = dimension ctx.level
+
+under : Context -> Face -> Context
+under ctx f = { ctx | faces = mergeFaces f ctx.faces }
+
+emptyContext : Context
+emptyContext =
+  { level = 0
+  , faces = []
+  , globals = (OrdMap.empty : OrdMap.OrdMap String Global)
+  , metas = (OrdMap.empty : OrdMap.OrdMap Int Value)
+  , visible = \_ -> True
+  , volatile = False
+  , universes = 0
+  , solved = \_ -> Nothing
+  }
+
+settledLevel : Context -> Level -> Level
+settledLevel ctx l =
+  if List.all (\v -> v >= 0) (variablesIn l) then l
+  else instantiated
+      (\v -> case ctx.solved v of
+       Just k -> settledLevel ctx k
+       Nothing -> variable v)
+      l
+
+sameLevel : Context -> Level -> Level -> Bool
+sameLevel ctx l k = l == k || settledLevel ctx l == settledLevel ctx k
+
+sameLevels : Context -> List Level -> List Level -> Bool
+sameLevels ctx ls ks =
+  List.length ls == List.length ks
+  && List.all (\(l, k) -> sameLevel ctx l k) (List.zip ls ks)
+
+data Activity a = Total a | Partial (System a)
+
+active : {a : Type} -> Context -> System a -> Activity a
+active ctx [] = Partial []
+active ctx ((f, x) :: rest) = case restrictFace ctx.faces f of
+  Nothing -> active ctx rest
+  Just [] -> Total x
+  Just g -> kept g (active ctx rest)
+  where
+  kept : Face -> Activity a -> Activity a
+  kept g (Total y) = Total y
+  kept g (Partial ys) = Partial ((g, x) :: ys)
+
+onFaces : {a : Type} -> Interval -> a -> System a
+onFaces r x = List.map (\f -> (f, x)) (facesOf r)
+
+inhabited : {a : Type} -> System a -> System a
+inhabited = List.keepIf (\(f, _) -> consistent f)
+
+mapSystem : {a b : Type} -> (a -> b) -> System a -> System b
+mapSystem g = List.map (\(f, x) -> (f, g x))

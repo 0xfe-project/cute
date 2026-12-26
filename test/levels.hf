@@ -1,0 +1,290 @@
+module test.levels
+
+import check
+import cute.kernel.level
+import cute.kernel.syntax
+import test.terms
+
+v1, larger : Term
+v1 = Univ (variable 1)
+larger = Univ (highest (variable 0) (variable 1))
+
+u1 : Term
+u1 = Univ (fixed 1)
+
+data_ : String -> List (Binder, Term) -> Level -> List Constructor -> Declaration
+data_ x ps l cs =
+  Declared
+    { name = x, parameters = ps, levels = 1, level = l, higher = False, constructors = cs }
+
+no : String -> List Declaration -> Test
+no name ds = unit name $ (accepted ds == "accepted") `assertEqual` False
+
+yes : String -> List Declaration -> Test
+yes name ds = unit name $ accepted ds `assertEqual` "accepted"
+
+box, sup, family : Declaration
+box = data_ "Box" [(x_, v0)] (variable 0) [plain "box" [argument (Var 0)]]
+sup =
+  data_
+    "Tree"
+    []
+    (raised 1 (variable 0))
+    [plain "sup" [argument v0, argument (pi (Var 0) (Data "Tree" [variable 0] []))]]
+family = data_ "Own" [(x_, pi v0 v0)] (raised 1 (variable 0)) [plain "own" [argument v0]]
+
+levels : Test
+levels =
+  group
+    "levels"
+    [ no
+      "glue in a universe below its base"
+      [Definition "t" 0 (Univ (fixed 1)) (Glue (fixed 0) u0 [])]
+    , yes
+      "glue in a universe above its base"
+      [Definition "t" 0 (Univ (fixed 1)) (Glue (fixed 1) bool [])]
+    , no "glue in a universe not its own" [Definition "t" 0 u0 (Glue (fixed 1) bool [])]
+    , no
+      "one glue in two universes"
+      [ Definition
+        "t"
+        0
+        (path (Univ (fixed 1)) (Glue (fixed 1) bool []) (Glue (fixed 0) bool []))
+        (PLam "i" (Glue (fixed 1) bool []))
+      ]
+    , no
+      "glue in a universe out of scope"
+      [Definition "t" 0 (Univ (variable 0)) (Glue (variable 0) bool [])]
+    , no
+      "counted while it is declared"
+      [ Declared
+        { name = "N3"
+        , parameters = []
+        , levels = 0
+        , level = fixed 0
+        , higher = True
+        , constructors =
+            [ plain "z" []
+            , plain "s" [argument (Data "N3" [] [])]
+            , { name = "q"
+              , arguments = []
+              , dimensions = ["i"]
+              , boundary =
+                  [ (DimNegate (Var 0), Numeral "N3" 1)
+                  , (Var 0, Numeral "N3" 0)
+                  ]
+              }
+            ]
+        }
+      ]
+    , no "tree of all trees" [sup, Definition "t" 0 u0 (Data "Tree" [fixed 0] [])]
+    , no
+      "tree branching over trees"
+      [ sup
+      , Definition
+        "t"
+        0
+        (Data "Tree" [fixed 0] [])
+        (Con
+           "Tree"
+           [fixed 0]
+           "sup"
+           []
+           [Data "Tree" [fixed 0] [], lam (Var 0)]
+           [])
+      ]
+    , yes
+      "raised tree branching over trees"
+      [ sup
+      , Definition
+        "t"
+        0
+        (pi (pi (Data "Tree" [fixed 0] []) (Data "Tree" [fixed 1] [])) (Data "Tree" [fixed 1] []))
+        (lam (Con "Tree" [fixed 1] "sup" [] [Data "Tree" [fixed 0] [], Var 0] []))
+      ]
+    , no
+      "tree used as its raise"
+      [ sup
+      , Definition "t" 0 (pi (Data "Tree" [fixed 1] []) (Data "Tree" [fixed 0] [])) (lam (Var 0))
+      ]
+    , no
+      "tree raised by conversion"
+      [ sup
+      , Definition "t" 0 (pi (Data "Tree" [fixed 0] []) (Data "Tree" [fixed 1] [])) (lam (Var 0))
+      ]
+    , no
+      "path between tree and its raise"
+      [ sup
+      , Definition
+        "t"
+        0
+        (path (Univ (fixed 2)) (Data "Tree" [fixed 0] []) (Data "Tree" [fixed 1] []))
+        (PLam "i" (Data "Tree" [fixed 0] []))
+      ]
+    , no
+      "constructor of the raise in the tree"
+      [ sup
+      , Definition
+        "t"
+        0
+        (Data "Tree" [fixed 0] [])
+        (Con "Tree" [fixed 1] "sup" [] [u0, lam (Var 0)] [])
+      ]
+    , no
+      "domain widened"
+      [Definition "t" 0 (pi (pi u0 u0) (pi u1 u0)) (lam (Var 0))]
+    , no
+      "domain narrowed without expansion"
+      [Definition "t" 0 (pi (pi u1 u0) (pi u0 u0)) (lam (Var 0))]
+    , no
+      "impredicative product"
+      [Definition "t" 0 u0 (pi u0 (pi (Var 0) (Var 1)))]
+    , no
+      "impredicative path"
+      [Definition "t" 0 u0 (path u0 bool bool)]
+    , no "impredicative sum" [Definition "t" 0 u0 (Sigma x_ u0 (Var 0))]
+    , no
+      "function between universes at a lower level"
+      [ family
+      , Definition
+        "t"
+        0
+        u1
+        (Data "Own" [fixed 0] [lam (pi u0 (Var 1))])
+      ]
+    , no
+      "postulate at a lower shift"
+      [ Postulate "F" 1 (pi v0 v0)
+      , Definition "t" 0 u0 (app (Const "F" [fixed 0]) u0)
+      ]
+    , no
+      "postulate raised and used below"
+      [ Postulate "F" 1 (pi v0 v0)
+      , Definition "t" 0 u0 (app (Const "F" [fixed 1]) u0)
+      ]
+    , no
+      "box displaced around a type below"
+      [ box
+      , Definition
+        "t"
+        0
+        (pi (Data "Box" [fixed 1] [bool]) (Data "Box" [fixed 0] [bool]))
+        (lam (Var 0))
+      ]
+    , no
+      "box of a universe below"
+      [box, Definition "t" 0 u1 (Data "Box" [fixed 1] [u1])]
+    , no
+      "glue whose piece is larger"
+      [ box
+      , Definition
+        "t"
+        0
+        (path u0 bool bool)
+        (PLam
+           "i"
+           (Glue
+              (fixed 0)
+              bool
+              [ (DimMeet (Var 0) (DimNegate (Var 0)), Tuple u0 u0)
+              , (Var 0, Tuple u0 (Const "idEquiv" [fixed 1]))
+              ]))
+      ]
+    , no
+      "transport down a universe"
+      [Definition "t" 0 u0 (Transp "i" u1 DimZero u0)]
+    , no
+      "composition down a universe"
+      [Definition "t" 0 u0 (HComp "i" u1 [] u0)]
+    , no
+      "elimination at a lower raise"
+      [ sup
+      , Definition
+        "t"
+        0
+        (pi (Data "Tree" [fixed 1] []) u1)
+        (lam
+           (Elim
+              "Tree"
+              [fixed 0]
+              []
+              ["_"]
+              u1
+              [("sup", ["A", "f", "h"], Var 2)]
+              (Var 0)))
+      ]
+    , no "type in the universe above its own" [Definition "t" 0 u1 bool]
+    , no
+      "function into the universe above"
+      [Definition "t" 0 (pi (pi u0 u0) (pi u0 u1)) (lam (Var 0))]
+    , no
+      "a level out of scope"
+      [Definition "t" 1 (Univ (raised 1 (variable 1))) (Univ (variable 1))]
+    , no "a level that is a metavariable" [Definition "t" 0 u1 (Univ (variable (-1)))]
+    , no
+      "a level left out"
+      [Postulate "F" 1 (pi v0 v0), Definition "t" 0 u0 (app (Const "F" []) bool)]
+    , no
+      "a level too many"
+      [ Postulate "F" 1 (pi v0 v0)
+      , Definition "t" 0 u0 (app (Const "F" [fixed 0, fixed 0]) bool)
+      ]
+    , no "a type below its level" [Definition "t" 1 v0 v0]
+    , no
+      "a product below one of its parts"
+      [Definition "t" 2 (pi v0 (pi v1 v0)) (lam (lam (pi (Var 1) (Var 1))))]
+    , yes
+      "a product at the larger of its parts"
+      [Definition "t" 2 (pi v0 (pi v1 larger)) (lam (lam (pi (Var 1) (Var 1))))]
+    , no
+      "one level for another"
+      [Definition "t" 2 (pi v0 v1) (lam (Var 0))]
+    , yes
+      "a level and itself"
+      [Definition "t" 1 (pi (Univ (highest (variable 0) (variable 0))) v0) (lam (Var 0))]
+    , yes
+      "a level and the least of all"
+      [Definition "t" 1 (pi (Univ (highest (fixed 0) (variable 0))) v0) (lam (Var 0))]
+    , no
+      "a level and one, which it may be below"
+      [Definition "t" 1 (pi (Univ (highest (fixed 1) (variable 0))) v0) (lam (Var 0))]
+    , yes
+      "one, and one above a level"
+      [ Definition
+        "t"
+        1
+        (pi
+           (Univ (highest (fixed 1) (raised 1 (variable 0))))
+           (Univ (raised 1 (variable 0))))
+        (lam (Var 0))
+      ]
+    , no
+      "a data type below its argument"
+      [ Declared
+        { name = "Low"
+        , parameters = [(x_, v0)]
+        , levels = 2
+        , level = variable 1
+        , higher = False
+        , constructors = [plain "low" [argument (Var 0)]]
+        }
+      ]
+    , no
+      "a tree of another level's trees"
+      [ sup
+      , Definition
+        "t"
+        1
+        (pi (Data "Tree" [variable 0] []) (Data "Tree" [raised 1 (variable 0)] []))
+        (lam (Var 0))
+      ]
+    , no
+      "a level that depends on where it is used"
+      [ Postulate "F" 1 (pi v0 v0)
+      , Definition
+        "t"
+        2
+        (path (pi v0 (Univ (variable 0))) (Const "F" [variable 0]) (Const "F" [variable 1]))
+        (PLam "i" (Const "F" [variable 0]))
+      ]
+    ]

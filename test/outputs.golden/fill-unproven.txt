@@ -1,0 +1,35 @@
+==== src/fill_program.hf
+-- fill-program: not proven in cute, its contract only checked
+module fill_program (fill_program)
+
+import array as Array
+import array.unsafe as Unsafe
+import int32 as Int32
+import int64 as Int64
+import uint32 as UInt32
+import uint64 as UInt64
+
+fill_program__loop1 : Int64 -> UInt64 -> UInt64 -> Array Int64 -> (UInt64, Array Int64)
+fill_program__loop1 what count at cells =
+  if at < count
+  then
+    let cells__1 : Array Int64 = Unsafe.set (UInt64.toInt at) what cells
+    in
+      let at__2 : UInt64 = (at + (1 : UInt64))
+      in
+        fill_program__loop1 what count at__2 cells__1
+  else
+    (at, cells)
+
+fill_program : Int64 -> UInt64 -> Array Int64 -> (UInt64, Array Int64)
+fill_program what count cells =
+  let at : UInt64 = 0
+  in
+  let at__1 : UInt64 = (0 : UInt64)
+  in
+    case ((
+      fill_program__loop1 what count at__1 cells
+    ) : (UInt64, Array Int64)) of
+      (at__2, cells__2) ->
+        (at__2, cells__2)
+

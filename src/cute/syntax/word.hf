@@ -1,0 +1,44 @@
+module cute.syntax.word (isModuleName, levelWord, wordOf, primitives)
+
+import cute.kernel.syntax
+import cute.syntax.presyntax
+import string as String
+
+isModuleName : String -> Bool
+isModuleName w = List.all isPart (String.split "." w)
+  where
+  within : Int -> Int -> Int -> Bool
+  within low high b = low <= b && b <= high
+  isPart : String -> Bool
+  isPart part =
+    within 65 90 (String.byteAt 0 part)
+    && String.foldBytes
+      (\fine c -> fine && (within 65 90 c || within 97 122 c || within 48 57 c))
+      True
+      part
+
+wordOf : String -> Expression
+wordOf "_" = Unknown
+wordOf w =
+  if String.startsWith "?" w
+  then Goal (String.slice 1 (String.length w) w)
+  else case parseInt w of
+    Just n -> Digits n
+    Nothing -> Name w
+
+levelWord : String -> LevelSyntax
+levelWord "_" = LevelUnknown
+levelWord w = case parseInt w of
+  Just n -> LevelFixed n
+  Nothing -> LevelNamed w
+
+primitives : List (String, Primitive)
+primitives =
+  [ ("addition", Adds)
+  , ("multiplication", Multiplies)
+  , ("subtraction", Subtracts)
+  , ("quotient", Divides)
+  , ("remainder", Remains)
+  , ("order", Compares)
+  , ("sameness", Matches)
+  ]

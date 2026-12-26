@@ -1,0 +1,28 @@
+open import Cute.Path
+
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : (n : ℕ) → ℕ
+
+namespace ℕ where
+  ◌+◌ : ℕ → ℕ → ℕ
+  zero + n = n
+  suc m + n = suc (m + n)
+
+  left ◌+◌
+
+  accelerate ◌+◌ addition
+
+open ℕ
+
+add-zero : (n : ℕ) → n + 0 ≡ n
+add-zero zero = refl
+add-zero (suc n) = ap suc (add-zero n)
+
+add-suc : (m n : ℕ) → m + suc n ≡ suc (m + n)
+add-suc zero n = refl
+add-suc (suc m) n = ap suc (add-suc m n)
+
+add-comm : (m n : ℕ) → m + n ≡ n + m
+add-comm zero n = add-zero n ⁻¹
+add-comm (suc m) n = ap suc (add-comm m n) ∙ add-suc n m ⁻¹

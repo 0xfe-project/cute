@@ -1,0 +1,159 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Equiv
+open import Cute.Data.Bool
+open import Cute.Raise
+
+data Box (A : Type ℓ) : Type ℓ where
+  wrap : (a : A) → Box A
+
+-- a type is in one universe; a copy of it above is written
+raised : Type 1
+raised = Raise ℕ
+
+raised-twice : Type 2
+raised-twice = Raise (Raise ℕ : Type 1)
+
+three : (Raise ℕ : Type 5)
+three = raise 3
+
+back : lowered three ≡ 3
+back = refl
+
+-- a former is in the larger of its parts' universes
+families : Type (ℓ + 1)
+families = (A : Type ℓ) × A
+
+functions (A : Type ℓ) (B : Type ℓ') : Type (ℓ ⊔ ℓ')
+functions = A → B
+
+mixed : Type (ℓ ⊔ 1 ⊔ (ℓ' + 2))
+mixed = Raise (Type 0)
+
+boxed : Type 1
+boxed = Box (Type 0)
+
+-- the levels of what is used are found from how it is used
+identity {A : Type ℓ} (a : A) : A
+identity = a
+
+at-both : Type 0 × ℕ
+at-both = (identity ℕ , identity {ℕ} 3)
+
+on-itself : {A : Type ℓ} → A → A
+on-itself = identity identity
+
+composed {A : Type ℓ} {B : Type ℓ'} {C : Type ℓ''} (g : B → C) (f : A → B) : A → C
+composed = λ a → g (f a)
+
+constantly : ℕ → Type 0
+constantly _ = ℕ
+
+through-types : ℕ → Type 1
+through-types = composed (λ A → A → Type 0) constantly
+
+-- recursion whose result is in any universe
+repeat {A : Type ℓ} (f : A → A) : ℕ → A → A
+repeat zero a = a
+repeat (suc n) a = f (repeat f n a)
+
+normal repeat (λ A → A → ℕ) 2 ℕ
+normal identity {ℕ}
+normal Type 0 → Box ℕ
+
+even : ℕ → Bool
+even zero = true
+even (suc zero) = false
+even (suc (suc n)) = even n
+
+Family {A : Type ℓ} {B : Type ℓ'} (step : Type (ℓ ⊔ ℓ') → Type (ℓ ⊔ ℓ')) : ℕ → Type (ℓ ⊔ ℓ')
+Family zero = A × B
+Family (suc zero) = A → B
+Family (suc (suc n)) = step (Family {A} {B} step n)
+
+glued (A : Type ℓ) : Path (Type ℓ) A A
+glued = λ i → Glue A [ i = 0 ↦ A , idEquiv A | i = 1 ↦ A , idEquiv A ]
+
+refuse
+  small : Type 1
+  small = ℕ
+
+refuse
+  onto-larger (F : ℕ → Type 0) : ℕ → Type 1
+  onto-larger = F
+
+refuse
+  onto-smaller (F : ℕ → Type 1) : ℕ → Type 0
+  onto-smaller = F
+
+refuse
+  paired (p : Type 0 × ℕ) : Type 1 × ℕ
+  paired = p
+
+refuse
+  another-box : Type 1
+  another-box = Box ℕ
+
+refuse
+  between (A : Type 0) (B : Type 1) (e : Equiv A B) : Path (Type 1) A B
+  between = λ i → Glue B [ i = 0 ↦ A , e | i = 1 ↦ B , idEquiv B ]
+
+refuse
+  itself : Type ℓ
+  itself = Type ℓ
+
+refuse
+  below (A : Type ℓ) (B : Type ℓ') : Type ℓ
+  below = A → B
+
+refuse
+  named-late : ℕ
+  named-late = let A : Type 1 = Type ℓ in 0
+
+refuse
+  one-for-another (A : Type ℓ) : Type ℓ'
+  one-for-another = A
+
+refuse
+  data Small (A : Type ℓ) : Type ℓ' where
+    small-one : (a : A) → Small A
+
+-- a glue type is in the universe of its pieces, whatever that of its base
+raised-section {A : Type ℓ} : (r : (Raise A : Type (ℓ ⊔ ℓ'))) → Path (Raise A : Type (ℓ ⊔ ℓ')) (raise (lowered r)) r
+raised-section (raise a) = refl
+
+raised-equiv (A : Type ℓ) : Equiv (Raise A : Type (ℓ ⊔ ℓ')) A
+raised-equiv = isoToEquiv lowered (λ a → raise a) (λ a → refl) raised-section
+
+across (A : Type ℓ) : Path (Type (ℓ + 1)) (Raise A) (Raise A)
+across = λ i → Glue A [ i = 0 ↦ Raise A , raised-equiv A | i = 1 ↦ Raise A , raised-equiv A ]
+
+across-by-clause (A : Type 0) : Path (Type 1) (Raise A) (Raise A)
+across-by-clause i = Glue A [ i = 0 ↦ Raise A , raised-equiv A | i = 1 ↦ Raise A , raised-equiv A ]
+
+-- and stays there where no piece is left
+half-open : (B : Type 1) × Path (Type 1) (Raise ℕ) B
+half-open = (_ , λ i → Glue ℕ [ i = 0 ↦ Raise ℕ , raised-equiv ℕ ])
+
+-- two levels, each settled by the other side
+first-of {C : Type ℓ} (x y : C) : C
+first-of = x
+
+either-raised (A : Type ℓ) (B : Type ℓ') : Type (ℓ ⊔ ℓ')
+either-raised = first-of (Raise A) (Raise B)
+
+-- what is wrong is told, not that the first way of recursion fails
+refuse
+  climbing : ℕ → Type (ℓ ⊔ ℓ' + 1)
+  climbing zero = Raise ℕ
+  climbing (suc zero) = Raise (Type ℓ)
+  climbing (suc (suc n)) = climbing n → climbing (suc n)
+
+-- a level left open is settled by the type it stands in, or asked for
+refuse
+  both-of (A : Type ℓ) (B : Type ℓ') : Type _
+  both-of = A × B
+
+refuse
+  data Holding : Type _ where
+    holding : (A : Type 0) → Holding

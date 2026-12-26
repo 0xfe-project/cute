@@ -1,0 +1,16 @@
+open import Cute.Path
+
+data Pushout {A : Type ℓ} {B : Type ℓ'} {C : Type ℓ''} (f : A → B) (g : A → C) : Type (ℓ ⊔ ℓ' ⊔ ℓ'') where
+  inl : (b : B) → Pushout f g
+  inr : (c : C) → Pushout f g
+  push-path : (a : A) (i : 𝕀) → Pushout f g [ i = 0 ↦ inl (f a) | i = 1 ↦ inr (g a) ]
+
+swap {A : Type ℓ} {B : Type ℓ'} {C : Type ℓ''} {f : A → B} {g : A → C} : Pushout f g → Pushout g f
+swap (inl b) = inr b
+swap (inr c) = inl c
+swap (push-path a i) = push-path a (~ i)
+
+swap-swap {A : Type ℓ} {B : Type ℓ'} {C : Type ℓ''} {f : A → B} {g : A → C} : (x : Pushout f g) → swap (swap x) ≡ x
+swap-swap (inl b) = refl
+swap-swap (inr c) = refl
+swap-swap (push-path a i) = refl

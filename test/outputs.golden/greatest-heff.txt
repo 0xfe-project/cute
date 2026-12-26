@@ -1,0 +1,166 @@
+==== src/greatest.hf
+-- greatest: proven in cute
+module greatest (greatest, greatest__requires, greatest__guarded, greatest__checked)
+
+import larger
+import array as Array
+import array.unsafe as Unsafe
+import cute_contract as Contract
+import int32 as Int32
+import int64 as Int64
+import uint32 as UInt32
+import uint64 as UInt64
+
+greatest : UInt64 -> Array Int32 -> (Int32)
+greatest upto numbers =
+  let top : Int32 = 0
+  in
+  case ((
+    if upto == (1 : UInt64)
+    then
+      let top__1 : Int32 = (Unsafe.index (UInt64.toInt (0 : UInt64)) numbers)
+      in
+        top__1
+    else
+      let top__1 : Int32 = greatest (upto - (1 : UInt64)) numbers
+      in
+        let top__2 : Int32 = larger top__1 (Unsafe.index (UInt64.toInt (upto - (1 : UInt64))) numbers)
+        in
+          top__2
+  ) : (Int32)) of
+    top__1 ->
+      top__1
+
+greatest__requires : UInt64 -> Array Int32 -> Bool
+greatest__requires upto numbers =
+  (1 <= (UInt64.toInt upto)) && ((UInt64.toInt upto) <= (Array.length numbers))
+
+greatest__guarded : UInt64 -> Array Int32 -> (Int32)
+greatest__guarded upto numbers =
+  if greatest__requires upto numbers
+  then greatest upto numbers
+  else abandonWith "greatest: requires broken: (1 <= upto) && (upto <= numbers__length)"
+
+greatest__checked : UInt64 -> Array Int32 -> Contract.Checked (Int32)
+greatest__checked upto numbers =
+  Contract.requires "(1 <= upto) && (upto <= numbers__length)" (greatest__requires upto numbers) (\_ ->
+    Contract.ensures "(every k__0 in 0 .. upto: (numbers[k__0] <= top)) && (some k__0 in 0 .. upto: (top == numbers[k__0]))" (\r__ -> case r__ of
+      top__out -> (Contract.every 0 (UInt64.toInt upto) (\k__0 -> (Int32.toInt (Unsafe.index k__0 numbers)) <= (Int32.toInt top__out))) && (Contract.some 0 (UInt64.toInt upto) (\k__0 -> (Int32.toInt top__out) == (Int32.toInt (Unsafe.index k__0 numbers)))))
+    (
+      let top : Int32 = 0
+      in
+      Contract.andThen
+        ((
+          if upto == (1 : UInt64)
+          then
+            Contract.defined "assigning top" (Contract.fits 0 (Array.length numbers - 1) 0) (\_ ->
+              let top__1 : Int32 = (Unsafe.index (UInt64.toInt (0 : UInt64)) numbers)
+              in
+                Right top__1
+            )
+          else
+            Contract.defined "calling greatest" (Contract.fits 0 18446744073709551615 ((UInt64.toInt upto) - 1)) (\_ ->
+              Contract.andThen (greatest__checked (upto - (1 : UInt64)) numbers) (\top__1 ->
+                Contract.defined "calling larger" (Contract.fits 0 18446744073709551615 ((UInt64.toInt upto) - 1) && Contract.fits 0 (Array.length numbers - 1) ((UInt64.toInt upto) - 1)) (\_ ->
+                  Contract.andThen (larger__checked top__1 (Unsafe.index (UInt64.toInt (upto - (1 : UInt64))) numbers)) (\top__2 ->
+                    Right top__2
+                  )
+                )
+              )
+            )
+          ) : Contract.Checked (Int32))
+        (\r__ -> case r__ of
+          top__1 ->
+            Right top__1
+        )
+    ))
+
+
+==== src/cute_contract.hf
+module cute_contract
+  ( Checked
+  , requires
+  , ensures
+  , invariant
+  , defined
+  , andThen
+  , every
+  , some
+  , fits
+  , quotient
+  , remainder
+  )
+
+Checked : Type -> Type
+Checked a = Either String a
+
+demand : {a : Type} -> String -> String -> Bool -> (Unit -> Checked a) -> Checked a
+demand kind clause holds body =
+  if holds then body MkUnit else Left (kind ^ " broken: " ^ clause)
+
+requires : {a : Type} -> String -> Bool -> (Unit -> Checked a) -> Checked a
+requires = demand "requires"
+
+defined : {a : Type} -> String -> Bool -> (Unit -> Checked a) -> Checked a
+defined = demand "arithmetic"
+
+invariant : {a : Type} -> String -> Bool -> Maybe Int -> Int -> (Unit -> Checked a) -> Checked a
+invariant clause holds before now body = demand "invariant" clause holds (\_ ->
+  demand "decreases" clause (shrinks before) body)
+  where
+  shrinks : Maybe Int -> Bool
+  shrinks Nothing = True
+  shrinks (Just b) = 0 <= b && now < b
+
+ensures : {a : Type} -> String -> (a -> Bool) -> Checked a -> Checked a
+ensures clause holds (Left why) = Left why
+ensures clause holds (Right result) =
+  demand "ensures" clause (holds result) (\_ -> Right result)
+
+andThen : {a b : Type} -> Checked a -> (a -> Checked b) -> Checked b
+andThen (Left why) _ = Left why
+andThen (Right x) k = k x
+
+every : Int -> Int -> (Int -> Bool) -> Bool
+every from to p = if from >= to then True else p from && every (from + 1) to p
+
+some : Int -> Int -> (Int -> Bool) -> Bool
+some from to p = if from >= to then False else p from || some (from + 1) to p
+
+fits : Int -> Int -> Int -> Bool
+fits low high n = low <= n && n <= high
+
+quotient : Int -> Int -> Int
+quotient a b = if (a < 0) == (b < 0) then absolute a / absolute b else -(absolute a / absolute b)
+  where
+  absolute : Int -> Int
+  absolute n = if n < 0 then -n else n
+
+remainder : Int -> Int -> Int
+remainder a b = a - b * quotient a b
+
+==== test/greatest.hf
+module test.greatest
+
+import array as Array
+import check
+import co
+import greatest as Program
+import generator as Generator
+import int32 as Int32
+import int64 as Int64
+import uint32 as UInt32
+import uint64 as UInt64
+
+contracts : Test
+contracts = property "greatest: what requires allows, the contract holds" $ do
+  numbers__ns <- forAll (Generator.list 0 9 (Generator.int -9 9))
+  numbers__sorted <- forAll Generator.bool
+  let numbers__given : List Int = if numbers__sorted then List.sort numbers__ns else numbers__ns
+  let numbers : Array Int32 = Array.fromList (List.map Int32.fromInt numbers__given)
+  upto__n <- forAll (Generator.int 0 9)
+  let upto : UInt64 = UInt64.fromInt upto__n
+  assume (Program.greatest__requires upto numbers)
+  case Program.greatest__checked upto numbers of
+    Left why -> failure why
+    Right result -> result `assertEqual` Program.greatest upto numbers

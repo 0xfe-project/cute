@@ -1,0 +1,106 @@
+open import Cute.Path
+open import Cute.Equiv
+open import Cute.Data.Bool
+
+flip : Bool ≡ Bool
+flip = ua (isoToEquiv not not notnot notnot)
+
+twice : Bool ≡ Bool
+twice = flip ∙ flip
+
+more : Bool ≡ Bool
+more = twice ∙ twice ⁻¹
+
+moved : transport more true ≡ true
+moved = refl
+
+moved-twice : transport twice true ≡ true
+moved-twice = refl
+
+Line {A B C D : Type 0} (p : A ≡ B) (q : B ≡ C) (r : C ≡ D)
+  : PathP (λ j → p (~ j) ≡ r j) (λ i → box l of i = 0 ↦ p 1 ; i = 1 ↦ r 0 ── q i)
+      (λ i → box l of i = 0 ↦ p (~ l) ; i = 1 ↦ r l ── q i)
+Line = λ j i → box l of i = 0 ↦ p (~ (l ∧ j)) ; i = 1 ↦ r (l ∧ j) ── q i
+
+along {A B C D : Type 0} (p : A ≡ B) (q : B ≡ C) (r : C ≡ D) : A → D
+along = λ x → transp (λ i → Line p q r 1 i) 0 x
+
+across {A B C D : Type 0} (p : A ≡ B) (q : B ≡ C) (r : C ≡ D) (x : B) (y : C)
+  (h : PathP (λ i → Line p q r 0 i) x y)
+  : PathP (λ i → Line p q r 1 i) (transp (λ j → p (~ j)) 0 x) (transp (λ j → r j) 0 y)
+across = λ i → transp (λ j → Line p q r j i) 0 (h i)
+
+diagonal {A B C D : Type 0} (p : A ≡ B) (q : B ≡ C) (r : C ≡ D) : B → D
+diagonal = λ x → transp (λ i → Line p q r i i) 0 x
+
+composed {A B C D : Type 0} (p : A ≡ B) (q : B ≡ C) (r : C ≡ D) (x : A) (y : D)
+  (h k : PathP (λ i → Line p q r 1 i) x y)
+  (m : h ≡ k)
+  : h ≡ k
+composed =
+  λ s i → box t of s = 0 ↦ h i ; s = 1 ↦ k i ; i = 0 ↦ x ; i = 1 ↦ y ── m s i
+
+lower {A B C D : Type 0} (p : A ≡ B) (q : B ≡ C) (r : C ≡ D) (x : A) (y : D)
+  (h : PathP (λ i → Line p q r 1 i) x y)
+  : PathP (λ i → q i) (transp (λ l → p l) 0 x) (transp (λ l → r (~ l)) 0 y)
+lower = λ i → unglue (h i)
+
+rebuilt {A B C D : Type 0} (p : A ≡ B) (q : B ≡ C) (r : C ≡ D) (x : A) (y : D)
+  (h : PathP (λ i → Line p q r 1 i) x y)
+  : Path (PathP (λ i → Line p q r 1 i) x y)
+      (λ i → glue [ i = 0 ↦ x | i = 1 ↦ y ] (unglue (h i)))
+      h
+rebuilt = λ _ → h
+
+refuse
+  a-glue-type : (box {Type 0} l of ── Bool) ≡ Glue Bool [ ]
+  a-glue-type = refl
+
+refuse
+  confused : (box {Type 0} l of ── Bool) ≡ Glue Unit [ ]
+  confused = refl
+
+twisted : Bool ≡ Bool
+twisted = flip ∙ refl
+
+refuse
+  untwisted : Path (Bool ≡ Bool) twisted twice
+  untwisted = refl
+
+walled {A : Type 0} : (box {Type 0} l of ── A) ≡ A
+walled = λ r → box {Type 0} l of r = 1 ↦ A ── A
+
+-- a side that never holds is still not the same as no side
+refuse
+  never-is-none : PathP (λ i → walled {Bool} (i ∧ ~ i) ≡ walled {Bool} 0) refl refl
+  never-is-none = λ i → refl
+
+never-is-itself : PathP (λ i → walled {Bool} (i ∧ ~ i) ≡ walled {Bool} (~ i ∧ i)) refl refl
+never-is-itself = λ i → refl
+
+through-never {A : Type 0} (a : walled {A} 0)
+  : PathP (λ i → walled {A} (i ∧ ~ i)) (transp (λ _ → walled {A} 0) 0 a)
+      (transp (λ _ → walled {A} 0) 0 a)
+through-never = λ i → transp (λ j → walled {A} (i ∧ ~ i ∧ j)) 0 a
+
+-- compositions of types are the same only when their lines are, as transport follows the lines
+refuse
+  lines-matter {A B : Type 0} (f : A → B) (e : isEquiv f) (q : e ≡ e) : Unit
+  lines-matter =
+    let x
+      : PathP
+          (λ m → Path (Path (Type 0) _ _)
+            (λ j → box {Type 0} k of j = 1 ↦ Glue B [ m = 1 ↦ A , f , q k ] ── Glue B [ m = 1 ↦ A , f , e ])
+            (λ j → box {Type 0} k of j = 1 ↦ Glue B [ m = 1 ↦ A , f , e ] ── Glue B [ m = 1 ↦ A , f , e ]))
+          _ _ =
+      λ m i j → box {Type 0} k of j = 1 ↦ Glue B [ m = 1 ↦ A , f , q k ] ── Glue B [ m = 1 ↦ A , f , e ] in star
+
+same-lines {A B : Type 0} (f : A → B) (e : isEquiv f) (q : e ≡ e) : Unit
+same-lines =
+  let x
+    : PathP
+        (λ m → Path (Path (Type 0) _ _)
+          (λ j → box {Type 0} k of j = 1 ↦ Glue B [ m = 1 ↦ A , f , q (k ∧ 0) ] ── Glue B [ m = 1 ↦ A , f , e ])
+          (λ j → box {Type 0} k of j = 1 ↦ Glue B [ m = 1 ↦ A , f , e ] ── Glue B [ m = 1 ↦ A , f , e ]))
+        _ _ =
+    λ m i j → box {Type 0} k of j = 1 ↦ Glue B [ m = 1 ↦ A , f , q (k ∧ 0) ] ── Glue B [ m = 1 ↦ A , f , e ] in star

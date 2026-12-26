@@ -1,0 +1,612 @@
+module cute.emit.heff (source, tests, runtime)
+
+import cute.emit.c as C
+import cute.emit.program
+import cute.emit.target
+import cute.util.result
+import string as String
+
+type Names = { current : List (String, String), next : Int }
+
+type Block = Names -> List String
+
+typeName : Scalar -> String
+typeName Signed32 = "Int32"
+typeName Signed64 = "Int64"
+typeName Unsigned32 = "UInt32"
+typeName Unsigned64 = "UInt64"
+
+indented : List String -> List String
+indented = List.map (\l -> "  " ^ l)
+
+named : Names -> String -> String
+named names x = case List.lookup x names.current of
+  Just y -> y
+  Nothing -> x
+
+renewed : List String -> Names -> (List String, Names)
+renewed xs names =
+  let fresh = List.map (\x -> (x, "\(x)__\(names.next)")) xs
+  in ( List.map snd fresh
+     , { current = fresh ++ names.current, next = names.next + 1 }
+     )
+
+symbol : Operator -> String
+symbol Plus = "+"
+symbol Minus = "-"
+symbol Times = "*"
+symbol Over = "quotient"
+symbol Rest = "remainder"
+
+relation : Comparison -> String
+relation Equal = "=="
+relation Unequal = "/="
+relation Less = "<"
+relation AtMost = "<="
+
+numeral : Int -> String
+numeral n = if n < 0 then "(\(n))" else show n
+
+toInt : Scalar -> String -> String
+toInt s e = "(\(typeName s).toInt \(e))"
+
+scalarOf : Function -> Expression -> Scalar
+scalarOf f e = case typeOf f e of
+  Right s -> s
+  Left why -> abandonWith why
+
+expression : Function -> Names -> Expression -> String
+expression f names e = case e of
+  Variable x -> named names x
+  Literal s n -> "(\(n) : \(typeName s))"
+  Binary Over s a b ->
+    "(\(typeName s).div \(expression f names a) \(expression f names b))"
+  Binary Rest s a b ->
+    "(\(typeName s).rem \(expression f names a) \(expression f names b))"
+  Binary o _ a b ->
+    "(\(expression f names a) \(symbol o) \(expression f names b))"
+  Element _ a i ->
+    "(Unsafe.index \(toInt (scalarOf f i) (expression f names i)) \(named names a))"
+  Convert s a ->
+    "(\(typeName s).fromInt \(toInt (scalarOf f a) (expression f names a)))"
+
+condition : Function -> Names -> Condition -> String
+condition f names p = case p of
+  Compared o _ a b ->
+    "\(expression f names a) \(relation o) \(expression f names b)"
+  Both a b -> "(\(condition f names a)) && (\(condition f names b))"
+  Either_ a b -> "(\(condition f names a)) || (\(condition f names b))"
+  Not_ a -> "not (\(condition f names a))"
+
+operation : Operator -> String -> String -> String
+operation Over a b = "(Contract.quotient \(a) \(b))"
+operation Rest a b = "(Contract.remainder \(a) \(b))"
+operation o a b = "(\(a) \(symbol o) \(b))"
+
+exact : Function -> Names -> Expression -> String
+exact f names e = case e of
+  Variable x -> toInt (scalarOf f e) (named names x)
+  Literal _ n -> numeral n
+  Binary o _ a b -> operation o (exact f names a) (exact f names b)
+  Element s a i -> toInt s "(Unsafe.index \(exact f names i) \(named names a))"
+  Convert _ a -> exact f names a
+
+inside : Function -> Names -> String -> Expression -> String
+inside f names a i =
+  "Contract.fits 0 (Array.length \(named names a) - 1) \(exact f names i)"
+
+defined : Function -> Names -> Expression -> List String
+defined f names e = case e of
+  Variable _ -> []
+  Literal _ _ -> []
+  Binary o s a b ->
+    defined f names a
+    ++ defined f names b
+    ++ (if o == Over || o == Rest then ["\(exact f names b) /= 0"] else [])
+    ++ [fits s (exact f names e)]
+  Element _ a i -> defined f names i ++ [inside f names a i]
+  Convert s a -> defined f names a ++ [fits s (exact f names a)]
+  where
+  fits : Scalar -> String -> String
+  fits s x = "Contract.fits \(numeral (smallest s)) \(numeral (largest s)) \(x)"
+
+testable : Function -> Names -> Condition -> List String
+testable f names p = case p of
+  Compared _ _ a b -> defined f names a ++ defined f names b
+  Both a b -> testable f names a ++ testable f names b
+  Either_ a b -> testable f names a ++ testable f names b
+  Not_ a -> testable f names a
+
+scalarNamed : Function -> String -> Scalar
+scalarNamed f x = scalarOf f (Variable x)
+
+quantity : Function -> Names -> Int -> Quantity -> String
+quantity f names depth q = case q of
+  Now x -> toInt (scalarNamed f x) (named names x)
+  Before x -> toInt (scalarNamed f x) (named names "\(x)__in")
+  Bound k -> "k__\(depth - 1 - k)"
+  Number n -> numeral n
+  Arithmetic o a b ->
+    operation o (quantity f names depth a) (quantity f names depth b)
+  ElementNow a i -> element a (named names a) i
+  ElementBefore a i -> element a (named names "\(a)__in") i
+  Size a -> "(Array.length \(named names a))"
+  where
+  elementType : String -> Scalar
+  elementType a = case declaredNamed f.arrays a of
+    Right d -> d.scalar
+    Left why -> abandonWith why
+  element : String -> String -> Quantity -> String
+  element a at i =
+    toInt (elementType a) "(Unsafe.index \(quantity f names depth i) \(at))"
+
+assertion : Function -> Names -> Int -> Assertion -> String
+assertion f names depth p = case p of
+  Always -> "True"
+  Related o a b ->
+    "\(quantity f names depth a) \(relation o) \(quantity f names depth b)"
+  Conjunction a b ->
+    "(\(assertion f names depth a)) && (\(assertion f names depth b))"
+  Disjunction a b ->
+    "(\(assertion f names depth a)) || (\(assertion f names depth b))"
+  Implication a b ->
+    "not (\(assertion f names depth a)) || (\(assertion f names depth b))"
+  Every a b r -> ranged "every" a b r
+  Some_ a b r -> ranged "some" a b r
+  where
+  ranged : String -> Quantity -> Quantity -> Assertion -> String
+  ranged which a b r =
+    "Contract.\(which) \(quantity f names depth a) \(quantity f names depth b) (\\k__\(depth) -> \(assertion f names (depth + 1) r))"
+
+changed : Statement -> List String
+changed s = assignedIn s ++ storedIn s
+
+typed : Function -> String -> String
+typed f x = case declaredNamed f.arrays x of
+  Right d -> "Array \(typeName d.scalar)"
+  Left _ -> typeName (scalarNamed f x)
+
+tupled : List String -> String
+tupled xs = case xs of
+  [x] -> x
+  _ -> "(\(String.join ", " xs))"
+
+loopCount : Statement -> Int
+loopCount s = case s of
+  Sequence a b -> loopCount a + loopCount b
+  Branch _ a b -> loopCount a + loopCount b
+  While _ _ _ b -> 1 + loopCount b
+  _ -> 0
+
+everything : Function -> List String
+everything f =
+  List.map (\(d : Declared) -> d.name) (f.inputs ++ f.locals ++ f.arrays)
+
+originals : Function -> List String
+originals f = List.map (\(d : Declared) -> d.name) (f.inputs ++ f.arrays)
+
+resultNames : Function -> List String
+resultNames f = f.output.name :: storedArrays f
+
+text : Assertion -> String
+text p = String.join "\\\\" (String.split "\\" (C.shown p))
+
+demanded : Bool -> String -> List String -> List String -> List String
+demanded checked place conditions rest =
+  if not checked || List.null conditions then rest
+  else [ "Contract.defined \"\(place)\" (\(String.join " && " conditions)) (\\_ ->"
+       ]
+    ++ indented rest
+    ++ [")"]
+
+tupledType : Function -> List String -> String
+tupledType f xs = "(\(String.join ", " (List.map (typed f) xs)))"
+
+returned : Bool -> String -> String
+returned checked e = if checked then "Right \(e)" else e
+
+loopName : Bool -> Function -> Int -> String
+loopName checked f loop =
+  "\(f.name)__loop\(loop)" ^ (if checked then "__checked" else "")
+
+called : Bool -> Function -> Int -> Names -> String -> String
+called checked f loop names before =
+  let arguments =
+    List.map (named names) (everything f)
+    ++ (if checked
+        then List.map (\x -> named names "\(x)__in") (originals f)
+          ++ [atom before]
+        else [])
+  in String.join " " (loopName checked f loop :: arguments)
+  where
+  atom : String -> String
+  atom b = if b == "Nothing" then b else "(\(b))"
+
+statement : Bool -> Function -> Int -> Statement -> Block -> Block
+statement checked f loop s k names = case s of
+  Skip -> k names
+  Assign x e ->
+    let (fresh, after) = renewed [x] names
+    in demanded
+      checked
+      "assigning \(x)"
+      (defined f names e)
+      (["let \(tupled fresh) : \(typed f x) = \(expression f names e)", "in"]
+       ++ indented (k after))
+  Call x callee es ps ->
+    let (fresh, after) = renewed [x] names
+    in let arguments =
+      List.map (expression f names) es
+      ++ List.map (\p -> named names (passedName p)) ps
+    in if not (List.null (givenIn ps))
+    then demanded
+        checked
+        "calling \(callee.name)"
+        (List.concatMap (defined f names) es)
+        (joined
+           (x :: givenIn ps)
+           [ String.join
+             " "
+             ((if checked then "\(callee.name)__checked" else callee.name)
+              :: arguments)
+           ])
+    else if checked
+    then demanded
+        checked
+        "calling \(callee.name)"
+        (List.concatMap (defined f names) es)
+        ([ "Contract.andThen (\(String.join " " ("\(callee.name)__checked" :: arguments))) (\\\(tupled fresh) ->"
+         ]
+         ++ indented (k after)
+         ++ [")"])
+    else [ "let \(tupled fresh) : \(typed f x) = \(String.join " " (callee.name :: arguments))"
+         , "in"
+         ]
+      ++ indented (k after)
+  Store _ a i e ->
+    let (fresh, after) = renewed [a] names
+    in demanded
+      checked
+      "storing in \(a)"
+      (defined f names i ++ defined f names e ++ [inside f names a i])
+      ([ "let \(tupled fresh) : \(typed f a) = Unsafe.set \(toInt (scalarOf f i) (expression f names i)) \(expression f names e) \(named names a)"
+       , "in"
+       ]
+       ++ indented (k after))
+  Sequence a b ->
+    statement
+      checked
+      f
+      loop
+      a
+      (statement checked f (loop + loopCount a) b k)
+      names
+  Branch p a b ->
+    let xs = List.unique (changed a ++ changed b)
+    in let finish : Block = \after ->
+        let result : String = tupled (List.map (named after) xs)
+        in if checked || List.length xs < 2
+        then [returned checked result]
+        else ["let r__ : \(tupledType f xs) = \(result)", "in r__"]
+    in demanded
+      checked
+      "a branch"
+      (testable f names p)
+      (if List.null xs then k names
+       else joined
+           xs
+           (["if \(condition f names p)", "then"]
+            ++ indented (statement checked f loop a finish names)
+            ++ ["else"]
+            ++ indented
+              (statement checked f (loop + loopCount a) b finish names)))
+  While _ _ _ b -> joined (changed b) [called checked f loop names "Nothing"]
+  where
+  joined : List String -> List String -> List String
+  joined xs block =
+    let (fresh, after) = renewed xs names
+    in if checked
+    then ["Contract.andThen", "  (("]
+      ++ indented (indented block)
+      ++ [ "    ) : Contract.Checked \(tupledType f xs))"
+         , "  (\\r__ -> case r__ of"
+         , "    \(tupled fresh) ->"
+         ]
+      ++ indented (indented (indented (k after)))
+      ++ ["  )"]
+    else ["case (("]
+      ++ indented block
+      ++ [") : \(tupledType f xs)) of", "  \(tupled fresh) ->"]
+      ++ indented (indented (k after))
+
+loops : Bool -> Function -> Int -> Statement -> List String
+loops checked f loop s = case s of
+  Sequence a b ->
+    loops checked f loop a ++ loops checked f (loop + loopCount a) b
+  Branch _ a b ->
+    loops checked f loop a ++ loops checked f (loop + loopCount a) b
+  While p i v b -> loops checked f (loop + 1) b ++ definition p i v b
+  _ -> []
+  where
+  start : Names
+  start = { current = [], next = 1 }
+  definition : Condition
+             -> Assertion
+             -> Quantity
+             -> Statement
+             -> List String
+  definition p i v b =
+    let name = loopName checked f loop
+    in let xs = changed b
+    in let extra : List (String, String) =
+      if checked
+      then List.map (\x -> ("\(x)__in", typed f x)) (originals f)
+        ++ [("before__", "Maybe Int")]
+      else []
+    in let given = List.map (\x -> (x, typed f x)) (everything f) ++ extra
+    in let end : String =
+      if checked then "Contract.Checked \(tupledType f xs)"
+      else tupledType f xs
+    in let around : Block = \after -> [called checked f loop after "Just now__"]
+    in let body =
+      demanded
+        checked
+        "a loop's condition"
+        (testable f start p)
+        (["if \(condition f start p)", "then"]
+         ++ indented (statement checked f (loop + 1) b around start)
+         ++ ["else", "  \(returned checked (tupled xs))"])
+    in [ "\(name) : \(String.join " -> " (List.map snd given)) -> \(end)"
+       , "\(String.join " " (name :: List.map fst given)) ="
+       ]
+    ++ indented
+      (if checked
+       then [ "let now__ : Int = \(quantity f start 0 v)"
+            , "in Contract.invariant \"\(text i)\" (\(assertion f start 0 i)) before__ now__ (\\_ ->"
+            ]
+         ++ indented body
+         ++ [")"]
+       else body)
+    ++ [""]
+
+inputTypes : Function -> List String
+inputTypes f =
+  List.map (\(d : Declared) -> typeName d.scalar) f.inputs
+  ++ List.map (\(d : Declared) -> "Array \(typeName d.scalar)") f.arrays
+
+resultType : Function -> String
+resultType f = tupledType f (resultNames f)
+
+begun : Function -> List String -> List String
+begun f body =
+  List.foldr
+    (\(d : Declared) rest ->
+       ["let \(d.name) : \(typeName d.scalar) = 0", "in"] ++ rest)
+    body
+    f.locals
+
+together : Function -> List String -> List String
+together f definitions =
+  if callsItself f && loopCount f.body > 0
+  then ["mutual"] ++ indented definitions
+  else definitions
+
+plain : Function -> List String
+plain f =
+  let start : Names = { current = [], next = 1 }
+  in let end : Block = \after ->
+      [tupled (List.map (named after) (resultNames f))]
+  in together
+    f
+    (loops False f 1 f.body
+     ++ [ "\(f.name) : \(String.join " -> " (inputTypes f ++ [resultType f]))"
+        , "\(String.join " " (f.name :: originals f)) ="
+        ]
+     ++ indented (begun f (statement False f 1 f.body end start))
+     ++ [""])
+
+requirement : Function -> List String
+requirement f =
+  let start : Names =
+    { current = List.map (\x -> ("\(x)__in", x)) (originals f), next = 1 }
+  in [ "\(f.name)__requires : \(String.join " -> " (inputTypes f ++ ["Bool"]))"
+     , "\(String.join " " ("\(f.name)__requires" :: originals f)) ="
+     , "  \(assertion f start 0 f.requires)"
+     , ""
+     ]
+
+guarded : Function -> List String
+guarded f =
+  [ "\(f.name)__guarded : \(String.join " -> " (inputTypes f ++ [resultType f]))"
+  , "\(String.join " " ("\(f.name)__guarded" :: originals f)) ="
+  , "  if \(String.join " " ("\(f.name)__requires" :: originals f))"
+  , "  then \(String.join " " (f.name :: originals f))"
+  , "  else abandonWith \"\(f.name): requires broken: \(text f.requires)\""
+  , ""
+  ]
+
+checkedFunction : Function -> List String
+checkedFunction f =
+  let start : Names = { current = keptNames, next = 1 }
+  in let end : Block = \after ->
+      [returned True (tupled (List.map (named after) (resultNames f)))]
+  in let results = List.map (\x -> "\(x)__out") (resultNames f)
+  in let final : Names =
+    { current = List.zip (resultNames f) results ++ keptNames, next = 1 }
+  in together
+    f
+    (loops True f 1 f.body
+     ++ [ "\(f.name)__checked : \(String.join " -> " (inputTypes f ++ ["Contract.Checked \(resultType f)"]))"
+        , "\(String.join " " ("\(f.name)__checked" :: originals f)) ="
+        , "  Contract.requires \"\(text f.requires)\" (\(String.join " " ("\(f.name)__requires" :: originals f))) (\\_ ->"
+        , "    Contract.ensures \"\(text f.ensures)\" (\\r__ -> case r__ of"
+        , "      \(tupled results) -> \(assertion f final 0 f.ensures))"
+        , "    ("
+        ]
+     ++ indented
+       (indented (indented (begun f (statement True f 1 f.body end start))))
+     ++ ["    ))", ""])
+  where
+  keptNames : List (String, String)
+  keptNames = List.map (\x -> ("\(x)__in", x)) (originals f)
+
+imports : Function -> Bool -> List String
+imports f checked =
+  List.map (\x -> "import \(x)") (othersCalled f)
+  ++ [ "import array as Array"
+     , "import array.unsafe as Unsafe"
+     ]
+  ++ (if checked then ["import cute_contract as Contract"] else [])
+  ++ [ "import int32 as Int32"
+     , "import int64 as Int64"
+     , "import uint32 as UInt32"
+     , "import uint64 as UInt64"
+     , ""
+     ]
+
+joinedLines : List String -> String
+joinedLines ls = String.join "" (List.map (\l -> l ^ "\n") ls)
+
+source : InHeff -> Function -> String
+source c f =
+  joinedLines (case c of
+    Bare -> ["module \(f.name) (\(f.name))", ""] ++ imports f False ++ plain f
+    Boundary ->
+      [ "module \(f.name) (\(f.name), \(f.name)__requires, \(f.name)__guarded)"
+      , ""
+      ]
+      ++ imports f True
+      ++ plain f
+      ++ requirement f
+      ++ guarded f
+    Full ->
+      [ "module \(f.name) (\(f.name), \(f.name)__requires, \(f.name)__guarded, \(f.name)__checked)"
+      , ""
+      ]
+      ++ imports f True
+      ++ plain f
+      ++ requirement f
+      ++ guarded f
+      ++ checkedFunction f)
+
+lengthNamed : String -> Assertion -> Maybe String
+lengthNamed x p = case p of
+  Conjunction a b -> case lengthNamed x a of
+    Just y -> Just y
+    Nothing -> lengthNamed x b
+  Related Equal (Now y) (Size a) -> if x == y then Just a else Nothing
+  Related Equal (Size a) (Now y) -> if x == y then Just a else Nothing
+  _ -> Nothing
+
+tests : Function -> String
+tests f =
+  joinedLines
+    ([ "module test.\(f.name)"
+     , ""
+     , "import array as Array"
+     , "import check"
+     , "import co"
+     , "import \(f.name) as Program"
+     , "import generator as Generator"
+     , "import int32 as Int32"
+     , "import int64 as Int64"
+     , "import uint32 as UInt32"
+     , "import uint64 as UInt64"
+     , ""
+     , "contracts : Test"
+     , "contracts = property \"\(f.name): what requires allows, the contract holds\" $ do"
+     ]
+     ++ indented
+       (List.concatMap elements f.arrays
+        ++ List.concatMap input f.inputs
+        ++ [ "assume (\(applied "\(f.name)__requires"))"
+           , "case \(applied "\(f.name)__checked") of"
+           , "  Left why -> failure why"
+           , "  Right result -> result `assertEqual` \(applied f.name)"
+           ]))
+  where
+  applied : String -> String
+  applied g = String.join " " ("Program.\(g)" :: originals f)
+  range : Scalar -> String
+  range s =
+    if smallest s < 0 then "(Generator.int -9 9)" else "(Generator.int 0 9)"
+  input : Declared -> List String
+  input d =
+    [ (case lengthNamed d.name f.requires of
+       Just a -> "let \(d.name)__n : Int = Array.length \(a)"
+       Nothing -> "\(d.name)__n <- forAll \(range d.scalar)")
+    , "let \(d.name) : \(typeName d.scalar) = \(typeName d.scalar).fromInt \(d.name)__n"
+    ]
+  elements : Declared -> List String
+  elements d =
+    [ "\(d.name)__ns <- forAll (Generator.list 0 9 \(range d.scalar))"
+    , "\(d.name)__sorted <- forAll Generator.bool"
+    , "let \(d.name)__given : List Int = if \(d.name)__sorted then List.sort \(d.name)__ns else \(d.name)__ns"
+    , "let \(d.name) : Array \(typeName d.scalar) = Array.fromList (List.map \(typeName d.scalar).fromInt \(d.name)__given)"
+    ]
+
+runtime : String
+runtime =
+  joinedLines
+    [ "module cute_contract"
+    , "  ( Checked"
+    , "  , requires"
+    , "  , ensures"
+    , "  , invariant"
+    , "  , defined"
+    , "  , andThen"
+    , "  , every"
+    , "  , some"
+    , "  , fits"
+    , "  , quotient"
+    , "  , remainder"
+    , "  )"
+    , ""
+    , "Checked : Type -> Type"
+    , "Checked a = Either String a"
+    , ""
+    , "demand : {a : Type} -> String -> String -> Bool -> (Unit -> Checked a) -> Checked a"
+    , "demand kind clause holds body ="
+    , "  if holds then body MkUnit else Left (kind ^ \" broken: \" ^ clause)"
+    , ""
+    , "requires : {a : Type} -> String -> Bool -> (Unit -> Checked a) -> Checked a"
+    , "requires = demand \"requires\""
+    , ""
+    , "defined : {a : Type} -> String -> Bool -> (Unit -> Checked a) -> Checked a"
+    , "defined = demand \"arithmetic\""
+    , ""
+    , "invariant : {a : Type} -> String -> Bool -> Maybe Int -> Int -> (Unit -> Checked a) -> Checked a"
+    , "invariant clause holds before now body = demand \"invariant\" clause holds (\\_ ->"
+    , "  demand \"decreases\" clause (shrinks before) body)"
+    , "  where"
+    , "  shrinks : Maybe Int -> Bool"
+    , "  shrinks Nothing = True"
+    , "  shrinks (Just b) = 0 <= b && now < b"
+    , ""
+    , "ensures : {a : Type} -> String -> (a -> Bool) -> Checked a -> Checked a"
+    , "ensures clause holds (Left why) = Left why"
+    , "ensures clause holds (Right result) ="
+    , "  demand \"ensures\" clause (holds result) (\\_ -> Right result)"
+    , ""
+    , "andThen : {a b : Type} -> Checked a -> (a -> Checked b) -> Checked b"
+    , "andThen (Left why) _ = Left why"
+    , "andThen (Right x) k = k x"
+    , ""
+    , "every : Int -> Int -> (Int -> Bool) -> Bool"
+    , "every from to p = if from >= to then True else p from && every (from + 1) to p"
+    , ""
+    , "some : Int -> Int -> (Int -> Bool) -> Bool"
+    , "some from to p = if from >= to then False else p from || some (from + 1) to p"
+    , ""
+    , "fits : Int -> Int -> Int -> Bool"
+    , "fits low high n = low <= n && n <= high"
+    , ""
+    , "quotient : Int -> Int -> Int"
+    , "quotient a b = if (a < 0) == (b < 0) then absolute a / absolute b else -(absolute a / absolute b)"
+    , "  where"
+    , "  absolute : Int -> Int"
+    , "  absolute n = if n < 0 then -n else n"
+    , ""
+    , "remainder : Int -> Int -> Int"
+    , "remainder a b = a - b * quotient a b"
+    ]

@@ -1,0 +1,31 @@
+open import Cute.Path
+
+two {A : Type 0} {a b c : A} (p : a ≡ b) (q : b ≡ c) : a ≡ c
+two i <= box
+  i = 0 ↦ refl
+  i = 1 ↦ q
+  ────────────
+  p i
+
+two' {A : Type 0} {a b c : A} (p : a ≡ b) (q : b ≡ c) : a ≡ c
+two' i <= box j
+  i = 0 ↦ a
+  i = 1 ↦ q j
+  ───────────
+  p i
+
+three {A : Type 0} {a b c d : A} (p : a ≡ b) (q : b ≡ c) (r : c ≡ d) : a ≡ d
+three i <= box
+  i = 0 ↦ refl
+  i = 1 ↦ r
+  ────────────
+  i = 0 ↦ refl
+  i = 1 ↦ q
+  ────────────
+  p i
+
+inline {A : Type 0} {a b c : A} (p : a ≡ b) (q : b ≡ c) : a ≡ c
+inline = λ i → box j of i = 0 ↦ a ; i = 1 ↦ q j ── p i
+
+same {A : Type 0} {a b c : A} (p : a ≡ b) (q : b ≡ c) : two p q ≡ two' p q
+same = refl

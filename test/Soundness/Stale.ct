@@ -1,0 +1,114 @@
+open import Cute.Path
+open import Cute.Equiv
+open import Cute.Data.Bool
+open import Cute.HITs.Pushout
+open import Cute.HITs.Torus
+
+data List (A : Type 0) : Type 0 where
+  nil : List A
+  cons : (a : A) (as : List A) → List A
+
+t-pi {X : Type 0} (A B : X → Type 0) {x y : X} (p : x ≡ y) (f : A x → B x) {a b : A y}
+  (q : a ≡ b)
+  : Unit
+t-pi =
+  let g : A y → B y = transp (λ i → A (p i) → B (p i)) 0 f in
+  let h : _ ≡ _ = λ j → g (transp (λ _ → A y) j (q j)) in star
+
+t-pi2 {X : Type 0} (A : X → Type 0) (B : (x : X) → A x → Type 0) {x y : X} (p : x ≡ y)
+  (f : (a : A x) → B x a)
+  {b c : A y}
+  (q : b ≡ c)
+  : Unit
+t-pi2 =
+  let g : (a : A y) → B y a = transp (λ i → (a : A (p i)) → B (p i) a) 0 f in
+  let h : PathP (λ j → B y (q j)) _ _ = λ j → g (q j) in
+  let k : PathP (λ j → B y (q j)) _ _ = λ j → transp (λ i → B y (q (i ∧ j))) (~ j) (g b) in
+  star
+
+t-sig2 {X : Type 0} (A : X → Type 0) (B : (x : X) → A x → Type 0) {x y : X} (p : x ≡ y)
+  (f : (a : A x) × B x a)
+  (r : y ≡ y)
+  : Unit
+t-sig2 =
+  let g : (a : A y) × B y a = transp (λ i → (a : A (p i)) × B (p i) a) 0 f in
+  let h : PathP (λ j → (a : A (r j)) × B (r j) a) _ _ =
+    λ j → transp (λ i → (a : A (r (i ∧ j))) × B (r (i ∧ j)) a) (~ j) g in
+  star
+
+t-path {X : Type 0} (A : X → Type 0) (u v : (x : X) → A x) {x y : X} (p : x ≡ y)
+  (f : u x ≡ v x)
+  (r : y ≡ y)
+  : Unit
+t-path =
+  let g : u y ≡ v y = transp (λ i → u (p i) ≡ v (p i)) 0 f in
+  let h : PathP (λ j → u (r j) ≡ v (r j)) _ _ =
+    λ j → transp (λ i → u (r (i ∧ j)) ≡ v (r (i ∧ j))) (~ j) g in
+  let k : PathP (λ j → v y ≡ g j) _ _ = λ j → g ⁻¹ ∙ (λ k → g (k ∧ j)) in star
+
+t-glue {X : Type 0} (A B : X → Type 0) (e : (x : X) → Equiv (A x) (B x)) {x y : X}
+  (p : x ≡ y)
+  (a : A x)
+  (r : y ≡ y)
+  : Unit
+t-glue =
+  let g : A x ≡ B y =
+    λ i → Glue (B (p i)) [ i = 0 ↦ A x , e x | i = 1 ↦ B y , idEquiv (B y) ] in
+  let b : B y = transp (λ i → g i) 0 a in
+  let h : PathP (λ j → B (r j)) _ _ = λ j → transp (λ i → B (r (i ∧ j))) (~ j) b in
+  let a' : A x = transp (λ i → g (~ i)) 0 b in star
+
+t-glue2 {X : Type 0} (A B : X → Type 0) (e : (x : X) → Equiv (A x) (B x)) {x y : X}
+  (p : x ≡ y)
+  (a : A x)
+  (r : y ≡ y)
+  : Unit
+t-glue2 =
+  let g : A y ≡ B y = ua (e y) in
+  let b : B y = transp (λ i → g i) 0 (transp (λ i → A (p i)) 0 a) in
+  let c : A y = transp (λ i → g (~ i)) 0 b in
+  let d : PathP (λ j → g j) _ _ = λ j → transp (λ i → g (~ i ∨ j)) j b in
+  let f : PathP (λ j → g j) _ _ = λ j → transp (λ i → g (i ∧ j)) (~ j) c in
+  let s : PathP (λ j → g j) _ _ =
+    λ j → box {g j} k of j = 0 ↦ d 0 ; j = 1 ↦ b ── d j in
+  star
+
+t-u {A B C : Type 0} (p : A ≡ B) (q : B ≡ C) (a : A) (r : C ≡ C) : Unit
+t-u =
+  let pq : A ≡ C = p ∙ q in
+  let c : C = transp (λ i → pq i) 0 a in
+  let d : _ ≡ _ =
+    λ j →
+      transp (λ i → pq (~ i)) 0
+        (transp (λ i → r (j ∧ ~ i)) (~ j) (transp (λ i → r (i ∧ j)) (~ j) c)) in
+  let f : PathP (λ j → pq j) _ _ = λ j → transp (λ i → pq (i ∧ j)) (~ j) (d 0) in star
+
+t-list {X : Type 0} (A : X → Type 0) {x y : X} (p : x ≡ y) (a : A x) (as : List (A x))
+  (r : y ≡ y)
+  : Unit
+t-list =
+  let c : List (A y) = transp (λ i → List (A (p i))) 0 (cons a (cons a as)) in
+  let d : PathP (λ j → List (A (r j))) _ _ =
+    λ j → transp (λ i → List (A (r (i ∧ j)))) (~ j) c in
+  let e : _ ≡ _ = λ j → box k of j = 0 ↦ c ; j = 1 ↦ c ── c in star
+
+t-push {X : Type 0} (A B C : X → Type 0) (f : (x : X) → A x → B x) (g : (x : X) → A x → C x)
+  {x y : X}
+  (p : x ≡ y)
+  (a : A x)
+  (r : y ≡ y)
+  : Unit
+t-push =
+  let l : Path (Pushout (f y) (g y)) _ _ =
+    λ k → transp (λ i → Pushout (f (p i)) (g (p i))) 0 (push-path a k) in
+  let d : Path (PathP (λ j → Pushout (f (r j)) (g (r j))) _ _) _ _ =
+    λ k j → transp (λ i → Pushout (f (r (i ∧ j))) (g (r (i ∧ j)))) (~ j) (l k) in
+  star
+
+t-hcompfun {A B : Type 0} {f g h : A → B} (p : f ≡ g) (q : g ≡ h) {a b : A} (r : a ≡ b)
+  : Unit
+t-hcompfun =
+  let k : f ≡ h = p ∙ q in
+  let m : Path (f a ≡ h a) _ _ =
+    λ j → (λ i → k i (r (i ∧ j))) ∙ (λ i → h (r (j ∧ ~ i))) in
+  star

@@ -1,0 +1,162 @@
+module cute.syntax.tree
+  ( Place
+  , Bracket(..)
+  , instanceEqualityBracket
+  , Tree(..)
+  , placeOf
+  , rowOf
+  , isLeaf
+  , cutAt
+  , piecesAt
+  , blockOf
+  , trees
+  )
+
+import cute.util.result
+import string as String
+
+type Place = { row : Int, column : Int, first : Bool }
+
+data Bracket = Round | Square | Curly
+  deriving (Equality, Debug)
+
+data Tree
+  = Leaf Place String
+  | Quoted Place String
+  | Group Place Bracket (List Tree)
+
+data Token
+  = Word Place String
+  | Quotation Place String
+  | Open Place Bracket
+  | Close Place Bracket
+
+placeOf : Tree -> Place
+placeOf t = case t of
+  Leaf p _ -> p
+  Quoted p _ -> p
+  Group p _ _ -> p
+
+rowOf : Tree -> Int
+rowOf t = (placeOf t).row
+
+isLeaf : String -> Tree -> Bool
+isLeaf w t = case t of
+  Leaf _ v -> v == w
+  _ -> False
+
+cutAt : (Tree -> Bool) -> List Tree -> Maybe (List Tree, Tree, List Tree)
+cutAt wanted ts = case List.span (\t -> not (wanted t)) ts of
+  (before, t :: after) -> Just (before, t, after)
+  _ -> Nothing
+
+piecesAt : (Tree -> Bool) -> List Tree -> List (List Tree)
+piecesAt wanted ts = case cutAt wanted ts of
+  Just (before, _, after) -> before :: piecesAt wanted after
+  Nothing -> [ts]
+
+blockOf : List Tree -> Result (List (List Tree))
+blockOf [] = pure []
+blockOf (t :: ts) = lines [t] [] ts
+  where
+  margin : Int
+  margin = (placeOf t).column
+  lines : List Tree -> List (List Tree) -> List Tree -> Result (List (List Tree))
+  lines line done rest = case rest of
+    [] -> pure (List.reverse (List.reverse line :: done))
+    u :: us ->
+      let p = placeOf u in
+      if p.first && p.column < margin
+      then refuse "line \(p.row): this is indented less than the block it is in"
+      else if p.first && p.column == margin
+      then lines [u] (List.reverse line :: done) us
+      else lines (u :: line) done us
+
+lineEnd : String -> Int -> Int
+lineEnd s i =
+  if i >= String.length s || String.byteAt i s == 10 then i
+  else lineEnd s (i + 1)
+
+quoteEnd : String -> Int -> Int
+quoteEnd s i =
+  if i >= String.length s || List.elem (String.byteAt i s) [34, 10] then i
+  else quoteEnd s (i + 1)
+
+isDelimiter : Int -> Bool
+isDelimiter b = b <= 32 || List.elem b [40, 41, 91, 93, 123, 125, 34, 44, 59]
+
+wordEnd : String -> Int -> Int
+wordEnd s i =
+  if i >= String.length s || isDelimiter (String.byteAt i s) then i
+  else wordEnd s (i + 1)
+
+isDashes : String -> Bool
+isDashes w = String.startsWith "--" w && String.replace "-" "" w == ""
+
+width : String -> Int
+width = String.foldBytes (\n b -> if b >= 128 && b < 192 then n else n + 1) 0
+
+tokens : String -> Int -> Place -> List Token -> Result (List Token)
+tokens s i p done = case String.byteAt i s of
+  (-1) -> pure (List.reverse done)
+  10 -> tokens s (i + 1) { row = p.row + 1, column = 1, first = True } done
+  40 -> single (Open p Round)
+  41 -> single (Close p Round)
+  91 -> single (Open p Square)
+  93 -> single (Close p Square)
+  123 -> single (Open p Curly)
+  125 -> single (Close p Curly)
+  44 -> single (Word p ",")
+  59 -> single (Word p ";")
+  34 ->
+    let end = quoteEnd s (i + 1) in
+    if String.byteAt end s /= 34
+    then refuse "line \(p.row): a string never closed"
+    else let quoted = String.slice (i + 1) end s in
+         tokens
+           s
+           (end + 1)
+           (past (width quoted + 2))
+           (Quotation p quoted :: done)
+  b ->
+    if b <= 32
+    then tokens s (i + 1) { p | column = p.column + 1 } done
+    else let end = wordEnd s i in
+         let w = String.slice i end s in
+         if isDashes w then tokens s (lineEnd s end) p done
+         else tokens s end (past (width w)) (Word p w :: done)
+  where
+  past : Int -> Place
+  past n = { row = p.row, column = p.column + n, first = False }
+  single : Token -> Result (List Token)
+  single t = tokens s (i + 1) (past 1) (t :: done)
+
+type Pending = { place : Place, bracket : Bracket, items : List Tree }
+
+closed : Pending -> Tree
+closed p = Group p.place p.bracket (List.reverse p.items)
+
+build : List Token -> List Tree -> List Pending -> Result (List Tree)
+build [] top [] = pure (List.reverse top)
+build [] _ (p :: _) = refuse "line \(p.place.row): a bracket never closed"
+build (t :: ts) top stack = case t of
+  Word p w -> placed (Leaf p w)
+  Quotation p w -> placed (Quoted p w)
+  Open p b -> build ts top ({ place = p, bracket = b, items = [] } :: stack)
+  Close at b -> case stack of
+    [] -> refuse "line \(at.row): a bracket never opened"
+    p :: rest ->
+      if p.bracket == b then onto rest (closed p)
+      else refuse "line \(at.row): a bracket closed by another"
+  where
+  onto : List Pending -> Tree -> Result (List Tree)
+  onto open x = case open of
+    [] -> build ts (x :: top) []
+    p :: rest -> build ts top ({ p | items = x :: p.items } :: rest)
+  placed : Tree -> Result (List Tree)
+  placed = onto stack
+
+trees : String -> Result (List Tree)
+trees s = do
+  ts <- tokens s 0 { row = 1, column = 1, first = True } []
+  build ts [] []

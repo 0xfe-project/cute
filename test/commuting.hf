@@ -1,0 +1,239 @@
+module test.commuting (contextOf, incoherent, facing)
+
+import cute.elab.readback
+import cute.kernel.check as Kernel
+import cute.kernel.conversion
+import cute.kernel.eval as Eval
+import cute.kernel.interval
+import cute.kernel.level
+import cute.kernel.syntax
+import cute.kernel.value
+import cute.util.result as Result
+import std.ordmap as OrdMap
+import string as String
+
+contextOf : OrdMap.OrdMap String Global -> Context
+contextOf g = { emptyContext | globals = g }
+
+everything : Kernel.Scope -> Bool -> Renaming
+everything s b =
+  { base = s.ctx.level
+  , indexOf = \l -> position l s.env.values 0
+  , forbidden = -1
+  , eager = b
+  }
+  where
+  position : Int -> List Value -> Int -> Maybe Int
+  position _ [] _ = Nothing
+  position l (v :: vs) n = case v of
+    VNeutral (NVar k) _ -> if k == l then Just n else position l vs (n + 1)
+    VDim r -> if sameInterval r (dimension l) then Just n else position l vs (n + 1)
+    _ -> position l vs (n + 1)
+
+checked : Kernel.Scope -> Term -> Value -> Result.Result Unit
+checked = Kernel.check
+
+type Open = { scope : Kernel.Scope, term : Term, typ : Value, dims : List Int }
+
+stripped : Kernel.Scope -> Term -> Value -> List Int -> Open
+stripped s t ty ds = case t of
+  Lam _ b -> case Eval.whnf s.ctx ty of
+    VPi _ a c ->
+      stripped
+        (Kernel.binding s a)
+        b
+        (Eval.instantiate c (extend s.ctx) (fresh s.ctx))
+        ds
+    _ -> { scope = s, term = t, typ = ty, dims = ds }
+  PLam _ b -> case Eval.whnf s.ctx ty of
+    VPathP _ a _ _ ->
+      stripped
+        (Kernel.bindingDim s)
+        b
+        (Eval.at a (extend s.ctx) (freshDim s.ctx))
+        (s.ctx.level :: ds)
+    _ -> { scope = s, term = t, typ = ty, dims = ds }
+  _ -> { scope = s, term = t, typ = ty, dims = ds }
+
+maps : List Int -> Int -> List (String, Substitution)
+maps ds l = List.concatMap single ds ++ pairs
+  where
+  single : Int -> List (String, Substitution)
+  single d =
+    [ ("\(d):=0", [(d, zero)])
+    , ("\(d):=1", [(d, one)])
+    , ("\(d):=~", [(d, negate (dimension d))])
+    , ("\(d):=new/\\new", [(d, meet (dimension l) (dimension (l + 1)))])
+    , ("\(d):=d\\/new", [(d, join (dimension d) (negate (dimension l)))])
+    , ("\(d):=d/\\~d", [(d, meet (dimension d) (negate (dimension d)))])
+    ]
+  pairs : List (String, Substitution)
+  pairs = case ds of
+    a :: b :: _ ->
+      [ ("swap", [(a, dimension b), (b, dimension a)])
+      , ("diag", [(a, dimension b)])
+      , ( "conn"
+        , [ (a, meet (dimension a) (dimension b))
+          , (b, join (dimension a) (dimension b))
+          ]
+        )
+      ]
+    _ -> []
+
+corners : List Int -> List (String, Face, Substitution)
+corners ds = List.concatMap single ds ++ both
+  where
+  single : Int -> List (String, Face, Substitution)
+  single d = [("\(d)=0", [2 * d], [(d, zero)]), ("\(d)=1", [2 * d + 1], [(d, one)])]
+  both : List (String, Face, Substitution)
+  both = case ds of
+    a :: b :: _ ->
+      [ ( "\(b)=0,\(a)=1"
+        , mergeFaces [2 * b] [2 * a + 1]
+        , [(b, zero), (a, one)]
+        )
+      ]
+    _ -> []
+
+wider : Context -> Context
+wider c = extend (extend c)
+
+says : String -> Bool -> List String
+says _ True = []
+says why False = [why]
+
+opened : Context -> String -> Open -> List String
+opened ctx x o =
+  let c = o.scope.ctx in
+  let env = o.scope.env in
+  let v = Eval.eval c env o.term in
+  let big = wider c in
+  let commuting : Term -> String -> List String = \t tag ->
+      List.concatMap
+        (\(name, s) ->
+           says
+             "\(x): \(tag) \(name)"
+             (convert
+                big
+                (Eval.eval big (Eval.actEnvironment big s env) t)
+                (Eval.act big s v)))
+        (maps o.dims c.level)
+  in
+  let forced : List String =
+    List.concatMap
+      (\(name, s) ->
+         says
+           "\(x): whnf then act \(name)"
+           (convert
+              big
+              (Eval.eval big (Eval.actEnvironment big s env) o.term)
+              (Eval.act big s (Eval.whnf c v))))
+      (maps o.dims c.level)
+  in
+  let read : Bool -> List String = \eager -> case quote
+      (everything o.scope eager)
+      c
+      v of
+    Left why -> ["\(x): quote \(why)"]
+    Right n ->
+      says "\(x): nf differs" (convert c v (Eval.eval c env n))
+      ++ (case checked o.scope n o.typ of
+          Left why -> ["\(x): nf ill typed (\(show eager)): \(why)"]
+          Right _ -> [])
+      ++ commuting n "nf then subst"
+  in
+  let onFaces : List String =
+    List.concatMap
+      (\(name, f, s) ->
+         let here = under c f in
+         let w = Eval.eval c (Eval.actEnvironment c s env) o.term in
+         says "\(x): under \(name)" (convert here v w)
+         ++ says "\(x): whnf under \(name)" (convert here (Eval.whnf c v) w)
+         ++ says
+           "\(x): evaluated under \(name)"
+           (convert here (Eval.eval here env o.term) w)
+         ++ (case quote (everything o.scope True) here v of
+             Left why -> ["\(x): quote under \(name) \(why)"]
+             Right n ->
+               says
+                 "\(x): nf under \(name)"
+                 (convert here (Eval.eval here env n) w)
+               ++ (case checked
+                     (Kernel.underFace o.scope f)
+                     n
+                     o.typ of
+                   Left why -> ["\(x): nf under \(name) ill typed: \(why)"]
+                   Right _ -> [])))
+      (corners o.dims)
+  in
+  onFaces ++ commuting o.term "act" ++ forced ++ read False ++ read True
+
+locals : Context
+       -> String
+       -> Kernel.Scope
+       -> Term
+       -> Value
+       -> List Int
+       -> List String
+locals ctx x s u ty ds =
+  let o = stripped s u ty ds in
+  case o.term of
+  Let _ a w b ->
+    let t = Eval.eval o.scope.ctx o.scope.env a in
+    locals ctx (x ^ ".let") o.scope w t o.dims
+    ++ locals
+      ctx
+      x
+      (Kernel.defining
+         o.scope
+         (Eval.eval o.scope.ctx o.scope.env w)
+         (Element t))
+      b
+      o.typ
+      o.dims
+  _ -> opened ctx x o
+
+audited : Context -> String -> Term -> Term -> List String
+audited ctx x a u = locals ctx x (Kernel.topScope ctx) u (Eval.eval ctx empty a) []
+
+atOthers : Context -> String -> Int -> Term -> Term -> List String
+atOthers old x count a u =
+  let ctx = { old | universes = 1 } in
+  let up : Environment =
+    { values = []
+    , levels = List.generate count (\n -> highest (fixed (n + 1)) (raised n (variable 0)))
+    }
+  in
+  let ty = Eval.eval ctx up a in
+  let v = Eval.eval ctx up u in
+  let s = Kernel.topScope ctx in
+  case quote (everything s False) ctx v of
+  Left why -> ["\(x): quote at other levels \(why)"]
+  Right n ->
+    says "\(x): nf at other levels differs" (convert ctx v (Eval.eval ctx empty n))
+    ++ (case checked s n ty of
+        Left why -> ["\(x): nf at other levels ill typed: \(why)"]
+        Right _ -> [])
+
+incoherent : Context -> (String, Global) -> List String
+incoherent ctx (x, g) = case g of
+  Defined _ count a u _ ->
+    (if count == 0 then [] else atOthers ctx x count a u)
+    ++ audited { ctx | universes = count } x a u
+  _ -> []
+
+facing : Context -> (String, Global) -> List String
+facing ctx (x, g) = case g of
+  Defined _ _ _ u _ ->
+    if not (String.endsWith "-left" x) then []
+    else case String.cut "-left" x of
+      Just (name, _) -> case OrdMap.lookup (name ^ "-right") ctx.globals of
+        Just (Defined _ _ _ w _) ->
+          [ "\(name): "
+            ^ (if convert ctx (Eval.eval ctx empty u) (Eval.eval ctx empty w)
+               then "equal"
+               else "different")
+          ]
+        _ -> []
+      Nothing -> []
+  _ -> []

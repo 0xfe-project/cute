@@ -1,0 +1,94 @@
+module cute.elab.universe
+  ( Assignment
+  , isOpen
+  , assignment
+  , grounded
+  , completing
+  , levelText
+  )
+
+import cute.kernel.level
+import string as String
+
+type Assignment = { variable : Int, level : Level }
+
+atomsIn : Level -> List (Int, Int)
+atomsIn l = List.zip (variablesIn l) (offsetsIn l)
+
+isOpen : Level -> Bool
+isOpen l = List.any (\v -> v < 0) (variablesIn l)
+
+lowered : Int -> Level -> Maybe Level
+lowered by l =
+  if List.all (\k -> k >= by) (offsetsIn l)
+     && (leastOf l >= by || not (List.null (offsetsIn l)))
+  then Just
+      (List.foldl
+         (\m (v, k) -> highest m (raised (k - by) (variable v)))
+         (fixed (max 0 (leastOf l - by)))
+         (atomsIn l))
+  else Nothing
+
+assignment : Level -> Level -> Maybe Assignment
+assignment l k = case atomsIn l of
+  [(v, by)] ->
+    if v < 0 && leastOf l == 0 && not (List.elem v (variablesIn k))
+    then maybeMap
+        (\m -> ({ variable = v, level = m } : Assignment))
+        (lowered by k)
+    else Nothing
+  _ -> Nothing
+
+grounded : Level -> Level
+grounded = instantiated (\v -> if v < 0 then fixed 0 else variable v)
+
+beyond : Level -> Level -> Level
+beyond covered l =
+  List.foldl
+    highest
+    (fixed 0)
+    (List.keepIf
+       (\part -> not (fitsIn part covered))
+       (fixed (leastOf l)
+        :: List.map (\(v, k) -> raised k (variable v)) (atomsIn l)))
+
+completing : Level -> Level -> Maybe Assignment
+completing l k = List.find completes (lefts ++ rights)
+  where
+  needing : Level -> Level -> List Assignment
+  needing open target =
+    List.mapMaybe
+      (\(v, by) ->
+         if v < 0
+         then maybeMap
+             (\m -> ({ variable = v, level = m } : Assignment))
+             (lowered by (beyond (grounded open) (grounded target)))
+         else Nothing)
+      (atomsIn open)
+  lefts, rights : List Assignment
+  lefts = needing l k
+  rights = needing k l
+  equalWith : List Assignment -> Bool
+  equalWith known =
+    let filled : Level -> Level =
+      instantiated (\v -> case List.find (\(a : Assignment) -> a.variable == v) known of
+        Just a -> a.level
+        Nothing -> if v < 0 then fixed 0 else variable v)
+    in
+    filled l == filled k
+  completes : Assignment -> Bool
+  completes a = equalWith [a] || List.any (\b -> equalWith [a, b]) (lefts ++ rights)
+
+levelText : List String -> Level -> String
+levelText names l = case List.map atom (atomsIn l) ++ least of
+  [one] -> if String.contains " " one then "(" ^ one ^ ")" else one
+  several -> "(" ^ String.join " ⊔ " several ^ ")"
+  where
+  least : List String
+  least = if leastOf l > 0 || List.null (offsetsIn l) then [show (leastOf l)] else []
+  named : Int -> String
+  named v =
+    if v < 0 then "_"
+    else fromMaybe ("ℓ" ^ String.join "" (List.replicate v "'")) (List.index v names)
+  atom : (Int, Int) -> String
+  atom (v, k) = if k == 0 then named v else "\(named v) + \(k)"

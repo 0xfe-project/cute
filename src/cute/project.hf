@@ -1,0 +1,257 @@
+module cute.project
+  ( Source
+  , beside
+  , moduleIn
+  , contentsOf
+  , load
+  , Report
+  , elaborate
+  , stateOf
+  )
+
+import co
+import cute.elab.monad as Elab
+import cute.elab.program
+import cute.modules as Modules
+import cute.syntax.fixity as Fixity
+import cute.syntax.interchange as Interchange
+import cute.syntax.namespace
+import cute.syntax.presyntax
+import cute.syntax.surface as Surface
+import cute.util.result as Result
+import cute.kernel.value
+import std.filesystem as Filesystem
+import std.ordmap as OrdMap
+import std.path as Path
+import std.process as Process
+import string as String
+
+type Source =
+  { name : String
+  , path : String
+  , statements : List Located
+  , fixities : Fixity.Fixities
+  , modules : List (String, String)
+  }
+
+type Loaded =
+  { sources : List Source
+  , seen : List String
+  , named : OrdMap.OrdMap String String
+  , fixities : OrdMap.OrdMap String Fixity.Fixities
+  }
+
+type Reading =
+  { imports : List Importing
+  , trusted : List String
+  , finish :
+        List (Importing, Fixity.Fixities)
+        -> Result.Result (List Located, Fixity.Fixities, Fixity.Fixities)
+  }
+
+beside : String -> String -> String
+beside from p = Path.render (Path.join (Path.dirname (Path.parse from)) (Path.parse p))
+
+importsOf : List Located -> List Importing
+importsOf =
+  List.mapMaybe (\(l : Located) -> case l.statement of
+    Import i -> Just i
+    _ -> Nothing)
+
+moduleIn : Source -> String -> Maybe String
+moduleIn s name = List.lookup name s.modules
+
+readingOf : Modules.Place -> String -> Result.Result Reading
+readingOf place text =
+  if String.endsWith ".sexp" place.path
+  then case Interchange.read text of
+    Left why -> Left why
+    Right ls ->
+      Right
+        { imports = importsOf ls
+        , trusted = []
+        , finish = \_ -> Right (ls, Fixity.builtin, Fixity.builtin)
+        }
+  else case Surface.outlineOf text of
+    Left why -> Left why
+    Right o -> case Surface.modulesIn o of
+      Left why -> Left why
+      Right modules ->
+        Right
+          { imports = modules.imports
+          , trusted = modules.trusted
+          , finish = \fs -> Surface.read place.name fs o
+          }
+
+contentsOf : {e : HFunctor}
+           -> {{disk : Filesystem.filesystem <: e}}
+           -> String
+           -> Co e (Either Filesystem.FileError String)
+contentsOf p = op (disk (ReadFile (Path.render (Path.parse p)) (\r -> r))) val
+
+named : {e : HFunctor}
+      -> {{disk : Filesystem.filesystem <: e}}
+      -> Path.Path
+      -> Modules.Project
+      -> String
+      -> List String
+      -> Co e (Either String (List (String, Modules.Place)))
+named _ _ _ [] = pure (Right [])
+named from project package (x :: xs) = do
+  found <- Modules.find from project package x
+  case found of
+    Left why -> pure (Left why)
+    Right place -> do
+      others <- named from project package xs
+      pure (case others of
+        Left why -> Left why
+        Right ps -> Right ((x, place) :: ps))
+
+visit : {e : HFunctor}
+      -> {{disk : Filesystem.filesystem <: e}}
+      -> Path.Path
+      -> Modules.Project
+      -> Loaded
+      -> List String
+      -> List Modules.Place
+      -> Co e (Either String Loaded)
+visit _ _ done _ [] = pure (Right done)
+visit from project done open (place :: rest) =
+  if List.elem p open then pure (Left "\(p): imports itself")
+  else if List.elem p done.seen then visit from project done open rest
+  else case OrdMap.lookup place.name done.named of
+    Just other -> pure (Left "\(p): \(other) is \(place.name) too")
+    Nothing -> do
+      text <- contentsOf p
+      case text of
+        Left _ -> pure (Left "\(p): cannot be read")
+        Right contents -> case readingOf place contents of
+          Left why -> pure (Left "\(p): \(why)")
+          Right reading -> do
+            found <-
+              named
+                from
+                project
+                place.package
+                (List.map (\(i : Importing) -> i.from) reading.imports
+                 ++ reading.trusted)
+            case found of
+              Left why -> pure (Left "\(p): \(why)")
+              Right places -> do
+                let imported = List.map snd (List.take (List.length reading.imports) places)
+                result <- visit from project done (p :: open) imported
+                case result of
+                  Left why -> pure (Left why)
+                  Right after -> case reading.finish
+                      (List.mapMaybe
+                         (\(i, q) ->
+                            maybeMap
+                              (\f -> (i, f))
+                              (OrdMap.lookup (shown q) after.fixities))
+                         (List.zip reading.imports imported)) of
+                    Left why -> pure (Left "\(p): \(why)")
+                    Right (statements, inside, offered) ->
+                      visit
+                        from
+                        project
+                        { sources =
+                            { name = place.name
+                            , path = p
+                            , statements = statements
+                            , fixities = inside
+                            , modules = List.map (\(x, q) -> (x, shown q)) places
+                            }
+                            :: after.sources
+                        , seen = p :: after.seen
+                        , named = OrdMap.insert place.name p after.named
+                        , fixities = OrdMap.insert p offered after.fixities
+                        }
+                        open
+                        rest
+  where
+  shown : Modules.Place -> String
+  shown q = Modules.shownFrom from q.path
+  p : String
+  p = shown place
+
+load : {e : HFunctor}
+     -> {{disk : Filesystem.filesystem <: e}}
+     -> {{sys : Process.process <: e}}
+     -> List String
+     -> Co e (Either String (List Source))
+load paths = do
+  from <- Process.workingDir
+  let absolute =
+    List.map
+      (\p -> Path.render (Path.normal (Path.join from (Path.parse p))))
+      paths
+  case absolute of
+    [] -> pure (Right [])
+    first :: _ -> do
+      found <- Modules.projectAt first
+      case found of
+        Left why -> pure (Left why)
+        Right project -> do
+          result <-
+            visit
+              from
+              project
+              { sources = []
+              , seen = []
+              , named = (OrdMap.empty : OrdMap.OrdMap String String)
+              , fixities = (OrdMap.empty : OrdMap.OrdMap String Fixity.Fixities)
+              }
+              []
+              (List.map (Modules.placeAt from project) absolute)
+          pure (case result of
+            Left why -> Left why
+            Right l -> Right (List.reverse l.sources))
+
+type Report =
+  { modules : OrdMap.OrdMap String Elab.State
+  , problems : List String
+  , notes : List String
+  }
+
+joined : Elab.State -> Elab.State -> Elab.State
+joined s imported =
+  { s
+  | globals = OrdMap.union imported.globals s.globals
+  , hidden = List.unique (imported.hidden ++ s.hidden)
+  , count = max imported.count s.count
+  , interfaces = OrdMap.insert imported.self imported.offered s.interfaces
+  }
+
+stateOf : Report -> String -> Elab.State
+stateOf r path = fromMaybe start (OrdMap.lookup (Path.render (Path.parse path)) r.modules)
+
+elaborate : List Source -> Report
+elaborate sources =
+  go
+    { modules = (OrdMap.empty : OrdMap.OrdMap String Elab.State)
+    , problems = []
+    , notes = []
+    }
+    sources
+  where
+  shown : String -> Int -> String -> String
+  shown path row message = "\(path):\(row): \(message)"
+  go : Report -> List Source -> Report
+  go r [] = r
+  go r (s :: rest) =
+    let imported =
+      List.mapMaybe
+        (\p -> OrdMap.lookup p r.modules)
+        (List.mapMaybe
+           (\(i : Importing) -> moduleIn s i.from)
+           (importsOf s.statements))
+    in
+    let begun = List.foldl joined { start | self = s.name, fixities = s.fixities } imported in
+    let o = run begun s.statements in
+    go
+      { modules = OrdMap.insert s.path { o.state | reports = [], frames = [] } r.modules
+      , problems =
+          r.problems ++ List.map (\(p : Elab.Problem) -> shown s.path p.row p.message) o.problems
+      , notes = r.notes ++ List.map (\(n : Elab.Note) -> shown s.path n.row n.message) o.notes
+      }
+      rest

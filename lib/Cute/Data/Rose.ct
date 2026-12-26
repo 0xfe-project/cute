@@ -1,0 +1,40 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Data.Bool
+
+open ℕ
+
+data Rose (A : Type ℓ) (whole : Bool) : Type ℓ where
+  node : (one : whole ≡ true) (label : A) (children : Rose A false) → Rose A whole
+  none : (many : whole ≡ false) → Rose A whole
+  branch : (many : whole ≡ false) (first : Rose A true) (others : Rose A false)
+           → Rose A whole
+
+Tree (A : Type ℓ) : Type ℓ
+Tree = Rose A true
+
+Forest (A : Type ℓ) : Type ℓ
+Forest = Rose A false
+
+labels {A : Type ℓ} : (w : Bool) → Rose A w → ℕ
+labels w (node p a ts) = suc (labels false ts)
+labels w (none p) = 0
+labels w (branch p t ts) = labels true t + labels false ts
+
+relabel {A : Type ℓ} {B : Type ℓ'} (f : A → B) : (w : Bool) → Rose A w → Rose B w
+relabel w (node p a ts) = node p (f a) (relabel f false ts)
+relabel w (none p) = none p
+relabel w (branch p t ts) = branch p (relabel f true t) (relabel f false ts)
+
+labels-relabel {A : Type ℓ} {B : Type ℓ'} (f : A → B)
+  : (w : Bool) (t : Rose A w) → labels w (relabel f w t) ≡ labels w t
+labels-relabel w (node p a ts) = ap suc (labels-relabel f false ts)
+labels-relabel w (none p) = refl
+labels-relabel w (branch p t ts) =
+  λ i → labels-relabel f true t i + labels-relabel f false ts i
+
+root {A : Type ℓ} (t : Tree A) : A
+root <= match t
+  node p a ts = a
+  none p = absurd (true-is-not-false p)
+  branch p t ts = absurd (true-is-not-false p)

@@ -1,0 +1,261 @@
+module cute.modules (Place, Project, projectAt, placeAt, find, shownFrom)
+
+import co
+import cute.manifest as Package
+import std.filesystem
+import std.ordmap as OrdMap
+import std.path as Path
+import std.process
+import string as String
+
+type Place = { name : String, path : String, package : String }
+
+type Project =
+  { root : Maybe String
+  , searched : OrdMap.OrdMap String (List (String, String))
+  }
+
+type Reached = { dir : String, version : String, package : Package.Package }
+
+type Reaching = OrdMap.OrdMap String Reached
+
+type Needed = { by : String, require : Package.Require }
+
+textOf : {e : HFunctor}
+       -> {{disk : filesystem <: e}}
+       -> String
+       -> Co e (Maybe String)
+textOf path = do
+  text <- op (disk (ReadFile path (\r -> r))) val
+  pure (case text of
+    Left _ -> Nothing
+    Right contents -> Just contents)
+
+under : String -> String -> String
+under dir file = Path.render (Path.join (Path.parse dir) (Path.parse file))
+
+shownFrom : Path.Path -> String -> String
+shownFrom from path =
+  let there = Path.parse path in
+  if Path.isUnder there from
+  then maybe path (\p -> Path.render p) (Path.relative from there)
+  else path
+
+packageAbove : {e : HFunctor}
+             -> {{disk : filesystem <: e}}
+             -> Path.Path
+             -> Co e (Maybe String)
+packageAbove dir = do
+  here <- exists (Path.join dir "package.hf")
+  let above = Path.dirname dir
+  if here then pure (Just (Path.render dir))
+  else if above == dir then pure Nothing
+  else packageAbove above
+
+packageIn : {e : HFunctor}
+          -> {{disk : filesystem <: e}}
+          -> String
+          -> Co e (Either String Package.Package)
+packageIn dir = do
+  let path = under dir "package.hf"
+  text <- textOf path
+  pure (case text of
+    Nothing -> Left "\(path): cannot be read"
+    Just contents -> case Package.read contents of
+      Left why -> Left "\(path): \(why)"
+      Right package -> Right package)
+
+fetchedInto : {e : HFunctor} -> {{sys : process <: e}} -> Co e String
+fetchedInto = do
+  named <- getEnv "HEFF_MODCACHE"
+  home <- getEnv "HOME"
+  pure (fromMaybe (under (fromMaybe "." home) ".cache/heff/mod") named)
+
+fetched : {e : HFunctor}
+        -> {{disk : filesystem <: e}}
+        -> {{sys : process <: e}}
+        -> String
+        -> Needed
+        -> Co e (Either String String)
+fetched root need = do
+  cache <- fetchedInto
+  sums <- textOf (under root "heff.sum")
+  let path = need.require.path
+  let version = need.require.version
+  let dir = "\(under cache path)@\(version)"
+  hash <- textOf "\(dir).hash"
+  let recorded =
+    List.mapMaybe
+      (\line -> case String.words line of
+       [p, v, h] -> if p == path && v == version then Just h else Nothing
+       _ -> Nothing)
+      (String.split "\n" (fromMaybe "" sums))
+  pure (case hash of
+    Just h ->
+      if recorded == [String.trim h] then Right dir
+      else Left "\(dir) is not what heff.sum records: run heff get"
+    Nothing -> Left "\(need.by) requires \(path) \(version), which is not fetched: run heff get")
+
+replacing : Package.Package -> String -> Maybe String
+replacing project path = case List.find
+    (\(r : Package.Require) -> r.path == path)
+    project.require of
+  Nothing -> Nothing
+  Just required ->
+    maybeMap
+      (\(r : Package.Replace) -> r.dir)
+      (List.find
+         (\(r : Package.Replace) -> r.name == required.name)
+         project.replace)
+
+needs : Package.Package -> List Needed
+needs package = List.map (\r -> { by = package.path, require = r }) package.require
+
+reach : {e : HFunctor}
+      -> {{disk : filesystem <: e}}
+      -> {{sys : process <: e}}
+      -> String
+      -> Package.Package
+      -> Reaching
+      -> List Needed
+      -> Co e (Either String Reaching)
+reach _ _ done [] = pure (Right done)
+reach root project done (need :: rest) = do
+  let path = need.require.path
+  let version = need.require.version
+  let known : Bool = case OrdMap.lookup path done of
+    Just r -> not (Package.isNewer version r.version)
+    Nothing -> path == project.path
+  if known then reach root project done rest
+  else do
+    found <- case replacing project path of
+      Just dir -> pure (Right (under root dir))
+      Nothing -> fetched root need
+    case found of
+      Left why -> pure (Left why)
+      Right dir -> do
+        read <- packageIn dir
+        case read of
+          Left why -> pure (Left why)
+          Right package ->
+            if package.path /= path
+            then pure (Left "\(under dir "package.hf") is \(package.path), not \(path)")
+            else reach
+                root
+                project
+                (OrdMap.insert
+                   path
+                   { dir = dir, version = version, package = package }
+                   done)
+                (rest ++ needs package)
+
+projectAt : {e : HFunctor}
+          -> {{disk : filesystem <: e}}
+          -> {{sys : process <: e}}
+          -> String
+          -> Co e (Either String Project)
+projectAt path = do
+  above <- packageAbove (Path.dirname (Path.parse path))
+  case above of
+    Nothing ->
+      pure
+        (Right
+           { root = Nothing
+           , searched = (OrdMap.empty : OrdMap.OrdMap String (List (String, String)))
+           })
+    Just root -> do
+      read <- packageIn root
+      case read of
+        Left why -> pure (Left why)
+        Right project -> do
+          reached <-
+            reach
+              root
+              project
+              (OrdMap.empty : OrdMap.OrdMap String Reached)
+              (needs project)
+          pure (case reached of
+            Left why -> Left why
+            Right packages ->
+              let libraryOf : Package.Require -> List (String, String) = \r ->
+                  if r.path == project.path then [(under root "lib", root)]
+                  else case OrdMap.lookup r.path packages of
+                    Just p -> [(under p.dir "lib", p.dir)]
+                    Nothing -> []
+              in
+              let searchedBy : String
+                -> List String
+                -> Package.Package
+                -> (String, List (String, String)) = \dir own package ->
+                  ( dir
+                  , List.map (\d -> (under dir d, dir)) own
+                    ++ List.concatMap libraryOf package.require
+                  )
+              in
+              Right
+                { root = Just root
+                , searched =
+                    OrdMap.fromList
+                      (searchedBy root ["lib", "examples", "test"] project
+                       :: List.map
+                         (\(_, p) -> searchedBy p.dir ["lib"] p.package)
+                         (OrdMap.toList packages))
+                })
+
+nameOf : String -> String
+nameOf path =
+  let written = String.split "/" (String.trimSuffix ".ct" (String.trimSuffix ".sexp" path)) in
+  String.join "." (List.dropIf (\part -> List.elem part ["", ".", ".."]) written)
+
+placeAt : Path.Path -> Project -> String -> Place
+placeAt from project path =
+  let package = fromMaybe "" project.root in
+  let own =
+    List.keepIf
+      (\(_, owner) -> owner == package)
+      (fromMaybe [] (OrdMap.lookup package project.searched))
+  in
+  let below =
+    List.mapMaybe
+      (\(dir, _) ->
+         if String.startsWith (dir ^ "/") path
+         then Just (String.trimPrefix (dir ^ "/") path)
+         else Nothing)
+      own
+  in
+  { name = nameOf (fromMaybe (shownFrom from path) (List.head below))
+  , path = path
+  , package = package
+  }
+
+find : {e : HFunctor}
+     -> {{disk : filesystem <: e}}
+     -> Path.Path
+     -> Project
+     -> String
+     -> String
+     -> Co e (Either String Place)
+find from project package name = do
+  let file = "\(String.replace "." "/" name).ct"
+  let dirs = fromMaybe [] (OrdMap.lookup package project.searched)
+  let places : List Place =
+    List.map
+      (\(dir, owner) -> { name = name, path = under dir file, package = owner })
+      dirs
+  there <- present places
+  pure (case there of
+    [place] -> Right place
+    [] ->
+      if List.null dirs then Left "no package.hf here or above, to find \(name) by"
+      else Left
+          "no module \(name) in \(String.join ", " (List.map (\(dir, _) -> shownFrom from dir) dirs))"
+    _ ->
+      Left
+        "\(name) is more than one module: \(String.join ", " (List.map (\(p : Place) -> shownFrom from p.path) there))")
+  where
+  present : List Place -> Co e (List Place)
+  present [] = pure []
+  present (p :: rest) = do
+    here <- exists (Path.parse p.path)
+    others <- present rest
+    pure (if here then p :: others else others)

@@ -1,0 +1,112 @@
+module cute.syntax.presyntax
+
+import cute.syntax.namespace
+import cute.emit.target
+import cute.kernel.syntax
+
+type Position = Int
+
+data LevelSyntax
+  = LevelNamed String
+  | LevelFixed Int
+  | LevelUnknown
+  | LevelRaised LevelSyntax Int
+  | LevelHighest LevelSyntax LevelSyntax
+
+mutual
+  data Expression
+    = At Position Expression
+    | Name String
+    | Unknown
+    | Goal String
+    | Digits Int
+    | Universe LevelSyntax
+    | Function Icit String Expression Expression
+    | Abstraction Icit String (Maybe Expression) Expression
+    | Application Icit Expression Expression
+    | Pairs String Expression Expression
+    | PairOf Expression Expression
+    | FirstOf Expression
+    | SecondOf Expression
+    | Path Expression Expression
+    | PathOver String Expression Expression Expression
+    | Meet Expression Expression
+    | Join Expression Expression
+    | Negated Expression
+    | Transport String Expression Expression Expression
+    | Composition String (Maybe Expression) (List Side) Expression
+    | Heterogeneous String Expression (List Side) Expression
+    | Filling String (Maybe Expression) (List Side) Expression Expression
+    | GlueType Expression (List (Expression, Expression, Expression))
+    | Glued (List Side) Expression
+    | Unglued Expression
+    | Local String (Maybe Expression) Expression Expression
+    | Annotated Expression Expression
+    | Match Expression (List Clause)
+    | Framed Frame Expression
+    | Arithmetic (List Expression)
+
+  data Clause = MkClause Position (List Pattern) Answer
+
+  data Answer = Gives Expression | Refines Refinement (List Clause)
+
+  data Refinement = Eliminating String | Introducing | Showing Frame
+
+  data Pattern
+    = Variable String
+    | Constructed String (List Pattern)
+    | Paired Pattern Pattern
+    | Impossible
+
+  data Side = MkSide Expression Expression
+
+  data Frame
+    = Unfolding (List String)
+    | Folding (List String)
+    | Opening String
+
+namesWithin : Frame -> List String
+namesWithin frame = case frame of
+  Unfolding names -> names
+  Folding names -> names
+  Opening _ -> []
+
+renamed : (String -> String) -> Frame -> Frame
+renamed f frame = case frame of
+  Unfolding names -> Unfolding (List.map f names)
+  Folding names -> Folding (List.map f names)
+  Opening space -> Opening space
+
+type Parameter = { icit : Icit, name : String, typ : Expression }
+
+type ConstructorSyntax =
+  { name : String
+  , arguments : List Parameter
+  , dimensions : List String
+  , boundary : List Side
+  }
+
+data Body = Direct Expression | Clauses (List Clause)
+
+type Destination = { target : Target, directory : String }
+
+type Emission =
+  { names : List String
+  , provenOnly : Bool
+  , destinations : List Destination
+  }
+
+data Statement
+  = Define Bool String (List Parameter) Expression Body
+  | Assume String Expression
+  | Inductively String (List Parameter) LevelSyntax (List ConstructorSyntax)
+  | Import Importing
+  | Trust String
+  | Emit Emission
+  | Open String
+  | Namespace String (List (Position, Statement))
+  | Refuse Statement
+  | Evaluate Expression
+  | Accelerate String Primitive
+
+type Located = { position : Position, statement : Statement }

@@ -1,0 +1,68 @@
+module test.programs
+
+import check
+import co
+import cute.project
+import std.path as Path
+import std.process
+import string as String
+
+saidAt : String -> String -> Test
+saidAt name path = integration name $ do
+  root <- getEnv "HEFF_TEST_ROOT"
+  setWorkingDir (Path.parse (fromMaybe "." root))
+  loaded <- load [path]
+  case loaded of
+    Left why -> golden "\(name).txt" (why ^ "\n")
+    Right sources -> do
+      let r = elaborate sources
+      golden
+          "\(name).txt"
+          (String.join "" (List.map (\l -> l ^ "\n") (r.notes ++ r.problems)))
+
+said : String -> Test
+said name = saidAt name "test/Programs/\(name).ct"
+
+inPackage : String -> String -> Test
+inPackage name path = saidAt name "test/packages/\(path).ct"
+
+programs : Test
+programs =
+  group
+    "programs"
+    [ said "Circle"
+    , said "Recursion"
+    , said "Course"
+    , said "Meaning"
+    , said "Numbered"
+    , said "Indexed"
+    , said "Unfolding"
+    , said "Refinement"
+    , said "Unglueing"
+    , said "Degree"
+    , said "Pairs"
+    , said "Blanks"
+    , said "Hits"
+    , said "Numerals"
+    , said "Clashing"
+    , said "Towers"
+    , said "Linear"
+    , said "Refusals"
+    , said "Accelerating"
+    , said "Levels"
+    , said "Universes"
+    , said "Holes"
+    , said "Squares"
+    , said "Fundamental"
+    , said "Operators"
+    , said "Printing"
+    , said "Namespaces"
+    , said "Boxes"
+    , said "Modules"
+    , saidAt "NamespacesInterchange" "test/Programs/NamespacesInterchange.sexp"
+    , saidAt "Interchange" "test/Programs/Interchange.sexp"
+    , inPackage "PackagesRequired" "top/lib/Top/Twice"
+    , inPackage "NoModule" "top/lib/Top/Missing"
+    , inPackage "TwoModules" "top/test/Ambiguous"
+    , inPackage "NotFetched" "unfetched/lib/Unfetched/Use"
+    ]

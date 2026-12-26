@@ -1,0 +1,70 @@
+==== cute_contract.h
+#ifndef CUTE_CONTRACT_H
+#define CUTE_CONTRACT_H
+
+#include <limits.h>
+#include <stddef.h>
+#include <stdint.h>
+
+_Static_assert(CHAR_BIT == 8, "a byte of 8 bits");
+_Static_assert(sizeof(int) == 4, "an int of 32 bits");
+_Static_assert(sizeof(size_t) == 8, "a size_t of 64 bits");
+
+#ifdef CUTE_CBMC
+#define CUTE_GHOST(p) , p
+#define CUTE_REQUIRES(p) __CPROVER_requires(p)
+#define CUTE_ENSURES(p) __CPROVER_ensures(p)
+#define CUTE_ASSIGNS(...) __CPROVER_assigns(__VA_ARGS__)
+#define CUTE_INVARIANT(p) __CPROVER_loop_invariant(p)
+#define CUTE_DECREASES(e) __CPROVER_decreases(e)
+#else
+#define CUTE_GHOST(p)
+#define CUTE_REQUIRES(p)
+#define CUTE_ENSURES(p)
+#define CUTE_ASSIGNS(...)
+#define CUTE_INVARIANT(p)
+#define CUTE_DECREASES(e)
+#endif
+
+#endif
+
+==== count_program.h
+/* count-program: not proven in cute, its contract only checked */
+#ifndef CUTE_count_program_H
+#define CUTE_count_program_H
+
+#include "cute_contract.h"
+
+/*@
+    requires 0 <= x__in;
+    assigns \nothing;
+    ensures \result == x__in;
+*/
+int32_t count_program(int32_t x__in);
+
+#endif
+
+==== count_program.c
+/* count-program: not proven in cute, its contract only checked */
+#include "count_program.h"
+
+int32_t count_program(int32_t x__in)
+{
+  (void)x__in;
+  int32_t x = x__in;
+  (void)x;
+  int32_t r = 0;
+  (void)r;
+  /*@
+      loop invariant 0 <= x;
+      loop invariant (r + x) == x__in;
+      loop assigns x, r;
+      loop variant x;
+  */
+  while (INT32_C(0) < x)
+  {
+    x = (x - INT32_C(1));
+    r = (r + INT32_C(1));
+  }
+  return r;
+}

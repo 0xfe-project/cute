@@ -1,0 +1,18 @@
+name: heff
+description: heff from its release, and the zig it builds with
+runs:
+  using: composite
+  steps:
+    - uses: mlugg/setup-zig@v2
+      with:
+        version: 0.17.1
+    - shell: bash
+      env:
+        VERSION: 0.8.3
+        SHA256: 926e078c52461b25b0233ddb98234ba855613ada3b1c51e01f5db3cc5b1cf511
+      run: |
+        cd "$RUNNER_TEMP"
+        curl -fsSLo heff.tar.gz "https://github.com/0xfe-project/heff/releases/download/v$VERSION/heff-$VERSION-linux-x64.tar.gz"
+        echo "$SHA256  heff.tar.gz" | sha256sum -c
+        mkdir -p heff && tar -xzf heff.tar.gz -C heff --strip-components=1
+        echo "$RUNNER_TEMP/heff/bin" >> "$GITHUB_PATH"

@@ -1,0 +1,27 @@
+open import Cute.Path
+open import Cute.Data.Int
+open import Cute.HITs.Circle
+
+twice : LoopS1
+twice = loop ∙ loop
+
+normal winding loop
+normal winding twice
+normal winding (loop ⁻¹)
+normal winding (twice ∙ twice ∙ loop ⁻¹)
+
+winding-three : winding (twice ∙ loop) ≡ pos 3
+winding-three = refl
+
+refuse
+  loop-is-refl : loop ≡ refl
+  loop-is-refl = refl
+
+refuse
+  jumps : S1 → ℤ
+  jumps base = pos 0
+  jumps (loop i) = pos 1
+
+refuse
+  torn : S1 → ℤ
+  torn base = pos 0

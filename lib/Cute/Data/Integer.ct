@@ -1,0 +1,129 @@
+open import Cute.Data.Nat
+open import Cute.Data.Int
+open import Cute.Data.Bool
+open import Cute.Data.Logic
+
+monus : ℕ → ℕ → ℕ
+monus m zero = m
+monus zero (suc n) = 0
+monus (suc m) (suc n) = monus m n
+
+accelerate monus subtraction
+
+namespace ℕ where
+  ◌*◌ : ℕ → ℕ → ℕ
+  zero * n = 0
+  suc m * n = n + m * n
+
+  left ◌*◌ stronger than ◌+◌ ◌∷◌
+
+  accelerate ◌*◌ multiplication
+
+leNat : ℕ → ℕ → Bool
+leNat zero n = true
+leNat (suc m) zero = false
+leNat (suc m) (suc n) = leNat m n
+
+accelerate leNat order
+
+eqNat : ℕ → ℕ → Bool
+eqNat zero zero = true
+eqNat zero (suc n) = false
+eqNat (suc m) zero = false
+eqNat (suc m) (suc n) = eqNat m n
+
+accelerate eqNat sameness
+
+divideFrom : ℕ → ℕ → ℕ → ℕ → ℕ
+divideFrom k m zero j = k
+divideFrom k m (suc n) zero = divideFrom (suc k) m n m
+divideFrom k m (suc n) (suc j) = divideFrom k m n j
+
+accelerate divideFrom quotient
+
+remainderFrom : ℕ → ℕ → ℕ → ℕ → ℕ
+remainderFrom k m zero j = k
+remainderFrom k m (suc n) zero = remainderFrom 0 m n m
+remainderFrom k m (suc n) (suc j) = remainderFrom (suc k) m n j
+
+accelerate remainderFrom remainder
+
+divNat : ℕ → ℕ → ℕ
+divNat m zero = 0
+divNat m (suc n) = divideFrom 0 n m n
+
+remNat : ℕ → ℕ → ℕ
+remNat m zero = m
+remNat m (suc n) = remainderFrom 0 n m n
+
+subNat : ℕ → ℕ → ℤ
+subNat m zero = pos m
+subNat zero (suc n) = negsuc n
+subNat (suc m) (suc n) = subNat m n
+
+negNat : ℕ → ℤ
+negNat zero = pos 0
+negNat (suc n) = negsuc n
+
+neg : ℤ → ℤ
+neg (pos n) = negNat n
+neg (negsuc n) = pos (suc n)
+
+namespace ℤ where
+  ◌+◌ : ℤ → ℤ → ℤ
+  pos m + pos n = pos (m ℕ.+ n)
+  pos m + negsuc n = subNat m (suc n)
+  negsuc m + pos n = subNat n (suc m)
+  negsuc m + negsuc n = negsuc (suc (m ℕ.+ n))
+
+  ◌-◌ : ℤ → ℤ → ℤ
+  a - b = a + neg b
+
+  ◌*◌ : ℤ → ℤ → ℤ
+  pos m * pos n = pos (m ℕ.* n)
+  pos m * negsuc n = negNat (m ℕ.* suc n)
+  negsuc m * pos n = negNat (suc m ℕ.* n)
+  negsuc m * negsuc n = pos (suc m ℕ.* suc n)
+
+  left ◌+◌ ◌-◌ stronger than ◌∷◌
+  left ◌*◌ stronger than ◌+◌ ◌∷◌
+
+quotient : ℤ → ℤ → ℤ
+quotient (pos m) (pos n) = pos (divNat m n)
+quotient (pos m) (negsuc n) = negNat (divNat m (suc n))
+quotient (negsuc m) (pos n) = negNat (divNat (suc m) n)
+quotient (negsuc m) (negsuc n) = pos (divNat (suc m) (suc n))
+
+magnitude : ℤ → ℕ
+magnitude (pos n) = n
+magnitude (negsuc n) = suc n
+
+remainder : ℤ → ℤ → ℤ
+remainder (pos m) n = pos (remNat m (magnitude n))
+remainder (negsuc m) n = negNat (remNat (suc m) (magnitude n))
+
+le : ℤ → ℤ → Bool
+le (pos m) (pos n) = leNat m n
+le (pos m) (negsuc n) = false
+le (negsuc m) (pos n) = true
+le (negsuc m) (negsuc n) = leNat n m
+
+eq : ℤ → ℤ → Bool
+eq (pos m) (pos n) = eqNat m n
+eq (pos m) (negsuc n) = false
+eq (negsuc m) (pos n) = false
+eq (negsuc m) (negsuc n) = eqNat m n
+
+lt (a b : ℤ) : Bool
+lt = not (le b a)
+
+Le (a b : ℤ) : Type 0
+Le = So (le a b)
+
+Lt (a b : ℤ) : Type 0
+Lt = So (lt a b)
+
+lookup : List ℤ → ℕ → ℤ
+lookup nil k = pos 0
+lookup (n ∷ ns) zero = n
+lookup (n ∷ ns) (suc k) = lookup ns k

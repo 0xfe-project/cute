@@ -1,0 +1,769 @@
+module cute.emit.program
+
+import cute.kernel.syntax
+import cute.util.result
+import string as String
+
+data Scalar = Signed32 | Signed64 | Unsigned32 | Unsigned64
+  deriving (Equality, Debug)
+
+data Operator = Plus | Minus | Times | Over | Rest
+  deriving (Equality, Debug)
+
+data Comparison = Equal | Unequal | Less | AtMost
+  deriving (Equality, Debug)
+
+data Expression
+  = Variable String
+  | Literal Scalar Int
+  | Binary Operator Scalar Expression Expression
+  | Element Scalar String Expression
+  | Convert Scalar Expression
+
+data Condition
+  = Compared Comparison Scalar Expression Expression
+  | Both Condition Condition
+  | Either_ Condition Condition
+  | Not_ Condition
+
+data Quantity
+  = Now String
+  | Before String
+  | Bound Int
+  | Number Int
+  | Arithmetic Operator Quantity Quantity
+  | ElementNow String Quantity
+  | ElementBefore String Quantity
+  | Size String
+
+data Assertion
+  = Always
+  | Related Comparison Quantity Quantity
+  | Conjunction Assertion Assertion
+  | Disjunction Assertion Assertion
+  | Implication Assertion Assertion
+  | Every Quantity Quantity Assertion
+  | Some_ Quantity Quantity Assertion
+
+type Taken = { scalar : Scalar, stored : Bool }
+
+type Callee =
+  { name : String
+  , takes : List Scalar
+  , arrays : List Taken
+  , gives : Scalar
+  , remembers : Bool
+  }
+
+data Passing = Lent String | Given String
+
+data Statement
+  = Skip
+  | Assign String Expression
+  | Call String Callee (List Expression) (List Passing)
+  | Store Scalar String Expression Expression
+  | Sequence Statement Statement
+  | Branch Condition Statement Statement
+  | While Condition Assertion Quantity Statement
+
+type Declared = { name : String, scalar : Scalar }
+
+type Function =
+  { name : String
+  , inputs : List Declared
+  , arrays : List Declared
+  , locals : List Declared
+  , output : Declared
+  , requires : Assertion
+  , ensures : Assertion
+  , variant : Maybe Quantity
+  , body : Statement
+  }
+
+smallest : Scalar -> Int
+smallest Signed32 = -2147483648
+smallest Signed64 = -9223372036854775808
+smallest _ = 0
+
+largest : Scalar -> Int
+largest Signed32 = 2147483647
+largest Signed64 = 9223372036854775807
+largest Unsigned32 = 4294967295
+largest Unsigned64 = 18446744073709551615
+
+con : String -> Term -> Result (String, List Term)
+con what t = case t of
+  Con _ _ c _ args _ -> pure (c, args)
+  _ -> refuse "\(what) that does not compute to a constructor"
+
+strange : {a : Type} -> String -> String -> Result a
+strange what c = refuse "no \(what) \(c)"
+
+mangled : String -> String
+mangled s = String.join "_" (String.split "-" s)
+
+reserved : List String
+reserved =
+  String.split
+    " "
+    ("array as auto bool break case char check co const continue data default deriving do "
+     ^ "double else enum extern false float for generator goto if import in inline int int32 int64 "
+     ^ "instance let long main module mutual of register restrict return short "
+     ^ "signed sizeof static struct switch test then true type typedef uint32 uint64 union "
+     ^ "unsigned void volatile where while with")
+
+standardFunctions : List String
+standardFunctions =
+  String.split
+    " "
+    ("abort abs atexit atof atoi atol atoll bcmp bcopy bsearch bzero calloc clock ctime difftime div "
+     ^ "exit fclose feof ferror fflush ffs ffsl ffsll fgetc fgetpos fgets fls flsl flsll fopen "
+     ^ "fprintf fputc fputs fread free freopen fscanf fseek fsetpos ftell fwrite getc getchar "
+     ^ "getenv gmtime htonl htons imaxabs imaxdiv index isalnum isalpha isascii isblank iscntrl isdigit isgraph "
+     ^ "islower isprint ispunct isspace isupper isxdigit labs ldiv llabs lldiv localtime longjmp "
+     ^ "malloc mblen memchr memcmp memcpy memmove memset mktime ntohl ntohs perror printf putc putchar "
+     ^ "puts qsort raise rand read realloc remove rename rewind rindex scanf setbuf setjmp setvbuf signal "
+     ^ "snprintf sprintf srand sscanf strcat strchr strcmp strcoll strcpy strcspn strerror strftime "
+     ^ "strlen strncat strncmp strncpy strpbrk strrchr strspn strstr strtod strtok strtol strtoll "
+     ^ "strtoul strtoull strxfrm system time tmpfile tmpnam toascii tolower toupper ungetc "
+     ^ "vfprintf vprintf vsnprintf vsprintf write")
+
+identifierOf : String -> String -> Result String
+identifierOf what c = do
+  require
+      (List.all
+         plainByte
+         (List.generate (String.length c) (\i -> String.byteAt i c)))
+      "\(what) name \(c) that is no identifier"
+  let name = mangled c
+  require
+      (List.length (String.split "__" name) == 1)
+      "\(what) name \(c) that generated names could clash with"
+  pure (if List.elem name reserved then name ^ "_" else name)
+  where
+  plainByte : Int -> Bool
+  plainByte b =
+    b >= 97 && b <= 122
+    || b >= 65 && b <= 90
+    || b >= 48 && b <= 57
+    || b == 45
+    || b == 95
+
+functionNamed : String -> Result String
+functionNamed definition = do
+  name <- identifierOf "a function" definition
+  require
+      (not (String.startsWith "CUTE_" name))
+      "a function name \(definition) that generated macros could clash with"
+  pure (if List.elem name standardFunctions then name ^ "_" else name)
+
+variableOf : Term -> Result String
+variableOf t = do
+  (c, args) <- con "a variable" t
+  require (List.null args) "a variable that is no plain constructor"
+  identifierOf "a variable" c
+
+naturalOf : Term -> Result Int
+naturalOf t = case t of
+  Numeral _ n -> pure n
+  _ -> do
+    (c, args) <- con "a natural number" t
+    case (c, args) of
+      ("zero", []) -> pure 0
+      ("suc", [m]) -> do
+        n <- naturalOf m
+        pure (n + 1)
+      _ -> strange "natural number" c
+
+integerOf : Term -> Result Int
+integerOf t = do
+  (c, args) <- con "an integer" t
+  case (c, args) of
+    ("pos", [m]) -> naturalOf m
+    ("negsuc", [m]) -> do
+      n <- naturalOf m
+      pure (-(n + 1))
+    _ -> strange "integer" c
+
+scalarOf : Term -> Result Scalar
+scalarOf t = do
+  (c, _) <- con "a scalar type" t
+  case c of
+    "int32" -> pure Signed32
+    "int64" -> pure Signed64
+    "uint32" -> pure Unsigned32
+    "uint64" -> pure Unsigned64
+    _ -> strange "scalar type" c
+
+operatorOf : Term -> Result Operator
+operatorOf t = do
+  (c, _) <- con "an operator" t
+  case c of
+    "adding" -> pure Plus
+    "subtracting" -> pure Minus
+    "multiplying" -> pure Times
+    "dividing" -> pure Over
+    "taking-remainder" -> pure Rest
+    _ -> strange "operator" c
+
+comparisonOf : Term -> Result Comparison
+comparisonOf t = do
+  (c, _) <- con "a comparison" t
+  case c of
+    "equal" -> pure Equal
+    "unequal" -> pure Unequal
+    "less" -> pure Less
+    "at-most" -> pure AtMost
+    _ -> strange "comparison" c
+
+expressionOf : Term -> Result Expression
+expressionOf t = do
+  (c, args) <- con "an expression" t
+  case (c, args) of
+    ("variable", [x]) -> do
+      v <- variableOf x
+      pure (Variable v)
+    ("literal", [s, n]) -> do
+      r <- scalarOf s
+      k <- integerOf n
+      pure (Literal r k)
+    ("binary", [o, s, a, b]) -> do
+      p <- operatorOf o
+      r <- scalarOf s
+      x <- expressionOf a
+      y <- expressionOf b
+      pure (Binary p r x y)
+    ("element", [s, a, i]) -> do
+      r <- scalarOf s
+      x <- variableOf a
+      j <- expressionOf i
+      pure (Element r x j)
+    ("convert", [s, e]) -> do
+      r <- scalarOf s
+      x <- expressionOf e
+      pure (Convert r x)
+    _ -> strange "expression" c
+
+conditionOf : Term -> Result Condition
+conditionOf t = do
+  (c, args) <- con "a condition" t
+  case (c, args) of
+    ("compare", [o, s, a, b]) -> do
+      p <- comparisonOf o
+      r <- scalarOf s
+      x <- expressionOf a
+      y <- expressionOf b
+      pure (Compared p r x y)
+    ("both", [p, q]) -> do
+      x <- conditionOf p
+      y <- conditionOf q
+      pure (Both x y)
+    ("either", [p, q]) -> do
+      x <- conditionOf p
+      y <- conditionOf q
+      pure (Either_ x y)
+    ("negation", [p]) -> do
+      x <- conditionOf p
+      pure (Not_ x)
+    _ -> strange "condition" c
+
+quantityOf : Term -> Result Quantity
+quantityOf t = do
+  (c, args) <- con "a quantity" t
+  case (c, args) of
+    ("current", [x]) -> do
+      v <- variableOf x
+      pure (Now v)
+    ("before", [x]) -> do
+      v <- variableOf x
+      pure (Before v)
+    ("bound", [k]) -> do
+      n <- naturalOf k
+      pure (Bound n)
+    ("number", [n]) -> do
+      k <- integerOf n
+      pure (Number k)
+    ("arithmetic", [o, a, b]) -> do
+      p <- operatorOf o
+      x <- quantityOf a
+      y <- quantityOf b
+      pure (Arithmetic p x y)
+    ("current-element", [a, i]) -> do
+      x <- variableOf a
+      j <- quantityOf i
+      pure (ElementNow x j)
+    ("element-before", [a, i]) -> do
+      x <- variableOf a
+      j <- quantityOf i
+      pure (ElementBefore x j)
+    ("size", [a]) -> do
+      x <- variableOf a
+      pure (Size x)
+    _ -> strange "quantity" c
+
+assertionOf : Term -> Result Assertion
+assertionOf t = do
+  (c, args) <- con "an assertion" t
+  case (c, args) of
+    ("always", []) -> pure Always
+    ("relation", [o, a, b]) -> do
+      p <- comparisonOf o
+      x <- quantityOf a
+      y <- quantityOf b
+      pure (Related p x y)
+    ("conjunction", [p, q]) -> two p q (\x y -> Conjunction x y)
+    ("disjunction", [p, q]) -> two p q (\x y -> Disjunction x y)
+    ("implication", [p, q]) -> two p q (\x y -> Implication x y)
+    ("every", [a, b, p]) -> ranged a b p (\x y r -> Every x y r)
+    ("some", [a, b, p]) -> ranged a b p (\x y r -> Some_ x y r)
+    _ -> strange "assertion" c
+  where
+  two : Term
+      -> Term
+      -> (Assertion -> Assertion -> Assertion)
+      -> Result Assertion
+  two p q make = do
+    x <- assertionOf p
+    y <- assertionOf q
+    pure (make x y)
+  ranged : Term
+         -> Term
+         -> Term
+         -> (Quantity -> Quantity -> Assertion -> Assertion)
+         -> Result Assertion
+  ranged a b p make = do
+    x <- quantityOf a
+    y <- quantityOf b
+    r <- assertionOf p
+    pure (make x y r)
+
+listOf : {a : Type} -> (Term -> Result a) -> Term -> Result (List a)
+listOf f t = do
+  (c, args) <- con "a list" t
+  case (c, args) of
+    ("nil", []) -> pure []
+    ("◌∷◌", [x, rest]) -> do
+      y <- f x
+      ys <- listOf f rest
+      pure (y :: ys)
+    _ -> strange "list" c
+
+passingOf : Term -> Result Passing
+passingOf t = do
+  (c, args) <- con "a passed array" t
+  case (c, args) of
+    ("lent", [a]) -> do
+      x <- variableOf a
+      pure (Lent x)
+    ("given", [a]) -> do
+      x <- variableOf a
+      pure (Given x)
+    _ -> strange "passed array" c
+
+statementOf : List Callee -> Term -> Result Statement
+statementOf library t = do
+  (c, args) <- con "a statement" t
+  case (c, args) of
+    ("skip", []) -> pure Skip
+    ("assign", [x, e]) -> do
+      v <- variableOf x
+      u <- expressionOf e
+      pure (Assign v u)
+    ("call", [x, k, es, ps]) -> do
+      v <- variableOf x
+      n <- naturalOf k
+      us <- listOf expressionOf es
+      as_ <- listOf passingOf ps
+      case List.drop n library of
+        callee :: _ -> pure (Call v callee us as_)
+        [] ->
+          refuse
+            "a call of function \(n) of a library that has no such function"
+    ("store", [s, a, i, e]) -> do
+      r <- scalarOf s
+      x <- variableOf a
+      j <- expressionOf i
+      u <- expressionOf e
+      pure (Store r x j u)
+    ("sequence", [a, b]) -> do
+      x <- statementOf library a
+      y <- statementOf library b
+      pure (Sequence x y)
+    ("branch", [p, a, b]) -> do
+      r <- conditionOf p
+      x <- statementOf library a
+      y <- statementOf library b
+      pure (Branch r x y)
+    ("while", [p, i, v, b]) -> do
+      r <- conditionOf p
+      inv <- assertionOf i
+      m <- quantityOf v
+      x <- statementOf library b
+      pure (While r inv m x)
+    _ -> strange "statement" c
+
+declaredOf : Term -> Result Declared
+declaredOf t = do
+  (c, args) <- con "a declaration" t
+  case (c, args) of
+    ("declare", [x, s]) -> do
+      v <- variableOf x
+      r <- scalarOf s
+      pure { name = v, scalar = r }
+    _ -> strange "declaration" c
+
+declaredNamed : List Declared -> String -> Result Declared
+declaredNamed ds x = case List.find (\(d : Declared) -> d.name == x) ds of
+  Just d -> pure d
+  Nothing -> refuse "\(x) is not declared"
+
+assignedIn : Statement -> List String
+assignedIn s = case s of
+  Skip -> []
+  Assign x _ -> [x]
+  Call x _ _ _ -> [x]
+  Store _ _ _ _ -> []
+  Sequence a b -> List.unique (assignedIn a ++ assignedIn b)
+  Branch _ a b -> List.unique (assignedIn a ++ assignedIn b)
+  While _ _ _ b -> assignedIn b
+
+givenIn : List Passing -> List String
+givenIn =
+  List.concatMap (\p -> case p of
+    Lent _ -> []
+    Given a -> [a])
+
+passedName : Passing -> String
+passedName p = case p of
+  Lent a -> a
+  Given a -> a
+
+storedIn : Statement -> List String
+storedIn s = case s of
+  Skip -> []
+  Assign _ _ -> []
+  Call _ _ _ ps -> givenIn ps
+  Store _ a _ _ -> [a]
+  Sequence a b -> List.unique (storedIn a ++ storedIn b)
+  Branch _ a b -> List.unique (storedIn a ++ storedIn b)
+  While _ _ _ b -> storedIn b
+
+calledIn : Statement -> List String
+calledIn s = case s of
+  Call _ callee _ _ -> [callee.name]
+  Sequence a b -> List.unique (calledIn a ++ calledIn b)
+  Branch _ a b -> List.unique (calledIn a ++ calledIn b)
+  While _ _ _ b -> calledIn b
+  _ -> []
+
+callsItself : Function -> Bool
+callsItself f = List.elem f.name (calledIn f.body)
+
+othersCalled : Function -> List String
+othersCalled f = List.dropIf (\x -> x == f.name) (calledIn f.body)
+
+storedArrays : Function -> List String
+storedArrays f =
+  List.keepIf
+    (\a -> List.elem a (storedIn f.body))
+    (List.map (\(d : Declared) -> d.name) f.arrays)
+
+scalars : Function -> List Declared
+scalars f = f.inputs ++ f.locals
+
+mutual
+  typeOf : Function -> Expression -> Result Scalar
+  typeOf f e = case e of
+    Variable x -> do
+      d <- declaredNamed (scalars f) x
+      pure d.scalar
+    Literal s n -> do
+      require
+          (smallest s <= n && n <= largest s)
+          "a literal \(n) that does not fit its type"
+      pure s
+    Binary _ s a b -> do
+      expect f s a
+      expect f s b
+      pure s
+    Element s a i -> do
+      d <- declaredNamed f.arrays a
+      require (d.scalar == s) "an element of \(a) read at another type"
+      _ <- typeOf f i
+      pure s
+    Convert s a -> do
+      _ <- typeOf f a
+      pure s
+
+  expect : Function -> Scalar -> Expression -> Result Unit
+  expect f s e = do
+    r <- typeOf f e
+    require
+        (r == s)
+        "an expression of \(debug r) where one of \(debug s) is wanted"
+
+quantitiesOf : Assertion -> List Quantity
+quantitiesOf p = case p of
+  Always -> []
+  Related _ a b -> [a, b]
+  Conjunction a b -> quantitiesOf a ++ quantitiesOf b
+  Disjunction a b -> quantitiesOf a ++ quantitiesOf b
+  Implication a b -> quantitiesOf a ++ quantitiesOf b
+  Every a b r -> a :: b :: quantitiesOf r
+  Some_ a b r -> a :: b :: quantitiesOf r
+
+mentionedIn : Quantity -> List String
+mentionedIn q = case q of
+  Now x -> [x]
+  Arithmetic _ a b -> mentionedIn a ++ mentionedIn b
+  ElementNow _ i -> mentionedIn i
+  ElementBefore _ i -> mentionedIn i
+  _ -> []
+
+mentioned : Assertion -> List String
+mentioned p = List.unique (List.concatMap mentionedIn (quantitiesOf p))
+
+wellFormed : Function -> Result Unit
+wellFormed f = do
+  let names = List.map (\(d : Declared) -> d.name) (f.inputs ++ f.arrays ++ f.locals)
+  require
+      (List.length (List.unique names) == List.length names)
+      "two declarations of one name"
+  require
+      (not
+         (List.any (\c -> List.elem c names) (f.name :: calledIn f.body)))
+      "a function by the name of a variable"
+  statement f.body
+  assertion 0 f.requires
+  assertion 0 f.ensures
+  case f.variant of
+    Nothing -> pure ()
+    Just v -> do
+      quantity 0 v
+      require
+          (List.all
+             (\x -> List.elem x (List.map (\(d : Declared) -> d.name) f.inputs))
+             (mentionedIn v))
+          "a variant that speaks of a local"
+  require
+      (speaksOf (List.map (\(d : Declared) -> d.name) f.inputs) f.requires)
+      "a requires that speaks of a local"
+  require
+      (speaksOf
+         (f.output.name
+          :: List.dropIf
+            (\x -> List.elem x (assignedIn f.body))
+            (List.map (\(d : Declared) -> d.name) f.inputs))
+         f.ensures)
+      "an ensures that speaks of a variable no caller sees"
+  where
+  condition : Condition -> Result Unit
+  condition p = case p of
+    Compared _ s a b -> do
+      expect f s a
+      expect f s b
+    Both a b -> do
+      condition a
+      condition b
+    Either_ a b -> do
+      condition a
+      condition b
+    Not_ a -> condition a
+  quantity : Int -> Quantity -> Result Unit
+  quantity k q = case q of
+    Now x -> do
+      _ <- declaredNamed (scalars f) x
+      pure ()
+    Before x -> do
+      _ <- declaredNamed f.inputs x
+      pure ()
+    Bound i -> require (i < k) "a bound variable out of its quantifier"
+    Number _ -> pure ()
+    Arithmetic _ a b -> do
+      quantity k a
+      quantity k b
+    ElementNow a i -> do
+      _ <- declaredNamed f.arrays a
+      quantity k i
+    ElementBefore a i -> do
+      _ <- declaredNamed f.arrays a
+      quantity k i
+    Size a -> do
+      _ <- declaredNamed f.arrays a
+      pure ()
+  assertion : Int -> Assertion -> Result Unit
+  assertion k p = case p of
+    Always -> pure ()
+    Related _ a b -> do
+      quantity k a
+      quantity k b
+    Conjunction a b -> do
+      assertion k a
+      assertion k b
+    Disjunction a b -> do
+      assertion k a
+      assertion k b
+    Implication a b -> do
+      assertion k a
+      assertion k b
+    Every a b r -> do
+      quantity k a
+      quantity k b
+      assertion (k + 1) r
+    Some_ a b r -> do
+      quantity k a
+      quantity k b
+      assertion (k + 1) r
+  arguments : List (Scalar, Expression) -> Result Unit
+  arguments [] = pure ()
+  arguments ((s, e) :: rest) = do
+    expect f s e
+    arguments rest
+  arrays : Callee -> List (Taken, Passing) -> Result Unit
+  arrays _ [] = pure ()
+  arrays callee ((taken, p) :: rest) = do
+    let a = passedName p
+    d <- declaredNamed f.arrays a
+    require
+        (d.scalar == taken.scalar)
+        "\(a) passed to \(callee.name) at another type"
+    case p of
+      Lent _ ->
+        require
+          (not taken.stored)
+          "\(a) lent to \(callee.name), which writes it"
+      Given _ ->
+        require
+          taken.stored
+          "\(a) given to \(callee.name), which only reads it"
+    arrays callee rest
+  statement : Statement -> Result Unit
+  statement s = case s of
+    Skip -> pure ()
+    Assign x e -> do
+      d <- declaredNamed (scalars f) x
+      expect f d.scalar e
+    Call x callee es ps -> do
+      d <- declaredNamed (scalars f) x
+      require
+          (d.scalar == callee.gives)
+          "a result of \(callee.name) kept at another type"
+      require
+          (List.length es == List.length callee.takes)
+          "a call of \(callee.name) with \(List.length es) arguments"
+      arguments (List.zip callee.takes es)
+      require
+          (List.length ps == List.length callee.arrays)
+          "a call of \(callee.name) with \(List.length ps) arrays"
+      let passed = List.map passedName ps
+      require
+          (List.length (List.unique passed) == List.length passed)
+          "one array passed twice to \(callee.name)"
+      arrays callee (List.zip callee.arrays ps)
+    Store r a i e -> do
+      d <- declaredNamed f.arrays a
+      require (d.scalar == r) "an element of \(a) stored at another type"
+      _ <- typeOf f i
+      expect f r e
+    Sequence a b -> do
+      statement a
+      statement b
+    Branch p a b -> do
+      condition p
+      statement a
+      statement b
+    While p i v b -> do
+      condition p
+      assertion 0 i
+      quantity 0 v
+      statement b
+  speaksOf : List String -> Assertion -> Bool
+  speaksOf names p = List.all (\x -> List.elem x names) (mentioned p)
+
+calling : String
+        -> List Declared
+        -> List Declared
+        -> List String
+        -> Scalar
+        -> Callee
+calling name inputs arrays written gives =
+  { name = name
+  , takes = List.map (\(d : Declared) -> d.scalar) inputs
+  , arrays =
+      List.map
+        (\(d : Declared) -> { scalar = d.scalar, stored = List.elem d.name written })
+        arrays
+  , gives = gives
+  , remembers = False
+  }
+
+earlierIn : Quantity -> List String
+earlierIn q = case q of
+  Arithmetic _ a b -> earlierIn a ++ earlierIn b
+  ElementNow _ i -> earlierIn i
+  ElementBefore a i -> a :: earlierIn i
+  _ -> []
+
+loopsIn : Statement -> List Quantity
+loopsIn s = case s of
+  Sequence a b -> loopsIn a ++ loopsIn b
+  Branch _ a b -> loopsIn a ++ loopsIn b
+  While _ i v b -> v :: quantitiesOf i ++ loopsIn b
+  _ -> []
+
+remembered : Function -> List Declared
+remembered f =
+  let asked = List.concatMap earlierIn (quantitiesOf f.ensures ++ loopsIn f.body) in
+  let written = storedIn f.body in
+  List.keepIf
+    (\d -> List.elem d.name asked && List.elem d.name written)
+    f.arrays
+
+calleeOf : Function -> Callee
+calleeOf f =
+  { calling f.name f.inputs f.arrays (storedIn f.body) f.output.scalar
+  | remembers = not (List.null (remembered f))
+  }
+
+functionOf : List Callee -> Maybe Term -> String -> Term -> Result Function
+functionOf library decreasing definition t = do
+  name <- functionNamed definition
+  let names = name :: List.map (\(k : Callee) -> k.name) library
+  require
+      (List.length (List.unique names) == List.length names)
+      "two functions of a library that would be written under one name"
+  (c, args) <- con "a function" t
+  case (c, args) of
+    ("function", [inputs, arrays, locals, output, requires, ensures, body]) -> do
+      is <- listOf declaredOf inputs
+      as_ <- listOf declaredOf arrays
+      ls <- listOf declaredOf locals
+      o <- variableOf output
+      out <- declaredNamed (is ++ ls) o
+      r <- assertionOf requires
+      e <- assertionOf ensures
+      variant <- case decreasing of
+        Nothing -> pure Nothing
+        Just v -> do
+          q <- quantityOf v
+          pure (Just q)
+      let itself : List String -> Callee = \written -> calling name is as_ written out.scalar
+      b <- case decreasing of
+        Nothing -> statementOf library body
+        Just _ -> do
+          draft <- statementOf (itself [] :: library) body
+          statementOf (itself (storedIn draft) :: library) body
+      let f : Function =
+        { name = name
+        , inputs = is
+        , arrays = as_
+        , locals = ls
+        , output = out
+        , requires = r
+        , ensures = e
+        , variant = variant
+        , body = b
+        }
+      wellFormed f
+      pure f
+    _ -> strange "function" c

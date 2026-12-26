@@ -1,0 +1,33 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Equiv
+
+data ℤ : Type 0 where
+  pos : (n : ℕ) → ℤ
+  negsuc : (n : ℕ) → ℤ
+
+sucInt : ℤ → ℤ
+sucInt (pos n) = pos (suc n)
+sucInt (negsuc zero) = pos 0
+sucInt (negsuc (suc n)) = negsuc n
+
+predInt : ℤ → ℤ
+predInt (pos zero) = negsuc 0
+predInt (pos (suc n)) = pos n
+predInt (negsuc n) = negsuc (suc n)
+
+sucPred : (n : ℤ) → sucInt (predInt n) ≡ n
+sucPred (pos zero) = refl
+sucPred (pos (suc n)) = refl
+sucPred (negsuc n) = refl
+
+predSuc : (n : ℤ) → predInt (sucInt n) ≡ n
+predSuc (pos n) = refl
+predSuc (negsuc zero) = refl
+predSuc (negsuc (suc n)) = refl
+
+sucEquiv : Equiv ℤ ℤ
+sucEquiv = isoToEquiv sucInt predInt sucPred predSuc
+
+sucPath : ℤ ≡ ℤ
+sucPath = ua sucEquiv

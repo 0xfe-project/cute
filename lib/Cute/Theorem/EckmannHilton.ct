@@ -1,0 +1,23 @@
+open import Cute.Path
+
+-- composing with refl, on either side, drawn as squares that agree at refl
+right-unit {A : Type ℓ} {a b : A} (p : a ≡ b) : p ≡ p ∙ refl
+right-unit = compPath-filler p refl
+
+left-unit {A : Type ℓ} {a b : A} (p : a ≡ b) : p ≡ refl ∙ p
+left-unit i k <= box j
+  k = 0 ↦ a
+  k = 1 ↦ p (~ i ∨ j)
+  i = 0 ↦ p k
+  ───────────────────
+  p (~ i ∧ k)
+
+-- loops of dimension two commute: slide one past the other
+eckmann-hilton {A : Type ℓ} {a : A} (p q : Path (a ≡ a) refl refl) : p ∙ q ≡ q ∙ p
+eckmann-hilton i j <= box k
+  i = 0 ↦ (ap (right-unit ◌ (~ k)) p ∙ ap (left-unit ◌ (~ k)) q) j
+  i = 1 ↦ (ap (left-unit ◌ (~ k)) q ∙ ap (right-unit ◌ (~ k)) p) j
+  j = 0 ↦ right-unit refl (~ k)
+  j = 1 ↦ right-unit refl (~ k)
+  ────────────────────────────────────────────────────────────
+  ((λ l → p (l ∧ ~ i) ∙ q (l ∧ i)) ∙ (λ l → p (~ i ∨ l) ∙ q (i ∨ l))) j

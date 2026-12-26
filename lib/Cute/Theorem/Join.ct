@@ -1,0 +1,227 @@
+open import Cute.Path
+open import Cute.Equiv
+open import Cute.HITs.Circle
+open import Cute.HITs.Suspension
+open import Cute.HITs.Pushout
+open import Cute.HITs.Join
+open import Cute.Theorem.Hopf
+
+-- The join of the circle with any B is its double suspension; for the circle itself, the 3-sphere.
+--
+-- No map between the two is written by hand. A map out of either is, up to paths, the same little
+-- thing: a point, a loop there, and for each y : B a square that fills the loop. Two types that
+-- are seen alike by every T are equivalent.
+
+Disc {T : Type ℓ} {a : T} (l : a ≡ a) : Type ℓ
+Disc = PathP (λ i → l i ≡ a) refl refl
+
+Seen (B : Type ℓ) (T : Type ℓ') : Type (ℓ ⊔ ℓ')
+Seen = (a : T) × (l : a ≡ a) × (B → Disc l)
+
+seen-along {B : Type ℓ} {T : Type ℓ'} {U : Type ℓ''} (h : T → U) (m : Seen B T) : Seen B U
+seen-along = (h (fst m) , (λ i → h (fst (snd m) i)) , λ y i j → h (snd (snd m) y i j))
+
+J-refl {A : Type ℓ} {a : A} (P : (b : A) → a ≡ b → Type ℓ') (d : P a (refl {A} {a}))
+  : J P d (refl {A} {a}) ≡ d
+J-refl i = transp (λ _ → P a refl) i d
+
+-- out of the join
+
+around {T : Type ℓ} {a : T} (l : a ≡ a) : S1 → T
+around base = a
+around (loop i) = l i
+
+Drawn {B : Type ℓ} {T : Type ℓ'} (a : T) (v : B → T) (q : (y : B) → a ≡ v y) : Type (ℓ ⊔ ℓ')
+Drawn = (l : a ≡ a) × PathP (λ i → (y : B) → l i ≡ v y) q q
+
+lines {B : Type ℓ} {T : Type ℓ'} {a : T} {v : B → T} {q : (y : B) → a ≡ v y} (d : Drawn a v q)
+  : (x : S1) (y : B) → around (fst d) x ≡ v y
+lines base = q
+lines (loop i) = snd d i
+
+drawn {B : Type ℓ} {T : Type ℓ'} {a : T} {v : B → T} {q : (y : B) → a ≡ v y} (d : Drawn a v q)
+  : Join S1 B → T
+drawn (inl x) = around (fst d) x
+drawn (inr y) = v y
+drawn (push-path s j) = lines d (fst s) (snd s) j
+
+as-drawn {B : Type ℓ} {T : Type ℓ'} (m : Seen B T)
+  : Drawn {B} (fst m) (λ _ → fst m) (λ _ → refl)
+as-drawn = (fst (snd m) , λ i y → snd (snd m) y i)
+
+from-join {B : Type ℓ} {T : Type ℓ'} (m : Seen B T) : Join S1 B → T
+from-join = drawn (as-drawn m)
+
+around-along {T : Type ℓ} {U : Type ℓ'} (h : T → U) {a : T} (l : a ≡ a)
+  : (x : S1) → around (λ i → h (l i)) x ≡ h (around l x)
+around-along base = refl
+around-along (loop i) = refl
+
+lines-along {B : Type ℓ} {T : Type ℓ'} {U : Type ℓ''} (h : T → U) (m : Seen B T)
+  : (x : S1) (y : B)
+    → PathP (λ k → around-along h (fst (snd m)) x k ≡ h (fst m))
+        (lines (as-drawn (seen-along h m)) x y)
+        (λ j → h (lines (as-drawn m) x y j))
+lines-along base = λ y → refl
+lines-along (loop i) = λ y → refl
+
+from-join-along {B : Type ℓ} {T : Type ℓ'} {U : Type ℓ''} (h : T → U) (m : Seen B T)
+  : (x : Join S1 B) → from-join (seen-along h m) x ≡ h (from-join m x)
+from-join-along (inl x) = around-along h (fst (snd m)) x
+from-join-along (inr y) = refl
+from-join-along (push-path s j) = λ k → lines-along h m (fst s) (snd s) k j
+
+-- a map out of the join taken apart: where the base goes and how that is joined to B, then where
+-- the loop goes and how that is joined to B
+taken-apart {B : Type ℓ} {T : Type ℓ'} (k : Join S1 B → T)
+  : Drawn (k (inl base)) (λ y → k (inr y)) (λ y j → k (push-path (base , y) j))
+taken-apart = ((λ i → k (inl (loop i))) , λ i y j → k (push-path (loop i , y) j))
+
+around-same {T : Type ℓ} (k : S1 → T) : (x : S1) → around (λ i → k (loop i)) x ≡ k x
+around-same base = refl
+around-same (loop i) = refl
+
+lines-same {B : Type ℓ} {T : Type ℓ'} (k : Join S1 B → T)
+  : (x : S1) (y : B)
+    → PathP (λ n → around-same (λ z → k (inl z)) x n ≡ k (inr y)) (lines (taken-apart k) x y)
+        (λ j → k (push-path (x , y) j))
+lines-same base = λ y → refl
+lines-same (loop i) = λ y → refl
+
+taken-apart-same {B : Type ℓ} {T : Type ℓ'} (k : Join S1 B → T)
+  : (x : Join S1 B) → drawn (taken-apart k) x ≡ k x
+taken-apart-same (inl x) = around-same (λ z → k (inl z)) x
+taken-apart-same (inr y) = refl
+taken-apart-same (push-path s j) = λ n → lines-same k (fst s) (snd s) n j
+
+-- pulling B back to the base leaves what is seen by T
+Straightening {B : Type ℓ} {T : Type ℓ'} (a : T) (v : B → T) (q : Path (B → T) (λ _ → a) v)
+  : Type (ℓ ⊔ ℓ')
+Straightening = (d : Drawn a v (λ y j → q j y)) → (m : Seen B T) × from-join m ≡ drawn d
+
+straight {B : Type ℓ} {T : Type ℓ'} {a : T} : Straightening {B} a (λ _ → a) (λ _ _ → a)
+straight d = ((a , (fst d , λ y i → snd d i y)) , refl)
+
+join-seen {B : Type ℓ} {T : Type ℓ'} (k : Join S1 B → T) : (m : Seen B T) × from-join m ≡ k
+join-seen =
+  let s =
+    J (Straightening (k (inl base))) straight (λ j y → k (push-path (base , y) j))
+      (taken-apart k) in
+  (fst s , snd s ∙ funExt (taken-apart-same k))
+
+join-seen-back {B : Type ℓ} {T : Type ℓ'} (m : Seen B T) : fst (join-seen (from-join m)) ≡ m
+join-seen-back =
+  ap (λ (f : Straightening {B} (fst m) (λ _ → fst m) (λ _ _ → fst m)) → fst (f (as-drawn m)))
+    (J-refl (Straightening (fst m)) straight)
+
+-- out of the double suspension
+
+meridians {B : Type ℓ} {T : Type ℓ'} {n s : T} {p q : n ≡ s} (h : B → p ≡ q) : Susp B → n ≡ s
+meridians north = p
+meridians south = q
+meridians (merid y i) = h y i
+
+suspended {B : Type ℓ} {T : Type ℓ'} {n s : T} (h : Susp B → n ≡ s) : Susp (Susp B) → T
+suspended north = n
+suspended south = s
+suspended (merid x i) = h x i
+
+from-susp {B : Type ℓ} {T : Type ℓ'} (m : Seen B T) : Susp (Susp B) → T
+from-susp = suspended (meridians {B} {T} {fst m} {fst m} {fst (snd m)} {refl} (λ y j i → snd (snd m) y i j))
+
+meridians-same {B : Type ℓ} {T : Type ℓ'} {n s : T} (k : Susp B → n ≡ s)
+  : (x : Susp B) → meridians (λ y i → k (merid y i)) x ≡ k x
+meridians-same north = refl
+meridians-same south = refl
+meridians-same (merid y i) = refl
+
+suspended-same {B : Type ℓ} {T : Type ℓ'} (k : Susp (Susp B) → T)
+  : (x : Susp (Susp B))
+    → suspended (meridians (λ y i j → k (merid (merid y i) j))) x ≡ k x
+suspended-same north = refl
+suspended-same south = refl
+suspended-same (merid x i) = λ n → meridians-same (λ z j → k (merid z j)) x n i
+
+meridians-along {B : Type ℓ} {T : Type ℓ'} {U : Type ℓ''} (h : T → U) (m : Seen B T)
+  : (x : Susp B)
+    → Path (h (fst m) ≡ h (fst m))
+        (meridians {B} {U} {h (fst m)} {h (fst m)} {λ i → h (fst (snd m) i)} {refl}
+           (λ y j i → h (snd (snd m) y i j))
+           x)
+        (λ i →
+          h
+            (meridians {B} {T} {fst m} {fst m} {fst (snd m)} {refl} (λ y j i → snd (snd m) y i j)
+               x
+               i))
+meridians-along north = refl
+meridians-along south = refl
+meridians-along (merid y i) = refl
+
+from-susp-along {B : Type ℓ} {T : Type ℓ'} {U : Type ℓ''} (h : T → U) (m : Seen B T)
+  : (x : Susp (Susp B)) → from-susp (seen-along h m) x ≡ h (from-susp m x)
+from-susp-along north = refl
+from-susp-along south = refl
+from-susp-along (merid x i) = λ n → meridians-along h m x n i
+
+-- pulling the south pole back along the outer meridian of the inner one
+Folding {B : Type ℓ} {T : Type ℓ'} (n s : T) (q : n ≡ s) : Type (ℓ ⊔ ℓ')
+Folding = (p : n ≡ s) (h : B → p ≡ q) → (m : Seen B T) × from-susp m ≡ suspended (meridians h)
+
+fold-here {B : Type ℓ} {T : Type ℓ'} {n : T} : Folding {B} n n refl
+fold-here p h = ((n , (p , λ y i j → h y j i)) , refl)
+
+susp-seen {B : Type ℓ} {T : Type ℓ'} (k : Susp (Susp B) → T)
+  : (m : Seen B T) × from-susp m ≡ k
+susp-seen =
+  let s =
+    J (Folding {B} (k north)) fold-here (λ i → k (merid south i)) (λ i → k (merid north i))
+      (λ y j i → k (merid (merid y j) i)) in
+  (fst s , snd s ∙ funExt (suspended-same k))
+
+susp-seen-back {B : Type ℓ} {T : Type ℓ'} (m : Seen B T) : fst (susp-seen (from-susp m)) ≡ m
+susp-seen-back =
+  ap (λ (f : Folding {B} (fst m) (fst m) refl) → fst (f (fst (snd m)) (λ y j i → snd (snd m) y i j)))
+    (J-refl (Folding {B} (fst m)) fold-here)
+
+-- the two see each other
+
+told-apart {M : Type ℓ} {K : Type ℓ'} (e : M → K) (r : K → M) (back : (m : M) → r (e m) ≡ m)
+  {m n : M}
+  (p : e m ≡ e n)
+  : m ≡ n
+told-apart = back m ⁻¹ ∙ ap r p ∙ back n
+
+exchanged {B : Type ℓ} (m : Seen B (Susp (Susp B))) (p : from-susp m ≡ (λ x → x))
+  (n : Seen B (Join S1 B))
+  (q : from-join n ≡ (λ x → x))
+  : Equiv (Join S1 B) (Susp (Susp B))
+exchanged =
+  let f : Join S1 B → Susp (Susp B) = from-join m in
+  let g : Susp (Susp B) → Join S1 B = from-susp n in
+  let there : seen-along f n ≡ m =
+    told-apart from-join (λ k → fst (join-seen k)) join-seen-back
+      (funExt (from-join-along f n) ∙ ap (λ (k : Join S1 B → Join S1 B) x → f (k x)) q) in
+  let back : seen-along g m ≡ n =
+    told-apart from-susp (λ k → fst (susp-seen k)) susp-seen-back
+      (funExt (from-susp-along g m)
+         ∙ ap (λ (k : Susp (Susp B) → Susp (Susp B)) x → g (k x)) p) in
+  isoToEquiv f g
+    (λ x → from-susp-along f n x ⁻¹ ∙ (λ i → from-susp (there i) x) ∙ (λ i → p i x))
+    (λ x → from-join-along g m x ⁻¹ ∙ (λ i → from-join (back i) x) ∙ (λ i → q i x))
+
+-- there sees the double suspension in itself, and back the join in itself
+circle-join {B : Type ℓ} : Equiv (Join S1 B) (Susp (Susp B))
+circle-join =
+  let there : (m : Seen B (Susp (Susp B))) × from-susp m ≡ (λ x → x) = susp-seen (λ x → x) in
+  let back : (m : Seen B (Join S1 B)) × from-join m ≡ (λ x → x) = join-seen (λ x → x) in
+  exchanged (fst there) (snd there) (fst back) (snd back)
+
+S3 : Type 0
+S3 = Susp (Susp S1)
+
+circles-join : Equiv (Join S1 S1) S3
+circles-join = circle-join
+
+-- the Hopf fibration: the circle over each point of the 2-sphere, the 3-sphere in all
+hopf-sphere : ((x : Susp S1) × Hopf x) ≡ S3
+hopf-sphere = hopf-total ∙ ua circles-join

@@ -1,0 +1,309 @@
+module cute.elab.monad
+
+import cute.elab.print
+import cute.kernel.check as Kernel
+import cute.kernel.eval as Eval
+import cute.kernel.interval
+import cute.kernel.level
+import cute.kernel.syntax
+import cute.kernel.value
+import cute.syntax.fixity
+import cute.syntax.namespace
+import cute.syntax.presyntax
+import std.ordmap as OrdMap
+import string as String
+
+type Note = { row : Int, message : String }
+
+type Problem = { row : Int, message : String, unfounded : Bool }
+
+type Constraint =
+  { ctx : Context
+  , left : Value
+  , right : Value
+  , row : Int
+  , frames : List Frame
+  }
+
+type Sorted =
+  { scope : Kernel.Scope
+  , term : Term
+  , typ : Value
+  , row : Int
+  , frames : List Frame
+  }
+
+type Equation = { left : Level, right : Level, row : Int }
+
+type Interface =
+  { names : OrdMap.OrdMap String (List String)
+  , constructors : OrdMap.OrdMap String (List String)
+  }
+
+type State =
+  { self : String
+  , scope : OrdMap.OrdMap String (List String)
+  , written : OrdMap.OrdMap String (List String)
+  , interfaces : OrdMap.OrdMap String Interface
+  , offered : Interface
+  , globals : OrdMap.OrdMap String Global
+  , metas : OrdMap.OrdMap Int Value
+  , solutions : OrdMap.OrdMap Int Term
+  , origins : OrdMap.OrdMap Int Int
+  , count : Int
+  , postponed : List Constraint
+  , sorts : List Sorted
+  , equations : List Equation
+  , blanks : List (Int, Level)
+  , levels : OrdMap.OrdMap Int Level
+  , universes : List String
+  , binding : Bool
+  , current : Maybe String
+  , row : Int
+  , reports : List Note
+  , owners : OrdMap.OrdMap String (List String)
+  , labels : OrdMap.OrdMap Int String
+  , reached : List Int
+  , hidden : List String
+  , frames : List Frame
+  , closed : Bool
+  , fixities : Fixities
+  , home : String
+  }
+
+type Elab a = State -> Either Problem (a, State)
+
+pure : {a : Type} -> a -> Elab a
+pure x s = Right (x, s)
+
+bind : {a b : Type} -> Elab a -> (a -> Elab b) -> Elab b
+bind m k s = case m s of
+  Left e -> Left e
+  Right (x, t) -> k x t
+
+fail : {a : Type} -> String -> Elab a
+fail why s = Left { row = s.row, message = why, unfounded = False }
+
+failWith : {a : Type} -> Problem -> Elab a
+failWith problem _ = Left problem
+
+look : Elab State
+look s = Right (s, s)
+
+modify : (State -> State) -> Elab Unit
+modify f s = Right ((), f s)
+
+located : {a : Type} -> Int -> Elab a -> Elab a
+located row m s = case m { s | row = row } of
+  Left e -> Left e
+  Right (x, t) -> Right (x, { t | row = s.row })
+
+orElse : {a : Type} -> Elab a -> Elab a -> Elab a
+orElse m n s = case m s of
+  Left _ -> n s
+  Right r -> Right r
+
+attempt : {a : Type} -> Elab a -> Elab (Either Problem a)
+attempt m s = case m s of
+  Left e -> Right (Left e, s)
+  Right (x, t) -> Right (Right x, t)
+
+require : Bool -> String -> Elab Unit
+require True _ = pure ()
+require False why = fail why
+
+traverse : {a b : Type} -> (a -> Elab b) -> List a -> Elab (List b)
+traverse _ [] = pure []
+traverse f (x :: xs) = do
+  y <- f x
+  ys <- traverse f xs
+  pure (y :: ys)
+
+each : {a : Type} -> (a -> Elab Unit) -> List a -> Elab Unit
+each _ [] = pure ()
+each f (x :: xs) = do
+  f x
+  each f xs
+
+lifted : {a : Type} -> Either String a -> Elab a
+lifted (Left why) = fail why
+lifted (Right x) = pure x
+
+framesShow : List Frame -> List String -> String -> Bool
+framesShow [] hidden x = not (List.elem x hidden)
+framesShow (Unfolding names :: rest) hidden x = List.elem x names || framesShow rest hidden x
+framesShow (Folding names :: rest) hidden x = not (List.elem x names) && framesShow rest hidden x
+framesShow (Opening _ :: rest) hidden x = framesShow rest hidden x
+
+spacesOf : List Frame -> List String
+spacesOf =
+  List.mapMaybe (\f -> case f of
+    Opening space -> Just space
+    _ -> Nothing)
+
+empty_ : OrdMap.OrdMap String (List String)
+empty_ = (OrdMap.empty : OrdMap.OrdMap String (List String))
+
+noInterface : Interface
+noInterface = { names = empty_, constructors = empty_ }
+
+at_ : String -> OrdMap.OrdMap String (List String) -> List String
+at_ x m = fromMaybe [] (OrdMap.lookup x m)
+
+adding : String
+       -> List String
+       -> OrdMap.OrdMap String (List String)
+       -> OrdMap.OrdMap String (List String)
+adding x ys m =
+  let before = at_ x m in
+  OrdMap.insert x (List.dropIf (\y -> List.elem y before) ys ++ before) m
+
+isWritten : State -> String -> Bool
+isWritten s x = OrdMap.member x s.scope
+
+meaningsIn : State -> String -> List String
+meaningsIn s x = at_ (meaning (isWritten s) (spacesOf s.frames) x) s.scope
+
+calledIn : State -> String -> String
+calledIn s global =
+  let alone = List.keepIf (\x -> at_ x s.scope == [global]) (at_ global s.written) in
+  case List.map (shortest (isWritten s) (spacesOf s.frames)) alone of
+  [] -> global
+  x :: xs ->
+    List.foldl
+      (\best y -> if String.length y < String.length best then y else best)
+      x
+      xs
+
+namedAs : String -> List String -> State -> State
+namedAs x globals s =
+  { s
+  | scope = adding x globals s.scope
+  , written = List.foldl (\m g -> adding g [x] m) s.written globals
+  }
+
+offering : String -> List String -> State -> State
+offering x globals s =
+  { s
+  | offered = { s.offered | names = adding x globals s.offered.names }
+  }
+
+constructing : String -> List String -> State -> State
+constructing c families s =
+  { s
+  | owners = adding c families s.owners
+  , offered = { s.offered | constructors = adding c families s.offered.constructors }
+  }
+
+styleOf : State -> Style
+styleOf s =
+  { fixities = List.foldr opening s.fixities (spacesOf s.frames)
+  , called = calledIn s
+  , universes = s.universes
+  }
+
+failAbout : {a : Type} -> String -> (String -> String) -> Elab a
+failAbout global why s = fail (why (calledIn s global)) s
+
+failUnfounded : {a : Type} -> String -> Elab a
+failUnfounded name s =
+  Left
+    { row = s.row
+    , message = "\(calledIn s name) called on what is not structurally smaller"
+    , unfounded = True
+    }
+
+ambiguous : {a : Type} -> String -> List String -> Elab a
+ambiguous x globals = fail "\(x) may be \(String.join " or " (List.reverse globals))"
+
+defined : String -> Elab String
+defined x = do
+  s <- look
+  case meaningsIn s x of
+    [] -> fail "no definition named \(x)"
+    [global] -> do
+      require (OrdMap.member global s.globals) "no definition named \(x)"
+      pure global
+    several -> ambiguous x several
+
+framed : Frame -> Elab Frame
+framed frame = do
+  each
+      (\x -> do
+       _ <- defined x
+       pure ())
+      (namesWithin frame)
+  s <- look
+  case frame of
+    Opening space ->
+      require
+        (List.any
+           (\(x, _) -> String.startsWith (space ^ ".") x)
+           (OrdMap.toList s.scope))
+        "no namespace \(space)"
+    _ -> pure ()
+  pure (renamed (\x -> fromMaybe x (List.head (meaningsIn s x))) frame)
+
+seeing : {a : Type} -> List Frame -> Elab a -> Elab a
+seeing frames m = do
+  before <- look
+  modify (\s -> { s | frames = frames })
+  x <- m
+  modify (\s -> { s | frames = before.frames })
+  pure x
+
+within : {a : Type} -> Frame -> Elab a -> Elab a
+within f m = do
+  s <- look
+  g <- framed f
+  seeing (g :: s.frames) m
+
+withoutUnfolding : {a : Type} -> Elab a -> Elab a
+withoutUnfolding m = do
+  before <- look
+  modify (\s -> { s | closed = True })
+  x <- m
+  modify (\s -> { s | closed = before.closed })
+  pure x
+
+refreshed : Context -> Elab Context
+refreshed ctx = do
+  s <- look
+  pure
+      { ctx
+      | metas = s.metas
+      , globals = s.globals
+      , visible = if s.closed then \_ -> False else framesShow s.frames s.hidden
+      , volatile = True
+      , universes = List.length s.universes
+      , solved = \v -> OrdMap.lookup v s.levels
+      }
+
+newLevel : Elab Level
+newLevel = do
+  s <- look
+  modify (\t -> { t | count = t.count + 1 })
+  pure (variable (-1 - s.count))
+
+newLevels : Int -> Elab (List Level)
+newLevels count = traverse (\_ -> newLevel) (List.replicate count ())
+
+newMeta : Elab Int
+newMeta = do
+  s <- look
+  modify
+      (\t ->
+         { t
+         | count = t.count + 1
+         , origins = OrdMap.insert s.count s.row t.origins
+         })
+  pure s.count
+
+solveMeta : Int -> Term -> Value -> Elab Unit
+solveMeta m u v =
+  modify
+    (\t ->
+       { t
+       | metas = OrdMap.insert m v t.metas
+       , solutions = OrdMap.insert m u t.solutions
+       })

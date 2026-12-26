@@ -1,0 +1,199 @@
+module cute.kernel.syntax
+
+import cute.kernel.level
+
+data Icit = Explicit | Implicit
+  deriving (Equality, Debug)
+
+type Binder = { name : String, icit : Icit = Explicit }
+
+data Term
+  = Var Int
+  | Const String (List Level)
+  | Meta Int
+  | Univ Level
+  | Pi Binder Term Term
+  | Lam Binder Term
+  | App Icit Term Term
+  | Sigma Binder Term Term
+  | Tuple Term Term
+  | Fst Term
+  | Snd Term
+  | PathP String Term Term Term
+  | PLam String Term
+  | PApp Term Term Term Term
+  | DimZero
+  | DimOne
+  | DimMeet Term Term
+  | DimJoin Term Term
+  | DimNegate Term
+  | Transp String Term Term Term
+  | HComp String Term (List (Term, Term)) Term
+  | Glue Level Term (List (Term, Term))
+  | GlueElement Term (List (Term, Term)) Term
+  | Unglue Term Term
+  | Data String (List Level) (List Term)
+  | Con String (List Level) String (List Term) (List Term) (List Term)
+  | Elim String (List Level) (List Term) (List String) Term (List
+                                                               ( String
+                                                               , List String
+                                                               , Term
+                                                               )) Term
+  | Numeral String Int
+  | Let Binder Term Term Term
+
+data Primitive
+  = Adds
+  | Multiplies
+  | Subtracts
+  | Divides
+  | Remains
+  | Compares
+  | Matches
+  deriving (Equality, Debug)
+
+data Shape = NonRecursive | Recursive | RecursivePi Shape | RecursivePath Shape
+  deriving (Equality, Debug)
+
+type Argument = { binder : Binder, shape : Shape, dependent : Bool, typ : Term }
+
+type Constructor =
+  { name : String
+  , arguments : List Argument
+  , dimensions : List String
+  , boundary : List (Term, Term)
+  }
+
+type Inductive =
+  { name : String
+  , parameters : List (Binder, Term)
+  , levels : Int = 0
+  , level : Level
+  , higher : Bool
+  , indices : Int = 0
+  , constructors : List Constructor
+  }
+
+data Declaration
+  = Definition String Int Term Term
+  | Postulate String Int Term
+  | Declared Inductive
+  | Accelerated String Primitive
+
+explicit : String -> Binder
+explicit x = { name = x }
+
+declarationName : Declaration -> String
+declarationName (Definition x _ _ _) = x
+declarationName (Postulate x _ _) = x
+declarationName (Declared d) = d.name
+declarationName (Accelerated x _) = x
+
+isNumeric : Inductive -> Bool
+isNumeric d =
+  List.null d.parameters
+  && (case d.constructors of
+      [z, s] ->
+        List.null z.arguments
+        && List.null z.dimensions
+        && List.null s.dimensions
+        && List.map (\(a : Argument) -> a.shape) s.arguments == [Recursive]
+      _ -> False)
+
+arity : Primitive -> Int
+arity p = case p of
+  Divides -> 4
+  Remains -> 4
+  _ -> 2
+
+constructorOf : String -> Inductive -> Maybe Constructor
+constructorOf c d = List.find (\(k : Constructor) -> k.name == c) d.constructors
+
+type Occurrences =
+  { variable : Int -> Int -> Bool
+  , name : String -> List Level -> Bool
+  , numeral : String -> Bool
+  , eliminated : String -> Bool
+  , level : Level -> Bool
+  , unsolved : Bool
+  }
+
+occurs : Occurrences -> Int -> Term -> Bool
+occurs o k t = case t of
+  Var i -> o.variable k i
+  Const x s -> o.name x s || List.any o.level s
+  Meta _ -> o.unsolved
+  Univ l -> o.level l
+  Numeral x _ -> o.numeral x
+  Pi _ a b -> here a || under 1 b
+  Lam _ b -> under 1 b
+  App _ f a -> here f || here a
+  Sigma _ a b -> here a || under 1 b
+  Tuple a b -> here a || here b
+  Fst a -> here a
+  Snd a -> here a
+  PathP _ a x y -> under 1 a || here x || here y
+  PLam _ b -> under 1 b
+  PApp p x y r -> here p || here x || here y || here r
+  DimZero -> False
+  DimOne -> False
+  DimMeet r s -> here r || here s
+  DimJoin r s -> here r || here s
+  DimNegate r -> here r
+  Transp _ a r x -> under 1 a || here r || here x
+  HComp _ a bs x -> here a || system 1 bs || here x
+  Glue l a bs -> o.level l || here a || system 0 bs
+  GlueElement a bs x -> here a || system 0 bs || here x
+  Unglue a x -> here a || here x
+  Data x s ps -> o.name x s || List.any o.level s || each ps
+  Con x s _ ps args dims -> o.name x s || List.any o.level s || each ps || each args || each dims
+  Elim x s ps xs m bs v ->
+    o.eliminated x
+    || List.any o.level s
+    || each ps
+    || under (List.length xs) m
+    || List.any (\(_, ys, b) -> under (List.length ys) b) bs
+    || here v
+  Let _ a x b -> here a || here x || under 1 b
+  where
+  here : Term -> Bool
+  here u = occurs o k u
+  under : Int -> Term -> Bool
+  under n u = occurs o (k + n) u
+  each : List Term -> Bool
+  each us = List.any here us
+  system : Int -> List (Term, Term) -> Bool
+  system n bs = List.any (\(r, u) -> here r || under n u) bs
+
+nothing : Occurrences
+nothing =
+  { variable = \_ _ -> False
+  , name = \_ _ -> False
+  , numeral = \_ -> False
+  , eliminated = \_ -> False
+  , level = \_ -> False
+  , unsolved = False
+  }
+
+mentionsName : String -> Term -> Bool
+mentionsName x =
+  occurs
+    { nothing
+    | name = \y _ -> y == x
+    , numeral = \y -> y == x
+    , eliminated = \y -> y == x
+    }
+    0
+
+eliminatesOrInstantiates : Inductive -> Term -> Bool
+eliminatesOrInstantiates d =
+  occurs
+    { nothing
+    | name = \y ls -> y == d.name && ls /= identity d.levels
+    , numeral = \y -> y == d.name
+    , eliminated = \y -> y == d.name
+    }
+    0
+
+mentionsBelow : Int -> Term -> Bool
+mentionsBelow n = occurs { nothing | variable = \k i -> i >= k && i < k + n } 0

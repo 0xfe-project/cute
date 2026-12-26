@@ -1,0 +1,44 @@
+module cute.syntax.rule (isRule, drawn)
+
+import string as String
+
+stroke : String
+stroke = "─"
+
+isRule : String -> Bool
+isRule w =
+  w /= ""
+  && (String.replace stroke "" w == ""
+      || String.startsWith "___" w && String.replace "_" "" w == "")
+
+longest : Int
+longest = 60
+
+widthOf : String -> Int
+widthOf s = List.length (String.runes s)
+
+indentOf : String -> Int
+indentOf line = widthOf line - widthOf (String.trimStart line)
+
+drawn : String -> String
+drawn text = String.join "\n" (go [] (String.split "\n" text))
+  where
+  rule : List String -> String -> List String -> String
+  rule above line below =
+    let indent = indentOf line in
+    let inBox : String -> Bool = \l -> String.trim l /= "" && indentOf l >= indent in
+    let widths =
+      List.map
+        (\l -> widthOf l - indent)
+        (List.dropIf
+           (\l -> isRule (String.trim l))
+           (List.takeWhile inBox above ++ List.takeWhile inBox below))
+    in
+    String.repeat indent " "
+    ^ String.repeat (min longest (List.foldl max 3 widths)) stroke
+  go : List String -> List String -> List String
+  go above [] = List.reverse above
+  go above (line :: below) =
+    if isRule (String.trim line)
+    then go (rule above line below :: above) below
+    else go (line :: above) below

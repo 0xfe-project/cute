@@ -1,0 +1,64 @@
+module cute.kernel.level
+  ( Level
+  , fixed
+  , variable
+  , raised
+  , highest
+  , fitsIn
+  , instantiated
+  , identity
+  , variablesIn
+  , offsetsIn
+  , leastOf
+  , instanceEqualityLevel
+  , instanceDebugLevel
+  )
+
+data Level = MkLevel Int (List (Int, Int))
+  deriving (Equality, Debug)
+
+normal : Int -> List (Int, Int) -> Level
+normal least offsets =
+  MkLevel
+    (if List.any (\(_, k) -> k >= least) offsets then 0 else least)
+    offsets
+
+fixed : Int -> Level
+fixed n = MkLevel n []
+
+variable : Int -> Level
+variable v = MkLevel 0 [(v, 0)]
+
+raised : Int -> Level -> Level
+raised by (MkLevel least offsets) = normal (least + by) (List.map (\(v, k) -> (v, k + by)) offsets)
+
+highest : Level -> Level -> Level
+highest (MkLevel m vs) (MkLevel n ws) = normal (max m n) (merged vs ws)
+  where
+  merged : List (Int, Int) -> List (Int, Int) -> List (Int, Int)
+  merged [] ys = ys
+  merged xs [] = xs
+  merged ((v, j) :: xs) ((w, k) :: ys) =
+    if v == w then (v, max j k) :: merged xs ys
+    else if v < w then (v, j) :: merged xs ((w, k) :: ys)
+    else (w, k) :: merged ((v, j) :: xs) ys
+
+fitsIn : Level -> Level -> Bool
+fitsIn small large = highest small large == large
+
+instantiated : (Int -> Level) -> Level -> Level
+instantiated f (MkLevel least offsets) =
+  List.foldl
+    (\l (v, k) -> highest l (raised k (f v)))
+    (fixed least)
+    offsets
+
+identity : Int -> List Level
+identity count = List.generate count variable
+
+variablesIn, offsetsIn : Level -> List Int
+variablesIn (MkLevel _ offsets) = List.map fst offsets
+offsetsIn (MkLevel _ offsets) = List.map snd offsets
+
+leastOf : Level -> Int
+leastOf (MkLevel least _) = least

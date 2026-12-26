@@ -1,0 +1,125 @@
+module test.surface
+
+import check
+import co
+import cute.syntax.rule
+import cute.syntax.surface
+import std.path as Path
+import std.process
+import string as String
+
+outcome : String -> String
+outcome text = case outlineOf text of
+  Left why -> why
+  Right o -> case read "Here" [] o of
+    Left why -> why
+    Right (ls, _, _) -> "\(List.length ls) statements"
+
+operators : String
+operators =
+  String.unlines
+    [ "order conjunction"
+    , "order addition"
+    , "order multiplication stronger than addition"
+    , "order division stronger than addition, same on left as multiplication"
+    , "right ◌&◌ in conjunction"
+    , "left ◌+◌ in addition"
+    , "left ◌*◌ in multiplication"
+    , "left ◌/◌ in division"
+    , "none ◌≤◌ weaker than addition"
+    , "postulate ◌&◌ : A"
+    , "postulate ◌+◌ : A"
+    , "postulate ◌*◌ : A"
+    , "postulate ◌/◌ : A"
+    , "postulate ◌≤◌ : A"
+    ]
+
+spaced : String
+spaced = "namespace N where\n  order sums\n  postulate ◌+◌ : A\n  left ◌+◌ in sums\n"
+
+cases : List (String, String)
+cases =
+  [ ("unrelated operators", operators ^ "normal p & a + b")
+  , ("unrelated operators apart", operators ^ "normal p & (a + b)")
+  , ("not transitive", operators ^ "none ◌<◌ weaker than ◌≤◌\npostulate ◌<◌ : A\nnormal a < b + c")
+  , ("equality is weaker unless said", operators ^ "normal a + b ≡ c * d")
+  , ("equality twice", "normal a ≡ b ≡ c")
+  , ("no direction", operators ^ "normal a ≤ b ≤ c")
+  , ("the same on the left", operators ^ "normal a * b / c")
+  , ("not the same on the right", operators ^ "normal a / b * c")
+  , ("an operator without an operand", operators ^ "normal a +")
+  , ( "stronger than itself"
+    , "postulate ◌+◌ : A\npostulate ◌*◌ : A\npostulate ◌-◌ : A\nleft ◌+◌\nleft ◌*◌ stronger than ◌+◌\nleft ◌-◌ stronger than ◌*◌, weaker than ◌+◌"
+    )
+  , ("placed twice", "order o\npostulate ◌+◌ : A\nleft ◌+◌ in o\nright ◌+◌")
+  , ("placed without being declared", "left ◌+◌")
+  , ("an unknown order", "postulate ◌+◌ : A\nleft ◌+◌ stronger than sums")
+  , ("using without opening", "import Cute.Path using (ap)")
+  , ("using and hiding", "open import Cute.Path using (ap) hiding (J)")
+  , ("names without ;", "open import Cute.Path using (ap J)")
+  , ("renaming to nothing", "open import Cute.Path renaming (ap)")
+  , ("a clause unknown after a module", "open import Cute.Path only (ap)")
+  , ("an import in a namespace", "namespace N where\n  open import Cute.Path")
+  , ( "import by all its clauses"
+    , "open import Cute.Path as P using (ap; J) renaming (subst to carry) public"
+    )
+  , ("no body", "f : A\ng : A\ng = a")
+  , ("another function's clause", "f : A\ng = a")
+  , ("a signature missing", "f = a")
+  , ("indented too little", "f : A\nf = match x of\n    a ↦ b\n  c ↦ d")
+  , ("a clause without its answer", "f : A → A\nf x")
+  , ("an impossible clause", "f : A → A\nf ()")
+  , ("a constructor of another type", "data D : Type 0 where\n  c : E")
+  , ("a dimension before an argument", "data D : Type 0 where\n  c : (i : 𝕀) (d : D) → D")
+  , ("a numeral as a pattern", "f : A → A\nf 0 = a")
+  , ("a bracket never closed", "f : A\nf = (a")
+  , ("a comment", "f : A -- its type\n-- f is a\nf = a ---")
+  , ("names like comments", "f : A\nf = a--b")
+  , ("a match on one line", "f : A\nf = match x of a ↦ b ; c ↦ d")
+  , ("operators of a namespace", spaced ^ "normal open N in a + b\nopen N\nnormal a + b")
+  , ("operators of a closed namespace", spaced ^ "normal a + b")
+  , ("operators after an inner open", spaced ^ "normal (open N in a) + b")
+  , ( "an order in a namespace"
+    , spaced ^ "postulate ◌*◌ : A\nleft ◌*◌ stronger than N.sums\nopen N\nnormal a * b + c"
+    )
+  , ("an order of a closed namespace", spaced ^ "postulate ◌*◌ : A\nleft ◌*◌ stronger than sums")
+  , ("a module in lower case", "open import cute.path")
+  , ("an import of a file", "import \"Path.ct\"")
+  , ("a namespace importing", "namespace N where\n  open import X")
+  , ("a namespace without where", "namespace N\n  f : A")
+  , ("two namespaces opened at once", "open N M")
+  , ("a level by name", "f : Type ℓ\nf = a")
+  , ("levels joined and raised", "f : Type (ℓ ⊔ (ℓ' + 1) ⊔ 2)\nf = a")
+  , ("a level to be found", "f : Type _\nf = a")
+  , ("no level", "f : Type\nf = a")
+  , ("a level raised by a level", "f : Type (ℓ + ℓ')\nf = a")
+  , ("a join of nothing", "f : Type (ℓ ⊔ )\nf = a")
+  , ("a data type at a level", "data D (A : Type ℓ) : Type (ℓ + 1) where\n  c : D A")
+  , ("emitting nothing", "emit\n  c without contracts to \"c\"")
+  , ("emitting nowhere", "emit f")
+  , ("emitting without a directory", "emit f\n  c without contracts")
+  , ("emitting to an unknown language", "emit f\n  rust without contracts to \"r\"")
+  , ("emitting for cbmc without a bound", "emit f\n  c with cbmc contracts to \"c\"")
+  , ("a box without a floor", "f : A\nf i <= box\n  i = 0 ↦ a")
+  , ("a box with two floors", "f : A\nf i <= box\n  i = 0 ↦ a\n  ___\n  a\n  b")
+  , ("a box with nothing beside its floor", "f : A\nf = box of ── a")
+  , ("a wall that is no face", "f : A\nf i <= box\n  a\n  ___\n  b")
+  , ("a box over two directions", "f : A\nf <= box i j\n  ___\n  a")
+  , ("a box without of", "f : A\nf = box i")
+  , ("lines of comp", "f : A\nf = comp (λ i → A) (λ j → [ ]) a")
+  ]
+
+undrawn : String
+undrawn =
+  "f i <= box\n  i = 0 ↦ refl\n  ___\n  i = 1 ↦ q ⁻¹\n  ─────────────────────────\n  p i\n\ng =\n  (box of\n     i = 0 ↦ "
+  ^ String.repeat 80 "a"
+  ^ "\n     ─\n     x)\nh = a ─ b ___\n"
+
+surface : Test
+surface = integration "surface" $ do
+  root <- getEnv "HEFF_TEST_ROOT"
+  setWorkingDir (Path.parse (fromMaybe "." root))
+  golden
+      "surface.txt"
+      (String.join "" (List.map (\(name, text) -> "\(name): \(outcome text)\n") cases))
+  golden "drawn.txt" (drawn undrawn)

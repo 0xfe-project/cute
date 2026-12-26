@@ -1,0 +1,82 @@
+module cute.syntax.sexp (Sexp(..), Bracket(..), parse)
+
+import cute.util.result
+import string as String
+
+data Bracket = Round | Square | Curly
+  deriving (Equality, Debug)
+
+data Sexp = Atom Int String | Text Int String | Nested Int Bracket (List Sexp)
+
+data Token
+  = Word Int String
+  | Quoted Int String
+  | Open Int Bracket
+  | Close Int Bracket
+
+isDelimiter : Int -> Bool
+isDelimiter b = b <= 32 || List.elem b [40, 41, 91, 93, 123, 125, 34, 59]
+
+wordEnd : String -> Int -> Int
+wordEnd s i =
+  if i >= String.length s || isDelimiter (String.byteAt i s) then i
+  else wordEnd s (i + 1)
+
+lineEnd : String -> Int -> Int
+lineEnd s i =
+  if i >= String.length s || String.byteAt i s == 10 then i
+  else lineEnd s (i + 1)
+
+quoteEnd : String -> Int -> Int
+quoteEnd s i =
+  if i >= String.length s || String.byteAt i s == 34 then i
+  else quoteEnd s (i + 1)
+
+tokens : String -> Int -> Int -> List Token -> List Token
+tokens s i row done = case String.byteAt i s of
+  (-1) -> List.reverse done
+  10 -> tokens s (i + 1) (row + 1) done
+  40 -> tokens s (i + 1) row (Open row Round :: done)
+  41 -> tokens s (i + 1) row (Close row Round :: done)
+  91 -> tokens s (i + 1) row (Open row Square :: done)
+  93 -> tokens s (i + 1) row (Close row Square :: done)
+  123 -> tokens s (i + 1) row (Open row Curly :: done)
+  125 -> tokens s (i + 1) row (Close row Curly :: done)
+  59 -> tokens s (lineEnd s i) row done
+  34 ->
+    let end = quoteEnd s (i + 1) in
+    tokens s (end + 1) row (Quoted row (String.slice (i + 1) end s) :: done)
+  b ->
+    if b <= 32
+    then tokens s (i + 1) row done
+    else let end = wordEnd s i in
+         tokens s end row (Word row (String.slice i end s) :: done)
+
+type Pending = { row : Int, bracket : Bracket, items : List Sexp }
+
+closed : Pending -> Sexp
+closed p = Nested p.row p.bracket (List.reverse p.items)
+
+build : List Token -> List Sexp -> List Pending -> Result (List Sexp)
+build [] top [] = pure (List.reverse top)
+build [] _ (p :: _) = refuse ("line \(p.row): a bracket never closed")
+build (t :: ts) top stack = case t of
+  Word row w -> place (Atom row w)
+  Quoted row w -> place (Text row w)
+  Open row b -> build ts top ({ row = row, bracket = b, items = [] } :: stack)
+  Close row b -> case stack of
+    [] -> refuse "line \(row): a bracket never opened"
+    p :: rest ->
+      if p.bracket == b
+      then case rest of
+        [] -> build ts (closed p :: top) []
+        q :: outer -> build ts top ({ q | items = closed p :: q.items } :: outer)
+      else refuse "line \(row): a bracket closed by another"
+  where
+  place : Sexp -> Result (List Sexp)
+  place x = case stack of
+    [] -> build ts (x :: top) []
+    p :: rest -> build ts top ({ p | items = x :: p.items } :: rest)
+
+parse : String -> Result (List Sexp)
+parse s = build (tokens s 0 1 []) [] []

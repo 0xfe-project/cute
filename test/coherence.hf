@@ -1,0 +1,61 @@
+module test.coherence
+
+import check
+import co
+import cute.kernel.value as Kernel
+import cute.project
+import std.ordmap as OrdMap
+import std.path as Path
+import std.process
+import string as String
+import test.commuting
+
+over : String -> (Report -> Kernel.Context -> List String) -> Test
+over name examine = integration name $ do
+  root <- getEnv "HEFF_TEST_ROOT"
+  setWorkingDir (Path.parse (fromMaybe "." root))
+  let path = "test/Soundness/\(name).ct"
+  loaded <- load [path]
+  case loaded of
+    Left why -> failure why
+    Right sources -> do
+      let r = elaborate sources
+      golden
+          "\(name).txt"
+          (String.join
+             ""
+             (List.map
+                (\l -> l ^ "\n")
+                (r.problems
+                 ++ r.notes
+                 ++ examine r (contextOf (stateOf r path).globals))))
+
+coherent : String -> Test
+coherent name =
+  over
+    name
+    (\_ ctx -> List.concatMap (incoherent ctx) (OrdMap.toList ctx.globals))
+
+coherence : Test
+coherence =
+  group
+    "substitution commutes with evaluation, and normal forms check"
+    [ coherent "Kan"
+    , coherent "Data"
+    , coherent "Stale"
+    , coherent "Courses"
+    , coherent "Hopf"
+    , coherent "Empty"
+    , coherent "Shift"
+    , coherent "Families"
+    , coherent "Universe"
+    , coherent "Never"
+    , coherent "Indexed"
+    , coherent "Moving"
+    ]
+
+pairs : Test
+pairs =
+  over
+    "Pairs"
+    (\_ ctx -> List.concatMap (facing ctx) (OrdMap.toList ctx.globals))

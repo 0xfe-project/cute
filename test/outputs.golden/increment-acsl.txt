@@ -1,0 +1,75 @@
+==== cute_contract.h
+#ifndef CUTE_CONTRACT_H
+#define CUTE_CONTRACT_H
+
+#include <limits.h>
+#include <stddef.h>
+#include <stdint.h>
+
+_Static_assert(CHAR_BIT == 8, "a byte of 8 bits");
+_Static_assert(sizeof(int) == 4, "an int of 32 bits");
+_Static_assert(sizeof(size_t) == 8, "a size_t of 64 bits");
+
+#ifdef CUTE_CBMC
+#define CUTE_GHOST(p) , p
+#define CUTE_REQUIRES(p) __CPROVER_requires(p)
+#define CUTE_ENSURES(p) __CPROVER_ensures(p)
+#define CUTE_ASSIGNS(...) __CPROVER_assigns(__VA_ARGS__)
+#define CUTE_INVARIANT(p) __CPROVER_loop_invariant(p)
+#define CUTE_DECREASES(e) __CPROVER_decreases(e)
+#else
+#define CUTE_GHOST(p)
+#define CUTE_REQUIRES(p)
+#define CUTE_ENSURES(p)
+#define CUTE_ASSIGNS(...)
+#define CUTE_INVARIANT(p)
+#define CUTE_DECREASES(e)
+#endif
+
+#endif
+
+==== increment.h
+/* increment: proven in cute */
+#ifndef CUTE_increment_H
+#define CUTE_increment_H
+
+#include "cute_contract.h"
+
+/*@
+    requires \valid(cells + (0 .. cells__length - 1)) && cells__length <= 9223372036854775807;
+    requires count == cells__length;
+    requires (\forall integer k__0; 0 <= k__0 < cells__length ==> (cells[k__0] < 9223372036854775807));
+    assigns cells[0 .. cells__length - 1];
+    ensures (\forall integer k__0; 0 <= k__0 < cells__length ==> (cells[k__0] == ((\let at__ = k__0; \at(cells[at__], Pre)) + 1)));
+*/
+uint64_t increment(uint64_t count, int64_t *cells, uint64_t cells__length);
+
+#endif
+
+==== increment.c
+/* increment: proven in cute */
+#include "increment.h"
+
+uint64_t increment(uint64_t count, int64_t *cells, uint64_t cells__length)
+{
+  (void)cells;
+  (void)cells__length;
+  (void)count;
+  uint64_t at = 0;
+  (void)at;
+  at = UINT64_C(0);
+  /*@
+      loop invariant 0 <= at;
+      loop invariant at <= cells__length;
+      loop invariant (\forall integer k__0; 0 <= k__0 < at ==> (cells[k__0] == ((\let at__ = k__0; \at(cells[at__], Pre)) + 1)));
+      loop invariant (\forall integer k__0; at <= k__0 < cells__length ==> (cells[k__0] == (\let at__ = k__0; \at(cells[at__], Pre))));
+      loop assigns at, cells[0 .. cells__length - 1];
+      loop variant (cells__length - at);
+  */
+  while (at < count)
+  {
+    cells[at] = (cells[at] + INT64_C(1));
+    at = (at + UINT64_C(1));
+  }
+  return at;
+}

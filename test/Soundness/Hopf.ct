@@ -1,0 +1,69 @@
+open import Cute.Path
+open import Cute.Equiv
+open import Cute.Data.Int
+open import Cute.HITs.Circle
+
+rotLoop : (x : S1) → x ≡ x
+rotLoop base = loop
+rotLoop (loop i) =
+  λ j →
+    box k of
+      i = 0 ↦ loop (j ∨ ~ k)
+      i = 1 ↦ loop (j ∧ k)
+      j = 0 ↦ loop (i ∨ ~ k)
+      j = 1 ↦ loop (i ∧ k)
+      ──────────────────────
+      base
+
+isPropIsContr {A : Type 0} : isProp (isContr A)
+isPropIsContr =
+  λ u v j →
+    (snd u (fst v) j
+     , λ y i →
+         box k of
+           i = 0 ↦ snd u (snd u (fst v) j) k
+           i = 1 ↦ snd u y k
+           j = 0 ↦ snd u (snd u y i) k
+           j = 1 ↦ snd u (snd v y i) k
+           ─────────────────────────────────
+           fst u)
+
+isPropIsEquiv {A B : Type 0} (f : A → B) : isProp (isEquiv f)
+isPropIsEquiv = λ p q i y → isPropIsContr (p y) (q y) i
+
+turn : Path (Equiv S1 S1) (idEquiv S1) (idEquiv S1)
+turn =
+  λ i →
+    ((λ x → rotLoop x i)
+     , isPropIsEquiv (λ x → rotLoop x i)
+         (transp (λ k → isEquiv (λ x → rotLoop x (i ∧ k))) (~ i) (snd (idEquiv S1)))
+         (transp (λ k → isEquiv (λ x → rotLoop x (i ∨ ~ k))) i (snd (idEquiv S1)))
+         i)
+
+data S2 : Type 0 where
+  pt : S2
+  surf : (i j : 𝕀) → S2 [ i = 0 ↦ pt | i = 1 ↦ pt | j = 0 ↦ pt | j = 1 ↦ pt ]
+
+Hopf : S2 → Type 0
+Hopf pt = S1
+Hopf (surf i j) =
+  Glue S1
+    [ i = 0 ↦ S1 , idEquiv S1
+    | i = 1 ↦ S1 , turn j
+    | j = 0 ↦ S1 , idEquiv S1
+    | j = 1 ↦ S1 , idEquiv S1 ]
+
+Omega2 : Type 0
+Omega2 = Path (pt ≡ pt) refl refl
+
+surface : Omega2
+surface = λ i j → surf i j
+
+degree (p : Omega2) : ℤ
+degree = winding (λ j → transp (λ i → Hopf (p i j)) 0 base)
+
+normal degree surface
+normal degree (surface ∙ surface)
+normal degree (surface ∙ surface ⁻¹)
+normal degree (λ i j → surf j i)
+normal degree (λ i j → surf (~ i) (~ j))

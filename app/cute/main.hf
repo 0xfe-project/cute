@@ -1,0 +1,176 @@
+module app.cute.main
+
+import co
+import cute.agda
+import cute.emit.configuration
+import cute.emit.output
+import cute.emit.plan
+import cute.kernel.value
+import cute.project
+import cute.syntax.rule
+import exception
+import std.cli
+import std.file as File
+import std.filesystem
+import std.io
+import std.path as Path
+import std.process
+import string as String
+
+data Asked
+  = Check (List String)
+  | Draw (List String)
+  | Emit String
+  | Agda String String
+
+commands : List (Command Asked)
+commands =
+  [ command
+    "check"
+    "check files of cute and those they import"
+    ((\paths -> (Check paths : Asked)) <$> some "FILE" (Files ".ct"))
+  , command
+    "fmt"
+    "draw the line above the floor of each box as wide as the box"
+    ((\paths -> (Draw paths : Asked)) <$> some "FILE" (Files ".ct"))
+  , command
+    "emit"
+    "write in heff or C what the emit statements of a file name"
+    ((\path -> (Emit path : Asked)) <$> arg "FILE" (Files ".ct"))
+  , command
+    "agda"
+    "write a file and all it uses as one module of Cubical Agda, to be checked there"
+    ((\from to -> (Agda from to : Asked))
+     <$> arg "FILE" (Files ".ct")
+     <*> arg "OUTPUT" (Files ".agda"))
+  ]
+
+failed : {e : HFunctor}
+       -> {{io : stdio <: e}}
+       -> {{sys : process <: e}}
+       -> String
+       -> Co e Unit
+failed why = do
+  printErr why
+  exit 1
+
+elaborated : {e : HFunctor}
+           -> {{disk : filesystem <: e}}
+           -> {{io : stdio <: e}}
+           -> {{sys : process <: e}}
+           -> List String
+           -> (Int -> Report -> Co e Unit)
+           -> Co e Unit
+elaborated paths k = do
+  loaded <- load paths
+  case loaded of
+    Left why -> failed why
+    Right sources -> do
+      let r = elaborate sources
+      for note in r.notes do
+        print note
+      for problem in r.problems do
+        printErr problem
+      if List.null r.problems then k (List.length sources) r else exit 1
+
+written : {e : HFunctor}
+        -> {{disk : filesystem <: e}}
+        -> {{ex : exception FileError <: e}}
+        -> List Written
+        -> Co e Unit
+written files = do
+  for f in files do
+    let path = Path.parse f.path
+    makeDirectory (Path.dirname path)
+    file <- File.open (access := Write { exists = Truncate }) path
+    File.writeString file f.contents
+    File.close file
+
+drawnIn : {e : HFunctor}
+        -> {{disk : filesystem <: e}}
+        -> {{io : stdio <: e}}
+        -> {{sys : process <: e}}
+        -> List String
+        -> Co e Unit
+drawnIn paths = do
+  for path in paths do
+    text <- contentsOf path
+    case text of
+      Left _ -> failed "\(path): cannot be read"
+      Right before ->
+        if drawn before == before then pure ()
+        else do
+          result <-
+            handle
+              (attempted FileError e)
+              (written [{ path = path, contents = drawn before }])
+          case result of
+            Left _ -> failed "\(path) cannot be written"
+            Right _ -> print "drew \(path)"
+
+emitFrom : {e : HFunctor}
+         -> {{disk : filesystem <: e}}
+         -> {{io : stdio <: e}}
+         -> {{sys : process <: e}}
+         -> String
+         -> Co e Unit
+emitFrom path = do
+  loaded <- load [path]
+  case loaded of
+    Left why -> failed why
+    Right sources -> case List.last sources of
+      Nothing -> failed "\(path): cannot be read"
+      Just asking -> case configurationOf asking of
+        Left why -> failed why
+        Right asked ->
+          elaborated [path] (\_ report -> case planned asked report of
+            Left why -> failed why
+            Right files -> do
+              result <- handle (attempted FileError e) (written files)
+              case result of
+                Left _ -> failed "the outputs cannot be written"
+                Right _ -> do
+                  for f in files do
+                    print "wrote \(f.path)")
+
+agdaFrom : {e : HFunctor}
+         -> {{disk : filesystem <: e}}
+         -> {{io : stdio <: e}}
+         -> {{sys : process <: e}}
+         -> String
+         -> String
+         -> Co e Unit
+agdaFrom from to =
+  elaborated [from] (\_ report -> case agdaOf
+      (moduleNamed to)
+      { emptyContext | globals = (stateOf report from).globals } of
+    Left why -> failed why
+    Right text -> do
+      result <-
+        handle
+          (attempted FileError e)
+          (written [{ path = to, contents = text }])
+      case result of
+        Left _ -> failed "\(to) cannot be written"
+        Right _ -> print "wrote \(to)")
+  where
+  moduleNamed : String -> String
+  moduleNamed path = case List.reverse (String.split "/" path) of
+    file :: _ -> case String.split "." file of
+      name :: _ -> name
+      [] -> file
+    [] -> path
+
+main : Co (stdio <+> process <+> filesystem) Unit
+main = do
+  argv <- args
+  case readLine "cute" commands argv of
+    Run (Check paths) ->
+      elaborated paths (\count _ -> print "\(count) files hold")
+    Run (Draw paths) -> drawnIn paths
+    Run (Emit path) -> emitFrom path
+    Run (Agda from to) -> agdaFrom from to
+    Out text -> write text
+    Fail text -> do
+      writeErr text
+      exit 2

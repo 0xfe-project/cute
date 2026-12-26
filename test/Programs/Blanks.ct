@@ -1,0 +1,42 @@
+open import Cute.Path
+open import Cute.Data.Nat
+
+open ℕ
+
+three (a b c : ℕ) : ℕ
+three = a + (b + b) + (c + c + c)
+
+-- an argument left out is the argument of the nearest brackets
+first : ℕ → ℕ
+first = (three ◌ 1 1)
+
+both : ℕ → ℕ → ℕ
+both = (three ◌ 0 ◌)
+
+sum-of-two : ℕ → ℕ → ℕ
+sum-of-two = (◌ + suc ◌)
+
+inner : (ℕ → ℕ) → ℕ
+inner = (◌ (three 1 0 0))
+
+along {a b : ℕ} (p : a ≡ b) (c : ℕ) : three a c 0 ≡ three b c 0
+along = ap (three ◌ c 0) p
+
+backward {A : Type 0} {a b : A} (p : a ≡ b) : b ≡ a
+backward = λ i → p (~ i)
+
+at-each-end {A : Type 0} {a b : A} (p : a ≡ b) : a ≡ b
+at-each-end = (p ◌)
+
+section : ℕ → ℕ
+section = (◌+ 1)
+
+normal first 4
+normal both 1 2
+normal sum-of-two 3 4
+normal inner (suc ◌)
+normal section 1
+
+too-many : ℕ → ℕ
+too-many = (three ◌ ◌ 0)
+

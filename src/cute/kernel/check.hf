@@ -1,0 +1,888 @@
+module cute.kernel.check
+  ( Scope
+  , Entry(..)
+  , topScope
+  , defining
+  , binding
+  , bindingDim
+  , underFace
+  , bindIndices
+  , bindArguments
+  , bindHypotheses
+  , openBranch
+  , partialType
+  , infer
+  , check
+  , universeOf
+  , admit
+  )
+
+import cute.kernel.conversion
+import cute.kernel.equivalence
+import cute.kernel.eval as Eval
+import cute.kernel.interval
+import cute.kernel.level
+import cute.kernel.syntax
+import cute.kernel.value
+import cute.util.result
+import std.ordmap as OrdMap
+
+data Entry = Element Value | Dimension
+
+type Scope = { ctx : Context, env : Environment, entries : List Entry }
+
+type Opened = { scope : Scope, general : Eliminator, goal : Value, boundary : Environment }
+
+topScope : Context -> Scope
+topScope ctx = { ctx = ctx, env = empty, entries = [] }
+
+defining : Scope -> Value -> Entry -> Scope
+defining s v e = { s | env = Eval.bind s.env v, entries = e :: s.entries }
+
+binding : Scope -> Value -> Scope
+binding s a = defining { s | ctx = extend s.ctx } (fresh s.ctx) (Element a)
+
+bindingDim : Scope -> Scope
+bindingDim s = defining { s | ctx = extend s.ctx } (VDim (freshDim s.ctx)) Dimension
+
+underFace : Scope -> Face -> Scope
+underFace s f = { s | ctx = under s.ctx f }
+
+onFace : Scope -> Face -> (Scope -> Result Unit) -> Result Unit
+onFace s f k = case restrictFace s.ctx.faces f of
+  Nothing -> pure ()
+  Just g -> k (underFace s g)
+
+evaluate : Scope -> Term -> Value
+evaluate s = Eval.eval s.ctx s.env
+
+evaluateDim : Scope -> Term -> Interval
+evaluateDim s = Eval.evalDim s.ctx s.env
+
+lineIn : Scope -> Term -> Line
+lineIn s = Eval.line s.env
+
+entryAt : Int -> List Entry -> Result Entry
+entryAt _ [] = refuse "a variable out of scope"
+entryAt i (e :: es) = if i == 0 then pure e else entryAt (i - 1) es
+
+globalNamed : Context -> String -> Result Global
+globalNamed ctx x = case OrdMap.lookup x ctx.globals of
+  Just g -> pure g
+  Nothing -> refuse ("no definition named " ^ x)
+
+inductiveNamed : Context -> String -> Result Inductive
+inductiveNamed ctx x = do
+  g <- globalNamed ctx x
+  case g of
+    Family d -> pure d
+    _ -> refuse (x ^ " is no inductive type")
+
+numericNamed : Context -> String -> Result Inductive
+numericNamed ctx x = do
+  g <- globalNamed ctx x
+  case g of
+    Family d -> do
+      require (d.levels == 0 && d.level == fixed 0 && isNumeric d) (x ^ " has no numerals")
+      pure d
+    _ -> refuse (x ^ " has no numerals")
+
+constructorIn : Inductive -> String -> Result Constructor
+constructorIn d c = case constructorOf c d of
+  Just k -> pure k
+  Nothing -> refuse (d.name ^ " has no constructor " ^ c)
+
+checkDim : Scope -> Term -> Result Unit
+checkDim s t = case t of
+  DimZero -> pure ()
+  DimOne -> pure ()
+  DimMeet a b -> do
+    checkDim s a
+    checkDim s b
+  DimJoin a b -> do
+    checkDim s a
+    checkDim s b
+  DimNegate a -> checkDim s a
+  Var i -> do
+    e <- entryAt i s.entries
+    case e of
+      Dimension -> pure ()
+      Element _ -> refuse "an element where a dimension is wanted"
+  _ -> refuse "not a dimension"
+
+partialType : Level -> Value -> Value
+partialType l a =
+  VSigma
+    (explicit "T")
+    (VUniv l)
+    (\s c t ->
+       Eval.call
+         c
+         (Eval.call c (Eval.eval c empty equivalenceType) t)
+         (Eval.act c s a))
+
+wanted : {a : Type} -> Context -> Value -> String -> Result a
+wanted ctx v what = refuse (what ^ " where " ^ former ctx v ^ " is wanted")
+  where
+  former : Context -> Value -> String
+  former c w = case Eval.whnf c w of
+    VUniv _ -> "a type"
+    VPi _ _ _ -> "a function"
+    VSigma _ _ _ -> "a pair"
+    VPathP _ _ _ _ -> "a path"
+    VGlue _ _ _ -> "an element of a glue type"
+    VHComp _ _ _ -> "an element of a composition of types"
+    VData x _ _ -> "an element of " ^ x
+    _ -> "an element of a neutral type"
+
+compatible : {a : Type}
+           -> Scope
+           -> (Scope -> a -> a -> Bool)
+           -> System a
+           -> Result Unit
+compatible _ _ [] = pure ()
+compatible s same ((f, x) :: rest) = do
+  each
+      (\(g, y) -> onFace s (mergeFaces f g) (\t -> agree t y))
+      (List.keepIf (\(g, _) -> consistent (mergeFaces f g)) rest)
+  compatible s same rest
+  where
+  agree : Scope -> a -> Result Unit
+  agree t y = require (same t x y) "the sides of a system disagree where they meet"
+
+sameLines : Scope -> Line -> Line -> Bool
+sameLines s a b =
+  let c = extend s.ctx in
+  convert c (Eval.at a c (freshDim s.ctx)) (Eval.at b c (freshDim s.ctx))
+
+sameHere : Scope -> Value -> Value -> Bool
+sameHere s = convert s.ctx
+
+inScope : Scope -> Level -> Result Unit
+inScope s l = do
+  require
+      (leastOf l >= 0 && List.all (\k -> k >= 0) (offsetsIn l))
+      "a negative universe"
+  require
+      (List.all
+         (\v -> if v < 0 then s.ctx.volatile else v < s.ctx.universes)
+         (variablesIn l))
+      "a level out of scope"
+
+escapes : Scope -> Int -> Term -> Bool
+escapes s bound =
+  occurs
+    { variable = \k i -> i < 0 || i >= k + List.length s.entries + bound
+    , name = \x _ -> unknown x
+    , numeral = unknown
+    , eliminated = unknown
+    , level = \l -> inScope s l /= Right ()
+    , unsolved = True
+    }
+    0
+  where
+  unknown : String -> Bool
+  unknown x = not (OrdMap.member x s.ctx.globals)
+
+atLevels : Scope -> String -> Int -> List Level -> Result Unit
+atLevels s x count ls = do
+  require
+      (List.length ls == count)
+      (x ^ " at the wrong number of levels")
+  each (inScope s) ls
+
+mutual
+  universeOf : Scope -> Term -> Result Level
+  universeOf s t = do
+    ty <- infer s t
+    case Eval.whnf s.ctx ty of
+      VUniv l -> pure l
+      _ -> refuse "not a type"
+
+  infer : Scope -> Term -> Result Value
+  infer s t = case t of
+    Var i -> do
+      e <- entryAt i s.entries
+      case e of
+        Element a -> pure a
+        Dimension -> refuse "a dimension where an element is wanted"
+    Const x k -> do
+      g <- globalNamed s.ctx x
+      let at : Term -> Value = Eval.eval s.ctx { values = [], levels = k }
+      case g of
+        Defined _ count ty _ _ -> do
+          atLevels s x count k
+          pure (at ty)
+        Assumed count ty -> do
+          atLevels s x count k
+          pure (at ty)
+        Family _ -> refuse (x ^ " is an inductive type, not a definition")
+    Meta _ -> refuse "an unsolved metavariable"
+    Univ l -> do
+      inScope s l
+      pure (VUniv (raised 1 l))
+    Numeral x n -> do
+      _ <- numericNamed s.ctx x
+      require (n >= 0) "a negative numeral"
+      pure (VData x [] [])
+    Pi _ a b -> inferFormer s a b
+    Sigma _ a b -> inferFormer s a b
+    App i f u -> do
+      ty <- infer s f
+      case Eval.whnf s.ctx ty of
+        VPi _ a b -> do
+          check s u a
+          pure (b [] s.ctx (evaluate s u))
+        _ -> refuse "applying what is not a function"
+    Fst u -> do
+      ty <- infer s u
+      case Eval.whnf s.ctx ty of
+        VSigma _ a _ -> pure a
+        _ -> refuse "projecting from what is not a pair"
+    Snd u -> do
+      ty <- infer s u
+      case Eval.whnf s.ctx ty of
+        VSigma _ _ b -> pure (b [] s.ctx (Eval.first s.ctx (evaluate s u)))
+        _ -> refuse "projecting from what is not a pair"
+    PathP _ a u v -> do
+      l <- universeOf (bindingDim s) a
+      check s u (Eval.at (lineIn s a) s.ctx zero)
+      check s v (Eval.at (lineIn s a) s.ctx one)
+      pure (VUniv l)
+    PApp p u v r -> do
+      ty <- infer s p
+      checkDim s r
+      case Eval.whnf s.ctx ty of
+        VPathP _ a l m -> do
+          check s u (a [] s.ctx zero)
+          check s v (a [] s.ctx one)
+          require
+              (convert s.ctx (evaluate s u) l)
+              "a path applied with another left end"
+          require
+              (convert s.ctx (evaluate s v) m)
+              "a path applied with another right end"
+          pure (a [] s.ctx (evaluateDim s r))
+        _ -> refuse "applying what is not a path"
+    Transp _ a r u -> do
+      l <- universeOf (bindingDim s) a
+      checkDim s r
+      each
+          (\f ->
+             onFace
+               s
+               f
+               (\t ->
+                  require
+                    (sameLines
+                       t
+                       (lineIn t a)
+                       (\_ c _ -> Eval.at (lineIn t a) c zero))
+                    "transport along a line that varies where it is to stay"))
+          (solutions (evaluateDim s r))
+      check s u (Eval.at (lineIn s a) s.ctx zero)
+      pure (Eval.at (lineIn s a) s.ctx one)
+    HComp _ a bs u -> do
+      l <- universeOf s a
+      let ty = evaluate s a
+      check s u ty
+      let base = evaluate s u
+      checkSystem
+          s
+          1
+          bs (\r w -> do
+            check (bindingDim r) w ty
+            require
+                (convert r.ctx (Eval.at (lineIn r w) r.ctx zero) base)
+                "a side of a composition that does not start at its base")
+      compatible s sameLines (Eval.evalSides s.ctx s.env bs)
+      pure ty
+    Glue l a bs -> do
+      inScope s l
+      base <- universeOf s a
+      require (fitsIn base l) "a glue type in a universe below its base"
+      let ty = partialType l (evaluate s a)
+      checkSystem s 0 bs (\r w -> check r w ty)
+      compatible s sameHere (Eval.evalPieces s.ctx s.env bs)
+      pure (VUniv l)
+    GlueElement a bs u -> do
+      l <- universeOf s a
+      let ty = evaluate s a
+      let glue = Eval.glueForm s.ctx ty
+      case glue of
+        VGlue _ b es -> do
+          check s u b
+          let base = evaluate s u
+          checkSystem
+              s
+              0
+              bs (\r w -> do
+                check r w ty
+                require
+                    (convert r.ctx (Eval.unglue r.ctx glue (evaluate r w)) base)
+                    "a side of a glue element that is not over its base")
+          let sides = Eval.evalPieces s.ctx s.env bs
+          require
+              (sameSystem s.ctx (\_ _ _ -> True) (faceOnly es) (faceOnly sides))
+              "a glue element on other faces than its type"
+          compatible s sameHere sides
+          pure ty
+        _ -> refuse "a glue element of what is not a glue type"
+    Unglue (Glue l b bs) u -> do
+      _ <- universeOf s (Glue l b bs)
+      check s u (evaluate s (Glue l b bs))
+      pure (evaluate s b)
+    Unglue (HComp x a bs b) u -> do
+      _ <- universeOf s (HComp x a bs b)
+      check s u (evaluate s (HComp x a bs b))
+      pure (evaluate s b)
+    Unglue _ _ -> refuse "unglueing at a type not written as a glue type"
+    Data x k ps -> do
+      d <- inductiveNamed s.ctx x
+      atLevels s x d.levels k
+      vs <-
+        checkTelescope
+          s
+          { values = [], levels = k }
+          (List.map snd d.parameters)
+          ps
+      pure (VUniv (Eval.levelIn { values = [], levels = k } d.level))
+    Con x k c ps args dims -> do
+      d <- inductiveNamed s.ctx x
+      con <- constructorIn d c
+      atLevels s x d.levels k
+      env <-
+        checkTelescope
+          s
+          { values = [], levels = k }
+          (List.map snd d.parameters)
+          ps
+      _ <-
+        checkTelescope
+          s
+          env
+          (List.map (\(a : Argument) -> a.typ) con.arguments)
+          args
+      require
+          (List.length dims == List.length con.dimensions)
+          (c ^ " at the wrong number of dimensions")
+      each (checkDim s) dims
+      pure (VData x k (Eval.delayedAll s.ctx s.env ps))
+    Elim x k ps m b bs u -> do
+      d <- inductiveNamed s.ctx x
+      atLevels s x d.levels k
+      _ <-
+        checkTelescope
+          s
+          { values = [], levels = k }
+          (List.map snd d.parameters)
+          ps
+      let family : Value = VData x k (Eval.delayedAll s.ctx s.env ps)
+      require
+          (List.length m == d.indices + 1 || List.length m == 1)
+          "a motive over the wrong number of indices"
+      let e : Eliminator = Eval.eliminatorOf s.ctx s.env x k ps m b bs
+      let (inner, general) = bindIndices s d e
+      _ <- universeOf (binding inner (VData x k general.parameters)) b
+      checkBranches s d e d.constructors bs
+      check s u family
+      pure (Eval.motiveAt s.ctx e (evaluate s u))
+    Let _ a u b -> do
+      inner <- checkLet s a u
+      infer inner b
+    Lam _ _ -> refuse "a function whose type is not known"
+    Tuple _ _ -> refuse "a pair whose type is not known"
+    PLam _ _ -> refuse "a path whose type is not known"
+    _ -> refuse "a dimension where an element is wanted"
+
+  faceOnly : System Value -> System Unit
+  faceOnly es = mapSystem (\_ -> ()) es
+
+  checkLet : Scope -> Term -> Term -> Result Scope
+  checkLet s a u = do
+    _ <- universeOf s a
+    let ty = evaluate s a
+    check s u ty
+    pure (defining s (Eval.delayed s.ctx s.env u) (Element ty))
+
+  inferFormer : Scope -> Term -> Term -> Result Value
+  inferFormer s a b = do
+    l <- universeOf s a
+    k <- universeOf (binding s (evaluate s a)) b
+    pure (VUniv (highest l k))
+
+  checkSystem : Scope
+              -> Int
+              -> List (Term, Term)
+              -> (Scope -> Term -> Result Unit)
+              -> Result Unit
+  checkSystem s bound bs side =
+    each
+      (\(r, w) -> do
+       checkDim s r
+       require
+           (not (escapes s bound w))
+           "a side that mentions what is not in scope"
+       each (\f -> onFace s f (\t -> side t w)) (solutions (evaluateDim s r)))
+      bs
+
+  checkTelescope : Scope
+                 -> Environment
+                 -> List Term
+                 -> List Term
+                 -> Result Environment
+  checkTelescope _ env [] [] = pure env
+  checkTelescope s env (a :: rest) (u :: us) = do
+    check s u (Eval.eval s.ctx env a)
+    checkTelescope s (Eval.bind env (Eval.delayed s.ctx s.env u)) rest us
+  checkTelescope _ _ _ _ = refuse "the wrong number of arguments"
+
+  check : Scope -> Term -> Value -> Result Unit
+  check s t ty = case t of
+    Lam _ b -> case Eval.whnf s.ctx ty of
+      VPi _ a cod -> check (binding s a) b (cod [] (extend s.ctx) (fresh s.ctx))
+      other -> wanted s.ctx other "a function"
+    Tuple u v -> case Eval.whnf s.ctx ty of
+      VSigma _ a b -> do
+        check s u a
+        check s v (b [] s.ctx (evaluate s u))
+      other -> wanted s.ctx other "a pair"
+    PLam _ b -> case Eval.whnf s.ctx ty of
+      VPathP _ a u v -> do
+        check (bindingDim s) b (a [] (extend s.ctx) (freshDim s.ctx))
+        require
+            (convert s.ctx (Eval.at (lineIn s b) s.ctx zero) u)
+            "a path that does not start where it is to"
+        require
+            (convert s.ctx (Eval.at (lineIn s b) s.ctx one) v)
+            "a path that does not end where it is to"
+      other -> wanted s.ctx other "a path"
+    Let _ a u b -> do
+      inner <- checkLet s a u
+      check inner b ty
+    _ -> do
+      got <- infer s t
+      if convert s.ctx got ty then pure ()
+      else case (Eval.whnf s.ctx got, Eval.whnf s.ctx ty) of
+        (VUniv _, VUniv _) -> refuse "a type of another universe than wanted"
+        _ -> wanted s.ctx ty "an element of another type"
+
+  bindIndices : Scope -> Inductive -> Eliminator -> (Scope, Eliminator)
+  bindIndices s d e =
+    let uniform = List.length d.parameters - (List.length e.motiveNames - 1) in
+    go
+      s
+      (List.map snd (List.drop uniform d.parameters))
+      (List.take uniform e.parameters)
+    where
+    go : Scope -> List Term -> List Value -> (Scope, Eliminator)
+    go r [] ps = (r, { e | parameters = ps })
+    go r (a :: rest) ps =
+      let env : Environment = { values = List.reverse ps, levels = e.levels } in
+      go
+        (binding r (Eval.eval r.ctx env a))
+        rest
+        (ps ++ [fresh r.ctx])
+
+  checkBranches : Scope
+                -> Inductive
+                -> Eliminator
+                -> List Constructor
+                -> List (String, List String, Term)
+                -> Result Unit
+  checkBranches _ _ _ [] [] = pure ()
+  checkBranches s d e (c :: cs) ((x, names, b) :: bs) = do
+    require
+        (c.name == x)
+        ("a branch for " ^ x ^ " where one for " ^ c.name ^ " is wanted")
+    within ("the branch for " ^ x) (checkBranch s d e c names b)
+    checkBranches s d e cs bs
+  checkBranches _ _ _ _ _ = refuse "a branch missing or too many"
+
+  openBranch : Scope -> Inductive -> Eliminator -> Constructor -> Opened
+  openBranch s d given c =
+    let (indexed, e) = bindIndices s d given in
+    let (inner, args) =
+      bindArguments
+        indexed
+        { values = List.reverse e.parameters, levels = e.levels }
+        (Eval.argumentsFor s.ctx e c.name)
+        []
+    in
+    let (known, hyps) = bindHypotheses inner e (List.zip (Eval.argumentsFor s.ctx e c.name) args) in
+    let whole = List.foldl (\(r : Scope) _ -> bindingDim r) known c.dimensions in
+    let values = List.map (\(_, v) -> v) args in
+    let dims : List Interval =
+      List.generate
+        (List.length c.dimensions)
+        (\n -> dimension (known.ctx.level + n))
+    in
+    { scope = whole
+    , general = { e | hypotheses = hyps }
+    , goal =
+        Eval.motiveAt
+          whole.ctx
+          e
+          (VCon e.family e.levels c.name e.parameters values dims)
+    , boundary = Eval.boundaryEnvironment e.levels e.parameters values dims
+    }
+
+  checkBranch : Scope
+              -> Inductive
+              -> Eliminator
+              -> Constructor
+              -> List String
+              -> Term
+              -> Result Unit
+  checkBranch s d given c names b = do
+    let opened = openBranch s d given c
+    let whole = opened.scope
+    require
+        (List.length names
+         == List.length whole.entries - List.length s.entries)
+        "the wrong number of names"
+    check whole b opened.goal
+    each
+        (\(r, w) ->
+           each
+             (\f ->
+                onFace
+                  whole
+                  f
+                  (\t ->
+                     require
+                       (convert
+                          t.ctx
+                          (evaluate t b)
+                          (Eval.eliminate
+                             t.ctx
+                             opened.general
+                             (Eval.eval t.ctx opened.boundary w)))
+                       "it does not meet the boundary of its constructor"))
+             (solutions (Eval.evalDim whole.ctx opened.boundary r)))
+        c.boundary
+
+  bindArguments : Scope
+                -> Environment
+                -> List Argument
+                -> List (Value, Value)
+                -> (Scope, List (Value, Value))
+  bindArguments s _ [] done = (s, List.reverse done)
+  bindArguments s env (a :: rest) done =
+    let ty = Eval.eval s.ctx env a.typ in
+    let v = fresh s.ctx in
+    bindArguments (binding s ty) (Eval.bind env v) rest ((ty, v) :: done)
+
+  bindHypotheses : Scope
+                 -> Eliminator
+                 -> List (Argument, (Value, Value))
+                 -> (Scope, List (Int, Shape, Value, Value))
+  bindHypotheses s e [] = (s, e.hypotheses)
+  bindHypotheses s e ((a, (ty, v)) :: rest) = case a.shape of
+    NonRecursive -> bindHypotheses s e rest
+    shape ->
+      let h = fresh s.ctx in
+      bindHypotheses
+        (binding s (hypothesisType s.ctx e shape ty v))
+        { e | hypotheses = (variableLevel v, shape, ty, h) :: e.hypotheses }
+        rest
+
+  variableLevel : Value -> Int
+  variableLevel v = case v of
+    VNeutral (NVar l) _ -> l
+    _ -> abandonWith "cute.kernel.check: not a variable"
+
+  hypothesisType : Context -> Eliminator -> Shape -> Value -> Value -> Value
+  hypothesisType ctx e shape ty v = case shape of
+    NonRecursive -> ty
+    Recursive -> Eval.motiveAt ctx (Eval.eliminatorAt ctx e ty) v
+    RecursivePi t -> case Eval.whnf ctx ty of
+      VPi x a b ->
+        VPi
+          x
+          a
+          (\s c w ->
+             hypothesisType
+               c
+               (Eval.actEliminator c s e)
+               t
+               (b s c w)
+               (Eval.apply c x.icit (Eval.act c s v) w))
+      other -> other
+    RecursivePath t -> case Eval.whnf ctx ty of
+      VPathP x a l r ->
+        VPathP
+          x
+          (Eval.lineBy
+             ctx
+             (\c j ->
+                hypothesisType
+                  c
+                  e
+                  t
+                  (Eval.at a c j)
+                  (Eval.pathApply c v l r j)))
+          (Eval.inductionHypothesis ctx e t (Eval.at a ctx zero) l)
+          (Eval.inductionHypothesis ctx e t (Eval.at a ctx one) r)
+      other -> other
+
+uniformIn : String -> Int -> Int -> Term -> Int
+uniformIn x count k t = case t of
+  Data y _ ps -> if y == x then agreeing ps 0 else count
+  Pi _ _ b -> uniformIn x count (k + 1) b
+  PathP _ a _ _ -> uniformIn x count (k + 1) a
+  _ -> count
+  where
+  agreeing : List Term -> Int -> Int
+  agreeing [] n = n
+  agreeing (p :: ps) n = case p of
+    Var i -> if i == k + count - 1 - n then agreeing ps (n + 1) else n
+    _ -> n
+
+uniformParameters : Inductive -> Int
+uniformParameters d =
+  let count = List.length d.parameters in
+  let inConstructor : Constructor -> List Int = \c ->
+      List.map
+        (\(n, a) -> uniformIn d.name count n a.typ)
+        (List.indexed c.arguments)
+  in
+  List.foldl min count (List.concatMap inConstructor d.constructors)
+
+shapeOf : Inductive -> Term -> Result Shape
+shapeOf d t =
+  let x = d.name in
+  if not (mentionsName x t) then pure NonRecursive
+  else case t of
+    Data y s ps -> do
+      require
+          (y == x && s == identity d.levels && not (List.any (mentionsName x) ps))
+          (x ^ " inside its own parameters in its own constructor")
+      pure Recursive
+    Pi _ a b -> do
+      require
+          (not (mentionsName x a))
+          (x ^ " to the left of an arrow in its own constructor")
+      r <- shapeOf d b
+      pure (RecursivePi r)
+    PathP _ a _ _ -> do
+      r <- shapeOf d a
+      require
+          (r /= NonRecursive)
+          (x ^ " only in the ends of a path in its own constructor")
+      pure (RecursivePath r)
+    _ ->
+      refuse
+        (x ^ " in a place of its own constructor that is not strictly positive")
+
+checkParameters : Scope -> List (Binder, Term) -> Result Scope
+checkParameters s [] = pure s
+checkParameters s ((_, a) :: rest) = do
+  _ <- universeOf s a
+  checkParameters (binding s (evaluate s a)) rest
+
+withGlobal : Context -> String -> Global -> Context
+withGlobal ctx x g = { ctx | globals = OrdMap.insert x g ctx.globals }
+
+checkArguments : Scope
+               -> Inductive
+               -> Int
+               -> List Argument
+               -> Result (Scope, List Argument)
+checkArguments s _ _ [] = pure (s, [])
+checkArguments s d n (a :: rest) = do
+  l <- universeOf s a.typ
+  require
+      (fitsIn l d.level)
+      (a.binder.name ^ " is too large for the universe of " ^ d.name)
+  require
+      (not (eliminatesOrInstantiates d a.typ))
+      (d.name ^ " eliminated, counted or at other levels in its own declaration")
+  shape <- shapeOf d a.typ
+  let kept : Argument = { a | shape = shape, dependent = mentionsBelow n a.typ }
+  (inner, others) <- checkArguments (binding s (evaluate s a.typ)) d (n + 1) rest
+  pure (inner, kept :: others)
+
+checkConstructor : Scope -> Inductive -> Constructor -> Result Constructor
+checkConstructor s d c = within ("the constructor " ^ c.name) do
+  (inner, args) <- checkArguments s d 0 c.arguments
+  let whole = List.foldl (\(r : Scope) _ -> bindingDim r) inner c.dimensions
+  require
+      (not (List.null c.dimensions && not (List.null c.boundary)))
+      "a boundary but no dimensions"
+  require
+      (List.all (\(_, w) -> not (eliminatesOrInstantiates d w)) c.boundary)
+      (d.name ^ " eliminated, counted or at other levels in its own declaration")
+  let family : Value = VData d.name (identity d.levels) (List.reverse s.env.values)
+  checkSystem whole 0 c.boundary (\r w -> check r w family)
+  compatible whole sameHere (Eval.evalPieces whole.ctx whole.env c.boundary)
+  pure { c | arguments = args }
+
+checkConstructors : Context
+                  -> Inductive
+                  -> List Constructor
+                  -> List Constructor
+                  -> Result Inductive
+checkConstructors ctx d [] done = pure { d | constructors = done }
+checkConstructors ctx d (c :: rest) done = do
+  require
+      (List.all (\(k : Constructor) -> k.name /= c.name) done)
+      ("two constructors " ^ c.name)
+  let soFar : Inductive = { d | constructors = done }
+  s <-
+    checkParameters
+      (topScope
+         (withGlobal { ctx | universes = d.levels } d.name (Family soFar)))
+      d.parameters
+  kept <- checkConstructor s d c
+  checkConstructors ctx d rest (done ++ [kept])
+
+equations : Context
+          -> Inductive
+          -> (List Value -> Maybe Value)
+          -> Primitive
+          -> (List Value -> Value)
+          -> Result Unit
+equations ctx d named p f =
+  let v : Int -> Value = \n -> VNeutral (NVar (ctx.level + n)) Rigid in
+  let zeroth : Value = VNumeral d.name 0 in
+  let next : Value -> Value = \w -> VCon d.name [] (successorOf d.constructors) [] [w] [] in
+  let inner = { ctx | level = ctx.level + arity p } in
+  let holds : String -> Value -> Value -> Result Unit = \what a b ->
+      require (convert inner a b) ("not so accelerated: " ^ what)
+  in
+  let k = v 0 in
+  let m = v 1 in
+  let n = v 2 in
+  let j = v 3 in
+  case p of
+  Adds -> do
+    holds "at zero" (f [zeroth, m]) m
+    holds "at a successor" (f [next k, m]) (next (f [k, m]))
+  Multiplies -> do
+    holds "at zero" (f [zeroth, m]) zeroth
+    case named [m, f [k, m]] of
+      Just sum -> holds "at a successor" (f [next k, m]) sum
+      Nothing -> refuse "a multiplication before any addition"
+  Subtracts -> do
+    holds "zero from zero" (f [zeroth, zeroth]) zeroth
+    holds "zero from a successor" (f [next k, zeroth]) (next k)
+    holds "from zero" (f [zeroth, next m]) zeroth
+    holds "of successors" (f [next k, next m]) (f [k, m])
+  Compares -> do
+    holds "at zero" (f [zeroth, m]) (f [zeroth, zeroth])
+    holds
+        "of a successor to zero"
+        (f [next k, zeroth])
+        (f [next zeroth, zeroth])
+    holds "of successors" (f [next k, next m]) (f [k, m])
+  Matches -> do
+    holds
+        "of zero to a successor"
+        (f [zeroth, next m])
+        (f [next zeroth, zeroth])
+    holds
+        "of a successor to zero"
+        (f [next k, zeroth])
+        (f [next zeroth, zeroth])
+    holds "of successors" (f [next k, next m]) (f [k, m])
+  Divides -> do
+    holds "at the end" (f [k, m, zeroth, j]) k
+    holds "at a step" (f [k, m, next n, zeroth]) (f [next k, m, n, m])
+    holds "between steps" (f [k, m, next n, next j]) (f [k, m, n, j])
+  Remains -> do
+    holds "at the end" (f [k, m, zeroth, j]) k
+    holds "at a step" (f [k, m, next n, zeroth]) (f [zeroth, m, n, m])
+    holds "between steps" (f [k, m, next n, next j]) (f [next k, m, n, j])
+  where
+  successorOf : List Constructor -> String
+  successorOf cs = case cs of
+    [_, s] -> s.name
+    _ -> abandonWith "cute.kernel.check: no successor"
+
+accelerate : Context -> String -> Primitive -> Result Context
+accelerate ctx x p = do
+  g <- globalNamed ctx x
+  case g of
+    Defined Nothing 0 a u v -> do
+      (d, result) <- domains ctx (arity p) (Eval.eval ctx empty a) Nothing
+      case result of
+        VData y _ [] -> require (y == d.name || truthful) (x ^ " has another result")
+        _ -> refuse (x ^ " has a result that is no plain data type")
+      let f = Eval.eval ctx empty (Const x [])
+      equations ctx d (addition d.name) p (Eval.applyAll ctx f)
+      pure (withGlobal ctx x (Defined (Just p) 0 a u ~(force v)))
+    _ -> refuse (x ^ " is no definition to accelerate")
+  where
+  truthful : Bool
+  truthful = p == Compares || p == Matches
+  domains : Context
+          -> Int
+          -> Value
+          -> Maybe Inductive
+          -> Result (Inductive, Value)
+  domains c n ty known = case (known, n) of
+    (Just d, 0) -> pure (d, Eval.whnf c ty)
+    _ -> case Eval.whnf c ty of
+      VPi _ a b -> case Eval.whnf c a of
+        VData y _ [] -> do
+          d <- numericNamed c y
+          case known of
+            Just e -> require (e.name == d.name) "arguments of two types"
+            Nothing -> pure ()
+          domains
+              (extend c)
+              (n - 1)
+              (Eval.instantiate b (extend c) (fresh c))
+              (Just d)
+        _ -> refuse "an argument that is no numeral"
+      _ -> refuse "too few arguments"
+  addition : String -> List Value -> Maybe Value
+  addition d vs = case List.find adds (OrdMap.toList ctx.globals) of
+    Just (y, _) -> Just (Eval.applyAll ctx (Eval.eval ctx empty (Const y [])) vs)
+    Nothing -> Nothing
+    where
+    adds : (String, Global) -> Bool
+    adds (_, g) = case g of
+      Defined (Just Adds) _ (Pi _ (Data y _ _) _) _ _ -> y == d
+      _ -> False
+
+admit : Context -> Declaration -> Result Context
+admit ctx d = do
+  let x = declarationName d
+  require
+      (not (OrdMap.member x ctx.globals) || refines d)
+      (x ^ " is defined twice")
+  within x (admitted ctx d)
+  where
+  refines : Declaration -> Bool
+  refines (Accelerated _ _) = True
+  refines _ = False
+  admitted : Context -> Declaration -> Result Context
+  admitted c (Definition x count a u) = do
+    let s = topScope { c | universes = count }
+    _ <- universeOf s a
+    check s u (Eval.eval s.ctx empty a)
+    pure
+        (withGlobal
+           c
+           x
+           (Defined Nothing count a u ~(Eval.eval c empty u)))
+  admitted c (Postulate x count a) = do
+    _ <- universeOf (topScope { c | universes = count }) a
+    pure (withGlobal c x (Assumed count a))
+  admitted c (Accelerated y p) = accelerate c y p
+  admitted c (Declared i) = do
+    let s = topScope { c | universes = i.levels }
+    inScope s i.level
+    _ <- checkParameters s i.parameters
+    let whole : Inductive =
+      { i
+      | higher =
+          List.any
+            (\(k : Constructor) -> not (List.null k.dimensions))
+            i.constructors
+      , indices = List.length i.parameters - uniformParameters i
+      }
+    checked <- checkConstructors c whole i.constructors []
+    pure (withGlobal c i.name (Family checked))

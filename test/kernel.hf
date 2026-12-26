@@ -1,0 +1,50 @@
+module test.kernel
+
+import check
+import cute.kernel.equivalence
+import cute.kernel.level
+import cute.kernel.syntax
+import test.terms
+
+kernel : Test
+kernel =
+  group
+    "kernel"
+    [ unit "the prelude" $ accepted [] `assertEqual` "accepted"
+    , unit "loop is a path"
+      $ accepted
+          [Definition "l" 0 constantLoop (PLam "i" (con "S1" "loop" [] [Var 0]))]
+        `assertEqual` "accepted"
+    , unit "refl is not at another end"
+      $ accepted [Definition "bad" 0 (path bool true false) (PLam "i" true)]
+        `assertEqual` "bad: a path that does not end where it is to"
+    , unit "transport along ua idEquiv"
+      $ equalIn
+          (Transp
+             "i"
+             (PApp
+                (app
+                   (app (app (Const "ua" [fixed 0]) bool) bool)
+                   (app (Const "idEquiv" [fixed 0]) bool))
+                bool
+                bool
+                (Var 0))
+             DimZero
+             true)
+          true
+        `assertEqual` "equal"
+    , unit "type in type is refused"
+      $ accepted [Definition "bad" 0 u0 u0]
+        `assertEqual` "bad: a type of another universe than wanted"
+    , unit "a negative type is refused"
+      $ (accepted
+           [ Declared
+             { name = "D"
+             , parameters = []
+             , level = fixed 0
+             , higher = False
+             , constructors = [plain "mk" [argument (pi (Data "D" [] []) (Data "Nat" [] []))]]
+             }
+           ])
+        `assertEqual` "D: the constructor mk: D to the left of an arrow in its own constructor"
+    ]

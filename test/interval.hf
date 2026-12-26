@@ -1,0 +1,37 @@
+module test.interval
+
+import check
+import cute.kernel.interval
+
+i, j : Interval
+i = dimension 0
+j = dimension 1
+
+same : Interval -> Interval -> Bool
+same = sameInterval
+
+laws : Test
+laws =
+  group
+    "interval"
+    [ unit "de morgan"
+      $ assert
+        "neg join"
+        (same (negate (join i j)) (meet (negate i) (negate j)))
+    , unit "involution"
+      $ assert
+        "neg neg"
+        (same (negate (negate (join i (negate j)))) (join i (negate j)))
+    , unit "absorption" $ assert "i or (i and j)" (same (join i (meet i j)) i)
+    , unit "distributes"
+      $ assert
+        "distrib"
+        (same
+           (meet i (join j (negate i)))
+           (join (meet i j) (meet i (negate i))))
+    , unit "no excluded middle"
+      $ assert "i or not i" (not (isOne (join i (negate i))))
+    , unit "contradiction has no solution"
+      $ List.length (solutions (meet i (negate i))) `assertEqual` 0
+    , unit "restricting" $ assert "i := 1" (isOne (restrict [1] (join i j)))
+    ]

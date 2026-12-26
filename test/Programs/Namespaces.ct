@@ -1,0 +1,84 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Data.Int
+open import Cute.Data.Integer
+
+-- by its full name, with nothing open
+normal ℕ.◌+◌ 1 2
+
+refuse
+  normal ◌+◌ 1 2
+
+-- infix by its full name, with nothing open
+normal 1 ℕ.+ 2 ℕ.* 3
+
+-- open in one expression
+normal open ℕ in 1 + 2 * 3
+
+-- open as a layer of the clauses
+twice : ℕ → ℕ
+twice n <= open ℕ
+  twice n = n + n
+
+normal twice 4
+
+-- the nearest layer wins
+both : (a b : ℤ) (m n : ℕ) → ℤ
+both a b m n <= open ℤ
+  both a b m n = a + b + pos (open ℕ in m + n)
+
+normal both (negsuc 0) (pos 5) 1 2
+
+-- in the clauses of an operator, the operator opened below it
+namespace Pair where
+  ◌+◌ : ℕ → ℕ → ℕ
+  m + n <= open ℕ
+    m + n = 2 * (m + n)
+
+  left ◌+◌
+
+  normal 1 + 2
+
+open ℕ
+
+normal 1 + 2 * 3
+
+normal λ (m n : ℕ) → m * (n + 2)
+
+-- the layer reaches to the end of the file, and is shown by what is refused
+refuse
+  wrong : (m n : ℕ) → m + n ≡ m * n
+  wrong m n = refl
+
+plus-zero : (n : ℕ) → n + 0 ≡ n
+plus-zero zero = refl
+plus-zero (suc n) = ap (λ k → suc k) (plus-zero n)
+
+normal open Pair in 1 + 2
+
+-- defining what an open namespace would hide
+refuse
+  ◌+◌ : ℕ → ℕ → ℕ
+  m + n = m
+
+refuse
+  open Nowhere
+
+-- a namespace may be opened again to add to it
+namespace ℕ where
+  triple : ℕ → ℕ
+  triple n = n + n + n
+
+  -- a namespace within
+  namespace Inner where
+    six : ℕ
+    six = triple 2
+
+normal ℕ.Inner.six
+normal Inner.six
+normal triple 1
+
+namespace ℕ where
+  refuse
+    triple : ℕ
+    triple = 0

@@ -1,0 +1,75 @@
+==== cute_contract.h
+#ifndef CUTE_CONTRACT_H
+#define CUTE_CONTRACT_H
+
+#include <limits.h>
+#include <stddef.h>
+#include <stdint.h>
+
+_Static_assert(CHAR_BIT == 8, "a byte of 8 bits");
+_Static_assert(sizeof(int) == 4, "an int of 32 bits");
+_Static_assert(sizeof(size_t) == 8, "a size_t of 64 bits");
+
+#ifdef CUTE_CBMC
+#define CUTE_GHOST(p) , p
+#define CUTE_REQUIRES(p) __CPROVER_requires(p)
+#define CUTE_ENSURES(p) __CPROVER_ensures(p)
+#define CUTE_ASSIGNS(...) __CPROVER_assigns(__VA_ARGS__)
+#define CUTE_INVARIANT(p) __CPROVER_loop_invariant(p)
+#define CUTE_DECREASES(e) __CPROVER_decreases(e)
+#else
+#define CUTE_GHOST(p)
+#define CUTE_REQUIRES(p)
+#define CUTE_ENSURES(p)
+#define CUTE_ASSIGNS(...)
+#define CUTE_INVARIANT(p)
+#define CUTE_DECREASES(e)
+#endif
+
+#endif
+
+==== spread.h
+/* spread: proven in cute */
+#ifndef CUTE_spread_H
+#define CUTE_spread_H
+
+#include "cute_contract.h"
+
+/*@
+    requires \valid_read(origin + (0 .. origin__length - 1)) && origin__length <= 9223372036854775807;
+    requires \valid(target + (0 .. target__length - 1)) && target__length <= 9223372036854775807;
+    requires \separated(origin + (0 .. origin__length - 1), target + (0 .. target__length - 1));
+    requires 0 < origin__length;
+    requires count == origin__length;
+    requires room == target__length;
+    assigns target[0 .. target__length - 1];
+    ensures (\forall integer k__0; 0 <= k__0 < target__length ==> (target[k__0] == \result));
+    ensures (\forall integer k__0; 0 <= k__0 < origin__length ==> (origin[k__0] <= \result));
+    ensures (\exists integer k__0; 0 <= k__0 < origin__length && (\result == origin[k__0]));
+*/
+int32_t spread(uint64_t count, uint64_t room, const int32_t *origin, uint64_t origin__length, int64_t *target, uint64_t target__length);
+
+#endif
+
+==== spread.c
+/* spread: proven in cute */
+#include "spread.h"
+#include "maximum.h"
+#include "fill.h"
+
+int32_t spread(uint64_t count, uint64_t room, const int32_t *origin, uint64_t origin__length, int64_t *target, uint64_t target__length)
+{
+  (void)origin;
+  (void)origin__length;
+  (void)target;
+  (void)target__length;
+  (void)count;
+  (void)room;
+  int32_t top = 0;
+  (void)top;
+  uint64_t filled = 0;
+  (void)filled;
+  top = maximum(count, origin, origin__length);
+  filled = fill((int64_t)top, room, target, target__length);
+  return top;
+}

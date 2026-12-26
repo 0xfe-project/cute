@@ -1,0 +1,39 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Equiv
+
+id {A : Type ℓ} (x : A) : A
+id = x
+
+consider {B : Type ℓ} (y : B) : ℕ
+consider = zero
+
+zeroth : Type 0 → Type 0
+zeroth = id (λ A → A → A)
+
+first : Type 1 → Type 1
+first = id (λ A → A → A)
+
+named : Type 1 → Type 1
+named = id {_} (λ A → A → A)
+
+pairs : Type 1 → Type 1
+pairs = id (λ A → (x : A) × A)
+
+ends : ℕ
+ends = consider (refl : (_ → ℕ) ≡ (Type 0 → ℕ))
+
+over : ℕ
+over = consider (refl : Path (Type 1) (_ → Type 0) (Type 0 → Type 0))
+
+refuse
+  unsettled : Type 1
+  unsettled = _ → ℕ
+
+refuse
+  low : Type 1 → Type 0
+  low = id (λ A → A → A)
+
+refuse
+  small : ℕ
+  small = consider (refl : Path (Type 0) (_ → ℕ) (Type 0 → ℕ))

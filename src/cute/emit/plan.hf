@@ -1,0 +1,47 @@
+module cute.emit.plan (planned)
+
+import cute.emit.configuration
+import cute.emit.output
+import cute.emit.target
+import cute.project
+import cute.util.result
+
+planned : Configuration -> Report -> Result (List Written)
+planned asked report = do
+  each besideItsLibrary asked.requests
+  files <- outputsOf asked.requests
+  together files
+  where
+  inOneLanguage : Target -> Target -> Bool
+  inOneLanguage a b = case (a, b) of
+    (ToC _, ToC _) -> True
+    (ToHeff _, ToHeff _) -> True
+    _ -> False
+  writes : Request -> String -> Request -> Bool
+  writes caller x r =
+    r.definition == x
+    && r.directory == caller.directory
+    && inOneLanguage r.target caller.target
+  besideItsLibrary : Request -> Result Unit
+  besideItsLibrary r = do
+    linked <- linkedWith (stateOf report asked.from) asked.trusted r.definition
+    each
+        (\x ->
+           require
+             (List.any (writes r x) asked.requests)
+             "\(r.definition) is linked with \(x), which is not written to \(r.directory) too")
+        linked
+  placed : Request -> Written -> Written
+  placed r f = { f | path = "\(r.directory)/\(f.path)" }
+  outputsOf : List Request -> Result (List Written)
+  outputsOf [] = pure []
+  outputsOf (r :: rest) = do
+    files <-
+      output
+        (stateOf report asked.from)
+        asked.trusted
+        r.provenOnly
+        r.definition
+        r.target
+    others <- outputsOf rest
+    pure (List.map (placed r) files ++ others)

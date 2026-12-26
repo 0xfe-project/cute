@@ -1,0 +1,144 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Equiv
+open import Cute.Data.Bool
+open import Cute.HITs.Pushout
+open import Cute.HITs.Truncation
+open import Cute.HITs.Torus
+
+postulate A : Type 0
+postulate B : Type 0
+postulate F : A → Type 0
+postulate a : A
+postulate b : A
+postulate p : a ≡ b
+postulate q : b ≡ b
+postulate q' : b ≡ b
+postulate e : Equiv A B
+postulate e' : Equiv A B
+postulate n : ℕ
+postulate m : Bool
+postulate L : A ≡ A
+postulate L' : A ≡ A
+postulate fa : F a
+postulate t : Trunc A
+
+hcomp-sides-left : a ≡ b
+hcomp-sides-left = p ∙ q
+
+hcomp-sides-right : a ≡ b
+hcomp-sides-right = p ∙ q'
+
+hcomp-empty-left : A
+hcomp-empty-left = box _ of ── a
+
+hcomp-empty-right : A
+hcomp-empty-right = a
+
+transp-line-left : A
+transp-line-left = transp (λ i → L i) 0 a
+
+transp-line-right : A
+transp-line-right = transp (λ i → L' i) 0 a
+
+transp-line2-left : A
+transp-line2-left = transp (λ i → L i) 0 a
+
+transp-line2-right : A
+transp-line2-right = transp (λ i → L (~ i)) 0 a
+
+elim-branch-left : ℕ
+elim-branch-left = match m of false ↦ 0 ; true ↦ 1
+
+elim-branch-right : ℕ
+elim-branch-right = match m of false ↦ 1 ; true ↦ 1
+
+elim-type-left : Type 0
+elim-type-left = match m of false ↦ ℕ ; true ↦ Bool
+
+elim-type-right : Type 0
+elim-type-right = match m of false ↦ ℕ ; true ↦ ℕ
+
+ua-left : A ≡ B
+ua-left = ua e
+
+ua-right : A ≡ B
+ua-right = ua e'
+
+ua-id-left : A ≡ A
+ua-id-left = ua (idEquiv A)
+
+ua-id-right : A ≡ A
+ua-id-right = refl
+
+unglue-left : B → A
+unglue-left = λ x → transp (λ i → ua e (~ i)) 0 x
+
+unglue-right : B → A
+unglue-right = λ x → transp (λ i → ua e' (~ i)) 0 x
+
+hcomp-u-left : A ≡ A
+hcomp-u-left = L ∙ L
+
+hcomp-u-right : A ≡ A
+hcomp-u-right = L ∙ L'
+
+squash-left : t ≡ t
+squash-left = λ i → squash t t i
+
+squash-right : t ≡ t
+squash-right = refl
+
+squash-inc-left : inc a ≡ inc b
+squash-inc-left = λ i → squash (inc a) (inc b) i
+
+squash-inc-right : inc a ≡ inc b
+squash-inc-right = λ i → inc (p i)
+
+hit-hcomp-left : inc a ≡ inc b
+hit-hcomp-left = λ i → ◌∙◌ {Trunc A} (λ j → inc (p j)) refl i
+
+hit-hcomp-right : inc a ≡ inc b
+hit-hcomp-right = λ i → inc ((p ∙ refl) i)
+
+eta-sigma-left : (x : A) × F x → (x : A) × F x
+eta-sigma-left = λ x → x
+
+eta-sigma-right : (x : A) × F x → (x : A) × F x
+eta-sigma-right = λ x → (fst x , snd x)
+
+eta-path-left : a ≡ b → a ≡ b
+eta-path-left = λ x → x
+
+eta-path-right : a ≡ b → a ≡ b
+eta-path-right = λ x i → x i
+
+eta-glue-left : PathP (λ i → ua e i) a (fst e a) → PathP (λ i → ua e i) a (fst e a)
+eta-glue-left = λ x → x
+
+eta-glue-right : PathP (λ i → ua e i) a (fst e a) → PathP (λ i → ua e i) a (fst e a)
+eta-glue-right = λ x i → glue [ i = 0 ↦ a | i = 1 ↦ fst e a ] (unglue (x i))
+
+split-left : a ≡ a
+split-left = λ i → box k of i = 1 ↦ a ; i = 0 ↦ a ── a
+
+split-right : a ≡ a
+split-right = λ i → box k of i = 0 ↦ a ; i = 1 ∧ i = 0 ↦ a ; i = 1 ↦ a ── a
+
+split2-left : a ≡ a
+split2-left = λ i → box k of i = 1 ∨ i = 0 ↦ a ── a
+
+split2-right : a ≡ a
+split2-right = λ i → box k of i = 0 ↦ a ; i = 1 ↦ a ── a
+
+lattice-left : a ≡ b
+lattice-left = λ i → p (i ∨ i ∧ ~ i)
+
+lattice-right : a ≡ b
+lattice-right = p
+
+boolean-left : a ≡ a
+boolean-left = λ i → p (i ∧ 0)
+
+boolean-right : a ≡ a
+boolean-right = refl

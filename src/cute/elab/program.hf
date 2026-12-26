@@ -1,0 +1,495 @@
+module cute.elab.program (Outcome, start, run)
+
+import cute.elab.course
+import cute.elab.expression
+import cute.elab.monad
+import cute.elab.print
+import cute.elab.readback
+import cute.elab.scope
+import cute.elab.terms
+import cute.elab.unify
+import cute.elab.universe
+import cute.kernel.check as Kernel
+import cute.kernel.eval as Eval
+import cute.kernel.interval
+import cute.kernel.level
+import cute.kernel.syntax
+import cute.kernel.value
+import cute.syntax.fixity
+import cute.syntax.namespace
+import cute.syntax.presyntax
+import std.ordmap as OrdMap
+import string as String
+
+type Outcome = { state : State, problems : List Problem, notes : List Note }
+
+start : State
+start =
+  { self = ""
+  , scope = empty_
+  , written = empty_
+  , interfaces = (OrdMap.empty : OrdMap.OrdMap String Interface)
+  , offered = noInterface
+  , globals = (OrdMap.empty : OrdMap.OrdMap String Global)
+  , metas = (OrdMap.empty : OrdMap.OrdMap Int Value)
+  , solutions = (OrdMap.empty : OrdMap.OrdMap Int Term)
+  , origins = (OrdMap.empty : OrdMap.OrdMap Int Int)
+  , count = 0
+  , postponed = []
+  , sorts = []
+  , equations = []
+  , blanks = []
+  , levels = (OrdMap.empty : OrdMap.OrdMap Int Level)
+  , universes = []
+  , binding = False
+  , current = Nothing
+  , row = 0
+  , reports = []
+  , owners = (OrdMap.empty : OrdMap.OrdMap String (List String))
+  , labels = (OrdMap.empty : OrdMap.OrdMap Int String)
+  , reached = []
+  , hidden = []
+  , frames = []
+  , closed = False
+  , fixities = builtin
+  , home = ""
+  }
+
+elaborating : State -> Context
+elaborating s = { emptyContext | globals = s.globals, volatile = True }
+
+plain : State -> Context
+plain s = { emptyContext | globals = s.globals }
+
+solved : Term -> Elab Term
+solved t = do
+  settle
+  s <- look
+  ctx <- refreshed emptyContext
+  each
+      (\(row, l) ->
+         located
+           row
+           (require
+              (not (isOpen (settledLevel ctx l)))
+              "nothing before here settles the level _: write it"))
+      (List.reverse s.blanks)
+  let done =
+    atLevels
+      (\l -> grounded (settledLevel ctx l))
+      (zonk (\m -> OrdMap.lookup m s.solutions) t)
+  case metasIn done of
+    m :: _ -> case List.reverse s.postponed of
+      c :: _ ->
+        located
+          c.row
+          (fail
+             "\(printValue s c.ctx c.left)\n  is not known to be\n  \(printValue s c.ctx c.right)")
+      [] -> case OrdMap.lookup m s.origins of
+        Just row -> located row (fail "something here is not determined")
+        Nothing -> fail "something here is not determined"
+    [] -> case List.reverse s.postponed of
+      c :: _ ->
+        located
+          c.row
+          (fail
+             "\(printValue s c.ctx c.left)\n  is not known to be\n  \(printValue s c.ctx c.right)")
+      [] -> pure done
+
+forgetting : Elab Unit
+forgetting =
+  modify
+    (\s ->
+       { s
+       | metas = (OrdMap.empty : OrdMap.OrdMap Int Value)
+       , solutions = (OrdMap.empty : OrdMap.OrdMap Int Term)
+       , origins = (OrdMap.empty : OrdMap.OrdMap Int Int)
+       , postponed = []
+       , sorts = []
+       , equations = []
+       , blanks = []
+       , levels = (OrdMap.empty : OrdMap.OrdMap Int Level)
+       , reached = []
+       })
+
+bindingLevels : {a : Type} -> Elab a -> Elab (a, Int)
+bindingLevels m = do
+  modify (\s -> { s | universes = [], binding = True })
+  x <- m
+  s <- look
+  modify (\t -> { t | binding = False })
+  pure (x, List.length s.universes)
+
+telescope : Scope -> List Parameter -> Elab (Scope, List (Binder, Term))
+telescope s [] = pure (s, [])
+telescope s (p :: rest) = do
+  (t, _) <- typeOf s p.typ
+  v <- evaluate s t
+  inner <- binding s p.name v
+  (whole, others) <- telescope inner rest
+  pure (whole, ({ name = p.name, icit = p.icit }, t) :: others)
+
+admitting : Declaration -> Elab Unit
+admitting d = do
+  s <- look
+  let ctx = plain s
+  case Kernel.admit ctx d of
+    Right after -> modify (\t -> { t | globals = after.globals })
+    Left why -> fail "the kernel refuses \(why)"
+
+declaredName : String -> Elab String
+declaredName x = do
+  s <- look
+  let name = qualified s.home x
+  let global = qualified s.self name
+  let known = at_ name s.scope
+  require (not (List.elem global known)) "\(name) is defined twice"
+  require
+      (List.null known)
+      "\(name) is \(String.join " and " known) here: import it hiding (\(name))"
+  let nearest = meaning (\y -> y == name || isWritten s y) (spacesOf s.frames) x
+  require
+      (nearest == name)
+      "\(x) would be hidden by \(nearest), which is open here"
+  modify (\t -> offering name [global] (namedAs name [global] t))
+  pure global
+
+entered : Scope -> List Parameter -> Value -> Elab (Scope, Value, List Held)
+entered s [] ty = pure (s, ty, [])
+entered s (p :: rest) ty = do
+  now <- settled s ty
+  case now of
+    VPi _ a b -> do
+      inner <- binding s p.name a
+      ctx <- context inner
+      let h = held inner (Var 0) (Element a)
+      (whole, end, others) <- entered inner rest (Eval.instantiate b ctx (fresh s.kernel.ctx))
+      pure (whole, end, h :: others)
+    _ -> fail "a parameter more than its type takes"
+
+firstWorking : Elab Term
+             -> Elab (List CourseOfValues)
+             -> (Term -> Elab Term)
+             -> Elab Term
+firstWorking structural fallback filled = do
+  tried <- attempt structural
+  case tried of
+    Right term -> pure term
+    Left problem ->
+      if problem.unfounded
+      then do
+        courses <- fallback
+        among problem courses
+      else failWith problem
+  where
+  among : Problem -> List CourseOfValues -> Elab Term
+  among problem [] = failWith problem
+  among problem (c :: rest) = do
+    tried <- attempt (filled c.stepType)
+    case tried of
+      Right step -> pure (c.finished step)
+      Left other -> among (if other.unfounded then problem else other) rest
+
+definition : Bool -> String -> List Parameter -> Expression -> Body -> Elab Unit
+definition hidden x ps a body = do
+  s <- look
+  let scope = top (elaborating s)
+  (typ, count) <-
+    bindingLevels (do
+      (inner, bs) <- telescope scope ps
+      (t, _) <- typeOf inner a
+      solved (List.foldr (\(b, c) d -> Pi b c d) t bs))
+  forgetting
+  ty <- evaluate scope typ
+  let recursive : Scope =
+    { scope
+    | recursive = Just { name = x, typ = ty, recursions = [], courses = [] }
+    }
+  let filled : Term -> Elab Term = \wanted -> do
+    goal <- evaluate scope wanted
+    (within, end, prefix) <- entered recursive ps goal
+    u <- definedBy within prefix body end
+    term <-
+      solved
+        (List.foldr
+           (\(p : Parameter) d -> Lam { name = p.name, icit = p.icit } d)
+           u
+           ps)
+    forgetting
+    pure term
+  let fallback : Elab (List CourseOfValues) = case body of
+    Clauses _ -> do
+      level <- universeOf scope.kernel typ
+      coursesOf scope (List.length ps) (fromMaybe (fixed 0) level) typ
+    _ -> pure []
+  term <- firstWorking (filled typ) fallback filled
+  admitting (Definition x count typ term)
+  if hidden then modify (\t -> { t | hidden = x :: t.hidden }) else pure ()
+
+dimensions : Scope -> List String -> Elab Scope
+dimensions s [] = pure s
+dimensions s (x :: rest) = do
+  inner <- bindingDim s x
+  dimensions inner rest
+
+inductive : String
+          -> List Parameter
+          -> LevelSyntax
+          -> List ConstructorSyntax
+          -> Elab Unit
+inductive x ps sort cs = do
+  s <- look
+  let scope = top (elaborating s)
+  (typs, count) <-
+    bindingLevels (do
+      (_, bs) <- telescope scope ps
+      l <- levelMeant sort
+      solved (List.foldr (\(b, c) d -> Pi b c d) (Univ l) bs))
+  forgetting
+  let (parameters, level) = split typs
+  modify (\t -> { t | current = Just x })
+  done <- constructors count level parameters [] cs
+  modify (\t -> { t | current = Nothing })
+  modify (\t -> { t | globals = OrdMap.delete x t.globals })
+  admitting
+      (Declared
+         { name = x
+         , parameters = parameters
+         , levels = count
+         , level = level
+         , higher = higher
+         , constructors = done
+         })
+  each owned cs
+  where
+  higher : Bool
+  higher = List.any (\(c : ConstructorSyntax) -> not (List.null c.dimensions)) cs
+  split : Term -> (List (Binder, Term), Level)
+  split t = case t of
+    Pi b a c -> let (ps_, l) = split c in ((b, a) :: ps_, l)
+    Univ l -> ([], l)
+    _ -> ([], fixed 0)
+  owned : ConstructorSyntax -> Elab Unit
+  owned c = modify (constructing c.name [x])
+  unpack : Term -> (List (Binder, Term), Term)
+  unpack t = case t of
+    Pi b a c -> let (rest, end) = unpack c in ((b, a) :: rest, end)
+    _ -> ([], t)
+  opened : Scope -> List (Binder, Term) -> Elab Scope
+  opened s [] = pure s
+  opened s ((b, a) :: rest) = do
+    v <- evaluate s a
+    inner <- binding s b.name v
+    opened inner rest
+  constructorOver : Int -> List (Binder, Term) -> ConstructorSyntax -> Elab Constructor
+  constructorOver levels parameters c = do
+    s <- look
+    inner <- opened (top (elaborating s)) parameters
+    (whole, args) <- telescope inner c.arguments
+    all <- dimensions whole c.dimensions
+    let count = List.length parameters
+    let shift = List.length args + List.length c.dimensions
+    let result : Term =
+      Data x (identity levels) (List.generate count (\i -> Var (shift + count - 1 - i)))
+    ty <- evaluate all result
+    sides <-
+      sidesUnder
+        all
+        (\t e -> check t e ty)
+        (List.map (\(MkSide r u) -> (r, u)) c.boundary)
+    let packed : Term =
+      List.foldr
+        (\(b, a) d -> Pi b a d)
+        (HComp "_" (Univ (fixed 0)) sides (Univ (fixed 0)))
+        args
+    finished <- solved packed
+    let (types, body) = unpack finished
+    let boundary : List (Term, Term) = case body of
+      HComp _ _ bs _ -> bs
+      _ -> []
+    pure
+        { name = c.name
+        , arguments =
+            List.map
+              (\(b, a) ->
+                 ({ binder = b
+                  , shape = NonRecursive
+                  , dependent = True
+                  , typ = a
+                  } :
+                    Argument))
+              types
+        , dimensions = c.dimensions
+        , boundary = boundary
+        }
+  constructors : Int
+               -> Level
+               -> List (Binder, Term)
+               -> List Constructor
+               -> List ConstructorSyntax
+               -> Elab (List Constructor)
+  constructors _ _ _ done [] = pure done
+  constructors levels level parameters done (c :: rest) = do
+    before <- look
+    let family : Inductive =
+      { name = x
+      , parameters = parameters
+      , levels = levels
+      , level = level
+      , higher = higher
+      , constructors = done
+      }
+    modify
+        (\t ->
+           { t
+           | globals = OrdMap.insert x (Family family) t.globals
+           })
+    each
+        (\(k : Constructor) -> modify (\t -> { t | owners = OrdMap.insert k.name [x] t.owners }))
+        done
+    made <- constructorOver levels parameters c
+    modify (\t -> { t | owners = before.owners })
+    forgetting
+    constructors levels level parameters (done ++ [made]) rest
+
+importing : Importing -> Elab Unit
+importing i = do
+  s <- look
+  case OrdMap.lookup i.from s.interfaces of
+    Nothing -> fail "an import stands at the top of a file"
+    Just theirs -> do
+      let names = OrdMap.toList theirs.names
+      each
+          (\x ->
+             require
+               (List.any (\(y, _) -> covers x y) names)
+               "\(i.from) has no \(x)")
+          (chosen i.choice ++ List.map (\(old, _) -> old) i.renamed)
+      let opened : List (String, List String) =
+        if i.opened
+        then List.mapMaybe
+            (\(x, gs) -> maybeMap (\y -> (y, gs)) (seenThrough i x))
+            names
+        else []
+      let withNames : State -> State = \t ->
+          List.foldl
+            (\u (x, gs) -> namedAs x gs u)
+            t
+            (List.map (\(x, gs) -> (qualified i.called x, gs)) names ++ opened)
+      let constructors = OrdMap.toList theirs.constructors
+      modify
+          (\t ->
+             { withNames t
+             | owners = List.foldl (\os (c, ds) -> adding c ds os) t.owners constructors
+             })
+      if i.public
+      then modify
+          (\t ->
+             List.foldl
+               (\u (c, ds) -> constructing c ds u)
+               (List.foldl (\u (x, gs) -> offering x gs u) t opened)
+               constructors)
+      else pure ()
+  where
+  chosen : Choice -> List String
+  chosen choice = case choice of
+    Everything -> []
+    Only names -> names
+    Except names -> names
+
+entering : String -> State -> State
+entering name s =
+  let space = qualified s.home name in
+  { s | home = space, frames = Opening space :: s.frames }
+
+leaving : State -> State -> State
+leaving before s = { s | home = before.home, frames = before.frames }
+
+statement : Statement -> Elab Unit
+statement st = case st of
+  Define hidden short ps a body -> do
+    x <- declaredName short
+    definition hidden x ps a body
+  Assume short a -> do
+    x <- declaredName short
+    s <- look
+    (typ, count) <-
+      bindingLevels (do
+        (t, _) <- typeOf (top (elaborating s)) a
+        solved t)
+    forgetting
+    admitting (Postulate x count typ)
+  Inductively short ps level cs -> do
+    x <- declaredName short
+    inductive x ps level cs
+  Import i -> importing i
+  Trust _ -> pure ()
+  Emit e ->
+    each
+      (\x -> do
+       _ <- defined x
+       pure ())
+      e.names
+  Open space -> do
+    frame <- framed (Opening space)
+    modify (\s -> { s | frames = frame :: s.frames })
+  Namespace name ls -> do
+    before <- look
+    modify (entering name)
+    each (\(p, inner) -> located p (statement inner)) ls
+    modify (leaving before)
+  Refuse inner -> do
+    s <- look
+    result <- attempt (statement inner)
+    case result of
+      Left why ->
+        modify
+          (\_ ->
+             { s
+             | reports =
+                 { row = why.row, message = "refused: " ^ why.message }
+                 :: s.reports
+             })
+      Right _ -> fail "accepted, though it is to be refused"
+  Accelerate short p -> do
+    x <- defined short
+    admitting (Accelerated x p)
+  Evaluate e -> do
+    modify (\t -> { t | universes = [] })
+    s <- look
+    let scope = top (elaborating s)
+    (t, _) <- inferred scope e
+    u <- solved t
+    forgetting
+    let ctx = plain s
+    let v = Eval.eval ctx empty u
+    n <-
+      lifted
+        (quote
+           { base = 0, indexOf = \_ -> Nothing, forbidden = -1, eager = True }
+           ctx
+           v)
+    modify
+        (\r -> { r | reports = { row = r.row, message = print (styleOf r) [] n } :: r.reports })
+
+run : State -> List Located -> Outcome
+run s [] = { state = s, problems = [], notes = List.reverse s.reports }
+run s (st :: rest) = case st.statement of
+  Namespace name ls ->
+    let inside =
+      run
+        (entering name s)
+        (List.map
+           (\(p, inner) -> ({ position = p, statement = inner } : Located))
+           ls)
+    in
+    let later = run (leaving s inside.state) rest in
+    { later | problems = inside.problems ++ later.problems }
+  _ -> case located
+      st.position
+      (statement st.statement)
+      { s | labels = (OrdMap.empty : OrdMap.OrdMap Int String) } of
+    Right (_, t) -> run t rest
+    Left why ->
+      let later = run s rest in
+      { later | problems = why :: later.problems }

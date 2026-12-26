@@ -1,0 +1,14 @@
+open import Cute.Path
+open import Cute.Equiv
+open import Cute.Data.Bool
+
+not-its-own-negation : (b : Bool) → b ≡ not b → Empty
+not-its-own-negation true p = true-is-not-false p
+not-its-own-negation false p = true-is-not-false (p ⁻¹)
+
+-- no function from A reaches every subset of A: it misses the diagonal
+cantor {A : Type ℓ} (f : A → A → Bool) : ((g : A → Bool) → fiber f g) → Empty
+cantor reaches =
+  let diagonal : A → Bool = λ a → not (f a a) in
+  let found : fiber f diagonal = reaches diagonal in
+  not-its-own-negation (f (fst found) (fst found)) (snd found ◌ (fst found))

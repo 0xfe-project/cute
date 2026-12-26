@@ -1,0 +1,243 @@
+module cute.elab.print (Style, print)
+
+import cute.elab.universe
+import cute.kernel.syntax
+import cute.syntax.fixity
+import string as String
+
+naming : List String -> String -> String
+naming names x =
+  if x == "_" || x == "" || String.contains " " x then chosen "x" 0
+  else chosen x 0
+  where
+  chosen : String -> Int -> String
+  chosen y n =
+    let z : String = if n == 0 then y else y ^ show n in
+    if List.elem z names then chosen y (n + 1) else z
+
+numeral : Term -> Int -> Maybe Int
+numeral (Con _ _ "zero" [] [] []) n = Just n
+numeral (Numeral _ k) n = Just (n + k)
+numeral (Con _ _ "suc" [] [t] []) n = numeral t (n + 1)
+numeral _ _ = Nothing
+
+nameAt : Int -> List String -> String
+nameAt _ [] = "<free>"
+nameAt i (x :: xs) = if i == 0 then x else nameAt (i - 1) xs
+
+data Shape = Closed | Applied | Headed Operator | Trailing
+
+type Written = { shape : Shape, text : String }
+
+type Style = { fixities : Fixities, called : String -> String, universes : List String }
+
+closed, applying, trailing : String -> Written
+closed s = { shape = Closed, text = s }
+applying s = { shape = Applied, text = s }
+trailing s = { shape = Trailing, text = s }
+
+bracketed : String -> String
+bracketed s = "(" ^ s ^ ")"
+
+argument : Written -> String
+argument w = case w.shape of
+  Closed -> w.text
+  _ -> bracketed w.text
+
+enclosed : Written -> String
+enclosed w = case w.shape of
+  Trailing -> bracketed w.text
+  _ -> w.text
+
+spaced : List String -> String
+spaced = String.join " "
+
+operand : Style -> Edge -> Operator -> Written -> String
+operand f edge o w = case w.shape of
+  Headed child -> if fits f.fixities edge o child then w.text else bracketed w.text
+  Trailing -> bracketed w.text
+  _ -> w.text
+
+infixed : Style -> Operator -> List Written -> Written
+infixed f o ws =
+  let count = List.length ws in
+  let edgeOf : Int -> Edge = \i ->
+      if i == 0 && o.opensLeft then OnLeft
+      else if i == count - 1 && o.opensRight then OnRight
+      else Inside
+  in
+  let places = List.map (\(i, w) -> operand f (edgeOf i) o w) (List.indexed ws) in
+  { shape = Headed o
+  , text =
+      spaced
+        (if o.opensLeft
+         then alternating places o.parts
+         else alternating o.parts places)
+  }
+  where
+  alternating : List String -> List String -> List String
+  alternating (x :: xs) ys = x :: alternating ys xs
+  alternating [] ys = ys
+
+builtinly : Style -> String -> List Written -> Written
+builtinly f x ws = case operatorIn f.fixities x of
+  Just o -> infixed f o ws
+  Nothing -> closed (spaced (x :: List.map argument ws))
+
+headed : Style -> String -> List Written -> Written
+headed f x ws = case operatorIn f.fixities x of
+  Just o ->
+    let (own, more) = List.split (holesOf o) ws in
+    if List.length own < holesOf o then plain
+    else if List.null more then infixed f o own
+    else applying
+        (spaced (argument (infixed f o own) :: List.map argument more))
+  Nothing -> plain
+  where
+  plain : Written
+  plain = case ws of
+    [] -> closed x
+    _ -> applying (spaced (x :: List.map argument ws))
+
+mutual
+  write : Style -> List String -> Term -> Written
+  write f names t = case t of
+    Var i -> closed (nameAt i names)
+    Const x _ -> closed (f.called x)
+    Meta m -> closed ("?" ^ show m)
+    Numeral _ n -> closed (show n)
+    Univ l -> applying ("Type " ^ levelText f.universes l)
+    Pi x a b ->
+      if mentionsBelow 1 b || x.icit == Implicit
+      then let y = naming names x.name in
+           builtinly
+             f
+             "◌→◌"
+             [ closed (binder x.icit y (here a).text)
+             , write f (y :: names) b
+             ]
+      else builtinly f "◌→◌" [here a, write f ("_" :: names) b]
+    Lam x b -> lambda f names [] (Lam x b)
+    PLam x b -> lambda f names [] (PLam x b)
+    App i g a -> application (App i g a) []
+    Sigma x a b ->
+      if mentionsBelow 1 b
+      then let y = naming names x.name in
+           builtinly
+             f
+             "◌×◌"
+             [ closed (binder Explicit y (here a).text)
+             , write f (y :: names) b
+             ]
+      else builtinly f "◌×◌" [here a, write f ("_" :: names) b]
+    Tuple a b -> closed (bracketed (components (Tuple a b)))
+    Fst a -> applying ("fst " ^ argument (here a))
+    Snd a -> applying ("snd " ^ argument (here a))
+    PathP x a u v ->
+      if mentionsBelow 1 a
+      then applying
+          (spaced ["PathP", line x a, argument (here u), argument (here v)])
+      else builtinly f "◌≡◌" [here u, here v]
+    PApp p _ _ r -> application p [here r]
+    DimZero -> closed "0"
+    DimOne -> closed "1"
+    DimMeet a b -> builtinly f "◌∧◌" [here a, here b]
+    DimJoin a b -> builtinly f "◌∨◌" [here a, here b]
+    DimNegate a -> builtinly f "~◌" [here a]
+    Transp x a r u ->
+      applying
+        (spaced ["transp", line x a, argument (here r), argument (here u)])
+    HComp x a bs u ->
+      let y = naming names x in
+      trailing
+        (spaced
+           (["box", "{" ^ (here a).text ^ "}", y, "of"]
+            ++ (if List.null bs then []
+                else [String.join " ; " (List.map (wall (y :: names)) bs)])
+            ++ ["──", enclosed (here u)]))
+    Glue _ a bs -> applying (spaced ["Glue", argument (here a), system names bs])
+    GlueElement _ bs u -> applying (spaced ["glue", system names bs, argument (here u)])
+    Unglue _ u -> applying ("unglue " ^ argument (here u))
+    Data x _ ps -> headed f (f.called x) (List.map here ps)
+    Con _ _ c _ args dims -> case numeral t 0 of
+      Just n -> closed (show n)
+      Nothing -> headed f c (List.map here (args ++ dims))
+    Elim _ _ _ _ _ bs u ->
+      trailing
+        (spaced
+           [ "match"
+           , (here u).text
+           , "of"
+           , String.join " ; " (List.map branch bs)
+           ])
+    Let x a u b ->
+      let y = naming names x.name in
+      trailing
+        "let \(y) : \((here a).text) = \((here u).text) in \((write f (y :: names) b).text)"
+    where
+    here : Term -> Written
+    here = write f names
+    binder : Icit -> String -> String -> String
+    binder Implicit y a = "{\(y) : \(a)}"
+    binder Explicit y a = "(\(y) : \(a))"
+    line : String -> Term -> String
+    line x a =
+      let y = naming names x in
+      "(λ \(y) → \((write f (y :: names) a).text))"
+    components : Term -> String
+    components (Tuple a b) = "\(enclosed (here a)) , \(components b)"
+    components a = enclosed (here a)
+    side : List String -> (Term, Term) -> String
+    side inner (r, u) =
+      let body : String = case u of
+        Tuple a b -> "\(enclosed (write f inner a)) , \(enclosed (write f inner b))"
+        _ -> (write f inner u).text
+      in
+      "\((face f names r).text) ↦ \(body)"
+    wall : List String -> (Term, Term) -> String
+    wall inner (r, u) = "\((face f names r).text) ↦ \(enclosed (write f inner u))"
+    system : List String -> List (Term, Term) -> String
+    system _ [] = "[ ]"
+    system inner bs = "[ \(String.join " | " (List.map (side inner) bs)) ]"
+    application : Term -> List Written -> Written
+    application g args = case g of
+      App Explicit h a -> application h (here a :: args)
+      App Implicit h _ -> application h args
+      PApp h _ _ r -> application h (here r :: args)
+      Const x _ -> headed f (f.called x) args
+      _ -> case args of
+        [] -> here g
+        _ -> applying (spaced (argument (here g) :: List.map argument args))
+    branch : (String, List String, Term) -> String
+    branch (c, xs, b) =
+      let inner = List.foldl (\acc x -> naming acc x :: acc) names xs in
+      let bound = List.reverse (List.take (List.length xs) inner) in
+      "\((headed f c (List.map closed bound)).text) ↦ \(enclosed (write f inner b))"
+
+  face : Style -> List String -> Term -> Written
+  face f names r = case r of
+    DimNegate (Var i) -> ending i "0"
+    Var i -> ending i "1"
+    DimMeet a b -> builtinly f "◌∧◌" [face f names a, face f names b]
+    DimJoin a b -> builtinly f "◌∨◌" [face f names a, face f names b]
+    _ -> write f names r
+    where
+    ending : Int -> String -> Written
+    ending i end = builtinly f "◌=◌" [closed (nameAt i names), closed end]
+
+  lambda : Style -> List String -> List String -> Term -> Written
+  lambda f names bound t = case t of
+    Lam x b ->
+      let y = naming names x.name in
+      lambda
+        f
+        (y :: names)
+        ((if x.icit == Implicit then "{\(y)}" else y) :: bound)
+        b
+    PLam x b ->
+      let y = naming names x in
+      lambda f (y :: names) (y :: bound) b
+    _ -> trailing "λ \(spaced (List.reverse bound)) → \((write f names t).text)"
+
+print : Style -> List String -> Term -> String
+print f names t = (write f names t).text

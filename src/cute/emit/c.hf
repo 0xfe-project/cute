@@ -1,0 +1,559 @@
+module cute.emit.c (header, source, harness, runtime, shown)
+
+import cute.emit.program
+import cute.emit.target
+import cute.util.result
+import string as String
+
+typeName : Scalar -> String
+typeName Signed32 = "int32_t"
+typeName Signed64 = "int64_t"
+typeName Unsigned32 = "uint32_t"
+typeName Unsigned64 = "uint64_t"
+
+literal : Scalar -> Int -> String
+literal s n = case s of
+  Signed64 ->
+    if n == smallest Signed64 then "(-INT64_C(9223372036854775807) - 1)"
+    else signed "INT64_C" n
+  Unsigned64 -> "UINT64_C(\(n))"
+  Unsigned32 -> "UINT32_C(\(n))"
+  Signed32 ->
+    if n == smallest Signed32 then "(-INT32_C(2147483647) - 1)"
+    else signed "INT32_C" n
+  where
+  signed : String -> Int -> String
+  signed macro m = if m < 0 then "(-\(macro)(\(-m)))" else "\(macro)(\(m))"
+
+symbol : Operator -> String
+symbol Plus = "+"
+symbol Minus = "-"
+symbol Times = "*"
+symbol Over = "/"
+symbol Rest = "%"
+
+relationSymbol : Comparison -> String
+relationSymbol Equal = "=="
+relationSymbol Unequal = "!="
+relationSymbol Less = "<"
+relationSymbol AtMost = "<="
+
+safeDivisor : Expression -> Bool
+safeDivisor e = case e of
+  Literal _ n -> n /= -1
+  _ -> False
+
+expression : Expression -> String
+expression e = case e of
+  Variable x -> x
+  Literal s n -> literal s n
+  Binary Rest t a b ->
+    if smallest t < 0 && not (safeDivisor b)
+    then "(\(expression b) == \(literal t (-1)) ? \(literal t 0) : \(expression a) % \(expression b))"
+    else "(\(expression a) % \(expression b))"
+  Binary o _ a b -> "(\(expression a) \(symbol o) \(expression b))"
+  Element _ a i -> "\(a)[\(expression i)]"
+  Convert s a -> "(\(typeName s))\(expression a)"
+
+condition : Condition -> String
+condition p = case p of
+  Compared o _ a b -> "\(expression a) \(relationSymbol o) \(expression b)"
+  Both a b -> "(\(condition a)) && (\(condition b))"
+  Either_ a b -> "(\(condition a)) || (\(condition b))"
+  Not_ a -> "!(\(condition a))"
+
+type Dialect =
+  { variable : String -> String
+  , earlier : String -> String
+  , elementEarlier : String -> String -> Result String
+  , number : Int -> Result String
+  , wide : String -> String
+  , quantified :
+        Bool
+        -> Bool
+        -> String
+        -> String
+        -> String
+        -> String
+        -> String
+  , implies : String -> String -> String
+  , index : Int -> String -> String
+  , widest : Maybe Int
+  }
+
+bits : Quantity -> Int
+bits q = case q of
+  Number n -> numberBits (if n < 0 then -n else n)
+  Arithmetic Plus a b -> max (bits a) (bits b) + 1
+  Arithmetic Minus a b -> max (bits a) (bits b) + 1
+  Arithmetic Times a b -> bits a + bits b
+  Arithmetic _ a _ -> bits a
+  _ -> 64
+  where
+  numberBits : Int -> Int
+  numberBits n = if n == 0 then 0 else 1 + numberBits (n / 2)
+
+quantity : Dialect -> List String -> Quantity -> Result String
+quantity d bound q = do
+  case d.widest of
+    Just most ->
+      require
+        (bits q <= most)
+        "a specification whose arithmetic may not fit the checker's integers"
+    Nothing -> pure ()
+  case q of
+    Now x -> pure (d.wide (d.variable x))
+    Before x -> pure (d.wide (d.earlier x))
+    Bound k -> case List.index k bound of
+      Just x -> pure (d.wide x)
+      Nothing -> refuse "a bound variable out of its quantifier"
+    Number n -> d.number n
+    Arithmetic o a b -> do
+      x <- quantity d bound a
+      y <- quantity d bound b
+      pure "(\(x) \(symbol o) \(y))"
+    ElementNow a i -> do
+      j <- quantity d bound i
+      pure (d.wide "\(a)[\(j)]")
+    ElementBefore a i -> do
+      j <- quantity d bound i
+      e <- d.elementEarlier a j
+      pure (d.wide e)
+    Size a -> pure (d.wide "\(a)__length")
+
+assertion : Dialect
+          -> Bool
+          -> String
+          -> List String
+          -> Assertion
+          -> Result String
+assertion d strong place bound p = case p of
+  Always -> pure "1 == 1"
+  Related o a b -> do
+    x <- quantity d bound a
+    y <- quantity d bound b
+    pure "\(x) \(relationSymbol o) \(y)"
+  Conjunction a b -> two strong a b (\x y -> "(\(x)) && (\(y))")
+  Disjunction a b -> two strong a b (\x y -> "(\(x)) || (\(y))")
+  Implication a b -> two (not strong) a b d.implies
+  Every a b r -> ranged True a b r
+  Some_ a b r -> ranged False a b r
+  where
+  two : Bool
+      -> Assertion
+      -> Assertion
+      -> (String -> String -> String)
+      -> Result String
+  two premise a b make = do
+    x <- assertion d premise "\(place)l" bound a
+    y <- assertion d strong "\(place)r" bound b
+    pure (make x y)
+  ranged : Bool -> Quantity -> Quantity -> Assertion -> Result String
+  ranged all a b r = do
+    x <- quantity d bound a
+    y <- quantity d bound b
+    let k = d.index (List.length bound) place
+    t <- assertion d strong "\(place)b" (k :: bound) r
+    pure (d.quantified strong all k x y t)
+
+acsl : (String -> String) -> (String -> String) -> Dialect
+acsl earlier variable =
+  { variable = variable
+  , earlier = earlier
+  , elementEarlier = \a i -> pure "(\\let at__ = \(i); \\at(\(a)[at__], Pre))"
+  , number = \n -> pure (if n < 0 then "(\(n))" else show n)
+  , wide = \x -> x
+  , quantified = \_ all k from to p ->
+        if all
+        then "(\\forall integer \(k); \(from) <= \(k) < \(to) ==> (\(p)))"
+        else "(\\exists integer \(k); \(from) <= \(k) < \(to) && (\(p)))"
+  , implies = \p q -> "((\(p)) ==> (\(q)))"
+  , index = \depth _ -> "k__\(depth)"
+  , widest = Nothing
+  }
+
+copyOf : String -> String
+copyOf a = "\(a)__before"
+
+cbmc : List String -> (String -> String) -> (String -> String) -> Dialect
+cbmc copied earlier variable =
+  { variable = variable
+  , earlier = earlier
+  , elementEarlier = \a i ->
+        pure
+          (if List.elem a copied then "\(copyOf a)[\(i)]" else "\(a)[\(i)]")
+  , number = \n ->
+        if smallest Signed64 <= n && n <= largest Signed64
+        then pure "(__int128)\(literal Signed64 n)"
+        else if n > 0 && n <= largest Unsigned64
+        then pure "(__int128)\(literal Unsigned64 n)"
+        else refuse "a number \(n) wider than any type of C"
+  , wide = \x -> "(__int128)\(x)"
+  , quantified = \strong all k from to p ->
+        let inside = "\(from) <= \(k) && \(k) < \(to)"
+        in let bounded = "0 <= \(k) && \(k) < CUTE_LONGEST"
+        in let covered =
+          "(\(from) >= \(to) || (0 <= \(from) && \(to) <= CUTE_LONGEST))"
+        in let everywhere =
+          "__CPROVER_forall { int64_t \(k); (\(bounded)) ==> ((\(inside)) ==> (\(p))) }"
+        in let somewhere =
+          "__CPROVER_exists { int64_t \(k); (\(bounded)) && ((\(inside)) && (\(p))) }"
+        in case (all, strong) of
+        (True, True) -> "(\(covered) && \(everywhere))"
+        (True, False) -> everywhere
+        (False, True) -> somewhere
+        (False, False) -> "(!\(covered) || \(somewhere))"
+  , implies = \p q -> "(!(\(p)) || (\(q)))"
+  , index = \_ place -> "k__\(place)"
+  , widest = Just 120
+  }
+
+shown : Assertion -> String
+shown p = case assertion readable True "" [] p of
+  Right s -> s
+  Left why -> why
+  where
+  readable : Dialect
+  readable =
+    { acsl (\x -> x) (\x -> x)
+    | earlier = \x -> "old \(x)"
+    , elementEarlier = \a i -> pure "old \(a)[\(i)]"
+    , quantified = \_ all k from to q ->
+          "\(if all then "every" else "some") \(k) in \(from) .. \(to): (\(q))"
+    }
+
+assigned : Function -> String -> Bool
+assigned f x = List.elem x (assignedIn f.body)
+
+inputName : Function -> String -> String
+inputName f x = if assigned f x then x ^ "__in" else x
+
+isCbmc : InC -> Bool
+isCbmc (Cbmc _) = True
+isCbmc _ = False
+
+parameters : InC -> Function -> String
+parameters c f =
+  let scalars_ =
+    List.map
+      (\(d : Declared) -> "\(typeName d.scalar) \(inputName f d.name)")
+      f.inputs
+  in let arrays_ =
+    List.concatMap
+      (\(d : Declared) ->
+         [ (if List.elem d.name (storedIn f.body) then "" else "const ")
+           ^ "\(typeName d.scalar) *\(d.name)"
+         , "uint64_t \(d.name)__length"
+         ])
+      f.arrays
+  in case scalars_ ++ arrays_ of
+  [] -> "void"
+  ps -> String.join ", " ps ^ String.join "" (List.map ghost ghosts)
+  where
+  ghosts : List Declared
+  ghosts = if isCbmc c then remembered f else []
+  ghost : Declared -> String
+  ghost d = " CUTE_GHOST(const \(typeName d.scalar) *\(copyOf d.name))"
+
+signature : InC -> Function -> String
+signature c f = "\(typeName f.output.scalar) \(f.name)(\(parameters c f))"
+
+conjuncts : Assertion -> List Assertion
+conjuncts p = case p of
+  Conjunction a b -> conjuncts a ++ conjuncts b
+  Always -> []
+  _ -> [p]
+
+clauses : Dialect -> (String -> String) -> Assertion -> Result (List String)
+clauses d make p = go (List.indexed (conjuncts p))
+  where
+  go : List (Int, Assertion) -> Result (List String)
+  go [] = pure []
+  go ((n, q) :: rest) = do
+    s <- assertion d True (show n) [] q
+    others <- go rest
+    pure (make s :: others)
+
+atEnd : Function -> String -> String -> String
+atEnd f result x = if x == f.output.name then result else inputName f x
+
+copiedIn : Function -> List String
+copiedIn f = List.map (\(d : Declared) -> d.name) (remembered f)
+
+withLength : String -> List String
+withLength a = [a, "\(a)__length"]
+
+elements : String -> String
+elements a = "\(a)[0 .. \(a)__length - 1]"
+
+places : List String -> String
+places [] = "\\nothing"
+places xs = String.join ", " xs
+
+contract : InC -> Function -> Result (List String)
+contract c f = case c of
+  Unchecked -> pure []
+  Cbmc _ -> do
+    let written = storedIn f.body
+    before <-
+      clauses
+        (cbmc [] (inputName f) (inputName f))
+        (\s -> "CUTE_REQUIRES(\(s))")
+        f.requires
+    after <-
+      clauses
+        (cbmc (copiedIn f) (inputName f) (atEnd f "__CPROVER_return_value"))
+        (\s -> "CUTE_ENSURES(\(s))")
+        f.ensures
+    pure
+        (List.concatMap
+           (\(a : Declared) ->
+              [ "CUTE_REQUIRES(\(a.name)__length <= CUTE_LONGEST)"
+              , "CUTE_REQUIRES(__CPROVER_is_fresh(\(a.name), \(a.name)__length * sizeof(*\(a.name))))"
+              ])
+           f.arrays
+         ++ List.concatMap
+           (\(a : Declared) ->
+              [ "CUTE_REQUIRES(__CPROVER_is_fresh(\(copyOf a.name), \(a.name)__length * sizeof(*\(copyOf a.name))))"
+              , "CUTE_REQUIRES(__CPROVER_forall { int64_t k__; (0 <= k__ && k__ < CUTE_LONGEST) ==> ((k__ < (__int128)\(a.name)__length) ==> (\(copyOf a.name)[k__] == \(a.name)[k__])) })"
+              ])
+           (remembered f)
+         ++ before
+         ++ [ "CUTE_ASSIGNS(\(String.join ", " (List.map (\a -> "__CPROVER_object_whole(\(a))") written)))"
+            ]
+         ++ after)
+  Acsl -> do
+    let written = storedIn f.body
+    before <-
+      clauses
+        (acsl (inputName f) (inputName f))
+        (\s -> "    requires \(s);")
+        f.requires
+    after <-
+      clauses
+        (acsl (inputName f) (atEnd f "\\result"))
+        (\s -> "    ensures \(s);")
+        f.ensures
+    measured <- case f.variant of
+      Nothing -> pure []
+      Just v -> do
+        m <- quantity (acsl (inputName f) (inputName f)) [] v
+        pure ["    decreases \(m);"]
+    pure
+        (["/*@"]
+         ++ List.map
+           (\(a : Declared) ->
+              "    requires "
+              ^ (if List.elem a.name written then "\\valid" else "\\valid_read")
+              ^ "(\(a.name) + (0 .. \(a.name)__length - 1)) && \(a.name)__length <= 9223372036854775807;")
+           f.arrays
+         ++ separation written
+         ++ before
+         ++ measured
+         ++ [ "    assigns "
+              ^ places (List.map elements written)
+              ^ ";"
+            ]
+         ++ after
+         ++ ["*/"])
+  where
+  separation : List String -> List String
+  separation written = case f.arrays of
+    _ :: _ :: _ ->
+      if List.null written then []
+      else [ "    requires \\separated(\(String.join ", " (List.map (\(a : Declared) -> "\(a.name) + (0 .. \(a.name)__length - 1)") f.arrays)));"
+           ]
+    _ -> []
+
+indented : List String -> List String
+indented = List.map (\l -> "  " ^ l)
+
+statement : InC -> Function -> Statement -> Result (List String)
+statement c f s = case s of
+  Skip -> pure []
+  Assign x e -> pure ["\(x) = \(expression e);"]
+  Call _ callee _ _
+    | isCbmc c
+      && (callee.remembers
+          || callee.name == f.name && not (List.null (remembered f))) ->
+      refuse
+        "a call of \(callee.name), whose earlier elements CBMC would need copied at the call"
+  Call x callee es ps ->
+    let passed = List.concatMap (\p -> withLength (passedName p)) ps
+    in let arguments = String.join ", " (List.map expression es ++ passed)
+    in pure ["\(x) = \(callee.name)(\(arguments));"]
+  Store _ a i e -> pure ["\(a)[\(expression i)] = \(expression e);"]
+  Sequence a b -> do
+    x <- statement c f a
+    y <- statement c f b
+    pure (x ++ y)
+  Branch p a b -> do
+    x <- statement c f a
+    y <- statement c f b
+    pure
+        (["if (\(condition p)) {"]
+         ++ indented x
+         ++ (if List.null y then ["}"]
+             else ["} else {"] ++ indented y ++ ["}"]))
+  While p i v b -> do
+    x <- statement c f b
+    (outside, inside) <- loopContract i v b
+    pure
+        (outside
+         ++ ["while (\(condition p))"]
+         ++ inside
+         ++ ["{"]
+         ++ indented x
+         ++ ["}"])
+  where
+  loopContract : Assertion
+               -> Quantity
+               -> Statement
+               -> Result (List String, List String)
+  loopContract i v b = case c of
+    Unchecked -> pure ([], [])
+    Cbmc _ -> do
+      let d = cbmc (copiedIn f) (inputName f) (\x -> x)
+      is <- clauses d (\t -> "(\(t))") i
+      m <- quantity d [] v
+      pure
+          ( []
+          , [ "CUTE_ASSIGNS(\(String.join ", " (assignedIn b ++ List.map (\a -> "__CPROVER_object_whole(\(a))") (storedIn b))))"
+            ]
+            ++ (if List.null is then []
+                else ["CUTE_INVARIANT(\(String.join " && " is))"])
+            ++ ["CUTE_DECREASES(\(m))"]
+          )
+    Acsl -> do
+      let d = acsl (inputName f) (\x -> x)
+      is <- clauses d (\t -> "    loop invariant \(t);") i
+      m <- quantity d [] v
+      pure
+          ( ["/*@"]
+            ++ is
+            ++ [ "    loop assigns \(places (assignedIn b ++ List.map elements (storedIn b)));"
+               , "    loop variant \(m);"
+               , "*/"
+               ]
+          , []
+          )
+
+unlines_ : List String -> String
+unlines_ ls = String.join "" (List.map (\l -> l ^ "\n") ls)
+
+header : InC -> Function -> Result String
+header c f = do
+  cs <- contract c f
+  let guard = "CUTE_\(f.name)_H"
+  let declaration : List String = case c of
+    Acsl -> cs ++ [signature c f ^ ";"]
+    _ -> [signature c f] ++ cs ++ [";"]
+  pure
+      (unlines_
+         (["#ifndef \(guard)", "#define \(guard)", ""]
+          ++ longest
+          ++ ["#include \"cute_contract.h\"", ""]
+          ++ declaration
+          ++ ["", "#endif"]))
+  where
+  longest : List String
+  longest = case c of
+    Cbmc n ->
+      ["#ifndef CUTE_LONGEST", "#define CUTE_LONGEST \(n)", "#endif", ""]
+    _ -> []
+
+source : InC -> Function -> Result String
+source c f = do
+  body <- statement c f f.body
+  pure
+      (unlines_
+         (["#include \"\(f.name).h\""]
+          ++ List.map (\x -> "#include \"\(x).h\"") (othersCalled f)
+          ++ ["", signature c f, "{"]
+          ++ indented
+            (List.concatMap
+               (\(d : Declared) ->
+                  ["(void)\(d.name);", "(void)\(d.name)__length;"])
+               f.arrays
+             ++ List.map
+               (\(d : Declared) -> "(void)\(inputName f d.name);")
+               f.inputs
+             ++ List.concatMap copied f.inputs
+             ++ List.concatMap
+               (\(d : Declared) ->
+                  [ "\(typeName d.scalar) \(d.name) = 0;"
+                  , "(void)\(d.name);"
+                  ])
+               f.locals
+             ++ body
+             ++ ["return \(f.output.name);"])
+          ++ ["}"]))
+  where
+  copied : Declared -> List String
+  copied d =
+    if assigned f d.name
+    then ["\(typeName d.scalar) \(d.name) = \(d.name)__in;", "(void)\(d.name);"]
+    else []
+
+harness : Function -> String
+harness f =
+  unlines_
+    ((case othersCalled f of
+      [] -> []
+      xs -> ["/* calls: \(String.join " " xs) */"])
+     ++ (if callsItself f then ["/* recursive */"] else [])
+     ++ ["#include \"\(f.name).h\"", "", "void \(f.name)__harness(void)", "{"]
+     ++ indented
+       (List.map
+          (\(d : Declared) -> "\(typeName d.scalar) \(d.name);")
+          f.inputs
+        ++ List.concatMap
+          (\(d : Declared) ->
+             [ "\(typeName d.scalar) *\(d.name);"
+             , "uint64_t \(d.name)__length;"
+             ])
+          f.arrays
+        ++ List.map
+          (\(d : Declared) -> "const \(typeName d.scalar) *\(copyOf d.name);")
+          (remembered f)
+        ++ ["\(f.name)(\(String.join ", " arguments));"])
+     ++ ["}"])
+  where
+  arguments : List String
+  arguments =
+    List.map (\(d : Declared) -> d.name) f.inputs
+    ++ List.concatMap (\(d : Declared) -> withLength d.name) f.arrays
+    ++ List.map copyOf (copiedIn f)
+
+runtime : String
+runtime =
+  unlines_
+    [ "#ifndef CUTE_CONTRACT_H"
+    , "#define CUTE_CONTRACT_H"
+    , ""
+    , "#include <limits.h>"
+    , "#include <stddef.h>"
+    , "#include <stdint.h>"
+    , ""
+    , "_Static_assert(CHAR_BIT == 8, \"a byte of 8 bits\");"
+    , "_Static_assert(sizeof(int) == 4, \"an int of 32 bits\");"
+    , "_Static_assert(sizeof(size_t) == 8, \"a size_t of 64 bits\");"
+    , ""
+    , "#ifdef CUTE_CBMC"
+    , "#define CUTE_GHOST(p) , p"
+    , "#define CUTE_REQUIRES(p) __CPROVER_requires(p)"
+    , "#define CUTE_ENSURES(p) __CPROVER_ensures(p)"
+    , "#define CUTE_ASSIGNS(...) __CPROVER_assigns(__VA_ARGS__)"
+    , "#define CUTE_INVARIANT(p) __CPROVER_loop_invariant(p)"
+    , "#define CUTE_DECREASES(e) __CPROVER_decreases(e)"
+    , "#else"
+    , "#define CUTE_GHOST(p)"
+    , "#define CUTE_REQUIRES(p)"
+    , "#define CUTE_ENSURES(p)"
+    , "#define CUTE_ASSIGNS(...)"
+    , "#define CUTE_INVARIANT(p)"
+    , "#define CUTE_DECREASES(e)"
+    , "#endif"
+    , ""
+    , "#endif"
+    ]

@@ -1,0 +1,17 @@
+open import Cute.Verify
+
+data V : Type 0 where
+  x r : V
+
+rem-names : Names V Empty
+rem-names = ((λ v → match v of x ↦ 0 ; r ↦ 1) , λ a → absurd a)
+
+lowest-remainder : Verified standalone rem-names
+lowest-remainder =
+  (function nil nil (declare x int32 ∷ declare r int32 ∷ nil) r always
+     (relation equal (current r) (number (pos 0)))
+     (sequence (assign x (literal int32 (negsuc 2147483647)))
+        (assign r (binary taking-remainder int32 (variable x) (literal int32 (negsuc 0)))))
+   , (star
+      , (((λ s typed arrays → star) , λ s t typed arrays before same → (star , star))
+         , λ s i a q → (star , ((star , (star , (star , (star , star)))) , star)))))

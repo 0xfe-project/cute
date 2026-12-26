@@ -1,0 +1,632 @@
+module cute.elab.unify
+  ( unify
+  , universeOf
+  , unifyLevel
+  , settle
+  , wake
+  , printValue
+  , blocked
+  )
+
+import cute.elab.monad
+import cute.elab.print
+import cute.elab.readback
+import cute.elab.terms
+import cute.elab.universe
+import cute.kernel.check as Kernel
+import cute.kernel.conversion
+import cute.kernel.eval as Eval
+import cute.kernel.interval
+import cute.kernel.level
+import cute.kernel.syntax
+import cute.kernel.value
+import std.ordmap as OrdMap
+
+levels : Context -> Renaming
+levels ctx = { base = 0, indexOf = \_ -> Nothing, forbidden = -1, eager = False }
+
+printValue : State -> Context -> Value -> String
+printValue s ctx v = case quote (levels ctx) ctx v of
+  Right t ->
+    print
+      (styleOf s)
+      (List.generate ctx.level (\i -> labelAt (ctx.level - 1 - i)))
+      t
+  Left why -> "<\(why)>"
+  where
+  labelAt : Int -> String
+  labelAt l = case OrdMap.lookup l s.labels of
+    Just x -> x
+    Nothing -> "x" ^ show l
+
+folded : Context -> Value -> Value
+folded ctx v = case v of
+  VLazy l -> folded ctx (force l)
+  VNeutral m _ -> if Eval.stale ctx m then again (Eval.rebuilt ctx [] m) else v
+  _ -> Eval.whnf ctx v
+  where
+  again : Value -> Value
+  again w = case w of
+    VNeutral _ _ -> w
+    _ -> folded ctx w
+
+unfoldable : Context -> Value -> Bool
+unfoldable ctx (VNeutral _ (Unfolds h _)) = ctx.visible h
+unfoldable ctx (VNeutral _ (Calculates h _ _ _)) = ctx.visible h
+unfoldable _ _ = False
+
+flexible : Neutral -> List Value -> Maybe (Int, List Value)
+flexible (NMeta m) args = Just (m, args)
+flexible (NApp n _ v) args = flexible n (v :: args)
+flexible _ _ = Nothing
+
+blocked : Context -> Value -> Bool
+blocked ctx v = case Eval.whnf ctx v of
+  VNeutral n _ -> stuck n
+  _ -> False
+  where
+  stuck : Neutral -> Bool
+  stuck n = case n of
+    NVar _ -> False
+    NConst _ _ -> False
+    NMeta _ -> True
+    NApp m _ _ -> stuck m
+    NFst m -> stuck m
+    NSnd m -> stuck m
+    NPApp m _ _ _ -> stuck m
+    NUnglue _ m -> stuck m
+    NElim _ m -> stuck m
+    NTransp _ a _ u ->
+      let inner = extend ctx in
+      blocked inner (Eval.at a inner (freshDim ctx)) || blocked ctx u
+    NHComp a bs u ->
+      blocked ctx a
+      || blocked ctx u
+      || List.any
+        (\(f, b) ->
+           let inner = extend (under ctx f) in
+           blocked inner (Eval.at b inner (freshDim ctx)))
+        bs
+
+data Slot = Variable Int | Ignored | Unknown
+
+slotOf : Context -> Value -> Slot
+slotOf ctx v = case folded ctx v of
+  VNeutral (NVar l) _ -> Variable l
+  VDim r -> case restrict ctx.faces r of
+    Join [[l]] -> if l % 2 == 1 then Variable (levelOf l) else Unknown
+    Join [] -> Ignored
+    Join [[]] -> Ignored
+    _ -> Unknown
+  _ -> Unknown
+
+inverted : Context -> List Value -> Maybe (List Slot)
+inverted _ [] = Just []
+inverted ctx (v :: vs) = case slotOf ctx v of
+  Unknown -> Nothing
+  slot -> case inverted ctx vs of
+    Just rest -> if repeated slot rest then Nothing else Just (slot :: rest)
+    Nothing -> Nothing
+  where
+  repeated : Slot -> List Slot -> Bool
+  repeated (Variable l) =
+    List.any (\s -> case s of
+      Variable k -> k == l
+      _ -> False)
+  repeated _ = \_ -> False
+
+positionOf : List Slot -> Int -> Maybe Int
+positionOf slots l = go (List.reverse slots) 0
+  where
+  go : List Slot -> Int -> Maybe Int
+  go [] _ = Nothing
+  go (Variable k :: rest) i = if k == l then Just i else go rest (i + 1)
+  go (_ :: rest) i = go rest (i + 1)
+
+abstracted : Int -> Term -> Term
+abstracted n t = if n == 0 then t else abstracted (n - 1) (Lam (explicit "x") t)
+
+assign : Context -> Int -> Int -> Term -> Elab Unit
+assign ctx m arity body = do
+  now <- refreshed ctx
+  let solution = abstracted arity body
+  solveMeta
+      m
+      solution
+      (Eval.eval { now | level = 0, faces = [] } empty solution)
+
+spineOf : Term -> List Term -> Maybe (Int, List Term)
+spineOf (Meta m) args = Just (m, args)
+spineOf (App _ f a) args = spineOf f (a :: args)
+spineOf _ _ = Nothing
+
+flexIn : Int -> Term -> List (Int, Int, List Term)
+flexIn k t = case spineOf t [] of
+  Just (m, args) -> (m, k, args) :: List.concatMap (flexIn k) args
+  Nothing -> childrenOf k t
+  where
+  childrenOf : Int -> Term -> List (Int, Int, List Term)
+  childrenOf d u = case u of
+    Pi _ a b -> flexIn d a ++ flexIn (d + 1) b
+    Lam _ b -> flexIn (d + 1) b
+    App _ a b -> flexIn d a ++ flexIn d b
+    Sigma _ a b -> flexIn d a ++ flexIn (d + 1) b
+    Tuple a b -> flexIn d a ++ flexIn d b
+    Fst a -> flexIn d a
+    Snd a -> flexIn d a
+    PathP _ a x y -> flexIn (d + 1) a ++ flexIn d x ++ flexIn d y
+    PLam _ b -> flexIn (d + 1) b
+    PApp p x y _ -> flexIn d p ++ flexIn d x ++ flexIn d y
+    Transp _ a _ x -> flexIn (d + 1) a ++ flexIn d x
+    HComp _ a bs x ->
+      flexIn d a
+      ++ List.concatMap (\(_, b) -> flexIn (d + 1) b) bs
+      ++ flexIn d x
+    Data _ _ ps -> List.concatMap (flexIn d) ps
+    Con _ _ _ ps args _ -> List.concatMap (flexIn d) (ps ++ args)
+    Elim _ _ ps names m bs x ->
+      List.concatMap (flexIn d) ps
+      ++ flexIn (d + List.length names) m
+      ++ List.concatMap (\(_, xs, b) -> flexIn (d + List.length xs) b) bs
+      ++ flexIn d x
+    _ -> []
+
+pruned : Context -> List Slot -> (Int, Int, List Term) -> Elab Bool
+pruned ctx slots (m, depth, args) = do
+  s <- look
+  if OrdMap.member m s.metas || List.all kept args || List.any strange args
+  then pure False
+  else do
+    k <- newMeta
+    let arity = List.length args
+    let body =
+      List.foldl
+        (\f (i, a) -> if kept a then App Explicit f (Var (arity - 1 - i)) else f)
+        (Meta k)
+        (List.zip (List.generate arity (\i -> i)) args)
+    assign ctx m arity body
+    pure True
+  where
+  kept : Term -> Bool
+  kept t = case t of
+    Var i ->
+      i < depth
+      || (case positionOf slots (ctx.level - 1 - (i - depth)) of
+          Just _ -> True
+          Nothing -> False)
+    _ -> True
+  strange : Term -> Bool
+  strange t = case t of
+    Var _ -> False
+    DimZero -> False
+    DimOne -> False
+    _ -> True
+
+postpone : Context -> Value -> Value -> Elab Unit
+postpone ctx v w =
+  modify
+    (\s ->
+       { s
+       | postponed =
+           { ctx = ctx
+           , left = v
+           , right = w
+           , row = s.row
+           , frames = s.frames
+           }
+           :: s.postponed
+       })
+
+mismatch : {a : Type} -> Context -> Value -> Value -> Elab a
+mismatch ctx v w = do
+  s <- look
+  fail "\(printValue s ctx v)\n  is not\n  \(printValue s ctx w)"
+
+differentLevels : Level -> Level -> Elab Unit
+differentLevels l k = do
+  s <- look
+  mismatch { emptyContext | globals = s.globals } (VUniv l) (VUniv k)
+
+assignLevel : Assignment -> Elab Unit
+assignLevel a = modify (\s -> { s | levels = OrdMap.insert a.variable a.level s.levels })
+
+unifyLevel : Level -> Level -> Elab Unit
+unifyLevel l k = do
+  ctx <- refreshed emptyContext
+  let left = settledLevel ctx l
+  let right = settledLevel ctx k
+  if left == right then pure ()
+  else case (assignment left right, assignment right left) of
+    (Just a, _) -> assignLevel a
+    (_, Just a) -> assignLevel a
+    _ ->
+      if isOpen left || isOpen right
+      then modify
+          (\s ->
+             { s
+             | equations = { left = left, right = right, row = s.row } :: s.equations
+             })
+      else differentLevels left right
+
+unifyLevels : List Level -> List Level -> Elab Unit
+unifyLevels ls ks = each (\(l, k) -> unifyLevel l k) (List.zip ls ks)
+
+mutual
+  unify : Context -> Value -> Value -> Elab Unit
+  unify old v w = do
+    ctx <- refreshed old
+    if convert ctx v w then pure ()
+    else unified ctx (folded ctx v) (folded ctx w)
+
+  unified : Context -> Value -> Value -> Elab Unit
+  unified ctx v w = case v of
+    VNeutral n _ -> case flexible n [] of
+      Just (m, args) -> case w of
+        VNeutral k _ -> case flexible k [] of
+          Just (o, others) ->
+            if m == o
+            then postpone ctx v w
+            else orElse (solveStrict ctx m args w) (solve ctx o others v)
+          Nothing -> solve ctx m args w
+        _ -> solve ctx m args w
+      Nothing -> case w of
+        VNeutral k _ -> case flexible k [] of
+          Just (o, others) -> solve ctx o others v
+          Nothing ->
+            if unfoldable ctx v || unfoldable ctx w
+            then orElse
+                (withoutUnfolding (do
+                 closed <- refreshed ctx
+                 unifyNeutral closed n k))
+                (unfoldedBoth ctx v w)
+            else unifyRigid ctx v w
+        _ -> unfoldedBoth ctx v w
+    _ -> case w of
+      VNeutral k _ -> case flexible k [] of
+        Just (o, others) -> solve ctx o others v
+        Nothing -> unfoldedBoth ctx v w
+      _ -> unifyRigid ctx v w
+
+  unfoldedBoth : Context -> Value -> Value -> Elab Unit
+  unfoldedBoth ctx v w =
+    if unfoldable ctx v || unfoldable ctx w
+    then unifyExposed ctx (Eval.whnf ctx v) (Eval.whnf ctx w)
+    else unifyRigid ctx v w
+
+  unifyExposed : Context -> Value -> Value -> Elab Unit
+  unifyExposed ctx v w = if flexed v || flexed w then unified ctx v w else unifyRigid ctx v w
+    where
+    flexed : Value -> Bool
+    flexed u = case u of
+      VNeutral n _ -> case flexible n [] of
+        Just _ -> True
+        Nothing -> False
+      _ -> False
+
+  solveStrict : Context -> Int -> List Value -> Value -> Elab Unit
+  solveStrict ctx m args w = case inverted ctx args of
+    Nothing -> fail "not a pattern"
+    Just slots -> case quote (renaming ctx m slots) ctx w of
+      Right t -> assign ctx m (List.length slots) t
+      Left why -> fail why
+
+  renaming : Context -> Int -> List Slot -> Renaming
+  renaming ctx m slots =
+    { base = ctx.level
+    , indexOf = positionOf slots
+    , forbidden = m
+    , eager = False
+    }
+
+  solve : Context -> Int -> List Value -> Value -> Elab Unit
+  solve ctx m args w = case inverted ctx args of
+    Nothing ->
+      postpone
+        ctx
+        (VNeutral (List.foldl (\n v -> NApp n Explicit v) (NMeta m) args) Rigid)
+        w
+    Just slots -> case quote (renaming ctx m slots) ctx w of
+      Right t -> assign ctx m (List.length slots) t
+      Left why ->
+        if why == occursIn
+        then postpone
+            ctx
+            (VNeutral
+               (List.foldl (\n v -> NApp n Explicit v) (NMeta m) args)
+               Rigid)
+            w
+        else do
+          progress <- prunedIn ctx slots w
+          if progress
+          then solveAgain ctx m args w
+          else do
+            s <- look
+            fail
+                "\(printValue s ctx w) depends on variables its place cannot"
+
+  solveAgain : Context -> Int -> List Value -> Value -> Elab Unit
+  solveAgain old m args w = do
+    ctx <- refreshed old
+    solve ctx m args w
+
+  prunedIn : Context -> List Slot -> Value -> Elab Bool
+  prunedIn ctx slots w = case quote (levels ctx) ctx w of
+    Left _ -> pure False
+    Right t -> do
+      done <- traverse (pruned ctx slots) (flexIn 0 t)
+      pure (List.any (\b -> b) done)
+
+  unifyAll : Context -> List Value -> List Value -> Elab Unit
+  unifyAll ctx (v :: vs) (w :: ws) = do
+    unify ctx v w
+    unifyAll ctx vs ws
+  unifyAll _ [] [] = pure ()
+  unifyAll _ _ _ = fail "different numbers of arguments"
+
+  unifyClosure : Context -> Clo -> Clo -> Elab Unit
+  unifyClosure ctx b c =
+    let inner = extend ctx in
+    unify
+      inner
+      (Eval.instantiate b inner (fresh ctx))
+      (Eval.instantiate c inner (fresh ctx))
+
+  unifyLine : Context -> Line -> Line -> Elab Unit
+  unifyLine ctx b c =
+    let inner = extend ctx in
+    unify
+      inner
+      (Eval.at b inner (freshDim ctx))
+      (Eval.at c inner (freshDim ctx))
+
+  unifyDim : Context -> Interval -> Interval -> Elab Unit
+  unifyDim ctx r s =
+    require
+      (sameInterval (restrict ctx.faces r) (restrict ctx.faces s))
+      "different dimensions"
+
+  unifySystem : {a : Type}
+              -> Context
+              -> (Context -> a -> a -> Elab Unit)
+              -> System a
+              -> System a
+              -> Elab Unit
+  unifySystem ctx same bs cs = do
+    require
+        (sameSystem
+           ctx
+           (\_ _ _ -> True)
+           (mapSystem (\_ -> ()) bs)
+           (mapSystem (\_ -> ()) cs))
+        "systems on different faces"
+    each
+        (\(f, b) -> case restrictFace ctx.faces f of
+         Nothing -> pure ()
+         Just g -> case active (under ctx g) cs of
+           Total c -> same (under ctx g) b c
+           Partial _ -> pure ())
+        bs
+
+  unifyRigid : Context -> Value -> Value -> Elab Unit
+  unifyRigid _ (VUniv l) (VUniv k) = unifyLevel l k
+  unifyRigid ctx (VPi x a b) (VPi y c d) = do
+    unify ctx a c
+    unifyClosure ctx b d
+  unifyRigid ctx (VSigma _ a b) (VSigma _ c d) = do
+    unify ctx a c
+    unifyClosure ctx b d
+  unifyRigid ctx (VPathP _ a u v) (VPathP _ b w z) = do
+    unifyLine ctx a b
+    unify ctx u w
+    unify ctx v z
+  unifyRigid ctx (VDim r) (VDim s) = unifyDim ctx r s
+  unifyRigid ctx (VLam x b) (VLam _ c) = unifyClosure ctx b c
+  unifyRigid ctx (VLam x b) w =
+    if functional w
+    then unifyClosure ctx b (\s c v -> Eval.apply c x.icit (Eval.act c s w) v)
+    else mismatch ctx (VLam x b) w
+  unifyRigid ctx v (VLam x c) =
+    if functional v
+    then unifyClosure ctx (\s d w -> Eval.apply d x.icit (Eval.act d s v) w) c
+    else mismatch ctx v (VLam x c)
+  unifyRigid ctx (VTuple a b) (VTuple c d) = do
+    unify ctx a c
+    unify ctx b d
+  unifyRigid ctx (VTuple a b) (VNeutral n u) = do
+    unify ctx a (Eval.first ctx (VNeutral n u))
+    unify ctx b (Eval.second ctx (VNeutral n u))
+  unifyRigid ctx (VNeutral n u) (VTuple c d) = do
+    unify ctx (Eval.first ctx (VNeutral n u)) c
+    unify ctx (Eval.second ctx (VNeutral n u)) d
+  unifyRigid ctx (VPLam _ b) (VPLam _ c) = unifyLine ctx b c
+  unifyRigid ctx (VPLam _ b) (VNeutral n u) =
+    unifyLine
+      ctx
+      b
+      (Eval.lineBy
+         ctx
+         (\c r ->
+            Eval.pathApply
+              c
+              (VNeutral n u)
+              (Eval.at b c zero)
+              (Eval.at b c one)
+              r))
+  unifyRigid ctx (VNeutral n u) (VPLam _ b) =
+    unifyLine
+      ctx
+      (Eval.lineBy
+         ctx
+         (\c r ->
+            Eval.pathApply
+              c
+              (VNeutral n u)
+              (Eval.at b c zero)
+              (Eval.at b c one)
+              r))
+      b
+  unifyRigid ctx (VGlue l a bs) (VGlue k b cs) = do
+    unifyLevel l k
+    unify ctx a b
+    unifySystem ctx unify bs cs
+  unifyRigid ctx (VGlueElement t bs u) w = unifyGlued ctx t (VGlueElement t bs u) w
+  unifyRigid ctx v (VGlueElement t cs w) = unifyGlued ctx t v (VGlueElement t cs w)
+  unifyRigid ctx (VData x s ps) (VData y k qs) =
+    if x == y
+    then do
+      unifyLevels s k
+      unifyAll ctx ps qs
+    else mismatch ctx (VData x s ps) (VData y k qs)
+  unifyRigid ctx (VNumeral d m) (VNumeral e n) =
+    if m == n then pure () else mismatch ctx (VNumeral d m) (VNumeral e n)
+  unifyRigid ctx (VNumeral d n) (VCon x s c ps vs rs) =
+    unifyRigid ctx (Eval.expanded ctx (VNumeral d n)) (VCon x s c ps vs rs)
+  unifyRigid ctx (VCon x s c ps vs rs) (VNumeral d n) =
+    unifyRigid ctx (VCon x s c ps vs rs) (Eval.expanded ctx (VNumeral d n))
+  unifyRigid ctx (VCon x s c ps vs rs) (VCon y k d qs ws ss) =
+    if c == d
+    then do
+      unifyAll ctx vs ws
+      each (\(r, t) -> unifyDim ctx r t) (List.zip rs ss)
+    else mismatch ctx (VCon x s c ps vs rs) (VCon y k d qs ws ss)
+  unifyRigid ctx (VHComp _ bs u) (VHComp _ cs w) = do
+    unify ctx u w
+    unifySystem ctx unifyLine bs cs
+  unifyRigid ctx (VNeutral n u) (VNeutral m w) =
+    orElse
+      (unifyNeutral ctx n m)
+      (stuckOr ctx (VNeutral n u) (VNeutral m w))
+  unifyRigid ctx v w = stuckOr ctx v w
+
+  functional : Value -> Bool
+  functional v = case v of
+    VNeutral _ _ -> True
+    VGlueElement _ _ _ -> True
+    _ -> False
+
+  stuckOr : Context -> Value -> Value -> Elab Unit
+  stuckOr ctx v w =
+    if blocked ctx v || blocked ctx w then postpone ctx v w
+    else mismatch ctx v w
+
+  unifyGlued : Context -> Value -> Value -> Value -> Elab Unit
+  unifyGlued ctx t v w = do
+    let glue = Eval.glueForm ctx t
+    unify ctx (Eval.unglue ctx glue v) (Eval.unglue ctx glue w)
+    case glue of
+      VGlue _ _ es ->
+        each
+          (\(f, _) -> case restrictFace ctx.faces f of
+           Nothing -> pure ()
+           Just g -> unify (under ctx g) v w)
+          (inhabited es)
+      _ -> pure ()
+
+  unifyNeutral : Context -> Neutral -> Neutral -> Elab Unit
+  unifyNeutral ctx n m = case (n, m) of
+    (NVar i, NVar j) -> require (i == j) "different variables"
+    (NConst x s, NConst y k) -> do
+      require (x == y) "different definitions"
+      unifyLevels s k
+    (NMeta i, NMeta j) -> require (i == j) "different metavariables"
+    (NApp f _ v, NApp g _ w) -> do
+      unifyNeutral ctx f g
+      unify ctx v w
+    (NFst p, NFst q) -> unifyNeutral ctx p q
+    (NSnd p, NSnd q) -> unifyNeutral ctx p q
+    (NPApp p _ _ r, NPApp q _ _ s) -> do
+      unifyNeutral ctx p q
+      unifyDim ctx r s
+    (NTransp _ a r u, NTransp _ b s w) -> do
+      unifyDim ctx r s
+      unifyLine ctx a b
+      unify ctx u w
+    (NHComp a bs u, NHComp b cs w) -> do
+      unify ctx a b
+      unify ctx u w
+      unifySystem ctx unifyLine bs cs
+    (NUnglue _ p, NUnglue _ q) -> unifyNeutral ctx p q
+    (NElim e p, NElim f q) -> do
+      require
+          (e.family == f.family
+           && List.length e.motiveNames == List.length f.motiveNames)
+          "different eliminations"
+      unifyNeutral ctx p q
+      let (over, indices) = motiveArguments ctx e
+      unify over (e.motive [] over indices) (f.motive [] over indices)
+      each
+          (\((c, _, b), (_, _, d)) ->
+             let (inner, vs) = branchArguments ctx e c in
+             unify inner (b [] inner vs) (d [] inner vs))
+          (List.zip e.branches f.branches)
+    _ -> fail "different heads"
+
+written : Term -> Elab Term
+written t = do
+  s <- look
+  pure (zonk (\m -> OrdMap.lookup m s.solutions) t)
+
+universeOf : Kernel.Scope -> Term -> Elab (Maybe Level)
+universeOf scope t = do
+  ctx <- refreshed scope.ctx
+  u <- written t
+  pure (case Kernel.universeOf { scope | ctx = ctx } u of
+    Right l -> Just l
+    Left _ -> Nothing)
+
+sorted : Sorted -> Elab Unit
+sorted part = do
+  t <- written part.term
+  done <- sort part.scope t part.typ
+  if done then pure ()
+  else modify (\s -> { s | sorts = part :: s.sorts })
+  where
+  sort : Kernel.Scope -> Term -> Value -> Elab Bool
+  sort old t ty = do
+    ctx <- refreshed old.ctx
+    let scope : Kernel.Scope = { old | ctx = ctx }
+    case (Eval.whnf ctx ty, t) of
+      (VPi _ a b, Lam _ u) -> do
+        let inner = Kernel.binding scope a
+        sort inner u (Eval.instantiate b inner.ctx (fresh ctx))
+      (whole, _) -> case Kernel.infer scope t of
+        Left _ -> pure False
+        Right got -> do
+          unify ctx got whole
+          pure True
+
+wake : Elab Unit
+wake = do
+  s <- look
+  let pending = List.reverse s.postponed
+  let equations = List.reverse s.equations
+  let sorts = List.reverse s.sorts
+  if List.null pending && List.null equations && List.null sorts then pure ()
+  else do
+    modify (\t -> { t | postponed = [], equations = [], sorts = [] })
+    each
+        (\c -> located c.row (seeing c.frames (unify c.ctx c.left c.right)))
+        pending
+    each (\e -> located e.row (unifyLevel e.left e.right)) equations
+    each (\p -> located p.row (seeing p.frames (sorted p))) sorts
+    t <- look
+    if List.length t.postponed < List.length pending
+       || List.length t.sorts < List.length sorts
+       || OrdMap.size t.levels > OrdMap.size s.levels
+       || OrdMap.size t.metas > OrdMap.size s.metas
+    then wake
+    else pure ()
+
+settle : Elab Unit
+settle = do
+  wake
+  s <- look
+  case List.find
+      (\e -> grounded e.left /= grounded e.right)
+      (List.reverse s.equations) of
+    Nothing -> modify (\t -> { t | equations = [] })
+    Just e -> case completing e.left e.right of
+      Nothing -> located e.row (differentLevels e.left e.right)
+      Just a -> do
+        assignLevel a
+        settle

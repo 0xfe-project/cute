@@ -1,0 +1,185 @@
+module cute.elab.scope
+
+import cute.elab.monad
+import cute.elab.readback
+import cute.elab.terms
+import cute.elab.unify
+import cute.kernel.check as Kernel
+import cute.kernel.eval as Eval
+import cute.kernel.interval
+import cute.kernel.syntax
+import cute.kernel.value
+import std.ordmap as OrdMap
+
+data Kind = Bound | Given
+  deriving (Equality, Debug)
+
+type Held = { depth : Int, term : Term, entry : Kernel.Entry }
+
+type Recursion =
+  { prefix : List Held
+  , position : Int
+  , general : List Int
+  , indexed : List Int
+  , eliminator : Eliminator
+  , exact : List (Held, Held)
+  }
+
+type Course = { fixed : List Held, whole : Held, below : Held }
+
+type Recursing =
+  { name : String
+  , typ : Value
+  , recursions : List Recursion
+  , courses : List Course
+  }
+
+type Scope =
+  { kernel : Kernel.Scope
+  , kinds : List Kind
+  , names : List (String, Held)
+  , recursive : Maybe Recursing
+  }
+
+top : Context -> Scope
+top ctx = { kernel = Kernel.topScope ctx, kinds = [], names = [], recursive = Nothing }
+
+depth : Scope -> Int
+depth s = List.length s.kinds
+
+context : Scope -> Elab Context
+context s = refreshed s.kernel.ctx
+
+evaluate : Scope -> Term -> Elab Value
+evaluate s t = do
+  ctx <- context s
+  pure (Eval.eval ctx s.kernel.env t)
+
+evaluateDim : Scope -> Term -> Elab Interval
+evaluateDim s t = do
+  ctx <- context s
+  pure (Eval.evalDim ctx s.kernel.env t)
+
+held : Scope -> Term -> Kernel.Entry -> Held
+held s t e = { depth = depth s, term = t, entry = e }
+
+here : Scope -> Held -> Term
+here s h = weaken (depth s - h.depth) h.term
+
+naming : String -> Scope -> Kernel.Entry -> Scope
+naming x s e = if x == "_" then s else { s | names = (x, held s (Var 0) e) :: s.names }
+
+label : Int -> String -> Elab Unit
+label l x = modify (\t -> { t | labels = OrdMap.insert l x t.labels })
+
+bound : Scope -> Kernel.Scope -> Scope
+bound s k = { s | kernel = k, kinds = Bound :: s.kinds }
+
+binding : Scope -> String -> Value -> Elab Scope
+binding s x a = do
+  label s.kernel.ctx.level x
+  pure (naming x (bound s (Kernel.binding s.kernel a)) (Element a))
+
+bindingDim : Scope -> String -> Elab Scope
+bindingDim s x = do
+  label s.kernel.ctx.level x
+  pure (naming x (bound s (Kernel.bindingDim s.kernel)) Dimension)
+
+defining : Scope -> String -> Value -> Value -> Scope
+defining s x v a =
+  naming
+    x
+    { s
+    | kernel = Kernel.defining s.kernel v (Element a)
+    , kinds = Given :: s.kinds
+    }
+    (Element a)
+
+underFace : Scope -> Face -> Maybe Scope
+underFace s f = case restrictFace s.kernel.ctx.faces f of
+  Nothing -> Nothing
+  Just g -> Just { s | kernel = Kernel.underFace s.kernel g }
+
+indexOfLevel : Scope -> Int -> Maybe Int
+indexOfLevel s l = go s.kinds 0 (s.kernel.ctx.level - 1)
+  where
+  go : List Kind -> Int -> Int -> Maybe Int
+  go [] _ _ = Nothing
+  go (Given :: rest) i k = go rest (i + 1) k
+  go (Bound :: rest) i k = if k == l then Just i else go rest (i + 1) (k - 1)
+
+renamingInto : Context -> (Int -> Maybe Int) -> Renaming
+renamingInto ctx f = { base = ctx.level, indexOf = f, forbidden = -1, eager = False }
+
+readBy : Context -> (Int -> Maybe Int) -> Value -> Elab Term
+readBy ctx f v = lifted (quote (renamingInto ctx f) ctx v)
+
+readIn : Scope -> Value -> Elab Term
+readIn s v = do
+  ctx <- context s
+  readBy ctx (indexOfLevel s) v
+
+readFace : Scope -> Face -> Term
+readFace s f = faceTerm variable f
+  where
+  variable : Int -> Term
+  variable l = case indexOfLevel s l of
+    Just i -> Var i
+    Nothing -> abandonWith "cute.elab.scope: a face out of scope"
+
+sorting : Scope -> Term -> Value -> Elab Unit
+sorting s t ty = do
+  ctx <- context s
+  if isSort ctx ty
+  then modify
+      (\st ->
+         { st
+         | sorts =
+             { scope = s.kernel
+             , term = t
+             , typ = ty
+             , row = st.row
+             , frames = st.frames
+             }
+             :: st.sorts
+         })
+  else pure ()
+  where
+  isSort : Context -> Value -> Bool
+  isSort ctx v = case Eval.whnf ctx v of
+    VUniv _ -> True
+    VPi _ _ b ->
+      let inner = extend ctx in
+      isSort inner (Eval.instantiate b inner (fresh ctx))
+    _ -> False
+
+unknown : Scope -> Elab Term
+unknown s = do
+  m <- newMeta
+  let variables =
+    List.concatMap
+      (\(i, k) -> if k == Bound then [Var i] else [])
+      (List.reverse (List.indexed s.kinds))
+  pure (List.foldl (\f v -> App Explicit f v) (Meta m) variables)
+
+unknownOf : Scope -> Value -> Elab Term
+unknownOf s ty = do
+  t <- unknown s
+  sorting s t ty
+  pure t
+
+settled : Scope -> Value -> Elab Value
+settled s v = do
+  ctx <- context s
+  if blocked ctx v
+  then do
+    wake
+    now <- context s
+    pure (Eval.whnf now v)
+  else pure (Eval.whnf ctx v)
+
+display : Scope -> Value -> Elab String
+display s v = do
+  ctx <- context s
+  t <- look
+  pure (printValue t ctx v)

@@ -1,0 +1,38 @@
+open import Cute.Verify
+open import Cute.Data.Linear
+
+postulate bad : Empty
+
+data Odd : Type 0 where
+  odd : (f : Path ℕ 0 (absurd bad) → Unit) → Odd
+
+data V : Type 0 where
+  r : V
+
+ns : Names V Empty
+ns = ((λ v → 0) , λ z → absurd z)
+
+quiet : Verified standalone ns
+quiet =
+  (function nil nil (declare r int32 ∷ nil) r always always skip
+   , (star
+      , (((λ s typed arrays → star) , λ s t typed arrays before same → star)
+         , λ s i a q → match odd (λ _ → star) of odd f ↦ star)))
+
+postulate secret : Empty
+postulate harmless : Empty × Path Empty secret secret
+postulate */int32_t/*x : Empty
+
+leaning : Verified standalone ns
+leaning =
+  (function nil nil (declare r int32 ∷ nil) r always always skip
+   , (star
+      , (((λ s typed arrays → star) , λ s t typed arrays before same → star)
+         , λ s i a q → absurd (fst harmless))))
+
+closing : Verified standalone ns
+closing =
+  (function nil nil (declare r int32 ∷ nil) r always always skip
+   , (star
+      , (((λ s typed arrays → star) , λ s t typed arrays before same → star)
+         , λ s i a q → absurd */int32_t/*x)))
