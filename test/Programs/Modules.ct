@@ -1,48 +1,48 @@
 -- imported without being opened, a module is reached by its whole name
 import Cute.Data.Nat
-normal Cute.Data.Nat.ℕ.◌+◌ 1 2
-refuse
-  normal ℕ.◌+◌ 1 2
+#normal Cute.Data.Nat.ℕ.◌+◌ 1 2
+#refuse
+  #normal ℕ.◌+◌ 1 2
 
 -- or by a shorter one
 import Cute.Data.Nat as Nat
-normal 1 Nat.ℕ.+ 2
+#normal 1 Nat.ℕ.+ 2
 
 -- only what is named
 open import Cute.Data.Bool using (Bool; not)
-normal not true
-refuse
-  normal true ∧ false
+#normal not true
+#refuse
+  #normal true ∧ false
 
 -- everything but what is named, and under another name; an operator keeps its place
 open import Cute.Data.Int hiding (ℤ)
 open import Cute.Path renaming (ap to cong; ◌∙◌ to ◌then◌)
 double : {A : Type ℓ} {a : A} (p : a ≡ a) → a ≡ a
 double p = p then p
-normal λ (f : Bool → Bool) → cong f (λ i → true)
-refuse
-  normal λ (f : Bool → Bool) → ap f (λ i → true)
+#normal λ (f : Bool → Bool) → cong f (λ i → true)
+#refuse
+  #normal λ (f : Bool → Bool) → ap f (λ i → true)
 
 -- Lights hands on Colours, not ℕ; both of them have a red
 open import Programs.Modules.Lights
-normal other red
-normal next red
-normal count
-refuse
+#normal other red
+#normal next red
+#normal count
+#refuse
   same : ℕ
   same = count
 
 -- one name for two things is refused where it is used, not where it is imported
 open import Programs.Modules.Doors
-refuse
-  normal next amber
-normal Programs.Modules.Lights.next amber
+#refuse
+  #normal next amber
+#normal Programs.Modules.Lights.next amber
 
 -- a function can be made an operator by its new name, and an operator a function
 open import Programs.Modules.Colours using () renaming (mix to ◌mix◌; Colour.◌+◌ to plus)
-normal green mix green
-normal plus green red
+#normal green mix green
+#normal plus green red
 
-refuse
+#refuse
   not : Bool
   not = true

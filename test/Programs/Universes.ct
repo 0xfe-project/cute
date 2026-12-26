@@ -57,9 +57,9 @@ repeat {A : Type ℓ} (f : A → A) : ℕ → A → A
 repeat zero a = a
 repeat (suc n) a = f (repeat f n a)
 
-normal repeat (λ A → A → ℕ) 2 ℕ
-normal identity {ℕ}
-normal Type 0 → Box ℕ
+#normal repeat (λ A → A → ℕ) 2 ℕ
+#normal identity {ℕ}
+#normal Type 0 → Box ℕ
 
 even : ℕ → Bool
 even zero = true
@@ -74,47 +74,47 @@ Family (suc (suc n)) = step (Family {A} {B} step n)
 glued (A : Type ℓ) : Path (Type ℓ) A A
 glued = λ i → Glue A [ i = 0 ↦ A , idEquiv A | i = 1 ↦ A , idEquiv A ]
 
-refuse
+#refuse
   small : Type 1
   small = ℕ
 
-refuse
+#refuse
   onto-larger (F : ℕ → Type 0) : ℕ → Type 1
   onto-larger = F
 
-refuse
+#refuse
   onto-smaller (F : ℕ → Type 1) : ℕ → Type 0
   onto-smaller = F
 
-refuse
+#refuse
   paired (p : Type 0 × ℕ) : Type 1 × ℕ
   paired = p
 
-refuse
+#refuse
   another-box : Type 1
   another-box = Box ℕ
 
-refuse
+#refuse
   between (A : Type 0) (B : Type 1) (e : A ≃ B) : Path (Type 1) A B
   between = λ i → Glue B [ i = 0 ↦ A , e | i = 1 ↦ B , idEquiv B ]
 
-refuse
+#refuse
   itself : Type ℓ
   itself = Type ℓ
 
-refuse
+#refuse
   below (A : Type ℓ) (B : Type ℓ') : Type ℓ
   below = A → B
 
-refuse
+#refuse
   named-late : ℕ
   named-late = let A : Type 1 = Type ℓ in 0
 
-refuse
+#refuse
   one-for-another (A : Type ℓ) : Type ℓ'
   one-for-another = A
 
-refuse
+#refuse
   data Small (A : Type ℓ) : Type ℓ' where
     small-one : (a : A) → Small A
 
@@ -143,17 +143,17 @@ either-raised (A : Type ℓ) (B : Type ℓ') : Type (ℓ ⊔ ℓ')
 either-raised = first-of (Raise A) (Raise B)
 
 -- what is wrong is told, not that the first way of recursion fails
-refuse
+#refuse
   climbing : ℕ → Type (ℓ ⊔ ℓ' + 1)
   climbing zero = Raise ℕ
   climbing (suc zero) = Raise (Type ℓ)
   climbing (suc (suc n)) = climbing n → climbing (suc n)
 
 -- a level left open is settled by the type it stands in, or asked for
-refuse
+#refuse
   both-of (A : Type ℓ) (B : Type ℓ') : Type _
   both-of = A × B
 
-refuse
+#refuse
   data Holding : Type _ where
     holding : (A : Type 0) → Holding

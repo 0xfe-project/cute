@@ -31,8 +31,8 @@ map {A B : Type 0} (f : A → B) : (n : ℕ) → Vector A n → Vector B n
 map n (empty-at p) = empty-at p
 map n (cons-at m p a t) = cons-at m p (f a) (map f m t)
 
-normal len 2 two
-normal map suc 2 two
+#normal len 2 two
+#normal map suc 2 two
 
 len-is {A : Type 0} : (n : ℕ) (v : Vector A n) → len n v ≡ n
 len-is n (empty-at p) = p ⁻¹
@@ -55,8 +55,8 @@ rest =
     empty-at p → absurd (zero-is-no-suc (p ⁻¹))
     cons-at m p a t → subst (Vector A) (ap pred p ⁻¹) t
 
-normal first two
-normal first (rest two)
+#normal first two
+#normal first (rest two)
 
 zip {A B : Type 0} : (n : ℕ) → Vector A n → Vector B n → Vector (A × B) n
 zip n (empty-at p) w = empty-at p
@@ -64,9 +64,9 @@ zip n (cons-at m p a t) (empty-at q) = empty-at q
 zip n (cons-at m p a t) (cons-at k q b u) =
   cons-at m p (a , b) (zip m t (subst (Vector B) (ap pred (q ⁻¹ ∙ p)) u))
 
-normal len 2 (zip 2 two two)
+#normal len 2 (zip 2 two two)
 
-refuse
+#refuse
   skipping {A : Type 0} : (n : ℕ) → Vector A n → ℕ
   skipping n (empty-at p) = 0
   skipping n (cons-at m p a (empty-at q)) = 1
@@ -80,7 +80,7 @@ through : (l m n : ℕ) → Reaches l m → Reaches m n → Reaches l n
 through l m n p (here q) = subst (Reaches l) q p
 through l m n p (onwards k q r) = onwards k q (through l m k p r)
 
-normal through 0 1 2 (onwards 0 refl (here refl)) (onwards 1 refl (here refl))
+#normal through 0 1 2 (onwards 0 refl (here refl)) (onwards 1 refl (here refl))
 
 data Parity (b : Bool) : Type 0 where
   none : (even : b ≡ true) → Parity b
@@ -94,7 +94,7 @@ evens : Parity true → ℕ
 evens (none p) = 0
 evens (another c p q) = count c q
 
-normal evens (another false refl (another true refl (none refl)))
+#normal evens (another false refl (another true refl (none refl)))
 
 data Full (A : Type 0) : Type 0 where
   leaf : (a : A) → Full A
@@ -104,7 +104,7 @@ sum : (A : Type 0) → (A → ℕ) → Full A → ℕ
 sum A f (leaf a) = f a
 sum A f (node t) = sum (A × A) (λ p → f (fst p) + f (snd p)) t
 
-normal sum ℕ (λ n → n) (node (node (leaf ((1 , 2) , 3 , 4))))
+#normal sum ℕ (λ n → n) (node (node (leaf ((1 , 2) , 3 , 4))))
 
 data Walk (b : Bool) : Type 0 where
   start : Walk b
@@ -116,29 +116,29 @@ steps b start = 0
 steps b (flip c w) = 0
 steps b (undo c w i) = 0
 
-refuse
+#refuse
   wrong-length : Vector ℕ 2
   wrong-length = cons-at 1 refl 7 (empty-at refl)
 
-refuse
+#refuse
   wrong-tail {A : Type 0} : (n : ℕ) → Vector A n → ℕ
   wrong-tail n (empty-at p) = 0
   wrong-tail n (cons-at m p a t) = suc (wrong-tail n t)
 
-refuse
+#refuse
   forever {A : Type 0} : (n : ℕ) → Vector A n → ℕ
   forever n (empty-at p) = 0
   forever n (cons-at m p a t) = forever n (cons-at m p a t)
 
-refuse
+#refuse
   unrefined {A : Type 0} (v : Vector A 2) : v ≡ v
   unrefined = match v of empty-at p → refl ; cons-at m p a t → len-is 2 v
 
-refuse
+#refuse
   data Inside (A : Type 0) : Type 0 where
     inside : (x : Inside (Inside A)) → Inside A
 
-refuse
+#refuse
   data Negative (n : ℕ) : Type 0 where
     negative : (f : Negative (suc n) → Empty) → Negative n
 
@@ -152,7 +152,7 @@ moved-with-it = match v of nothing → refl ; more m t → refl
 named-before {n : ℕ} (v : Paired 0 n) : Paired 0 n
 named-before = let w : Paired 0 n = nothing in match v of nothing → w ; more m t → w
 
-refuse
+#refuse
   not-its-own : ℕ → ℕ
   not-its-own n =
     ((match true of

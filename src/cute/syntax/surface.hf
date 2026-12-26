@@ -296,10 +296,9 @@ awaiting left outer = case List.dropIf List.null left of
 
 continued : List Awaited -> String -> Maybe (List Awaited)
 continued [] _ = Nothing
-continued (these :: outer) w =
-  case List.mapMaybe tailAfter these of
-    [] -> continued outer w
-    left -> Just (awaiting left outer)
+continued (these :: outer) w = case List.mapMaybe tailAfter these of
+  [] -> continued outer w
+  left -> Just (awaiting left outer)
   where
   tailAfter : List String -> Maybe (List String)
   tailAfter (p :: ps) = if p == w then Just ps else Nothing
@@ -308,8 +307,7 @@ continued (these :: outer) w =
 stepped : Fixities -> List Awaited -> String -> List Awaited
 stepped f awaited w = case continued awaited w of
   Just now -> now
-  Nothing ->
-    awaiting (List.map (\(o : Operator) -> List.drop 1 o.parts) (startingWith f w)) awaited
+  Nothing -> awaiting (List.map (\(o : Operator) -> List.drop 1 o.parts) (startingWith f w)) awaited
 
 ownPart : Fixities -> List Awaited -> List Tree -> (List Tree, List Tree)
 ownPart f outer = go []
@@ -970,8 +968,8 @@ keywords =
   , "data"
   , "opaque"
   , "postulate"
-  , "refuse"
-  , "normal"
+  , "#refuse"
+  , "#normal"
   , "accelerate"
   ]
 
@@ -1185,7 +1183,7 @@ mutual
       require (List.null ps) "line \(row): a postulate takes no parameters"
       a <- expression f row typ
       alone (Assume x a)
-    Leaf _ "normal" :: ts -> do
+    Leaf _ "#normal" :: ts -> do
       e <- expression f row ts
       alone (Evaluate e)
     Leaf _ "accelerate" :: ts -> case ts of
@@ -1195,12 +1193,12 @@ mutual
           Just q -> alone (Accelerate name q)
           Nothing -> bad row "no primitive \(p)"
       _ -> bad row "accelerate x PRIMITIVE is wanted"
-    Leaf _ "refuse" :: ts -> do
+    Leaf _ "#refuse" :: ts -> do
       lines <- blockOf ts
       inner <- statements space f lines
       case inner of
         [l] -> alone (Refuse l.statement)
-        _ -> bad row "refuse and one statement are wanted"
+        _ -> bad row "#refuse and one statement are wanted"
     Leaf _ "data" :: ts -> do
       d <- inductive ts
       alone d

@@ -52,18 +52,18 @@ rebuilt {A B C D : Type 0} (p : A ≡ B) (q : B ≡ C) (r : C ≡ D) (x : A) (y 
       h
 rebuilt = λ _ → h
 
-refuse
+#refuse
   a-glue-type : (box {Type 0} l of ── Bool) ≡ Glue Bool [ ]
   a-glue-type = refl
 
-refuse
+#refuse
   confused : (box {Type 0} l of ── Bool) ≡ Glue Unit [ ]
   confused = refl
 
 twisted : Bool ≡ Bool
 twisted = flip ∙ refl
 
-refuse
+#refuse
   untwisted : Path (Bool ≡ Bool) twisted twice
   untwisted = refl
 
@@ -71,7 +71,7 @@ walled {A : Type 0} : (box {Type 0} l of ── A) ≡ A
 walled = λ r → box {Type 0} l of r = 1 ↦ A ── A
 
 -- a side that never holds is still not the same as no side
-refuse
+#refuse
   never-is-none : PathP (λ i → walled {Bool} (i ∧ ~ i) ≡ walled {Bool} 0) refl refl
   never-is-none = λ i → refl
 
@@ -84,7 +84,7 @@ through-never {A : Type 0} (a : walled {A} 0)
 through-never = λ i → transp (λ j → walled {A} (i ∧ ~ i ∧ j)) 0 a
 
 -- compositions of types are the same only when their lines are, as transport follows the lines
-refuse
+#refuse
   lines-matter {A B : Type 0} (f : A → B) (e : isEquiv f) (q : e ≡ e) : Unit
   lines-matter =
     let x

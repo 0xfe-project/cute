@@ -6,15 +6,15 @@ open import Cute.Data.Bool
 
 open ℕ
 
-normal 1000000007 + 65536 * 65536
-normal 1000000007 ℕ./ 1000
-normal 1000000007 ℕ.% 1000
-normal 5 ℕ.∸ 1000000
-normal 2147483647 ℕ.≤? 2147483648
-normal 18446744073709551615 ℕ.≟ 18446744073709551615
-normal -7 ℤ./ 2
-normal -7 ℤ.% 2
-normal 5 ℤ.+ ℤ.- 2147483648
+#normal 1000000007 + 65536 * 65536
+#normal 1000000007 ℕ./ 1000
+#normal 1000000007 ℕ.% 1000
+#normal 5 ℕ.∸ 1000000
+#normal 2147483647 ℕ.≤? 2147483648
+#normal 18446744073709551615 ℕ.≟ 18446744073709551615
+#normal -7 ℤ./ 2
+#normal -7 ℤ.% 2
+#normal 5 ℤ.+ ℤ.- 2147483648
 
 fast : 1000000 + 1 ≡ 1000001
 fast = refl
@@ -26,16 +26,16 @@ slowly : ℕ → ℕ → ℕ
 slowly zero n = n
 slowly (suc m) n = suc (suc (slowly m n))
 
-refuse
+#refuse
   accelerate slowly addition
 
-refuse
+#refuse
   accelerate ◌+◌ multiplication
 
-refuse
+#refuse
   accelerate ℕ.◌≤?◌ sameness
 
-refuse
+#refuse
   off : 1000000 + 1 ≡ 1000002
   off = refl
 
@@ -43,18 +43,18 @@ refuse
 below-zero : ℤ
 below-zero = -3
 
-normal below-zero
-normal ℤ.- below-zero ℤ.* 2
-normal (1 ≤? 3) ∧ (3 ≤? 1)
+#normal below-zero
+#normal ℤ.- below-zero ℤ.* 2
+#normal (1 ≤? 3) ∧ (3 ≤? 1)
 
-refuse
+#refuse
   no-less-than-zero : ℕ
   no-less-than-zero = -1
 
 -- ∧ joins dimensions, and truths where a truth is wanted
-normal λ (b : Bool) → true ∧ b
+#normal λ (b : Bool) → true ∧ b
 connection {A : Type ℓ} {a b : A} (p : a ≡ b) : PathP (λ i → a ≡ p i) refl p
 connection = λ i j → p (i ∧ j)
-refuse
+#refuse
   mixed : (i : ℕ) → Bool
   mixed i = i ∧ true

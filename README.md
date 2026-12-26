@@ -34,7 +34,7 @@ double-is-sum : (n : ℕ) → double n ≡ n + n
 double-is-sum zero = refl
 double-is-sum (suc n) = ap suc (ap suc (double-is-sum n) ∙ add-suc n n ⁻¹)
 
-normal double 21
+#normal double 21
 ```
 
 ```sh

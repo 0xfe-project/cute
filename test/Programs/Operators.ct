@@ -4,7 +4,7 @@ refl {A : Type 0} {a : A} : a ≡ a
 refl = λ i → a
 
 -- operators from another file, as weak or strong as declared there
-normal suc zero + suc (suc zero) * suc (suc zero)
+#normal suc zero + suc (suc zero) * suc (suc zero)
 
 grouped : (a b c : ℕ) → a + b * c + a ≡ (a + (b * c)) + a
 grouped a b c = refl
@@ -19,16 +19,16 @@ right ◌∷◌ ◌++◌ weaker than addition
 nil ++ ys = ys
 (x ∷ xs) ++ ys = x ∷ xs ++ ys
 
-normal zero + suc zero ∷ zero ∷ nil ++ nil
+#normal zero + suc zero ∷ zero ∷ nil ++ nil
 
 map {A B : Type 0} (f : A → B) : List A → List B
 map nil = nil
 map (x ∷ xs) = f x ∷ map f xs
 
 -- a place left open makes a function
-normal map {ℕ} {ℕ} (◌+ suc zero) (zero ∷ suc zero ∷ nil)
-normal map {ℕ} {List ℕ} (◌∷ nil) (zero ∷ nil)
-normal ◌+◌ (suc zero) (suc zero)
+#normal map {ℕ} {ℕ} (◌+ suc zero) (zero ∷ suc zero ∷ nil)
+#normal map {ℕ} {List ℕ} (◌∷ nil) (zero ∷ nil)
+#normal ◌+◌ (suc zero) (suc zero)
 
 -- weaker than ≡ only because it says so; + and & have nothing to do with each other
 right ◌&◌ weaker than ◌≡◌
@@ -52,4 +52,4 @@ if◌then◌else◌ {A : Type 0} : ℕ → A → A → A
 if zero then a else b = b
 if suc n then a else b = a
 
-normal if suc zero then suc zero else zero
+#normal if suc zero then suc zero else zero

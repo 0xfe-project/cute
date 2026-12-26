@@ -33,10 +33,10 @@ double (suc n) = suc (suc (double n))
 A definition is its type, then its clauses. `open ℕ` brings in the
 operators of [`ℕ`](../api/Cute/Data/Nat.md), such as `+`.
 
-`normal` prints what a term computes to:
+`#normal` prints what a term computes to:
 
 ```cute
-normal double 21
+#normal double 21
 ```
 
 ```sh
@@ -68,12 +68,12 @@ double-is-sum (suc n) = ap suc (ap suc (double-is-sum n) ∙ add-suc n n ⁻¹)
 ## When it is wrong
 
 ```cute
-refuse
+#refuse
   double-is-odd : double 2 ≡ 5
   double-is-odd = refl
 ```
 
-`refuse` holds when what is under it does not check, and prints where
+`#refuse` holds when what is under it does not check, and prints where
 and why. Without it the same definition is an error.
 
 ```text

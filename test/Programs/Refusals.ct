@@ -5,7 +5,7 @@ open import Cute.HITs.Circle
 open import Cute.HITs.Pushout
 open import Cute.HITs.Truncation
 
-refuse
+#refuse
   bad-set-map {A B : Type 0} (f : A → B) : SetTrunc A → SetTrunc B
   bad-set-map (el a) = el (f a)
   bad-set-map (trunc x y p q i j) =
@@ -14,90 +14,90 @@ refuse
       i
       j
 
-refuse
+#refuse
   bad-map {A B : Type 0} (f : A → B) : Trunc A → Trunc B
   bad-map (inc a) = inc (f a)
   bad-map (squash x y i) = squash (bad-map f y) (bad-map f x) i
 
-refuse
+#refuse
   untrunc {A : Type 0} : Trunc A → A
   untrunc (inc a) = a
   untrunc (squash x y i) = untrunc x
 
-refuse
+#refuse
   swap-bad {A B C : Type 0} {f : A → B} {g : A → C} : Pushout f g → Pushout g f
   swap-bad (inl b) = inr b
   swap-bad (inr c) = inl c
   swap-bad (push-path a i) = push-path a i
 
-refuse
+#refuse
   p1 : loop ∙ loop ⁻¹ ≡ refl
   p1 = refl
 
-refuse
+#refuse
   p2 : loop ∙ refl ≡ loop
   p2 = refl
 
-refuse
+#refuse
   p3 : loop ⁻¹ ≡ loop
   p3 = refl
 
-refuse
+#refuse
   p4 {A : Type 0} {a b : A} (p q : a ≡ b) : p ≡ q
   p4 = refl
 
-refuse
+#refuse
   p5 {A : Type 0} (a : A) : transport (refl {_} {A}) a ≡ a
   p5 = refl
 
-refuse
+#refuse
   p6 {A B : Type 0} (e f : A ≃ B) : Path (A ≡ B) (ua e) (ua f)
   p6 = refl {A ≡ B} {ua e}
 
-refuse
+#refuse
   p7 {A : Type 0} (x y : Trunc A) (i' : x ≡ y) : i' ≡ (λ i → squash x y i)
   p7 = refl
 
-refuse
+#refuse
   p8 {A : Type 0} {a b : A} (p : a ≡ b) : Path ((box _ of 0 ↦ a ── a) ≡ a) refl refl
   p8 = refl
 
-refuse
+#refuse
   p9 : true ≡ false
   p9 = λ i → transp (λ j → notPath (i ∧ j)) (~ i) true
 
-refuse
+#refuse
   q1 : true ≡ false
   q1 = λ i → box j of i = 1 ↦ false ── true
 
-refuse
+#refuse
   q2 : Bool
   q2 = transp (λ i → notPath i) 1 true
 
-refuse
+#refuse
   q3 : PathP (λ i → notPath i) true true
   q3 = λ i → glue [ i = 0 ↦ true | i = 1 ↦ true ] true
 
 q4 : PathP (λ i → notPath i) true false
 q4 = λ i → glue [ i = 0 ↦ true | i = 1 ↦ false ] false
 
-refuse
+#refuse
   q5 {A B : Type 0} (e : A ≃ B) (a : A) (b : B) : PathP (λ i → ua e i) a b
   q5 = λ i → glue [ i = 0 ↦ a | i = 1 ↦ b ] b
 
-refuse
+#refuse
   data Bad1 : Type 0 where
     mk : (a : (Bad1 → Bool) → Bool) → Bad1
 
-refuse
+#refuse
   data Bad2 : Type 0 where
     mk : (A : Type 0) (a : A) → Bad2
 
-refuse
+#refuse
   data Bad3 : Type 0 where
     mk : (a : Trunc Bad3) → Bad3
 
-refuse
+#refuse
   data Bad4 : Type 0 where
     a b : Bad4
     c : (i : 𝕀) → Bad4 [ i = 0 ↦ a | i = 0 ↦ b ]
@@ -105,7 +105,7 @@ refuse
 data Ok : Type 1 where
   mk : (A : Type 0) (a : A) → Ok
 
-refuse
+#refuse
   lower : Type 0
   lower = Ok
 
