@@ -1,0 +1,49 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Data.Int
+
+data Tree : Type 0 where
+  #◌ : (n : ℤ) → Tree
+  ◌+◌ : (a b : Tree) → Tree
+  given◌done : (a : Tree) → Tree
+  if◌then◌else◌end : (a b c : Tree) → Tree
+
+data Count : Type 0 where
+  #◌ : (n : ℕ) → Count
+
+data Plain : Type 0 where
+  plain : (n : ℕ) → Plain
+
+left ◌+◌
+right #◌ stronger than ◌+◌
+right bind◌to◌ weaker than ◌+◌
+
+bind◌to◌ (a : Tree) (b : Tree → Tree) : Tree
+bind◌to◌ = b a
+
+numerals : 1 + -2 ≡ # 1 + # -2
+numerals = refl
+
+natural : Count
+natural = 3
+
+refuse
+  unnatural : Count
+  unnatural = -1
+
+refuse
+  unmarked : Plain
+  unmarked = 3
+
+bound : Tree
+bound = given bind 1 to λ x → x + 2 done + 3
+
+bound-is : bound ≡ (given (bind 1 to (λ x → x + 2)) done) + 3
+bound-is = refl
+
+branches (t : Tree) : Tree
+branches = if t then bind t to λ x → if x then x else 1 end else 2 end
+
+branches-are
+  : branches ≡ λ t → if t then (bind t to (λ x → (if x then x else 1 end))) else 2 end
+branches-are = refl

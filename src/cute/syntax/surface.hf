@@ -287,6 +287,48 @@ mutual
                (readings f (\_ -> True) middle))
         (splits items)
 
+type Awaited = List (List String)
+
+awaiting : Awaited -> List Awaited -> List Awaited
+awaiting left outer = case List.dropIf List.null left of
+  [] -> outer
+  more -> more :: outer
+
+continued : List Awaited -> String -> Maybe (List Awaited)
+continued [] _ = Nothing
+continued (these :: outer) w =
+  case List.mapMaybe tailAfter these of
+    [] -> continued outer w
+    left -> Just (awaiting left outer)
+  where
+  tailAfter : List String -> Maybe (List String)
+  tailAfter (p :: ps) = if p == w then Just ps else Nothing
+  tailAfter [] = Nothing
+
+stepped : Fixities -> List Awaited -> String -> List Awaited
+stepped f awaited w = case continued awaited w of
+  Just now -> now
+  Nothing ->
+    awaiting (List.map (\(o : Operator) -> List.drop 1 o.parts) (startingWith f w)) awaited
+
+ownPart : Fixities -> List Awaited -> List Tree -> (List Tree, List Tree)
+ownPart f outer = go []
+  where
+  closes : List Awaited -> Tree -> Bool
+  closes within t = case t of
+    Leaf _ w -> continued within w == Nothing && continued outer w /= Nothing
+    _ -> False
+  past : List Awaited -> Tree -> List Awaited
+  past within t = case t of
+    Leaf _ w -> stepped f within w
+    _ -> within
+  go : List Awaited -> List Tree -> (List Tree, List Tree)
+  go _ [] = ([], [])
+  go within (t :: rest) =
+    if closes within t then ([], t :: rest)
+    else let (own, later) = go (past within t) rest in
+         (t :: own, later)
+
 operatorsIn : List Item -> List String
 operatorsIn items =
   List.unique
@@ -312,7 +354,7 @@ mutual
   operated : Fixities -> Int -> List Tree -> Result Expression
   operated f row ts = do
     let (blanks, us) = blanked f ts
-    items <- itemsOf f [] us
+    items <- itemsOf f [] [] us
     let start = rowIn row ts
     let names = String.join " " (operatorsIn items)
     e <- case readings f (\_ -> True) items of
@@ -325,20 +367,22 @@ mutual
            e
            blanks)
 
-  itemsOf : Fixities -> List Tree -> List Tree -> Result (List Item)
-  itemsOf f run ts = case ts of
+  itemsOf : Fixities -> List Awaited -> List Tree -> List Tree -> Result (List Item)
+  itemsOf f awaited run ts = case ts of
     [] -> flushed []
     t :: rest -> case t of
       Leaf p w ->
-        if isPart f w then after (Part (spot p) w) rest
+        if isPart f w then after (stepped f awaited w) (Part (spot p) w) rest
         else if List.elem w openers
         then do
-          e <- applied f (List.reverse (Group p Round ts :: run))
-          pure [Operand (spot p) e]
-        else itemsOf f (t :: run) rest
+          let (own, later) = ownPart f awaited rest
+          e <- applied f (List.reverse (Group p Round (t :: own) :: run))
+          more <- itemsOf f awaited [] later
+          pure (Operand (spot p) e :: more)
+        else itemsOf f awaited (t :: run) rest
       _ ->
         if List.null run && isBinder t then binding
-        else itemsOf f (t :: run) rest
+        else itemsOf f awaited (t :: run) rest
     where
     flushed : List Item -> Result (List Item)
     flushed more = case List.reverse run of
@@ -346,13 +390,13 @@ mutual
       us -> do
         e <- applied f us
         pure (Operand (placeIn 0 us) e :: more)
-    after : Item -> List Tree -> Result (List Item)
-    after i rest = do
-      more <- itemsOf f [] rest
+    after : List Awaited -> Item -> List Tree -> Result (List Item)
+    after now i rest = do
+      more <- itemsOf f now [] rest
       flushed (i :: more)
     plain : Result (List Item)
     plain = case ts of
-      t :: rest -> itemsOf f [t] rest
+      t :: rest -> itemsOf f awaited [t] rest
       [] -> pure []
     binding : Result (List Item)
     binding = case List.span isBinder ts of
@@ -360,7 +404,7 @@ mutual
         if w == "→" || w == "×" && List.all isExplicitBinder binders
         then do
           ps <- all (parameters f) binders
-          more <- itemsOf f [] rest
+          more <- itemsOf f awaited [] rest
           let make : Parameter -> Expression -> Expression =
             if w == "→" then \q b -> Function q.icit q.name q.typ b
             else \q b -> Pairs q.name q.typ b

@@ -453,7 +453,9 @@ mutual
         ctx <- context s
         if d == "Cute.Data.Int.ℤ" then pure (integerTerm n)
         else if n >= 0 && isNumeric (Eval.familyNamed ctx d) then pure (Numeral d n)
-        else failAbout d (\y -> "no \(n) in \(y)")
+        else case constructorOf "#◌" (Eval.familyNamed ctx d) of
+          Just _ -> check s (Application Explicit (Name "#◌") (Digits n)) ty
+          Nothing -> failAbout d (\y -> "no \(n) in \(y)")
       _ -> wrong s "a numeral" ty
     Composition x Nothing sides u -> do
       a <- readIn s ty
