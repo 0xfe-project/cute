@@ -7,7 +7,6 @@ title: Commands
 | `cute check FILE...`         | checks the files and all they import, and writes the texts the files [`#write`](programs.md#writing-c) |
 | `cute fmt FILE...`           | draws the line above the floor of each box as wide as the box                                          |
 | `cute serve`                 | answers requests, one s-expression for each: see [Talking to cute](server.md)                          |
-| `cute agda FILE OUTPUT`      | writes a file and all it uses as one module of Cubical Agda, to be checked there                       |
 | `cute doc DIRECTORY FILE...` | writes a page of Markdown for each file: its definitions and their types                               |
 | `cute help [COMMAND]`        | says how a command is used                                                                             |
 | `cute completions SHELL`     | prints a completion script for fish, bash or zsh                                                       |

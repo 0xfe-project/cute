@@ -39,15 +39,6 @@ jobs:
           name: emitted
           path: examples/c
 
-  agda:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/heff
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq agda-bin
-      - run: heff build
-      - run: ci/agda.sh $(find lib -name '*.ct') test/Programs/Universes.ct
-
   emitted-c:
     needs: emit
     runs-on: ubuntu-24.04
