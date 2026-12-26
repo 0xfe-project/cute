@@ -29,38 +29,59 @@ isoFill i <= box
   ────────────
   g (p (~ i))
 
+-- `p` in front of `q` is walked away, until only `q` is left.
+use-up {A : Type ℓ} {a b c : A} (p : a ≡ b) (q : b ≡ c) : PathP (λ i → p i ≡ c) (p ∙ q) q
+use-up i j <= box k
+  j = 0 ↦ p i
+  j = 1 ↦ q k
+  i = 1 ↦ q (j ∧ k)
+  ─────────────────
+  p (i ∨ j)
+
+-- Going back along `p` and then along it again changes nothing.
+retrace {A : Type ℓ} {a b c : A} (p : a ≡ b) (q : a ≡ c) : p ∙ p ⁻¹ ∙ q ≡ q
+retrace i j <= box k
+  j = 0 ↦ p 0
+  j = 1 ↦ use-up (p ⁻¹) q i k
+  i = 1 ↦ q (j ∧ k)
+  ───────────────────────────
+  p (~ i ∧ j)
+
+-- Let `h b` join `k b` to `b`, for every `b`. As `b` moves to `y` along `r`,
+-- going from `k b` to `y` by way of `b` turns into `h y`.
+by-way-of {B : Type ℓ} {k : B → B} (h : (b : B) → k b ≡ b) {y b : B} (r : b ≡ y)
+  : PathP (λ i → k (r (~ i)) ≡ y) (h y) (h b ∙ r)
+by-way-of i j <= box l
+  i = 0 ↦ h y j
+  j = 0 ↦ k (r (~ i))
+  j = 1 ↦ r (~ i ∨ l)
+  ───────────────────
+  h (r (~ i)) j
+
+-- A point `x` of a fibre moves along `q`, and its path to `y` gets shorter
+-- by as much.
+move {A : Type ℓ} {B : Type ℓ'} (f : A → B) {y : B} {x x' : A} (q : x ≡ x') (p : f x' ≡ y)
+  : Path (fiber f y) (x , ap f q ∙ p) (x' , p)
+move i = (q i , use-up (ap f q) p i)
+
+-- If `g` is a section of `f`, every point `(g b , q)` of the fibre over `y`
+-- equals `(g y , s y)`. First `y` moves to `b`, back along `q` and then along
+-- `s b`. After that only the path is left to tidy, by `retrace`.
+only-section {A : Type ℓ} {B : Type ℓ'} (f : A → B) (g : B → A) (s : (b : B) → f (g b) ≡ b) {y b : B}
+  (q : f (g b) ≡ y)
+  : Path (fiber f y) (g y , s y) (g b , q)
+only-section = (λ i → (g (r (~ i)) , by-way-of s r i)) ∙ (λ i → (g b , retrace (s b) q i))
+  where r = s b ⁻¹ ∙ q
+
+-- Functions that undo each other are equivalences. Each point $(x, p)$ of the
+-- fibre over $y$ equals $(g(y), s(y))$ in two steps, `only-section` and `move`:
+--
+-- $$(g(y), s(y)) = (g(f(x)), f(t(x)) \cdot p) = (x, p)$$
 isoToIsEquiv {A : Type ℓ} {B : Type ℓ'} (f : A → B) (g : B → A) (s : (b : B) → f (g b) ≡ b)
   (t : (a : A) → g (f a) ≡ a)
   : isEquiv f
 isoToIsEquiv y =
-  let joined : (x0 x1 : A) (p0 : f x0 ≡ y) (p1 : f x1 ≡ y) → Path (fiber f y) (x0 , p0) (x1 , p1) =
-    λ x0 x1 p0 p1 →
-      let fill0 : PathP (λ i → _ ≡ _) _ _ =
-        λ i j → hfill (λ k → [ i = 0 ↦ g y | i = 1 ↦ t x0 k ]) (g (p0 (~ i))) j in
-      let fill1 : PathP (λ i → _ ≡ _) _ _ =
-        λ i j → hfill (λ k → [ i = 0 ↦ g y | i = 1 ↦ t x1 k ]) (g (p1 (~ i))) j in
-      let fill2 : PathP (λ i → _ ≡ _) _ _ =
-        λ i j → hfill (λ k → [ i = 0 ↦ fill0 k 1 | i = 1 ↦ fill1 k 1 ]) (g y) j in
-      let sq : PathP (λ i → _ ≡ _) _ _ =
-        λ i j →
-          box k of
-            i = 1 ↦ fill1 j (~ k)
-            i = 0 ↦ fill0 j (~ k)
-            j = 1 ↦ t (fill2 i 1) (~ k)
-            j = 0 ↦ g y
-            ───────────────────────────
-            fill2 i j in
-      λ i →
-        (fill2 i 1
-         , λ j →
-             box of
-               i = 1 ↦ s (p1 j)
-               i = 0 ↦ s (p0 j)
-               j = 0 ↦ s (f (fill2 i 1))
-               j = 1 ↦ s y
-               ─────────────────────────
-               f (sq i (~ j))) in
-  ((g y , s y) , λ z → joined (g y) z.1 (s y) z.2)
+  ((g y , s y) , λ (x , p) → only-section f g s (ap f (t x) ∙ p) ∙ move f (t x) p)
 
 isoToEquiv {A : Type ℓ} {B : Type ℓ'} (f : A → B) (g : B → A) (s : (b : B) → f (g b) ≡ b)
   (t : (a : A) → g (f a) ≡ a)
