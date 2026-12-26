@@ -61,6 +61,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: emitted
+          path: test/Emission
       - run: cd test/Emission/heff && heff test
 
   emitted-c:
@@ -71,6 +72,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: emitted
+          path: test/Emission
       - run: ci/c.sh test/Emission/c
 
   cbmc:
@@ -81,6 +83,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: emitted
+          path: test/Emission
       - env:
           VERSION: 6.11.0
         run: |
@@ -96,6 +99,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: emitted
+          path: test/Emission
       - run: |
           docker run --rm --user root --entrypoint sh -v "$PWD:/cute" -w /cute docker.io/framac/frama-c:32.1 -c '
             set -eu
