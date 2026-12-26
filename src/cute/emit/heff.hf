@@ -26,10 +26,10 @@ named names x = case List.lookup x names.current of
 
 renewed : List String -> Names -> (List String, Names)
 renewed xs names =
-  let fresh = List.map (\x -> (x, "\(x)__\(names.next)")) xs
-  in ( List.map snd fresh
-     , { current = fresh ++ names.current, next = names.next + 1 }
-     )
+  let fresh = List.map (\x -> (x, "\(x)__\(names.next)")) xs in
+  ( List.map snd fresh
+  , { current = fresh ++ names.current, next = names.next + 1 }
+  )
 
 symbol : Operator -> String
 symbol Plus = "+"
@@ -59,21 +59,15 @@ expression : Function -> Names -> Expression -> String
 expression f names e = case e of
   Variable x -> named names x
   Literal s n -> "(\(n) : \(typeName s))"
-  Binary Over s a b ->
-    "(\(typeName s).div \(expression f names a) \(expression f names b))"
-  Binary Rest s a b ->
-    "(\(typeName s).rem \(expression f names a) \(expression f names b))"
-  Binary o _ a b ->
-    "(\(expression f names a) \(symbol o) \(expression f names b))"
-  Element _ a i ->
-    "(Unsafe.index \(toInt (scalarOf f i) (expression f names i)) \(named names a))"
-  Convert s a ->
-    "(\(typeName s).fromInt \(toInt (scalarOf f a) (expression f names a)))"
+  Binary Over s a b -> "(\(typeName s).div \(expression f names a) \(expression f names b))"
+  Binary Rest s a b -> "(\(typeName s).rem \(expression f names a) \(expression f names b))"
+  Binary o _ a b -> "(\(expression f names a) \(symbol o) \(expression f names b))"
+  Element _ a i -> "(Unsafe.index \(toInt (scalarOf f i) (expression f names i)) \(named names a))"
+  Convert s a -> "(\(typeName s).fromInt \(toInt (scalarOf f a) (expression f names a)))"
 
 condition : Function -> Names -> Condition -> String
 condition f names p = case p of
-  Compared o _ a b ->
-    "\(expression f names a) \(relation o) \(expression f names b)"
+  Compared o _ a b -> "\(expression f names a) \(relation o) \(expression f names b)"
   Both a b -> "(\(condition f names a)) && (\(condition f names b))"
   Either_ a b -> "(\(condition f names a)) || (\(condition f names b))"
   Not_ a -> "not (\(condition f names a))"
@@ -92,8 +86,7 @@ exact f names e = case e of
   Convert _ a -> exact f names a
 
 inside : Function -> Names -> String -> Expression -> String
-inside f names a i =
-  "Contract.fits 0 (Array.length \(named names a) - 1) \(exact f names i)"
+inside f names a i = "Contract.fits 0 (Array.length \(named names a) - 1) \(exact f names i)"
 
 defined : Function -> Names -> Expression -> List String
 defined f names e = case e of
@@ -126,8 +119,7 @@ quantity f names depth q = case q of
   Before x -> toInt (scalarNamed f x) (named names "\(x)__in")
   Bound k -> "k__\(depth - 1 - k)"
   Number n -> numeral n
-  Arithmetic o a b ->
-    operation o (quantity f names depth a) (quantity f names depth b)
+  Arithmetic o a b -> operation o (quantity f names depth a) (quantity f names depth b)
   ElementNow a i -> element a (named names a) i
   ElementBefore a i -> element a (named names "\(a)__in") i
   Size a -> "(Array.length \(named names a))"
@@ -137,20 +129,15 @@ quantity f names depth q = case q of
     Right d -> d.scalar
     Left why -> abandonWith why
   element : String -> String -> Quantity -> String
-  element a at i =
-    toInt (elementType a) "(Unsafe.index \(quantity f names depth i) \(at))"
+  element a at i = toInt (elementType a) "(Unsafe.index \(quantity f names depth i) \(at))"
 
 assertion : Function -> Names -> Int -> Assertion -> String
 assertion f names depth p = case p of
   Always -> "True"
-  Related o a b ->
-    "\(quantity f names depth a) \(relation o) \(quantity f names depth b)"
-  Conjunction a b ->
-    "(\(assertion f names depth a)) && (\(assertion f names depth b))"
-  Disjunction a b ->
-    "(\(assertion f names depth a)) || (\(assertion f names depth b))"
-  Implication a b ->
-    "not (\(assertion f names depth a)) || (\(assertion f names depth b))"
+  Related o a b -> "\(quantity f names depth a) \(relation o) \(quantity f names depth b)"
+  Conjunction a b -> "(\(assertion f names depth a)) && (\(assertion f names depth b))"
+  Disjunction a b -> "(\(assertion f names depth a)) || (\(assertion f names depth b))"
+  Implication a b -> "not (\(assertion f names depth a)) || (\(assertion f names depth b))"
   Every a b r -> ranged "every" a b r
   Some_ a b r -> ranged "some" a b r
   where
@@ -179,8 +166,7 @@ loopCount s = case s of
   _ -> 0
 
 everything : Function -> List String
-everything f =
-  List.map (\(d : Declared) -> d.name) (f.inputs ++ f.locals ++ f.arrays)
+everything f = List.map (\(d : Declared) -> d.name) (f.inputs ++ f.locals ++ f.arrays)
 
 originals : Function -> List String
 originals f = List.map (\(d : Declared) -> d.name) (f.inputs ++ f.arrays)
@@ -206,8 +192,7 @@ returned : Bool -> String -> String
 returned checked e = if checked then "Right \(e)" else e
 
 loopName : Bool -> Function -> Int -> String
-loopName checked f loop =
-  "\(f.name)__loop\(loop)" ^ (if checked then "__checked" else "")
+loopName checked f loop = "\(f.name)__loop\(loop)" ^ (if checked then "__checked" else "")
 
 called : Bool -> Function -> Int -> Names -> String -> String
 called checked f loop names before =
@@ -217,7 +202,8 @@ called checked f loop names before =
         then List.map (\x -> named names "\(x)__in") (originals f)
           ++ [atom before]
         else [])
-  in String.join " " (loopName checked f loop :: arguments)
+  in
+  String.join " " (loopName checked f loop :: arguments)
   where
   atom : String -> String
   atom b = if b == "Nothing" then b else "(\(b))"
@@ -226,19 +212,20 @@ statement : Bool -> Function -> Int -> Statement -> Block -> Block
 statement checked f loop s k names = case s of
   Skip -> k names
   Assign x e ->
-    let (fresh, after) = renewed [x] names
-    in demanded
+    let (fresh, after) = renewed [x] names in
+    demanded
       checked
       "assigning \(x)"
       (defined f names e)
       (["let \(tupled fresh) : \(typed f x) = \(expression f names e)", "in"]
        ++ indented (k after))
   Call x callee es ps ->
-    let (fresh, after) = renewed [x] names
-    in let arguments =
+    let (fresh, after) = renewed [x] names in
+    let arguments =
       List.map (expression f names) es
       ++ List.map (\p -> named names (passedName p)) ps
-    in if not (List.null (givenIn ps))
+    in
+    if not (List.null (givenIn ps))
     then demanded
         checked
         "calling \(callee.name)"
@@ -264,8 +251,8 @@ statement checked f loop s k names = case s of
          ]
       ++ indented (k after)
   Store _ a i e ->
-    let (fresh, after) = renewed [a] names
-    in demanded
+    let (fresh, after) = renewed [a] names in
+    demanded
       checked
       "storing in \(a)"
       (defined f names i ++ defined f names e ++ [inside f names a i])
@@ -282,13 +269,14 @@ statement checked f loop s k names = case s of
       (statement checked f (loop + loopCount a) b k)
       names
   Branch p a b ->
-    let xs = List.unique (changed a ++ changed b)
-    in let finish : Block = \after ->
-        let result : String = tupled (List.map (named after) xs)
-        in if checked || List.length xs < 2
+    let xs = List.unique (changed a ++ changed b) in
+    let finish : Block = \after ->
+        let result : String = tupled (List.map (named after) xs) in
+        if checked || List.length xs < 2
         then [returned checked result]
         else ["let r__ : \(tupledType f xs) = \(result)", "in r__"]
-    in demanded
+    in
+    demanded
       checked
       "a branch"
       (testable f names p)
@@ -304,8 +292,8 @@ statement checked f loop s k names = case s of
   where
   joined : List String -> List String -> List String
   joined xs block =
-    let (fresh, after) = renewed xs names
-    in if checked
+    let (fresh, after) = renewed xs names in
+    if checked
     then ["Contract.andThen", "  (("]
       ++ indented (indented block)
       ++ [ "    ) : Contract.Checked \(tupledType f xs))"
@@ -321,10 +309,8 @@ statement checked f loop s k names = case s of
 
 loops : Bool -> Function -> Int -> Statement -> List String
 loops checked f loop s = case s of
-  Sequence a b ->
-    loops checked f loop a ++ loops checked f (loop + loopCount a) b
-  Branch _ a b ->
-    loops checked f loop a ++ loops checked f (loop + loopCount a) b
+  Sequence a b -> loops checked f loop a ++ loops checked f (loop + loopCount a) b
+  Branch _ a b -> loops checked f loop a ++ loops checked f (loop + loopCount a) b
   While p i v b -> loops checked f (loop + 1) b ++ definition p i v b
   _ -> []
   where
@@ -336,19 +322,21 @@ loops checked f loop s = case s of
              -> Statement
              -> List String
   definition p i v b =
-    let name = loopName checked f loop
-    in let xs = changed b
-    in let extra : List (String, String) =
+    let name = loopName checked f loop in
+    let xs = changed b in
+    let extra : List (String, String) =
       if checked
       then List.map (\x -> ("\(x)__in", typed f x)) (originals f)
         ++ [("before__", "Maybe Int")]
       else []
-    in let given = List.map (\x -> (x, typed f x)) (everything f) ++ extra
-    in let end : String =
+    in
+    let given = List.map (\x -> (x, typed f x)) (everything f) ++ extra in
+    let end : String =
       if checked then "Contract.Checked \(tupledType f xs)"
       else tupledType f xs
-    in let around : Block = \after -> [called checked f loop after "Just now__"]
-    in let body =
+    in
+    let around : Block = \after -> [called checked f loop after "Just now__"] in
+    let body =
       demanded
         checked
         "a loop's condition"
@@ -356,9 +344,10 @@ loops checked f loop s = case s of
         (["if \(condition f start p)", "then"]
          ++ indented (statement checked f (loop + 1) b around start)
          ++ ["else", "  \(returned checked (tupled xs))"])
-    in [ "\(name) : \(String.join " -> " (List.map snd given)) -> \(end)"
-       , "\(String.join " " (name :: List.map fst given)) ="
-       ]
+    in
+    [ "\(name) : \(String.join " -> " (List.map snd given)) -> \(end)"
+    , "\(String.join " " (name :: List.map fst given)) ="
+    ]
     ++ indented
       (if checked
        then [ "let now__ : Int = \(quantity f start 0 v)"
@@ -380,8 +369,7 @@ resultType f = tupledType f (resultNames f)
 begun : Function -> List String -> List String
 begun f body =
   List.foldr
-    (\(d : Declared) rest ->
-       ["let \(d.name) : \(typeName d.scalar) = 0", "in"] ++ rest)
+    (\(d : Declared) rest -> ["let \(d.name) : \(typeName d.scalar) = 0", "in"] ++ rest)
     body
     f.locals
 
@@ -393,10 +381,9 @@ together f definitions =
 
 plain : Function -> List String
 plain f =
-  let start : Names = { current = [], next = 1 }
-  in let end : Block = \after ->
-      [tupled (List.map (named after) (resultNames f))]
-  in together
+  let start : Names = { current = [], next = 1 } in
+  let end : Block = \after -> [tupled (List.map (named after) (resultNames f))] in
+  together
     f
     (loops False f 1 f.body
      ++ [ "\(f.name) : \(String.join " -> " (inputTypes f ++ [resultType f]))"
@@ -407,13 +394,12 @@ plain f =
 
 requirement : Function -> List String
 requirement f =
-  let start : Names =
-    { current = List.map (\x -> ("\(x)__in", x)) (originals f), next = 1 }
-  in [ "\(f.name)__requires : \(String.join " -> " (inputTypes f ++ ["Bool"]))"
-     , "\(String.join " " ("\(f.name)__requires" :: originals f)) ="
-     , "  \(assertion f start 0 f.requires)"
-     , ""
-     ]
+  let start : Names = { current = List.map (\x -> ("\(x)__in", x)) (originals f), next = 1 } in
+  [ "\(f.name)__requires : \(String.join " -> " (inputTypes f ++ ["Bool"]))"
+  , "\(String.join " " ("\(f.name)__requires" :: originals f)) ="
+  , "  \(assertion f start 0 f.requires)"
+  , ""
+  ]
 
 guarded : Function -> List String
 guarded f =
@@ -427,13 +413,11 @@ guarded f =
 
 checkedFunction : Function -> List String
 checkedFunction f =
-  let start : Names = { current = keptNames, next = 1 }
-  in let end : Block = \after ->
-      [returned True (tupled (List.map (named after) (resultNames f)))]
-  in let results = List.map (\x -> "\(x)__out") (resultNames f)
-  in let final : Names =
-    { current = List.zip (resultNames f) results ++ keptNames, next = 1 }
-  in together
+  let start : Names = { current = keptNames, next = 1 } in
+  let end : Block = \after -> [returned True (tupled (List.map (named after) (resultNames f)))] in
+  let results = List.map (\x -> "\(x)__out") (resultNames f) in
+  let final : Names = { current = List.zip (resultNames f) results ++ keptNames, next = 1 } in
+  together
     f
     (loops True f 1 f.body
      ++ [ "\(f.name)__checked : \(String.join " -> " (inputTypes f ++ ["Contract.Checked \(resultType f)"]))"
@@ -528,8 +512,7 @@ tests f =
   applied : String -> String
   applied g = String.join " " ("Program.\(g)" :: originals f)
   range : Scalar -> String
-  range s =
-    if smallest s < 0 then "(Generator.int -9 9)" else "(Generator.int 0 9)"
+  range s = if smallest s < 0 then "(Generator.int -9 9)" else "(Generator.int 0 9)"
   input : Declared -> List String
   input d =
     [ (case lengthNamed d.name f.requires of

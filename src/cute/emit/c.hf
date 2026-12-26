@@ -190,15 +190,15 @@ cbmc copied earlier variable =
         else refuse "a number \(n) wider than any type of C"
   , wide = \x -> "(__int128)\(x)"
   , quantified = \strong all k from to p ->
-        let inside = "\(from) <= \(k) && \(k) < \(to)"
-        in let bounded = "0 <= \(k) && \(k) < CUTE_LONGEST"
-        in let covered =
-          "(\(from) >= \(to) || (0 <= \(from) && \(to) <= CUTE_LONGEST))"
-        in let everywhere =
+        let inside = "\(from) <= \(k) && \(k) < \(to)" in
+        let bounded = "0 <= \(k) && \(k) < CUTE_LONGEST" in
+        let covered = "(\(from) >= \(to) || (0 <= \(from) && \(to) <= CUTE_LONGEST))" in
+        let everywhere =
           "__CPROVER_forall { int64_t \(k); (\(bounded)) ==> ((\(inside)) ==> (\(p))) }"
-        in let somewhere =
-          "__CPROVER_exists { int64_t \(k); (\(bounded)) && ((\(inside)) && (\(p))) }"
-        in case (all, strong) of
+        in
+        let somewhere = "__CPROVER_exists { int64_t \(k); (\(bounded)) && ((\(inside)) && (\(p))) }"
+        in
+        case (all, strong) of
         (True, True) -> "(\(covered) && \(everywhere))"
         (True, False) -> everywhere
         (False, True) -> somewhere
@@ -238,7 +238,8 @@ parameters c f =
     List.map
       (\(d : Declared) -> "\(typeName d.scalar) \(inputName f d.name)")
       f.inputs
-  in let arrays_ =
+  in
+  let arrays_ =
     List.concatMap
       (\(d : Declared) ->
          [ (if List.elem d.name (storedIn f.body) then "" else "const ")
@@ -246,7 +247,8 @@ parameters c f =
          , "uint64_t \(d.name)__length"
          ])
       f.arrays
-  in case scalars_ ++ arrays_ of
+  in
+  case scalars_ ++ arrays_ of
   [] -> "void"
   ps -> String.join ", " ps ^ String.join "" (List.map ghost ghosts)
   where
@@ -379,9 +381,9 @@ statement c f s = case s of
       refuse
         "a call of \(callee.name), whose earlier elements CBMC would need copied at the call"
   Call x callee es ps ->
-    let passed = List.concatMap (\p -> withLength (passedName p)) ps
-    in let arguments = String.join ", " (List.map expression es ++ passed)
-    in pure ["\(x) = \(callee.name)(\(arguments));"]
+    let passed = List.concatMap (\p -> withLength (passedName p)) ps in
+    let arguments = String.join ", " (List.map expression es ++ passed) in
+    pure ["\(x) = \(callee.name)(\(arguments));"]
   Store _ a i e -> pure ["\(a)[\(expression i)] = \(expression e);"]
   Sequence a b -> do
     x <- statement c f a
@@ -458,8 +460,7 @@ header c f = do
   where
   longest : List String
   longest = case c of
-    Cbmc n ->
-      ["#ifndef CUTE_LONGEST", "#define CUTE_LONGEST \(n)", "#endif", ""]
+    Cbmc n -> ["#ifndef CUTE_LONGEST", "#define CUTE_LONGEST \(n)", "#endif", ""]
     _ -> []
 
 source : InC -> Function -> Result String
@@ -472,8 +473,7 @@ source c f = do
           ++ ["", signature c f, "{"]
           ++ indented
             (List.concatMap
-               (\(d : Declared) ->
-                  ["(void)\(d.name);", "(void)\(d.name)__length;"])
+               (\(d : Declared) -> ["(void)\(d.name);", "(void)\(d.name)__length;"])
                f.arrays
              ++ List.map
                (\(d : Declared) -> "(void)\(inputName f d.name);")
