@@ -2,7 +2,8 @@ open import Cute.Path
 open import Cute.Data.Nat
 open import Cute.Data.Int
 open import Cute.Data.Bool
-open import Cute.Data.Logic
+open import Cute.Data.Sum
+open import Cute.Data.List
 open import Cute.Data.Integer
 open import Cute.Verify.Language
 open import Cute.Verify.Semantics
@@ -13,45 +14,45 @@ Safe (finished s) = post s
 Safe fault = Empty
 Safe exhausted = Unit
 
-so-within : (t : Scalar) (n : ℤ) → Within t n → So (within t n)
-so-within t n w = so-and (fst w) (snd w)
+isTrue-within : (t : Scalar) (n : ℤ) → Within t n → isTrue (within t n)
+isTrue-within t n w = isTrue-and (fst w) (snd w)
 
-so-inside : (xs : Array) (i : ℤ) → Inside xs i → So (inside xs i)
-so-inside xs i w = so-and (fst w) (snd w)
+isTrue-inside : (xs : Array) (i : ℤ) → Inside xs i → isTrue (inside xs i)
+isTrue-inside xs i w = isTrue-and (fst w) (snd w)
 
-so-defined {V A : Type 0} (s : State V A)
-  : (e : Expression V A) → Defined s e → So (defined s e)
-so-defined (variable x) _ = star
-so-defined (literal t n) d = d
-so-defined (binary o t a b) (left-fine , right-fine , divides , fits) =
-  so-and (so-defined s a left-fine)
-    (so-and (so-defined s b right-fine)
-       (so-and divides (so-within t (calculate o (value s a) (value s b)) fits)))
-so-defined (element t a i) (index-fine , within-array) =
-  so-and (so-defined s i index-fine) (so-inside (snd s a) (value s i) within-array)
-so-defined (convert t e) (fine , fits) =
-  so-and (so-defined s e fine) (so-within t (value s e) fits)
+isTrue-defined {V A : Type 0} (s : State V A)
+  : (e : Expression V A) → Defined s e → isTrue (defined s e)
+isTrue-defined (variable x) _ = star
+isTrue-defined (literal t n) d = d
+isTrue-defined (binary o t a b) (left-fine , right-fine , divides , fits) =
+  isTrue-and (isTrue-defined s a left-fine)
+    (isTrue-and (isTrue-defined s b right-fine)
+       (isTrue-and divides (isTrue-within t (calculate o (value s a) (value s b)) fits)))
+isTrue-defined (element t a i) (index-fine , within-array) =
+  isTrue-and (isTrue-defined s i index-fine) (isTrue-inside (snd s a) (value s i) within-array)
+isTrue-defined (convert t e) (fine , fits) =
+  isTrue-and (isTrue-defined s e fine) (isTrue-within t (value s e) fits)
 
-so-all-defined {V A : Type 0} (s : State V A)
-  : (es : List (Expression V A)) → All-defined s es → So (all-defined s es)
-so-all-defined nil _ = star
-so-all-defined (e ∷ es) (fine , rest) = so-and (so-defined s e fine) (so-all-defined s es rest)
+isTrue-all-defined {V A : Type 0} (s : State V A)
+  : (es : List (Expression V A)) → All-defined s es → isTrue (all-defined s es)
+isTrue-all-defined nil _ = star
+isTrue-all-defined (e ∷ es) (fine , rest) = isTrue-and (isTrue-defined s e fine) (isTrue-all-defined s es rest)
 
-so-testable {V A : Type 0} (s : State V A)
-  : (p : Condition V A) → Testable s p → So (testable s p)
-so-testable (compare c t a b) (p , q) = so-and (so-defined s a p) (so-defined s b q)
-so-testable (both p q) (d , e) = so-and (so-testable s p d) (so-testable s q e)
-so-testable (either p q) (d , e) = so-and (so-testable s p d) (so-testable s q e)
-so-testable (negation p) d = so-testable s p d
+isTrue-testable {V A : Type 0} (s : State V A)
+  : (p : Condition V A) → Testable s p → isTrue (testable s p)
+isTrue-testable (compare c t a b) (p , q) = isTrue-and (isTrue-defined s a p) (isTrue-defined s b q)
+isTrue-testable (both p q) (d , e) = isTrue-and (isTrue-testable s p d) (isTrue-testable s q e)
+isTrue-testable (either p q) (d , e) = isTrue-and (isTrue-testable s p d) (isTrue-testable s q e)
+isTrue-testable (negation p) d = isTrue-testable s p d
 
 safe-guarded {S : Type 0} {post : S → Type 0} {b : Bool} {o : Outcome S}
-  : So b → Safe post o → Safe post (guarded b o)
+  : isTrue b → Safe post o → Safe post (guarded b o)
 safe-guarded yes safe <= elim b
   true = safe
   false = absurd yes
 
 safe-choice {S : Type 0} {post : S → Type 0} {b : Bool} {x y : Outcome S}
-  : (So b → Safe post x) → (So (not b) → Safe post y) → Safe post (choose b x y)
+  : (isTrue b → Safe post x) → (isTrue (not b) → Safe post y) → Safe post (choose b x y)
 safe-choice yes no <= elim b
   true = yes star
   false = no star
@@ -73,9 +74,9 @@ safe-weaker safe weaker <= elim o
 
 safe-iterate {S : Type 0} {ok go : S → Bool} {step : ℕ → S → Outcome S} {post : S → Type 0}
   (invariant : S → Type 0)
-  (fine : (s : S) → invariant s → So (ok s))
-  (body : (n : ℕ) (s : S) → invariant s → So (go s) → Safe invariant (step n s))
-  (end : (s : S) → invariant s → So (not (go s)) → post s)
+  (fine : (s : S) → invariant s → isTrue (ok s))
+  (body : (n : ℕ) (s : S) → invariant s → isTrue (go s) → Safe invariant (step n s))
+  (end : (s : S) → invariant s → isTrue (not (go s)) → post s)
   : (n : ℕ) (s : S) → invariant s → Safe post (iterate ok go step n s)
 safe-iterate zero s _ = star
 safe-iterate (suc n) s i =
@@ -147,8 +148,8 @@ same-trans =
        (fst (snd q a) ∙ fst (snd p a) , λ f → snd (snd q a) f ∙ snd (snd p a) f))
 
 same-fewer {V A : Type 0} {free more : V → Bool} {fixed others : A → Bool} {s t : State V A}
-  (f : (x : V) → So (more x) → So (free x))
-  (g : (a : A) → So (others a) → So (fixed a))
+  (f : (x : V) → isTrue (more x) → isTrue (free x))
+  (g : (a : A) → isTrue (others a) → isTrue (fixed a))
   (p : Same free fixed s t)
   : Same more others s t
 same-fewer = ((λ x m → fst p x (f x m)) , λ a → (fst (snd p a) , λ m → snd (snd p a) (g a m)))
@@ -159,20 +160,20 @@ written-if <= elim b
   false = xs
 
 written-choice (xs : Array) (i n : ℤ) (b : Bool)
-  : fst (written-if xs i n b) ≡ fst xs × (So (not b) → written-if xs i n b ≡ xs)
+  : fst (written-if xs i n b) ≡ fst xs × (isTrue (not b) → written-if xs i n b ≡ xs)
 written-choice <= elim b
   true = (refl , λ no → absurd no)
   false = (refl , λ _ → refl)
 
 store-same {V A : Type 0} (names : Names V A) (a : A) (i n : ℤ) (s : State V A) (b : A)
   : fst (snd (stored names a i n s) b) ≡ fst (snd s b)
-    × (So (not (snd names b ℕ.≟ snd names a)) → snd (stored names a i n s) b ≡ snd s b)
+    × (isTrue (not (snd names b ℕ.≟ snd names a)) → snd (stored names a i n s) b ≡ snd s b)
 store-same = written-choice (snd s b) i n (snd names b ℕ.≟ snd names a)
 
 refilled-same (chosen : Bool) (xs ys others : Array) (free : Bool)
-  : fst others ≡ fst xs × (So free → others ≡ xs)
+  : fst others ≡ fst xs × (isTrue free → others ≡ xs)
     → fst (refilled chosen xs ys others) ≡ fst xs
-      × (So (not chosen ∧ free) → refilled chosen xs ys others ≡ xs)
+      × (isTrue (not chosen ∧ free) → refilled chosen xs ys others ≡ xs)
 refilled-same same <= elim chosen
   true = (refl , λ no → absurd no)
   false = same
@@ -180,7 +181,7 @@ refilled-same same <= elim chosen
 given-back-same {V A : Type 0} (names : Names V A) (b : A) (xs : Array)
   : (ps : List (Passing A)) (yss : List Array)
     → fst (given-back names b xs ps yss) ≡ fst xs
-      × (So (spared names b ps) → given-back names b xs ps yss ≡ xs)
+      × (isTrue (spared names b ps) → given-back names b xs ps yss ≡ xs)
 given-back-same nil yss = (refl , λ _ → refl)
 given-back-same (lent a ∷ ps) yss = given-back-same names b xs ps (rest-arrays yss)
 given-back-same (given a ∷ ps) yss =
@@ -245,28 +246,28 @@ sound {V A : Type 0} (contracts : Contracts) (calls : Calls)
     → weakest contracts names o c post s
     → Safe post (run calls names c n s)
 sound skip post n s w = w
-sound (assign x e) post n s (fine , holds) = safe-guarded (so-defined s e fine) holds
+sound (assign x e) post n s (fine , holds) = safe-guarded (isTrue-defined s e fine) holds
 sound (call x f es ps) post n s (fine , distinct , asked , after) =
   safe-guarded
-    (so-and (so-all-defined s es fine) distinct)
+    (isTrue-and (isTrue-all-defined s es fine) distinct)
     (safe-continue (honest f n (values s es) (passed s ps) asked) after)
 sound (store t a i e) post n s (index-fine , fine , within , holds) =
   safe-guarded
-    (so-and (so-defined s i index-fine)
-       (so-and (so-defined s e fine) (so-inside (snd s a) (value s i) within)))
+    (isTrue-and (isTrue-defined s i index-fine)
+       (isTrue-and (isTrue-defined s e fine) (isTrue-inside (snd s a) (value s i) within)))
     holds
 sound (sequence c d) post n s w =
   safe-continue
     (sound contracts calls honest names o c (weakest contracts names o d post) n s w)
     (sound contracts calls honest names o d post n)
 sound (branch p c d) post n s (fine , when , otherwise) =
-  safe-guarded (so-testable s p fine)
+  safe-guarded (isTrue-testable s p fine)
     (safe-choice
        (λ yes → sound contracts calls honest names o c post n s (when yes))
        (λ no → sound contracts calls honest names o d post n s (otherwise no)))
 sound (while p invariant variant c) post n s (at-first , each-time) =
   safe-iterate (λ t → Kept names c s t × Holds o t invariant)
-    (λ t (same , now) → so-testable t p (fst (each-time t same now)))
+    (λ t (same , now) → isTrue-testable t p (fst (each-time t same now)))
     (λ m t (same , now) yes →
        safe-weaker
          (safe-and-perhaps
@@ -311,10 +312,10 @@ told-apart (function inputs arrays locals output requires ensures body) =
 Linked : Library → Type 0
 Linked none = Unit
 Linked (linked earlier V A names f) =
-  Linked earlier × So (told-apart names f) × Valid (contracts-of earlier) names f
+  Linked earlier × isTrue (told-apart names f) × Valid (contracts-of earlier) names f
 Linked (repeated earlier V A names f variant) =
   Linked earlier
-  × So (told-apart names f)
+  × isTrue (told-apart names f)
   × Valid-from (repeating (contracts-of earlier) names f variant) names f
 
 performed-honest {V A : Type 0} (contracts : State V A → Contracts) (calls : Calls)
@@ -401,7 +402,7 @@ standalone = (none , star)
 Verified {V A : Type 0} (library : Checked) (names : Names V A) : Type 0
 Verified =
   (f : Function V A)
-  × So (told-apart names f)
+  × isTrue (told-apart names f)
     × Meaningful names f
     × Valid (contracts-of (fst library)) names f
 
@@ -414,7 +415,7 @@ link =
 Recursive {V A : Type 0} (library : Checked) (names : Names V A) : Type 0
 Recursive =
   (f : Function V A)
-  × So (told-apart names f)
+  × isTrue (told-apart names f)
     × Meaningful names f
     × (variant : Quantity V A)
       × Meaningful-variant variant f

@@ -2,7 +2,7 @@ open import Cute.Path
 open import Cute.Data.Nat
 open import Cute.Data.Int
 open import Cute.Data.Bool
-open import Cute.Data.Logic
+open import Cute.Data.List
 open import Cute.Data.Integer
 open import Cute.Data.Linear
 open import Cute.Verify.Language
@@ -25,18 +25,18 @@ following (store t a i e) post s = post (stored names a (value s i) (value s e) 
 following (sequence c d) post s =
   following functions names o c (following functions names o d post) s
 following (branch p c d) post s =
-  (So (test s p) → following functions names o c post s)
-  × (So (not (test s p)) → following functions names o d post s)
+  (isTrue (test s p) → following functions names o c post s)
+  × (isTrue (not (test s p)) → following functions names o d post s)
 following (while p invariant variant c) post s =
   (loop : ℕ → State V A → Result)
   × (steps : ℕ)
     × measure o s variant < pos steps
     × ((k : ℕ) (t : State V A)
-       → So (test t p)
+       → isTrue (test t p)
        → following functions names o c (λ u → loop k u ≡ loop (suc k) t) t)
     × ((k : ℕ) (t : State V A)
        → Kept names c s t
-       → So (not (test t p))
+       → isTrue (not (test t p))
        → loop k t ≡ loop steps s
        → post t)
 
@@ -59,13 +59,13 @@ loops-agree {S : Type 0} (ok go : S → Bool) (step : ℕ → S → Outcome S)
   (loop : ℕ → S → Result)
   (goal : Result)
   (post : S → Type 0)
-  (fine : (s : S) → invariant s → So (ok s))
-  (positive : (s : S) → invariant s → So (go s) → 0 ≤ size s)
+  (fine : (s : S) → invariant s → isTrue (ok s))
+  (positive : (s : S) → invariant s → isTrue (go s) → 0 ≤ size s)
   (body : (n k : ℕ) (s : S)
           → invariant s
-          → So (go s)
+          → isTrue (go s)
           → Safe (λ u → (invariant u × size u < size s) × loop k u ≡ loop (suc k) s) (step n s))
-  (end : (k : ℕ) (s : S) → invariant s → So (not (go s)) → loop k s ≡ goal → post s)
+  (end : (k : ℕ) (s : S) → invariant s → isTrue (not (go s)) → loop k s ≡ goal → post s)
   : (n k : ℕ) (s : S)
     → invariant s
     → size s < pos k
@@ -98,10 +98,10 @@ follows {V A : Type 0} (contracts : Contracts) (functions : Functions) (calls : 
     → following functions names o c post s
     → Safe (λ t → sure t × post t) (run calls names c n s)
 follows skip sure post n s w f = (w , f)
-follows (assign x e) sure post n s (fine , holds) f = safe-guarded (so-defined s e fine) (holds , f)
+follows (assign x e) sure post n s (fine , holds) f = safe-guarded (isTrue-defined s e fine) (holds , f)
 follows (call x g es ps) sure post n s (fine , distinct , asked , after) f =
   safe-guarded
-    (so-and (so-all-defined s es fine) distinct)
+    (isTrue-and (isTrue-all-defined s es fine) distinct)
     (safe-continue
        (safe-both (honest g n (values s es) (passed s ps) asked)
           (agreeing g n (values s es) (passed s ps) asked))
@@ -109,8 +109,8 @@ follows (call x g es ps) sure post n s (fine , distinct , asked , after) f =
           (after r given , subst (λ q → post (returned names x ps q s)) (same ⁻¹) f)))
 follows (store t a i e) sure post n s (index-fine , fine , within , holds) f =
   safe-guarded
-    (so-and (so-defined s i index-fine)
-       (so-and (so-defined s e fine) (so-inside (snd s a) (value s i) within)))
+    (isTrue-and (isTrue-defined s i index-fine)
+       (isTrue-and (isTrue-defined s e fine) (isTrue-inside (snd s a) (value s i) within)))
     (holds , f)
 follows (sequence c d) sure post n s w f =
   safe-continue
@@ -121,7 +121,7 @@ follows (sequence c d) sure post n s w f =
     (λ t (v , g) →
        follows contracts functions calls honest agreeing names o d sure post n t v g)
 follows (branch p c d) sure post n s (fine , when , otherwise) (f , g) =
-  safe-guarded (so-testable s p fine)
+  safe-guarded (isTrue-testable s p fine)
     (safe-choice
        (λ yes →
           follows contracts functions calls honest agreeing names o c sure post n s (when yes) (f yes))
@@ -135,7 +135,7 @@ follows (while p invariant variant c) sure post n s (at-first , each-time)
     loop
     (loop steps s)
     (λ t → sure t × post t)
-    (λ t (same , now) → so-testable t p (fst (each-time t same now)))
+    (λ t (same , now) → isTrue-testable t p (fst (each-time t same now)))
     (λ t (same , now) yes → fst (fst (snd (each-time t same now)) yes))
     (λ m k t (same , now) yes →
        safe-weaker

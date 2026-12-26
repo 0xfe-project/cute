@@ -28,7 +28,6 @@ makes:
 ```cute
 open import Cute.Path
 open import Cute.Data.Int
-open import Cute.Data.Logic
 open import Cute.Data.Integer
 open import Cute.Data.Linear
 open import Cute.Contract

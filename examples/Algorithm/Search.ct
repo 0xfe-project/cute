@@ -31,8 +31,8 @@ Sorted = (i j : ℤ) → 0 ≤ i → i ≤ j → j < Size xs → read xs i ≤ r
 -- i is a place of key in xs, or -1 when key is nowhere in xs
 Answer (xs : Array) (key i : ℤ) : Type 0
 Answer =
-  Inside xs i × So (read xs i ≟ key)
-  ⊎ (i ≡ -1) × ((k : ℤ) → Inside xs k → So (not (read xs k ≟ key)))
+  Inside xs i × isTrue (read xs i ≟ key)
+  ⊎ (i ≡ -1) × ((k : ℤ) → Inside xs k → isTrue (not (read xs k ≟ key)))
 
 -- key can only be from lo up to hi
 Narrowed (xs : Array) (key lo hi : ℤ) : Type 0
@@ -47,7 +47,7 @@ middle-between (lo hi : ℤ) (more : lo < hi) : lo ≤ middle lo hi × middle lo
 middle-between = linear more
 
 nowhere (xs : Array) (key lo hi : ℤ) (now : Narrowed xs key lo hi)
-  (stop : So (not (lo <? hi)))
+  (stop : isTrue (not (lo <? hi)))
   : Answer xs key -1
 nowhere =
   let (_ , _ , _ , left-of , right-of) = now in

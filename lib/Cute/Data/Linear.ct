@@ -2,7 +2,8 @@ open import Cute.Path
 open import Cute.Data.Nat
 open import Cute.Data.Int
 open import Cute.Data.Bool
-open import Cute.Data.Logic
+open import Cute.Data.Sum
+open import Cute.Data.List
 open import Cute.Data.Integer
 open import Cute.Data.Order
 open import Cute.Data.IntegerLaws
@@ -224,7 +225,7 @@ alike (c ∷ cs) nil = weightless (c ∷ cs)
 alike (c ∷ cs) (d ∷ ds) = c ℕ.≟ d ∧ alike cs ds
 
 weigh-weightless : (cs : List ℕ) (env : List ℤ)
-                   → So (weightless cs)
+                   → isTrue (weightless cs)
                    → weigh cs env ≡ 0
 weigh-weightless nil env p = refl
 weigh-weightless (c ∷ cs) nil p = refl
@@ -235,7 +236,7 @@ weigh-weightless (c ∷ cs) (v ∷ env) p =
     ∙ weigh-weightless cs env (and-right p)
 
 weigh-alike : (cs ds : List ℕ) (env : List ℤ)
-              → So (alike cs ds)
+              → isTrue (alike cs ds)
               → weigh cs env ≡ weigh ds env
 weigh-alike nil ds env p = weigh-weightless ds env p ⁻¹
 weigh-alike (c ∷ cs) nil env p = weigh-weightless (c ∷ cs) env p
@@ -257,7 +258,7 @@ impossible =
   alike (snd (larger-side f)) (snd (smaller-side f))
   ∧ suc (fst (smaller-side f)) ℕ.≤? fst (larger-side f)
 
-no-larger : (l k : ℕ) → ¬ So (suc (l ℕ.+ k) ℕ.≤? l)
+no-larger : (l k : ℕ) → ¬ isTrue (suc (l ℕ.+ k) ℕ.≤? l)
 no-larger zero k p = p
 no-larger (suc l) k p = no-larger l k p
 
@@ -285,7 +286,7 @@ natural-part : ℤ → ℕ
 natural-part (pos n) = n
 natural-part (negsuc n) = 0
 
-refuted (env : List ℤ) (f : Fact) (no : So (impossible f)) : ¬ Gapped env f
+refuted (env : List ℤ) (f : Fact) (no : isTrue (impossible f)) : ¬ Gapped env f
 refuted g =
   let l = fst (larger-side f) in
   let s = fst (smaller-side f) in
@@ -299,39 +300,39 @@ refuted g =
       ∙ gap-sides env f g in
   let equal-sides = ap natural-part (plus-cancel (pos (l ℕ.+ fst g)) (pos s) w sums) in
   no-larger l (fst g)
-    (subst (λ x → So (suc x ℕ.≤? l)) (equal-sides ⁻¹) (and-right no))
+    (subst (λ x → isTrue (suc x ℕ.≤? l)) (equal-sides ⁻¹) (and-right no))
 
 linear-absurd (env : List ℤ) (fs : List Fact) (ws : List ℕ)
-  (no : So (impossible (combined ws fs)))
+  (no : isTrue (impossible (combined ws fs)))
   (all : All env fs)
   : Empty
 linear-absurd = refuted env (combined ws fs) no (gap-combined env ws fs all)
 
-leNat-next : (b a : ℕ) → So (not (b ℕ.≤? a)) → So (suc a ℕ.≤? b)
+leNat-next : (b a : ℕ) → isTrue (not (b ℕ.≤? a)) → isTrue (suc a ℕ.≤? b)
 leNat-next zero a p = absurd p
 leNat-next (suc b) zero p = star
 leNat-next (suc b) (suc a) p = leNat-next b a p
 
-leNat-previous : (a b : ℕ) → So (not (suc a ℕ.≤? b)) → So (b ℕ.≤? a)
+leNat-previous : (a b : ℕ) → isTrue (not (suc a ℕ.≤? b)) → isTrue (b ℕ.≤? a)
 leNat-previous a zero p = star
 leNat-previous zero (suc b) p = absurd p
 leNat-previous (suc a) (suc b) p = leNat-previous a b p
 
 lt-next : (a b : ℤ) → a < b → a + 1 ≤ b
-lt-next (pos a) (pos b) p = subst (λ n → So (n ℕ.≤? b)) (add-comm 1 a) (leNat-next b a p)
+lt-next (pos a) (pos b) p = subst (λ n → isTrue (n ℕ.≤? b)) (add-comm 1 a) (leNat-next b a p)
 lt-next (pos a) (negsuc b) p = absurd p
 lt-next (negsuc zero) (pos b) p = star
 lt-next (negsuc (suc a)) (pos b) p = star
 lt-next (negsuc zero) (negsuc b) p = absurd p
 lt-next (negsuc (suc a)) (negsuc b) p = leNat-previous a b p
 
-by-refutation (b : Bool) (no : ¬ So (not b)) : So b
+by-refutation (b : Bool) (no : ¬ isTrue (not b)) : isTrue b
 by-refutation <= elim decide b
   left p = p
   right p = absurd (no p)
 
 linear-le (env : List ℤ) (fs : List Fact) (a b : Linear) (ws : List ℕ)
-  (no : So (impossible (combined ws ((sum b (constant 1) , a) ∷ fs))))
+  (no : isTrue (impossible (combined ws ((sum b (constant 1) , a) ∷ fs))))
   (all : All env fs)
   : mean env a ≤ mean env b
 linear-le =
@@ -341,7 +342,7 @@ linear-le =
          (lt-next (mean env b) (mean env a) more , all))
 
 linear-lt (env : List ℤ) (fs : List Fact) (a b : Linear) (ws : List ℕ)
-  (no : So (impossible (combined ws ((b , a) ∷ fs))))
+  (no : isTrue (impossible (combined ws ((b , a) ∷ fs))))
   (all : All env fs)
   : mean env a < mean env b
 linear-lt <= elim decide (mean env b ≤? mean env a)
@@ -354,19 +355,19 @@ path-le = subst (a ≤ ◌) p (le-refl a)
 path-ge (a b : ℤ) (p : a ≡ b) : b ≤ a
 path-ge = path-le b a (p ⁻¹)
 
-eq-le (a b : ℤ) (p : So (a ≟ b)) : a ≤ b
+eq-le (a b : ℤ) (p : isTrue (a ≟ b)) : a ≤ b
 eq-le = path-le a b (eq-path a b p)
 
-eq-ge (a b : ℤ) (p : So (a ≟ b)) : b ≤ a
+eq-ge (a b : ℤ) (p : isTrue (a ≟ b)) : b ≤ a
 eq-ge = path-ge a b (eq-path a b p)
 
-leNat-antisym : (a b : ℕ) → So (a ℕ.≤? b) → So (b ℕ.≤? a) → So (a ℕ.≟ b)
+leNat-antisym : (a b : ℕ) → isTrue (a ℕ.≤? b) → isTrue (b ℕ.≤? a) → isTrue (a ℕ.≟ b)
 leNat-antisym zero zero p q = star
 leNat-antisym zero (suc b) p q = absurd q
 leNat-antisym (suc a) zero p q = absurd p
 leNat-antisym (suc a) (suc b) p q = leNat-antisym a b p q
 
-le-eq : (a b : ℤ) → a ≤ b → b ≤ a → So (a ≟ b)
+le-eq : (a b : ℤ) → a ≤ b → b ≤ a → isTrue (a ≟ b)
 le-eq (pos a) (pos b) p q = leNat-antisym a b p q
 le-eq (pos a) (negsuc b) p q = absurd p
 le-eq (negsuc a) (pos b) p q = absurd q
@@ -375,16 +376,16 @@ le-eq (negsuc a) (negsuc b) p q = leNat-antisym a b q p
 le-path (a b : ℤ) (p : a ≤ b) (q : b ≤ a) : a ≡ b
 le-path = eq-path a b (le-eq a b p q)
 
-le-not-lt (a b : ℤ) (p : b ≤ a) : So (not (a <? b))
-le-not-lt = subst So (notnot (b ≤? a) ⁻¹) p
+le-not-lt (a b : ℤ) (p : b ≤ a) : isTrue (not (a <? b))
+le-not-lt = subst isTrue (notnot (b ≤? a) ⁻¹) p
 
-differs (a b : ℤ) (no : ¬ So (a ≟ b)) : So (not (a ≟ b))
+differs (a b : ℤ) (no : ¬ isTrue (a ≟ b)) : isTrue (not (a ≟ b))
 differs <= elim decide (a ≟ b)
   left p = absurd (no p)
   right p = p
 
-lt-differs (a b : ℤ) (p : a < b) : So (not (a ≟ b))
+lt-differs (a b : ℤ) (p : a < b) : isTrue (not (a ≟ b))
 lt-differs = differs a b (λ e → contradiction (b ≤? a) (eq-ge a b e) p)
 
-gt-differs (a b : ℤ) (p : b < a) : So (not (a ≟ b))
+gt-differs (a b : ℤ) (p : b < a) : isTrue (not (a ≟ b))
 gt-differs = differs a b (λ e → contradiction (a ≤? b) (eq-le a b e) p)

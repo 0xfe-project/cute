@@ -1,5 +1,4 @@
 open import Cute.Data.Bool
-open import Cute.Data.Logic
 
 if◌then◌else◌ {A : Type ℓ} : Bool → A → A → A
 if true then x else y = x
@@ -7,7 +6,7 @@ if false then x else y = y
 
 -- what holds of x when b is true and of y when it is false holds of the whole
 by-cases {A : Type ℓ} (P : A → Type ℓ') (b : Bool) {x y : A}
-  : (So b → P x) → (So (not b) → P y) → P (if b then x else y)
+  : (isTrue b → P x) → (isTrue (not b) → P y) → P (if b then x else y)
 by-cases yes no <= elim b
   true = yes star
   false = no star

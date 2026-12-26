@@ -270,8 +270,8 @@ integerTerm n =
 listTerm : Term -> List Term -> Term
 listTerm a ts =
   List.foldr
-    (\t rest -> Con "Cute.Data.Logic.List" [fixed 0] "◌∷◌" [a] [t, rest] [])
-    (Con "Cute.Data.Logic.List" [fixed 0] "nil" [a] [] [])
+    (\t rest -> Con "Cute.Data.List.List" [fixed 0] "◌∷◌" [a] [t, rest] [])
+    (Con "Cute.Data.List.List" [fixed 0] "nil" [a] [] [])
     ts
 
 shapeTerm : Combination -> Term
@@ -1054,9 +1054,9 @@ mutual
         x <- readIn s c
         y <- readIn s d
         let so : Value -> Value = \b ->
-            Eval.apply ctx Explicit (Eval.eval ctx empty (Const "Cute.Data.Logic.So" [])) b
-        some_ <- factsOf otherwise_ s (called "Cute.Data.Logic.and-left" [x, y, t]) (so c)
-        others <- factsOf otherwise_ s (called "Cute.Data.Logic.and-right" [x, y, t]) (so d)
+            Eval.apply ctx Explicit (Eval.eval ctx empty (Const "Cute.Data.Bool.isTrue" [])) b
+        some_ <- factsOf otherwise_ s (called "Cute.Data.Bool.and-left" [x, y, t]) (so c)
+        others <- factsOf otherwise_ s (called "Cute.Data.Bool.and-right" [x, y, t]) (so d)
         pure (some_ ++ others)
       Related r -> case r of
         AtMost x y -> pure [{ lower = x, upper = y, strict = False, proof = t }]
@@ -1119,10 +1119,10 @@ mutual
         x <- readIn s c
         y <- readIn s d
         let so : Value -> Value = \b ->
-            Eval.apply ctx Explicit (Eval.eval ctx empty (Const "Cute.Data.Logic.So" [])) b
+            Eval.apply ctx Explicit (Eval.eval ctx empty (Const "Cute.Data.Bool.isTrue" [])) b
         t <- provedBy s facts (so c)
         u <- provedBy s facts (so d)
-        pure (called "Cute.Data.Logic.so-and" [x, y, t, u])
+        pure (called "Cute.Data.Bool.isTrue-and" [x, y, t, u])
       Related r -> case r of
         AtMost x y -> settledBy s facts x y False
         Below x y -> settledBy s facts x y True

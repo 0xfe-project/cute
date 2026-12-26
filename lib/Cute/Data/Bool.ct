@@ -28,13 +28,41 @@ notPath = isoToPath not not notnot notnot
 absurd {A : Type ℓ} : Empty → A
 absurd ()
 
-distinguish : Bool → Type 0
-distinguish false = Empty
-distinguish true = Unit
+isTrue : Bool → Type 0
+isTrue false = Empty
+isTrue true = Unit
 
 true-is-not-false : ¬ true ≡ false
-true-is-not-false p = transp (λ i → distinguish (p i)) 0 star
+true-is-not-false p = transp (λ i → isTrue (p i)) 0 star
 
 ◌∧◌ : Bool → Bool → Bool
 false ∧ _ = false
 true ∧ b = b
+
+◌∨◌ : Bool → Bool → Bool
+false ∨ b = b
+true ∨ _ = true
+
+isTrue-and {a b : Bool} : isTrue a → isTrue b → isTrue (a ∧ b)
+isTrue-and p q <= elim a
+  true = q
+  false = absurd p
+
+and-left {a b : Bool} : isTrue (a ∧ b) → isTrue a
+and-left p <= elim a
+  true = star
+  false = p
+
+and-right {a b : Bool} : isTrue (a ∧ b) → isTrue b
+and-right p <= elim a
+  true = p
+  false = absurd p
+
+choose {A : Type ℓ} : Bool → A → A → A
+choose true a _ = a
+choose false _ b = b
+
+choose-other {A : Type ℓ} {b : Bool} {x y : A} : isTrue (not b) → choose b x y ≡ y
+choose-other p <= elim b
+  true = absurd p
+  false = refl

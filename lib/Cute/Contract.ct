@@ -2,7 +2,7 @@ open import Cute.Path
 open import Cute.Data.Nat
 open import Cute.Data.Int
 open import Cute.Data.Bool
-open import Cute.Data.Logic
+open import Cute.Data.Sum
 open import Cute.Data.Integer
 open import Cute.Verify.Language using (Scalar)
 open import Cute.Verify.Semantics using (Within)
@@ -32,7 +32,7 @@ Readable = (i : ℤ) → from ≤ i → i ≤ to → InBlock (l (fst p)) t (snd 
 
 Writable (l : Layout) (t : Scalar) (p : Pointer) (from to : ℤ) : Type 0
 Writable =
-  (i : ℤ) → from ≤ i → i ≤ to → InBlock (l (fst p)) t (snd p + i) × So (snd (snd (l (fst p))))
+  (i : ℤ) → from ≤ i → i ≤ to → InBlock (l (fst p)) t (snd p + i) × isTrue (snd (snd (l (fst p))))
 
 Fitting (l : Layout) (m : Memory) : Type 0
 Fitting = (b : ℕ) (i : ℤ) → InBlock (l b) (fst (l b)) i → Within (fst (l b)) (m b i)

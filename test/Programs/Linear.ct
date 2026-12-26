@@ -1,7 +1,7 @@
 open import Cute.Data.Nat
 open import Cute.Data.Int
 open import Cute.Data.Bool
-open import Cute.Data.Logic
+open import Cute.Data.Sum
 open import Cute.Data.Integer
 open import Cute.Data.Order
 open import Cute.Data.Division
@@ -37,7 +37,7 @@ bounds = linear p q
 nonsense (A : Type 0) (a : ℤ) (p : a < a) : A
 nonsense = linear p
 
-negated (a b : ℤ) (p : So (not (a <? b))) : b ≤ a
+negated (a b : ℤ) (p : isTrue (not (a <? b))) : b ≤ a
 negated = linear p
 
 big (a : ℤ) (p : a ≤ 9223372036854775806)
@@ -48,7 +48,7 @@ refuse
   wrong (a b : ℤ) (p : a ≤ b) : a < b
   wrong = linear p
 
-nothing-below-zero (a : ℤ) : (b : ℕ) → a < pos b → 0 ≤ a → So (b ℕ.≟ b)
+nothing-below-zero (a : ℤ) : (b : ℕ) → a < pos b → 0 ≤ a → isTrue (b ℕ.≟ b)
 nothing-below-zero zero below above = absurd (linear below above)
 nothing-below-zero (suc b) below above = eqNat-refl b
 
@@ -123,7 +123,7 @@ from-both = linear q
 from-inside (a b : ℤ) (p : Type 0 × a ≤ b) : a ≤ b + 1
 from-inside = linear
 
-from-a-binder (a b : ℤ) : a ≤ b → So (not (b ≟ 0)) → a ≤ b + 1
+from-a-binder (a b : ℤ) : a ≤ b → isTrue (not (b ≟ 0)) → a ≤ b + 1
 from-a-binder = λ p q → linear
 
 refuse

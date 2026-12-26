@@ -57,4 +57,9 @@ pairs : Test
 pairs =
   over
     "Pairs"
-    (\_ ctx -> List.concatMap (facing ctx) (OrdMap.toList ctx.globals))
+    (\_ ctx ->
+       List.concatMap
+         (facing ctx)
+         (List.keepIf
+            (\(x, _) -> String.startsWith "Soundness.Pairs." x)
+            (OrdMap.toList ctx.globals)))

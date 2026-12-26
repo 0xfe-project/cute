@@ -10,13 +10,13 @@ Reaches fault t = Empty
 Reaches exhausted t = Empty
 
 guarded-inner {S : Type 0} {b : Bool} {o : Outcome S} {t : S}
-  : Reaches (guarded b o) t → So b × Reaches o t
+  : Reaches (guarded b o) t → isTrue b × Reaches o t
 guarded-inner r <= elim b
   true = (star , r)
   false = absurd r
 
 guarded-outer {S : Type 0} {b : Bool} {o : Outcome S} {t : S}
-  : So b → Reaches o t → Reaches (guarded b o) t
+  : isTrue b → Reaches o t → Reaches (guarded b o) t
 guarded-outer yes r <= elim b
   true = r
   false = absurd yes
@@ -31,13 +31,13 @@ choice-both f g r <= elim b
   false = g r
 
 choice-yes {S : Type 0} {b : Bool} {x y : Outcome S} {t : S}
-  : So b → Reaches x t → Reaches (choose b x y) t
+  : isTrue b → Reaches x t → Reaches (choose b x y) t
 choice-yes yes r <= elim b
   true = r
   false = absurd yes
 
 choice-no {S : Type 0} {b : Bool} {x y : Outcome S} {t : S}
-  : So (not b) → Reaches y t → Reaches (choose b x y) t
+  : isTrue (not b) → Reaches y t → Reaches (choose b x y) t
 choice-no no r <= elim b
   true = absurd no
   false = r
@@ -150,7 +150,7 @@ much-more (suc k) r = more (k + n) s t (much-more more k r)
 Ends {S : Type 0} (post : S → Type 0) (go : ℕ → Outcome S) : Type 0
 Ends = (n : ℕ) × (t : S) × Reaches (go n) t × post t
 
-below-next : (n : ℕ) → So (not (suc n ℕ.≤? n))
+below-next : (n : ℕ) → isTrue (not (suc n ℕ.≤? n))
 below-next zero = star
 below-next (suc n) = below-next n
 
@@ -161,13 +161,13 @@ below-magnitude (negsuc n) = star
 loop-ends {S : Type 0} (ok go : S → Bool) (step : ℕ → S → Outcome S) (size : S → ℤ)
   (invariant post : S → Type 0)
   (more : (n : ℕ) (s t : S) → Reaches (step n s) t → Reaches (step (suc n) s) t)
-  (fine : (s : S) → invariant s → So (ok s))
-  (positive : (s : S) → invariant s → So (go s) → 0 ≤ size s)
+  (fine : (s : S) → invariant s → isTrue (ok s))
+  (positive : (s : S) → invariant s → isTrue (go s) → 0 ≤ size s)
   (body : (s : S)
           → invariant s
-          → So (go s)
+          → isTrue (go s)
           → Ends (λ t → invariant t × size t < size s) (step ◌ s))
-  (end : (s : S) → invariant s → So (not (go s)) → post s)
+  (end : (s : S) → invariant s → isTrue (not (go s)) → post s)
   : (b : ℕ) (s : S)
     → invariant s
     → size s < pos b
@@ -215,22 +215,22 @@ ends {V A : Type 0} (contracts : Contracts) (calls : Calls) (more : More calls)
     → Ends post (run calls names c ◌ s)
 ends skip post s w = (0 , s , refl , w)
 ends (assign x e) post s (fine , holds) =
-  (0 , assigned names x (value s e) s , guarded-outer (so-defined s e fine) refl , holds)
+  (0 , assigned names x (value s e) s , guarded-outer (isTrue-defined s e fine) refl , holds)
 ends (call x f es ps) post s (fine , distinct , asked , after) =
   let (n , r , reached , given) = ending f (values s es) (passed s ps) asked in
   (n
    , returned names x ps r s
    , guarded-outer
-       (so-and (so-all-defined s es fine) distinct)
+       (isTrue-and (isTrue-all-defined s es fine) distinct)
        (continue-outer reached refl)
    , after r given)
 ends (store t a i e) post s (index-fine , fine , within , holds) =
   (0
    , stored names a (value s i) (value s e) s
    , guarded-outer
-       (so-and
-          (so-defined s i index-fine)
-          (so-and (so-defined s e fine) (so-inside (snd s a) (value s i) within)))
+       (isTrue-and
+          (isTrue-defined s i index-fine)
+          (isTrue-and (isTrue-defined s e fine) (isTrue-inside (snd s a) (value s i) within)))
        refl
    , holds)
 ends (sequence c d) post s w =
@@ -248,17 +248,17 @@ ends (branch p c d) post s (fine , when , otherwise) =
   match decide (test s p) of
     left yes →
       let (n , t , reached , holds) = ends contracts calls more ending names o c post s (when yes) in
-      (n , t , guarded-outer (so-testable s p fine) (choice-yes yes reached) , holds)
+      (n , t , guarded-outer (isTrue-testable s p fine) (choice-yes yes reached) , holds)
     right no →
       let (n , t , reached , holds) = ends contracts calls more ending names o d post s (otherwise no) in
-      (n , t , guarded-outer (so-testable s p fine) (choice-no no reached) , holds)
+      (n , t , guarded-outer (isTrue-testable s p fine) (choice-no no reached) , holds)
 ends (while p invariant variant c) post s (at-first , each-time) =
   loop-ends (testable ◌ p) (test ◌ p) (run calls names c)
     (measure o ◌ variant)
     (λ t → Kept names c s t × Holds o t invariant)
     post
     (run-more calls more names c)
-    (λ t (same , now) → so-testable t p (fst (each-time t same now)))
+    (λ t (same , now) → isTrue-testable t p (fst (each-time t same now)))
     (λ t (same , now) yes → fst (fst (snd (each-time t same now)) yes))
     (λ t (same , now) yes →
        let (_ , inside , _) = each-time t same now in

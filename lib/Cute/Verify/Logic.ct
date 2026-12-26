@@ -1,7 +1,8 @@
 open import Cute.Data.Nat
 open import Cute.Data.Int
 open import Cute.Data.Bool
-open import Cute.Data.Logic
+open import Cute.Data.Sum
+open import Cute.Data.List
 open import Cute.Data.Integer
 open import Cute.Verify.Language
 open import Cute.Verify.Semantics
@@ -18,7 +19,7 @@ quantity (size a) ks = pos (fst (snd s a))
 
 holds {V A : Type 0} (o s : State V A) : Assertion V A → List ℤ → Type 0
 holds always ks = Unit
-holds (relation c a b) ks = So (related c (quantity o s a ks) (quantity o s b ks))
+holds (relation c a b) ks = isTrue (related c (quantity o s a ks) (quantity o s b ks))
 holds (conjunction p q) ks = holds o s p ks × holds o s q ks
 holds (disjunction p q) ks = holds o s p ks ⊎ holds o s q ks
 holds (implication p q) ks = holds o s p ks → holds o s q ks
@@ -33,7 +34,7 @@ Readable-quantity (before x) ks = Unit
 Readable-quantity (bound k) ks = Unit
 Readable-quantity (number n) ks = Unit
 Readable-quantity (arithmetic p a b) ks =
-  Readable-quantity o s a ks × Readable-quantity o s b ks × So (divisible p (quantity o s b ks))
+  Readable-quantity o s a ks × Readable-quantity o s b ks × isTrue (divisible p (quantity o s b ks))
 Readable-quantity (current-element a i) ks =
   Readable-quantity o s i ks × Inside (snd s a) (quantity o s i ks)
 Readable-quantity (element-before a i) ks =
@@ -66,11 +67,11 @@ measure = quantity o s q nil
 
 Defined {V A : Type 0} (s : State V A) : Expression V A → Type 0
 Defined (variable x) = Unit
-Defined (literal t n) = So (within t n)
+Defined (literal t n) = isTrue (within t n)
 Defined (binary o t a b) =
   Defined s a
   × Defined s b
-  × So (divisible o (value s b))
+  × isTrue (divisible o (value s b))
   × Within t (calculate o (value s a) (value s b))
 Defined (element t a i) = Defined s i × Inside (snd s a) (value s i)
 Defined (convert t e) = Defined s e × Within t (value s e)
@@ -87,8 +88,8 @@ Testable (negation p) = Testable s p
 
 Same {V A : Type 0} (free : V → Bool) (fixed : A → Bool) (s t : State V A) : Type 0
 Same =
-  ((x : V) → So (free x) → fst t x ≡ fst s x)
-  × ((a : A) → fst (snd t a) ≡ fst (snd s a) × (So (fixed a) → snd t a ≡ snd s a))
+  ((x : V) → isTrue (free x) → fst t x ≡ fst s x)
+  × ((a : A) → fst (snd t a) ≡ fst (snd s a) × (isTrue (fixed a) → snd t a ≡ snd s a))
 
 unassigned {V A : Type 0} (names : Names V A) : Statement V A → V → Bool
 unassigned skip y = true
@@ -163,7 +164,7 @@ weakest skip post s = post s
 weakest (assign x e) post s = Defined s e × post (assigned names x (value s e) s)
 weakest (call x f es ps) post s =
   All-defined s es
-  × So (apart names ps)
+  × isTrue (apart names ps)
   × fst (contracts f) (values s es) (passed s ps)
   × ((r : Result)
      → snd (contracts f) (values s es) (passed s ps) r
@@ -176,20 +177,20 @@ weakest (store t a i e) post s =
 weakest (sequence c d) post s = weakest contracts names o c (weakest contracts names o d post) s
 weakest (branch p c d) post s =
   Testable s p
-  × (So (test s p) → weakest contracts names o c post s)
-  × (So (not (test s p)) → weakest contracts names o d post s)
+  × (isTrue (test s p) → weakest contracts names o c post s)
+  × (isTrue (not (test s p)) → weakest contracts names o d post s)
 weakest (while p invariant variant c) post s =
   Holds o s invariant
   × ((t : State V A)
      → Kept names c s t
      → Holds o t invariant
      → Testable t p
-       × (So (test t p)
+       × (isTrue (test t p)
           → 0 ≤ measure o t variant
             × weakest contracts names o c
                 (λ u → Holds o u invariant × measure o u variant < measure o t variant)
                 t)
-       × (So (not (test t p)) → post t))
+       × (isTrue (not (test t p)) → post t))
 
 promised {V A : Type 0} (names : Names V A) : Function V A → Contract
 promised (function inputs arrays locals output requires ensures body) =

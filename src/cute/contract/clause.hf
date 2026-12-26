@@ -29,7 +29,7 @@ imports =
     plainly
     [ "Cute.Data.Int"
     , "Cute.Data.Bool"
-    , "Cute.Data.Logic"
+    , "Cute.Data.Sum"
     , "Cute.Data.Integer"
     , "Cute.Verify.Language"
     , "Cute.Verify.Semantics"
@@ -70,10 +70,10 @@ bad row why = refuse "line \(row): \(why)"
 apply : String -> List Expression -> Expression
 apply f args = List.foldl (\g a -> Application Explicit g a) (Name f) args
 
-contract, integer, logic : String -> String
+contract, integer, sum : String -> String
 contract x = "Cute.Contract.\(x)"
 integer x = "Cute.Data.Integer.\(x)"
-logic x = "Cute.Data.Logic.\(x)"
+sum x = "Cute.Data.Sum.\(x)"
 
 given, layout, start, end_, result_ : String
 given = "what is given"
@@ -253,7 +253,7 @@ holding s n = case n of
     ps <- chain r x others
     pure (conjunction ps)
   Operated _ "&&" a b -> both (\p q -> conjunction [p, q]) a b
-  Operated _ "||" a b -> both (\p q -> apply (logic "◌⊎◌") [p, q]) a b
+  Operated _ "||" a b -> both (\p q -> apply (sum "◌⊎◌") [p, q]) a b
   Operated _ "==>" a b -> both arrow a b
   Operated _ "<==>" a b -> both (\p q -> conjunction [arrow p q, arrow q p]) a b
   Quantified r which xs body -> do
