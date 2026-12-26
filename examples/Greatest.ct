@@ -41,11 +41,11 @@ greatest-program =
 Upto (xs : Array) (n top : ℤ) : Type 0
 Upto = Bounded xs n top × Reached xs n top
 
-more-than-one (n : ℤ) (least : pos 1 ≤ n) (other : So (not (eq n (pos 1))))
+more-than-one (n : ℤ) (least : pos 1 ≤ n) (other : So (not (n ≟ pos 1)))
   : pos 1 < n
-more-than-one <= elim decide (lt (pos 1) n)
+more-than-one <= elim decide (pos 1 <? n)
   left more = more
-  right late = absurd (contradiction (eq n (pos 1)) (linear late least) other)
+  right late = absurd (contradiction (n ≟ pos 1) (linear late least) other)
 
 greatest-gives (n : ℤ) (xs : Array) (r : Result)
   (gave : snd (promised greatest-names greatest-program) (n ∷ nil) (xs ∷ nil) r)

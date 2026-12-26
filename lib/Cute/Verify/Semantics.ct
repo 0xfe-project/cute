@@ -29,7 +29,7 @@ largest uint32 = pos 4294967295
 largest uint64 = pos 18446744073709551615
 
 within (t : Scalar) (n : ℤ) : Bool
-within = and (le (smallest t) n) (le n (largest t))
+within = and (smallest t ≤? n) (n ≤? largest t)
 
 Within (t : Scalar) (n : ℤ) : Type 0
 Within = smallest t ≤ n × n ≤ largest t
@@ -45,20 +45,20 @@ divisible : Operator → ℤ → Bool
 divisible adding _ = true
 divisible subtracting _ = true
 divisible multiplying _ = true
-divisible dividing b = not (eq b (pos 0))
-divisible taking-remainder b = not (eq b (pos 0))
+divisible dividing b = not (b ≟ pos 0)
+divisible taking-remainder b = not (b ≟ pos 0)
 
 related : Comparison → ℤ → ℤ → Bool
-related equal a b = eq a b
-related unequal a b = not (eq a b)
-related less a b = lt a b
-related at-most a b = le a b
+related equal a b = a ≟ b
+related unequal a b = not (a ≟ b)
+related less a b = a <? b
+related at-most a b = a ≤? b
 
 read (xs : Array) (i : ℤ) : ℤ
 read = snd xs (magnitude i)
 
 inside (xs : Array) (i : ℤ) : Bool
-inside = and (le (pos 0) i) (lt i (pos (fst xs)))
+inside = and (pos 0 ≤? i) (i <? pos (fst xs))
 
 Inside (xs : Array) (i : ℤ) : Type 0
 Inside = pos 0 ≤ i × i < pos (fst xs)

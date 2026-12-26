@@ -51,10 +51,10 @@ increment-names : Names IncrementVariable IncrementArray
 increment-names = (increment-number , λ a → 0)
 
 Incremented (old now : Array) (end : ℤ) : Type 0
-Incremented = (k : ℤ) → pos 0 ≤ k → k < end → So (eq (read now k) (read old k + pos 1))
+Incremented = (k : ℤ) → pos 0 ≤ k → k < end → So (read now k ≟ read old k + pos 1)
 
 Untouched (old now : Array) (from end : ℤ) : Type 0
-Untouched = (k : ℤ) → from ≤ k → k < end → So (eq (read now k) (read old k))
+Untouched = (k : ℤ) → from ≤ k → k < end → So (read now k ≟ read old k)
 
 same-place : (k i : ℤ)
              → pos 0 ≤ k
@@ -80,13 +80,13 @@ increments-one-more (old now : Array) (n i end : ℤ) (start : pos 0 ≤ i)
 increments-one-more =
   let old-here = rest i (le-refl i) inside-cells in
   ((λ k p q →
-      chosen (λ x → So (eq x (read old k + pos 1))) n (read now k)
+      chosen (λ x → So (x ≟ read old k + pos 1)) n (read now k)
         (eqNat (magnitude k) (magnitude i))
         (λ same →
            let moved : read old k ≡ read old i = ap (read old) (same-place k i p start same) in
            linear)
         (λ apart →
-           match decide (lt k i) of
+           match decide (k <? i) of
              left early → done k p early
              right late →
                let here-too : k ≡ i = linear in
@@ -96,7 +96,7 @@ increments-one-more =
                        (eqNat-refl (magnitude k)))
                     apart)))
    , λ k p q →
-       chosen (λ x → So (eq x (read old k))) n (read now k)
+       chosen (λ x → So (x ≟ read old k)) n (read now k)
          (eqNat (magnitude k) (magnitude i))
          (λ same → let together = same-place k i linear start same in absurd linear)
          (λ apart → rest k linear q))

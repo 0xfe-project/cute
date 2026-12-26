@@ -40,9 +40,9 @@ fill-names : Names FillVariable FillArray
 fill-names = (fill-number , λ a → 0)
 
 Filled (xs : Array) (n end : ℤ) : Type 0
-Filled = (k : ℤ) → pos 0 ≤ k → k < end → So (eq (read xs k) n)
+Filled = (k : ℤ) → pos 0 ≤ k → k < end → So (read xs k ≟ n)
 
-either-is (b : Bool) (n x : ℤ) : (So (not b) → So (eq x n)) → So (eq (choose b n x) n)
+either-is (b : Bool) (n x : ℤ) : (So (not b) → So (x ≟ n)) → So (choose b n x ≟ n)
 either-is other <= elim b
   true = eq-refl n
   false = other star
@@ -52,7 +52,7 @@ fills-one-more (xs : Array) (n i : ℤ) (below : Filled xs n i)
 fills-one-more k p q =
   either-is (eqNat (magnitude k) (magnitude i)) n (read xs k)
     (λ apart →
-       match decide (lt k i) of
+       match decide (k <? i) of
          left early → below k p early
          right late →
            let here : k ≡ i = linear q late in

@@ -87,7 +87,7 @@ Searching =
   × lo ≤ hi
   × hi ≤ Size xs
   × found < Size xs
-  × (pos 0 ≤ found → So (eq (read xs found) key))
+  × (pos 0 ≤ found → So (read xs found ≟ key))
   × (found < pos 0
      → ((k : ℤ) → pos 0 ≤ k → k < lo → read xs k < key)
        × ((k : ℤ) → hi ≤ k → k < Size xs → key < read xs k))
@@ -95,8 +95,8 @@ Searching =
 Answer (xs : Array) (key found : ℤ) : Type 0
 Answer =
   found < Size xs
-  × (pos 0 ≤ found → So (eq (read xs found) key))
-  × (found < pos 0 → (k : ℤ) → pos 0 ≤ k → k < Size xs → So (not (eq (read xs k) key)))
+  × (pos 0 ≤ found → So (read xs found ≟ key))
+  × (found < pos 0 → (k : ℤ) → pos 0 ≤ k → k < Size xs → So (not (read xs k ≟ key)))
 
 Shrinks (lo hi low high : ℤ) : Type 0
 Shrinks = high - low < hi - lo
@@ -107,7 +107,7 @@ middle = lo + quotient (hi - lo) (pos 2)
 middle-between (lo hi : ℤ) (more : lo < hi) : lo ≤ middle lo hi × middle lo hi < hi
 middle-between = linear more
 
-starts (xs : Array) (key n : ℤ) (size : So (eq n (Size xs)))
+starts (xs : Array) (key n : ℤ) (size : So (n ≟ Size xs))
   : Searching xs key (pos 0) n (negsuc 0)
 starts =
   (linear
@@ -158,8 +158,8 @@ goes-left =
 finds (xs : Array) (key lo hi found m : ℤ) (now : Searching xs key lo hi found)
   (more : lo < hi)
   (between : lo ≤ m × m < hi)
-  (not-below : So (not (lt (read xs m) key)))
-  (not-above : So (not (lt key (read xs m))))
+  (not-below : So (not (read xs m <? key)))
+  (not-above : So (not (key <? read xs m)))
   : Searching xs key lo lo m × Shrinks lo hi lo lo
 finds =
   let (low , _ , high , _) = now in
@@ -172,14 +172,14 @@ finds =
    , linear more)
 
 ends (xs : Array) (key lo hi found : ℤ) (now : Searching xs key lo hi found)
-  (stop : So (not (lt lo hi)))
+  (stop : So (not (lo <? hi)))
   : Answer xs key found
 ends =
   let (_ , _ , _ , from , to , outside) = now in
   (from
    , to
    , λ absent k p q →
-       match decide (lt k lo) of
+       match decide (k <? lo) of
          left early → let step = fst (outside absent) k p early in linear step
          right late →
            let step = snd (outside absent) k (linear late stop) q in linear step)

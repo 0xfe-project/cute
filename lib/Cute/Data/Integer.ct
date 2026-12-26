@@ -102,28 +102,30 @@ remainder : ℤ → ℤ → ℤ
 remainder (pos m) n = pos (remNat m (magnitude n))
 remainder (negsuc m) n = negNat (remNat (suc m) (magnitude n))
 
-le : ℤ → ℤ → Bool
-le (pos m) (pos n) = leNat m n
-le (pos m) (negsuc n) = false
-le (negsuc m) (pos n) = true
-le (negsuc m) (negsuc n) = leNat n m
+none ◌≤?◌ ◌<?◌ ◌≟◌ weaker than ℤ.◌+◌ ℤ.◌*◌ ℕ.◌+◌ ℕ.◌*◌
 
-eq : ℤ → ℤ → Bool
-eq (pos m) (pos n) = eqNat m n
-eq (pos m) (negsuc n) = false
-eq (negsuc m) (pos n) = false
-eq (negsuc m) (negsuc n) = eqNat m n
+◌≤?◌ : ℤ → ℤ → Bool
+pos m ≤? pos n = leNat m n
+pos m ≤? negsuc n = false
+negsuc m ≤? pos n = true
+negsuc m ≤? negsuc n = leNat n m
 
-lt (a b : ℤ) : Bool
-lt = not (le b a)
+◌≟◌ : ℤ → ℤ → Bool
+pos m ≟ pos n = eqNat m n
+pos m ≟ negsuc n = false
+negsuc m ≟ pos n = false
+negsuc m ≟ negsuc n = eqNat m n
+
+◌<?◌ (a b : ℤ) : Bool
+◌<?◌ = not (b ≤? a)
 
 none ◌≤◌ ◌<◌ weaker than ℤ.◌+◌ ℤ.◌*◌ ℕ.◌+◌ ℕ.◌*◌
 
 ◌≤◌ (a b : ℤ) : Type 0
-◌≤◌ = So (le a b)
+◌≤◌ = So (a ≤? b)
 
 ◌<◌ (a b : ℤ) : Type 0
-◌<◌ = So (lt a b)
+◌<◌ = So (a <? b)
 
 lookup : List ℤ → ℕ → ℤ
 lookup nil k = pos 0

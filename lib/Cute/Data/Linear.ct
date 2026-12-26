@@ -335,7 +335,7 @@ linear-le (env : List ℤ) (fs : List Fact) (a b : Linear) (ws : List ℕ)
   (all : All env fs)
   : mean env a ≤ mean env b
 linear-le =
-  by-refutation (le (mean env a) (mean env b))
+  by-refutation (mean env a ≤? mean env b)
     (λ more →
        linear-absurd env ((sum b (constant (pos 1)) , a) ∷ fs) ws no
          (lt-next (mean env b) (mean env a) more , all))
@@ -344,7 +344,7 @@ linear-lt (env : List ℤ) (fs : List Fact) (a b : Linear) (ws : List ℕ)
   (no : So (impossible (combined ws ((b , a) ∷ fs))))
   (all : All env fs)
   : mean env a < mean env b
-linear-lt <= elim decide (le (mean env b) (mean env a))
+linear-lt <= elim decide (mean env b ≤? mean env a)
   left p = absurd (linear-absurd env ((b , a) ∷ fs) ws no (p , all))
   right p = p
 
@@ -354,10 +354,10 @@ path-le = subst (a ≤ ◌) p (le-refl a)
 path-ge (a b : ℤ) (p : a ≡ b) : b ≤ a
 path-ge = path-le b a (p ⁻¹)
 
-eq-le (a b : ℤ) (p : So (eq a b)) : a ≤ b
+eq-le (a b : ℤ) (p : So (a ≟ b)) : a ≤ b
 eq-le = path-le a b (eq-path a b p)
 
-eq-ge (a b : ℤ) (p : So (eq a b)) : b ≤ a
+eq-ge (a b : ℤ) (p : So (a ≟ b)) : b ≤ a
 eq-ge = path-ge a b (eq-path a b p)
 
 leNat-antisym : (a b : ℕ) → So (leNat a b) → So (leNat b a) → So (eqNat a b)
@@ -366,7 +366,7 @@ leNat-antisym zero (suc b) p q = absurd q
 leNat-antisym (suc a) zero p q = absurd p
 leNat-antisym (suc a) (suc b) p q = leNat-antisym a b p q
 
-le-eq : (a b : ℤ) → a ≤ b → b ≤ a → So (eq a b)
+le-eq : (a b : ℤ) → a ≤ b → b ≤ a → So (a ≟ b)
 le-eq (pos a) (pos b) p q = leNat-antisym a b p q
 le-eq (pos a) (negsuc b) p q = absurd p
 le-eq (negsuc a) (pos b) p q = absurd q
@@ -375,16 +375,16 @@ le-eq (negsuc a) (negsuc b) p q = leNat-antisym a b q p
 le-path (a b : ℤ) (p : a ≤ b) (q : b ≤ a) : a ≡ b
 le-path = eq-path a b (le-eq a b p q)
 
-le-not-lt (a b : ℤ) (p : b ≤ a) : So (not (lt a b))
-le-not-lt = subst So (notnot (le b a) ⁻¹) p
+le-not-lt (a b : ℤ) (p : b ≤ a) : So (not (a <? b))
+le-not-lt = subst So (notnot (b ≤? a) ⁻¹) p
 
-differs (a b : ℤ) (no : So (eq a b) → Empty) : So (not (eq a b))
-differs <= elim decide (eq a b)
+differs (a b : ℤ) (no : So (a ≟ b) → Empty) : So (not (a ≟ b))
+differs <= elim decide (a ≟ b)
   left p = absurd (no p)
   right p = p
 
-lt-differs (a b : ℤ) (p : a < b) : So (not (eq a b))
-lt-differs = differs a b (λ e → contradiction (le b a) (eq-ge a b e) p)
+lt-differs (a b : ℤ) (p : a < b) : So (not (a ≟ b))
+lt-differs = differs a b (λ e → contradiction (b ≤? a) (eq-ge a b e) p)
 
-gt-differs (a b : ℤ) (p : b < a) : So (not (eq a b))
-gt-differs = differs a b (λ e → contradiction (le a b) (eq-le a b e) p)
+gt-differs (a b : ℤ) (p : b < a) : So (not (a ≟ b))
+gt-differs = differs a b (λ e → contradiction (a ≤? b) (eq-le a b e) p)
