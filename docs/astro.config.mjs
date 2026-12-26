@@ -23,7 +23,7 @@ function heading(node) {
   const [name, kind] = node.children;
   const found = name?.type === 'inlineCode' && kind?.type === 'text' && /^ \{\.([a-z]+)\}$/.exec(kind.value);
   if (!found) return;
-  node.children = [{ type: 'text', value: name.value }];
+  node.children = name.value.split(/(◌)/).filter(Boolean).map((part) => (part === '◌' ? { type: 'emphasis', data: { hName: 'span', hProperties: { className: ['ct-hole'] } }, children: [{ type: 'text', value: part }] } : { type: 'text', value: part }));
   node.data = { hProperties: { id: name.value, 'data-kind': found[1] } };
 }
 
@@ -48,7 +48,7 @@ export default defineConfig({
     starlight({
       title: 'cute',
       social: [{ icon: 'github', label: 'GitHub', href: repository }],
-      customCss: ['./src/theme.css', './src/cute-code.css'],
+      customCss: ['@fontsource/juliamono/400.css', './src/theme.css', './src/cute-code.css'],
       head: ['cute-code', 'sidebar', 'kinds'].map((name) => ({ tag: 'script', content: local(`./src/${name}.js`) })),
       sidebar: [
         { label: 'Tutorial', items: ['tutorial/first-proof', 'tutorial/paths', 'tutorial/holes', 'tutorial/contracts'] },
@@ -67,7 +67,7 @@ export default defineConfig({
         },
         { label: 'API', items: [{ autogenerate: { directory: 'api' } }] },
       ],
-      expressiveCode: { shiki: { langs: [JSON.parse(local('./src/cute.tmLanguage.json'))] } },
+      expressiveCode: { styleOverrides: { codeFontFamily: 'var(--sl-font-mono)' }, shiki: { langs: [JSON.parse(local('./src/cute.tmLanguage.json'))] } },
     }),
   ],
 });
