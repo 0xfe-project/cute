@@ -1,0 +1,39 @@
+---
+title: Linear arithmetic
+---
+
+`linear h1 h2 …` proves over the integers that numbers are `≤`, `<`, `≡`
+or not equal, and pairs and functions of such facts. It uses the
+hypotheses given and then those in scope.
+
+```cute
+open import Cute.Path
+open import Cute.Data.Int
+open import Cute.Data.Logic
+open import Cute.Data.Integer
+open import Cute.Data.Linear
+
+open ℤ
+
+next (x y : ℤ) (below : x < y) : x + 1 ≤ y
+next = linear
+
+between : (x y z : ℤ) → x ≤ y → y ≤ z → x ≤ z × x ≤ z + 1
+between = linear
+```
+
+A checker proven in [`Cute.Data.Linear`](../api/Cute/Data/Linear.md)
+rechecks what it finds, so the search is not trusted.
+
+When it finds nothing it says what it had to show and what it used:
+
+```text
+neither the hypotheses given nor those in scope settle this by linear arithmetic
+  to show
+    x < y
+  from
+    x ≤ y
+```
+
+It rounds, but not completely: some facts that hold only over the
+integers are not found. It multiplies only by numerals.

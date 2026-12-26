@@ -1,0 +1,25 @@
+---
+title: Commands
+---
+
+| Command                      | What it does                                                                                |
+| ---------------------------- | ------------------------------------------------------------------------------------------- |
+| `cute check FILE...`         | checks the files and all they import, and writes the programs the files [emit](programs.md) |
+| `cute fmt FILE...`           | draws the line above the floor of each box as wide as the box                               |
+| `cute serve`                 | answers requests, one s-expression for each: see [Talking to cute](server.md)               |
+| `cute agda FILE OUTPUT`      | writes a file and all it uses as one module of Cubical Agda, to be checked there            |
+| `cute doc DIRECTORY FILE...` | writes a page of Markdown for each file: its definitions and their types                    |
+| `cute help [COMMAND]`        | says how a command is used                                                                  |
+| `cute completions SHELL`     | prints a completion script for fish, bash or zsh                                            |
+
+`check` ends with 0 when everything holds, and with 1 when there is a
+mistake or a hole. A message starts with where it is,
+`FILE:LINE:COLUMN:`.
+
+## Pages of a library
+
+`cute doc docs/api $(find lib -name '*.ct')` makes the API pages of this
+site. A page has each definition with its type as written, and links
+each name in it to its own page. Lines of `-- ` right above a definition
+are its description, and those at the top of a file with an empty line
+or an import below are the module's.

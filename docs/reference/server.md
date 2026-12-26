@@ -1,0 +1,50 @@
+---
+title: Talking to cute
+---
+
+`cute serve` keeps running and answers requests: one s-expression in,
+one s-expression out on a line of its own, in the order asked. An
+editor, a graphical proof view and a tool that proposes proofs can all
+speak it.
+
+A request may run over several lines. In strings `\"`, `\\`, `\n` and
+`\t` are escaped.
+
+| Request                 | Answer                                                                                |
+| ----------------------- | ------------------------------------------------------------------------------------- |
+| `(check "FILE")`        | `(checked "FILE" STANDING HOLE … PROBLEM … NOTE …)`                                   |
+| `(check "FILE" "TEXT")` | the same, with TEXT in place of what is on disk, until FILE is checked without a text |
+| `(holes)`               | `(holes HOLE …)`                                                                      |
+| `(try HOLE "TERM")`     | `(fits HOLE …)`, with the holes TERM leaves, or `(wrong "WHY")`                       |
+| `(type HOLE "TERM")`    | `(type "TYPE")` or `(wrong "WHY")`                                                    |
+| `(normal HOLE "TERM")`  | `(normal "TERM")` or `(wrong "WHY")`                                                  |
+| `(names "FILE" "PART")` | `(names ("NAME" "TYPE") …)`: what FILE sees whose name has PART in it                 |
+| `(quit)`                | nothing: it ends                                                                      |
+
+In a request, HOLE is the number of a hole. In an answer:
+
+- STANDING is `holds`, `open` (only holes are left), `wrong`, or
+  `unread` when FILE or something it imports cannot be loaded.
+- HOLE is
+  `(hole N "NAME" "FILE" ROW COLUMN (given ("x" "TYPE") …) (goal "TYPE"))`.
+  `N` is its number until the next `check`. A hole left by `try` counts
+  its row and column in TERM.
+- PROBLEM and NOTE are `(problem "FILE" ROW COLUMN "MESSAGE")` and
+  `(note …)`.
+- A request that cannot be read is answered by `(error "WHY")`.
+
+`try` changes no file. Whether the whole definition goes through is for
+the next `check` to say.
+
+## What is checked again
+
+What was checked is kept until cute ends, by a hash of the module's text
+and of all it imports. A module whose hash is the same is not checked
+again. A file that exists only as TEXT can be checked, but not imported.
+
+## After a mistake
+
+A definition that does not check is still known by its type to what
+comes after it, so one mistake is reported once. A line that cannot be
+read costs only the definition it is in; a bracket never closed costs
+the file.

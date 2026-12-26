@@ -2,6 +2,8 @@
 
 A proof assistant for cubical type theory, written in [heff](https://github.com/0xfe-project/heff). Programs proved correct in it can be written out as heff or C.
 
+Documentation: <https://0xfe-project.github.io/cute/>
+
 ## Install
 
 With heff 0.8.3:

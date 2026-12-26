@@ -1,0 +1,141 @@
+---
+title: Syntax
+---
+
+As in Agda, except for what this page says.
+
+## Definitions
+
+```cute
+open import Cute.Path
+open import Cute.Data.Nat
+
+constant {A B : Type ℓ} (a : A) : B → A
+constant b = a
+```
+
+Parameters left of the colon are in scope in the clauses, which do not
+repeat them. A recursive call still gives them.
+
+- `(x : A) × B` is a Σ type, `(a , b , c)` a tuple, nested to the right,
+  `(e : A)` an annotation and `?name` a hole. `_` means "infer this".
+- A numeral is of the type wanted where it stands: `0` in ℕ or ℤ, `-1`
+  in ℤ. `∧` and `∨` join dimensions, and truths where a truth is wanted.
+- A clause, a `let` and a `λ` take tuples apart:
+  `let (a , b , c) = e in`, `λ (x , y) → e`. In a `let` and a `λ` the
+  names stand for the parts themselves.
+- Faces are written `[ i = 0 ↦ a | j = 1 ↦ b ]`.
+
+Other statements:
+
+| Statement                |                                                                                    |
+| ------------------------ | ---------------------------------------------------------------------------------- |
+| `data T : Type ℓ where`  | a type and its constructors, paths among them                                      |
+| `postulate x : A`        | takes `x` as given                                                                 |
+| `opaque f`               | a definition that unfolds only where asked to                                      |
+| `normal e`               | prints what `e` computes to                                                        |
+| `refuse`                 | holds when the block under it does not check, and prints why                       |
+| `accelerate f operation` | ties a function of numbers to a built-in operation, once its equations are checked |
+
+## Operators
+
+`◌` marks the arguments of an operator, as in `◌+◌`. In an expression it
+leaves an argument out: `(◌+ 1)`, `(p ◌)`. Its scope is the nearest
+brackets.
+
+```cute fragment
+order addition
+order multiplication stronger than addition
+
+left ◌+◌ ◌-◌ in addition
+left ◌*◌ in multiplication
+right ◌∷◌ weaker than addition
+```
+
+The relation is not transitive. An expression that does not read in
+exactly one way is an error. `≡`, `×` and `→` are weaker than every
+other operator unless declared otherwise. More in
+[`test/Programs/Operators.ct`](test/Programs/Operators.ct).
+
+## Modules
+
+`open import Cute.Data.Nat` is `Cute/Data/Nat.ct`, looked for in `lib/`,
+`examples/`, `test/` and `src/` of the package, and in `lib/` of each
+package it requires. The same module in two places is an error.
+
+`import M`, `import M as N`, `open import M`, and with it
+`using (a; b)`, `hiding (a)`, `renaming (a to b)` and `public` mean what
+they do in Agda. Every name carries its module, `Cute.Path.ap`, so a
+name two open modules share is an error only where it is used. More in
+[`test/Programs/Modules.ct`](test/Programs/Modules.ct).
+
+`namespace N where` puts definitions under `N`. `open N` reaches the end
+of the file, `open N in e` only `e`, and `<= open N` the clauses below
+it.
+
+## Clauses
+
+`f p = e` answers. `f p <= rule` changes the goal, and the clauses
+indented below it go on from there:
+
+| Rule                         |                                                |
+| ---------------------------- | ---------------------------------------------- |
+| `elim x`                     | splits `x`                                     |
+| `match e`                    | splits on the value of `e`                     |
+| `intro`                      | takes one more argument                        |
+| `unfolding a b`, `folding a` | lets `opaque` definitions unfold below, or not |
+| `open N`                     | opens a namespace                              |
+| `box`                        | builds the goal as a lid                       |
+
+```cute
+open ℕ
+
+opaque twice (n : ℕ) : ℕ
+twice = n + n
+
+twice-suc : (n : ℕ) → twice (suc n) ≡ suc (n + suc n)
+twice-suc n <= unfolding twice
+  twice-suc n = refl
+
+smaller : ℕ → ℕ → ℕ
+smaller m n <= elim m
+  zero = zero
+  suc k <= elim n
+    zero = zero
+    suc l = suc (smaller k l)
+```
+
+Clauses under `elim` and `match` are `pattern = e`, or repeat the whole
+left-hand side. Inside an expression it is `match e of`, with branches
+`pattern → e`.
+
+Unfolding is the elaborator's business alone: the kernel sees every
+definition.
+
+## Recursion
+
+Clauses compile to eliminators, so every definition ends. A recursive
+call takes a part of an argument, any number of constructors down.
+
+- For calls more than one down, the arguments before the recursive one
+  must stay the same. Higher inductive types, types with indices and
+  arguments under a function are not supported there.
+- Mutual and nested types are written as one family over an index, as in
+  [`Cute.Data.Rose`](../api/Cute/Data/Rose.md).
+
+## Boxes
+
+`hcomp` puts the lid on a box: walls above the line, the floor below it.
+
+```cute
+joined {A : Type ℓ} {a b c : A} (p : a ≡ b) (q : b ≡ c) : a ≡ c
+joined i <= box
+  i = 0 ↦ refl
+  i = 1 ↦ q
+  ────────────
+  p i
+```
+
+A wall is a path up from the floor; `box j` names the way up instead.
+Another line stacks another box, whose floor is the lid below. In an
+expression it is `box j of`.

@@ -1,0 +1,73 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { defineConfig } from 'astro/config';
+import starlight from '@astrojs/starlight';
+
+const base = '/cute';
+const repository = 'https://github.com/0xfe-project/cute';
+const root = fileURLToPath(new URL('.', import.meta.url));
+const local = (file) => readFileSync(new URL(file, import.meta.url), 'utf8');
+
+function pageUrl(dir, url) {
+  if (url.includes(':')) return url;
+  const source = /^((?:lib|examples|test)\/[^#]+)(#.*)?$/.exec(url);
+  if (source) return `${repository}/blob/main/${source[1]}${source[2] ?? ''}`;
+  const page = /^([^#]+?)(\/?index)?\.md(#.*)?$/.exec(url);
+  if (!page) return url;
+  const to = path.posix.normalize(path.posix.join(dir, page[1])).toLowerCase();
+  return `${base}/${to === '.' ? '' : `${to}/`}${page[3] ?? ''}`;
+}
+
+function heading(node) {
+  const [name, kind] = node.children;
+  const found = name?.type === 'inlineCode' && kind?.type === 'text' && /^ \{\.([a-z]+)\}$/.exec(kind.value);
+  if (!found) return;
+  node.children = [{ type: 'text', value: name.value }];
+  node.data = { hProperties: { id: name.value, 'data-kind': found[1] } };
+}
+
+function pages() {
+  return (tree, file) => {
+    const dir = path.posix.dirname(path.relative(root, file.path).split(path.sep).join('/'));
+    const walk = (node) => {
+      if (node.type === 'heading') heading(node);
+      if (node.type === 'link') node.url = pageUrl(dir, node.url);
+      if (node.type === 'html') node.value = node.value.replace(/ href="([^"]*)"/g, (_, url) => ` href="${pageUrl(dir, url)}"`);
+      node.children?.forEach(walk);
+    };
+    walk(tree);
+  };
+}
+
+export default defineConfig({
+  site: 'https://0xfe-project.github.io',
+  base,
+  markdown: { remarkPlugins: [pages] },
+  integrations: [
+    starlight({
+      title: 'cute',
+      social: [{ icon: 'github', label: 'GitHub', href: repository }],
+      customCss: ['./src/theme.css', './src/cute-code.css'],
+      head: ['cute-code', 'sidebar', 'kinds'].map((name) => ({ tag: 'script', content: local(`./src/${name}.js`) })),
+      sidebar: [
+        { label: 'Tutorial', items: ['tutorial/first-proof', 'tutorial/paths', 'tutorial/holes', 'tutorial/contracts'] },
+        {
+          label: 'Reference',
+          items: [
+            'reference/commands',
+            'reference/syntax',
+            'reference/theory',
+            'reference/linear',
+            'reference/contracts',
+            'reference/programs',
+            'reference/server',
+            'reference/trust',
+          ],
+        },
+        { label: 'API', items: [{ autogenerate: { directory: 'api' } }] },
+      ],
+      expressiveCode: { shiki: { langs: [JSON.parse(local('./src/cute.tmLanguage.json'))] } },
+    }),
+  ],
+});
