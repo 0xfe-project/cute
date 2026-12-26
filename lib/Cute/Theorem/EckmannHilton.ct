@@ -12,7 +12,12 @@ left-unit i k <= box j
   ───────────────────
   p (~ i ∧ k)
 
--- Loops of dimension two commute, $p \cdot q = q \cdot p$: slide one past the other.
+-- `p` and `q` at once, one beside the other
+beside {A : Type ℓ} {a : A} (p q : Path (a ≡ a) refl refl) : Path (a ≡ a) (refl ∙ refl) (refl ∙ refl)
+beside l = p l ∙ q l
+
+-- `p` goes first while `q` waits. Let `q` start earlier and earlier, until
+-- they go at once.
 --
 -- ```tikz
 -- [thick, every node/.style={circle, draw, fill=white, inner sep=1.5pt, minimum size=16pt}]
@@ -21,15 +26,38 @@ left-unit i k <= box j
 -- \node[draw=none, fill=none] at (2,1.2) {$=$};
 -- \draw (3,0) -- (3,2.4) (4,0) -- (4,2.4);
 -- \node at (3,1.2) {$p$}; \node at (4,1.2) {$q$};
--- \node[draw=none, fill=none] at (5,1.2) {$=$};
--- \draw (6,0) -- (6,2.4) (7,0) -- (7,2.4);
--- \node at (6,0.7) {$p$}; \node at (7,1.7) {$q$};
 -- ```
+p-first {A : Type ℓ} {a : A} (p q : Path (a ≡ a) refl refl)
+  : ap (λ x → x ∙ refl) p ∙ ap (λ y → refl ∙ y) q ≡ beside p q ∙ refl
+p-first i = (λ l → p l ∙ q (l ∧ i)) ∙ (λ l → refl ∙ q (i ∨ l))
+
+-- `q` goes first while `p` waits, and `p` catches up the same way.
+--
+-- ```tikz
+-- [thick, every node/.style={circle, draw, fill=white, inner sep=1.5pt, minimum size=16pt}]
+-- \draw (0,0) -- (0,2.4) (1,0) -- (1,2.4);
+-- \node at (0,0.7) {$p$}; \node at (1,1.7) {$q$};
+-- \node[draw=none, fill=none] at (2,1.2) {$=$};
+-- \draw (3,0) -- (3,2.4) (4,0) -- (4,2.4);
+-- \node at (3,1.2) {$p$}; \node at (4,1.2) {$q$};
+-- ```
+q-first {A : Type ℓ} {a : A} (p q : Path (a ≡ a) refl refl)
+  : ap (λ y → refl ∙ y) q ∙ ap (λ x → x ∙ refl) p ≡ beside p q ∙ refl
+q-first i = (λ l → p (l ∧ i) ∙ q l) ∙ (λ l → p (i ∨ l) ∙ refl)
+
+-- Both orders come to the same, so one slides past the other.
+slide {A : Type ℓ} {a : A} (p q : Path (a ≡ a) refl refl)
+  : ap (λ x → x ∙ refl) p ∙ ap (λ y → refl ∙ y) q
+  ≡ ap (λ y → refl ∙ y) q ∙ ap (λ x → x ∙ refl) p
+slide = p-first p q ∙ q-first p q ⁻¹
+
+-- Loops of dimension two commute, $p \cdot q = q \cdot p$. With `refl` put
+-- beside each of them this is `slide`, and the units take the `refl` away.
 eckmann-hilton {A : Type ℓ} {a : A} (p q : Path (a ≡ a) refl refl) : p ∙ q ≡ q ∙ p
-eckmann-hilton i j <= box k
-  i = 0 ↦ (ap (right-unit ◌ (~ k)) p ∙ ap (left-unit ◌ (~ k)) q) j
-  i = 1 ↦ (ap (left-unit ◌ (~ k)) q ∙ ap (right-unit ◌ (~ k)) p) j
-  j = 0 ↦ right-unit refl (~ k)
-  j = 1 ↦ right-unit refl (~ k)
-  ────────────────────────────────────────────────────────────
-  ((λ l → p (l ∧ ~ i) ∙ q (l ∧ i)) ∙ (λ l → p (~ i ∨ l) ∙ q (i ∨ l))) j
+eckmann-hilton =
+  transp
+    (λ t →
+      ap (right-unit ◌ (~ t)) p ∙ ap (left-unit ◌ (~ t)) q
+        ≡ ap (left-unit ◌ (~ t)) q ∙ ap (right-unit ◌ (~ t)) p)
+    0
+    (slide p q)
