@@ -47,32 +47,40 @@ is `1` it is the other:
 
 ```tikzcd
 [sep=large]
-a \arrow[r, "p\,i"] \arrow[rd, phantom, "p\,(i \wedge j)"] & b \\
-a \arrow[u, equal] \arrow[r, equal] & a \arrow[u, "p\,j"']
+{} &[-1.5em] a \arrow[r, "p\,i"] \arrow[rd, phantom, "p\,(i \wedge j)"] & b \\
+{} \arrow[u, dotted, "j"] & a \arrow[u, equal] \arrow[r, equal] & a \arrow[u, "p\,j"'] \\[-1.5em]
+& {} \arrow[r, dotted, "i"'] & {}
 ```
 
 Read it from the bottom up: a path that stands still at `a` grows until
 it is all of `p`.
 
 ```cute
-growing {A : Type ℓ} {a b : A} (p : a ≡ b) : PathP (λ j → a ≡ p j) refl p
+growing {A : Type ℓ} {a b : A} (p : a ≡ b)
+  : PathP (λ j → a ≡ p j) refl p
 growing j i = p (i ∧ j)
 ```
+
+`j` comes first here, though it goes up. The type is a path of paths:
+`j` says which of the paths from left to right, from `refl` at the
+bottom to `p` at the top, and then `i` says where on it.
 
 `i ∨ j` is the greater. If either is `1` it is `1`, and if one is `0` it
 is the other:
 
 ```tikzcd
 [sep=large]
-b \arrow[r, equal] \arrow[rd, phantom, "p\,(i \vee j)"] & b \\
-a \arrow[u, "p\,j"] \arrow[r, "p\,i"'] & b \arrow[u, equal]
+{} &[-1.5em] b \arrow[r, equal] \arrow[rd, phantom, "p\,(i \vee j)"] & b \\
+{} \arrow[u, dotted, "j"] & a \arrow[u, "p\,j"] \arrow[r, "p\,i"'] & b \arrow[u, equal] \\[-1.5em]
+& {} \arrow[r, dotted, "i"'] & {}
 ```
 
 This time all of `p` is at the bottom, and it shrinks until it stands
 still at `b`.
 
 ```cute
-shrinking {A : Type ℓ} {a b : A} (p : a ≡ b) : PathP (λ j → p j ≡ b) p refl
+shrinking {A : Type ℓ} {a b : A} (p : a ≡ b)
+  : PathP (λ j → p j ≡ b) p refl
 shrinking j i = p (i ∨ j)
 ```
 
