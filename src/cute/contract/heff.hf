@@ -256,7 +256,13 @@ prototypeOf first rest after = do
           (List.indexed (List.zip names (List.map (\(a : Argument) -> a.holds) arguments)))
       each (\(p : Parameter) -> readable r p.name) parameters
       distinct r parameters
-      pure { name = name, row = r, returns = returns, parameters = parameters }
+      pure
+          { name = name
+          , row = r
+          , returns = returns
+          , parameters = parameters
+          , division = \m -> "ℤ.◌\(m)◌"
+          }
     _ -> bad r "the type of a function is wanted after its contract"
 
 statementsIn : String -> Result (List Syntax.Located)

@@ -1326,7 +1326,7 @@ mutual
     else pure (atoms, facts)
 
   sharing : Scope
-          -> List (Value, Int)
+          -> List Divided
           -> Int
           -> List Value
           -> List Fact
@@ -1336,42 +1336,50 @@ mutual
     Just v -> do
       ctx <- context s
       case divisionIn ctx v of
-        Just (x, k)
+        Just d
           | not
-              (List.any (\(y, j) -> j == k && convert ctx x y) done) -> do
-            shares <- sharesOf s atoms facts x k
+              (List.any
+                 (\(e : Divided) ->
+                    e.by == d.by
+                    && e.rounds == d.rounds
+                    && convert ctx d.dividend e.dividend)
+                 done) -> do
+            shares <- sharesOf s atoms facts d
             let (more, all) = joining ctx atoms facts shares
-            sharing s ((x, k) :: done) (n + 1) more all
+            sharing s (d :: done) (n + 1) more all
         _ -> sharing s done (n + 1) atoms facts
 
-  sharesOf : Scope
-           -> List Value
-           -> List Fact
-           -> Value
-           -> Int
-           -> Elab (List Evidence)
-  sharesOf s atoms facts x k = do
+  sharesOf : Scope -> List Value -> List Fact -> Divided -> Elab (List Evidence)
+  sharesOf s atoms facts d = do
+    let x = d.dividend
     a <- readIn s x
-    zero <- evaluate s (integerTerm 0)
-    let m : Term = Numeral "Cute.Data.Nat.ℕ" (k - 1)
-    let stated : Term
-      -> Int
-      -> Int
-      -> Elab (List Evidence) = \proof low high -> do
+    let m : Term = Numeral "Cute.Data.Nat.ℕ" (d.by - 1)
+    let stated : Term -> Int -> Int -> Elab (List Evidence) = \proof low high -> do
+      let names : List String = case d.rounds of
+        Down -> ["◌/◌", "◌%◌"]
+        TowardZero -> ["quot", "rem"]
+      let parts = List.map (\f -> called "Cute.Data.Integer.ℤ.\(f)" [a, integerTerm d.by]) names
       ty <-
         evaluate
           s
-          (called "Cute.Data.Division.Shares" [m, a, integerTerm low, integerTerm high])
+          (called
+             "Cute.Data.Division.Shares"
+             ([m, a] ++ parts ++ [integerTerm low, integerTerm high]))
       factsOf (wrong s "a fact of linear arithmetic") s proof ty
-    orElse
-        (do
-         p <- settledFrom s atoms facts zero x False
-         stated (called "Cute.Data.Division.shares-upward" [m, a, p]) 0 (k - 1))
-        (orElse
-           (do
-            p <- settledFrom s atoms facts x zero False
-            stated (called "Cute.Data.Division.shares-downward" [m, a, p]) (1 - k) 0)
-           (stated (called "Cute.Data.Division.shares" [m, a]) (1 - k) (k - 1)))
+    let most = d.by - 1
+    case d.rounds of
+      Down -> stated (called "Cute.Data.Division.shares" [m, a]) 0 most
+      TowardZero -> do
+        zero <- evaluate s (integerTerm 0)
+        orElse
+            (do
+             p <- settledFrom s atoms facts zero x False
+             stated (called "Cute.Data.Division.cut-upward" [m, a, p]) 0 most)
+            (orElse
+               (do
+                p <- settledFrom s atoms facts x zero False
+                stated (called "Cute.Data.Division.cut-downward" [m, a, p]) (-most) 0)
+               (stated (called "Cute.Data.Division.cut" [m, a]) (-most) most))
 
 definedBy : Scope -> List Held -> Body -> Value -> Elab Term
 definedBy s prefix body ty = case body of

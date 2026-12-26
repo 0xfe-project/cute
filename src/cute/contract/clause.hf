@@ -44,6 +44,7 @@ type Prototype =
   , row : Int
   , returns : List Held
   , parameters : List Parameter
+  , division : String -> String
   }
 
 type Clause = { row : Int, about : String, says : List Token }
@@ -54,6 +55,7 @@ type Scope =
   , now : String
   , before : Maybe String
   , results : List (Held, Expression)
+  , division : String -> String
   }
 
 all : {a b : Type} -> (a -> Result b) -> List a -> Result (List b)
@@ -179,7 +181,7 @@ mutual
         Number _ 0 -> bad r "a division by 0"
         Number _ k -> do
           e <- number s a
-          pure (Integral (apply (integer "ℤ.◌\(m)◌") [e, Annotated (Digits k) whole]))
+          pure (Integral (apply (integer (s.division m)) [e, Annotated (Digits k) whole]))
         _ -> bad r "only division by a numeral is read"
       else bad r "a number is wanted, not \(m)"
     Naming r x a b -> do
@@ -389,6 +391,7 @@ entry f =
   , now = start
   , before = Nothing
   , results = []
+  , division = f.division
   }
 
 partsOf : {a : Type} -> Expression -> List a -> List (a, Expression)

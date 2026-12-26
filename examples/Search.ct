@@ -78,8 +78,8 @@ search-correct s (holding , key-fits , _) now =
            said (Left s t) r (subst (λ k → Algorithm.Answer (snd t 0) k r) same-key a) in
        ((star , star)
         , (λ more →
-             let mid = Algorithm.middle (fst t 2) (fst t 3) in
-             let m = Algorithm.middle-between (fst t 2) (fst t 3) more in
+             let mid = fst t 2 ℤ.+ ℤ.quot (fst t 3 ℤ.- fst t 2) 2 in
+             let m : fst t 2 ≤ᶻ mid × mid <ᶻ fst t 3 = linear more in
              (linear more
               , (star , ((star , star , linear low ordered high long) , (linear , linear) , star , linear low more high long) , linear low m high long)
               , ((star , linear low m high) , star)

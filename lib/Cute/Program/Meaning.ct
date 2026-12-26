@@ -39,8 +39,8 @@ value (# n) = n
 value (a + b) = value s a ℤ.+ value s b
 value (a - b) = value s a ℤ.- value s b
 value (a * b) = value s a ℤ.* value s b
-value (a / b) = value s a ℤ./ value s b
-value (a % b) = value s a ℤ.% value s b
+value (a / b) = ℤ.quot (value s a) (value s b)
+value (a % b) = ℤ.rem (value s a) (value s b)
 value (size◌ u xs) = Size (snd s xs)
 value (◌!◌ u xs i) = read (snd s xs) (value s i)
 
@@ -75,9 +75,9 @@ Defined (a + b) = Defined s a × Defined s b × Fits t (value s a ℤ.+ value s 
 Defined (a - b) = Defined s a × Defined s b × Fits t (value s a ℤ.- value s b)
 Defined (a * b) = Defined s a × Defined s b × Fits t (value s a ℤ.* value s b)
 Defined (a / b) =
-  Defined s a × Defined s b × Divides (value s b) × Fits t (value s a ℤ./ value s b)
+  Defined s a × Defined s b × Divides (value s b) × Fits t (ℤ.quot (value s a) (value s b))
 Defined (a % b) =
-  Defined s a × Defined s b × Divides (value s b) × Fits t (value s a ℤ./ value s b)
+  Defined s a × Defined s b × Divides (value s b) × Fits t (ℤ.quot (value s a) (value s b))
 Defined (size◌ u xs) = Fits t (Size (snd s xs))
 Defined (◌!◌ u xs i) = Defined s i × Inside (snd s xs) (value s i)
 
@@ -125,9 +125,9 @@ defined (a + b) = defined s a ∧ defined s b ∧ fits t (value s a ℤ.+ value 
 defined (a - b) = defined s a ∧ defined s b ∧ fits t (value s a ℤ.- value s b)
 defined (a * b) = defined s a ∧ defined s b ∧ fits t (value s a ℤ.* value s b)
 defined (a / b) =
-  defined s a ∧ defined s b ∧ not (value s b ≟ 0) ∧ fits t (value s a ℤ./ value s b)
+  defined s a ∧ defined s b ∧ not (value s b ≟ 0) ∧ fits t (ℤ.quot (value s a) (value s b))
 defined (a % b) =
-  defined s a ∧ defined s b ∧ not (value s b ≟ 0) ∧ fits t (value s a ℤ./ value s b)
+  defined s a ∧ defined s b ∧ not (value s b ≟ 0) ∧ fits t (ℤ.quot (value s a) (value s b))
 defined (size◌ u xs) = fits t (Size (snd s xs))
 defined (◌!◌ u xs i) = defined s i ∧ inside (snd s xs) (value s i)
 

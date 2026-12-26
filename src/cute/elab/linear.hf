@@ -4,6 +4,9 @@ module cute.elab.linear
   , Proposition(..)
   , propositionOf
   , shapeIn
+  , Rounding(..)
+  , instanceEqualityRounding
+  , Divided
   , divisionIn
   , Row
   , Cut
@@ -197,17 +200,24 @@ shapeIn ctx atoms given = go atoms (folded ctx given)
       Just k -> (Constant k, known)
       Nothing -> named known
 
-divisionIn : Context -> Value -> Maybe (Value, Int)
+data Rounding = Down | TowardZero
+  deriving (Equality)
+
+type Divided = { rounds : Rounding, dividend : Value, by : Int }
+
+divisionIn : Context -> Value -> Maybe Divided
 divisionIn ctx v = case folded ctx v of
   VNeutral n _ -> case spine n [] of
-    Just ("Cute.Data.Integer.ℤ.◌/◌", [x, y]) -> byPositive x y
-    Just ("Cute.Data.Integer.ℤ.◌%◌", [x, y]) -> byPositive x y
+    Just ("Cute.Data.Integer.ℤ.◌/◌", [x, y]) -> byPositive Down x y
+    Just ("Cute.Data.Integer.ℤ.◌%◌", [x, y]) -> byPositive Down x y
+    Just ("Cute.Data.Integer.ℤ.quot", [x, y]) -> byPositive TowardZero x y
+    Just ("Cute.Data.Integer.ℤ.rem", [x, y]) -> byPositive TowardZero x y
     _ -> Nothing
   _ -> Nothing
   where
-  byPositive : Value -> Value -> Maybe (Value, Int)
-  byPositive x y = case integerIn ctx y of
-    Just k -> if k > 0 then Just (x, k) else Nothing
+  byPositive : Rounding -> Value -> Value -> Maybe Divided
+  byPositive rounds x y = case integerIn ctx y of
+    Just k -> if k > 0 then Just { rounds = rounds, dividend = x, by = k } else Nothing
     Nothing -> Nothing
 
 factorOf : Int -> Combination -> Int
@@ -245,9 +255,6 @@ size x = if x < 0 then -x else x
 divisorOf : List Int -> Int
 divisorOf = List.foldl (\d x -> divisor d (size x)) 0
 
-below : Int -> Int -> Int
-below d x = if x >= 0 then x / d else -((d - 1 - x) / d)
-
 rounded : Row -> Row
 rounded r =
   let d = divisorOf r.factors in
@@ -255,7 +262,7 @@ rounded r =
   else { weights = List.map (\_ -> 0) r.weights
        , cuts = [(1, MkCut r.weights r.cuts r.factors r.constant)]
        , factors = List.map (\x -> x / d) r.factors
-       , constant = below d r.constant
+       , constant = r.constant / d
        }
 
 added : Int -> Row -> Int -> Row -> Row

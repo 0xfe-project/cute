@@ -34,5 +34,9 @@ neither the hypotheses given nor those in scope settle this by linear arithmetic
     x ≤ y
 ```
 
+With [`Cute.Data.Division`](../api/Cute/Data/Division.md) imported it
+also knows `a / k` and `a % k`, which round down, and `quot a k` and
+`rem a k`, which round toward 0, where `k` is a positive numeral.
+
 It rounds, but not completely: some facts that hold only over the
 integers are not found. It multiplies only by numerals.

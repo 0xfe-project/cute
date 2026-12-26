@@ -155,12 +155,28 @@ whole = linear
 small-remainder (a : ℤ) : a % 10 < 10
 small-remainder = linear
 
-natural-remainder (a : ℤ) (p : 0 ≤ a) : 0 ≤ a % 10
-natural-remainder = linear
+never-negative (a : ℤ) : 0 ≤ a % 10
+never-negative = linear
+
+toward-zero (a : ℤ) : a ≡ 7 * quot a 7 + rem a 7
+toward-zero = linear
+
+upward-remainder (a : ℤ) (p : 0 ≤ a) : 0 ≤ rem a 10
+upward-remainder = linear p
+
+downward-remainder (a : ℤ) (p : a ≤ 0) : rem a 10 ≤ 0
+downward-remainder = linear p
+
+alike (a : ℤ) (p : 0 ≤ a) : quot a 3 ≡ a / 3
+alike = linear p
 
 #refuse
-  signed-remainder (a : ℤ) : 0 ≤ a % 10
+  signed-remainder (a : ℤ) : 0 ≤ rem a 10
   signed-remainder = linear
+
+#refuse
+  always-alike (a : ℤ) : quot a 3 ≡ a / 3
+  always-alike = linear
 
 below-zero (a : ℤ) (p : a ≤ 0) : a / 3 ≤ 0
 below-zero = linear

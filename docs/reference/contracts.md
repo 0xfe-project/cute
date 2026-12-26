@@ -23,6 +23,7 @@ body.
   read, and macros and conditions are refused but for an include guard.
 - Memory is blocks of numbers of one type each. Pointers may point into
   the same block; `\separated` says that they do not overlap.
+- `/` and `%` round toward 0, as in C, and are read as `quot` and `rem`.
 - A function that returns nothing gives `star`.
 
 ## heff
@@ -42,6 +43,7 @@ extremes : (xs : Array Int32) -> (Int32, Int32)
 - Arrays are values and nothing is written to: there is no `assigns`,
   `\old` or `\valid`, and `\length(xs)` is how long an array is. Of
   several results, `\result.1` is the first.
+- `/` and `%` round down, as cute's own do.
 - Read: functions of `Int32`, `Int64`, `UInt32`, `UInt64`, `Int`, and
   `Array` of these. The arguments are named in the type, or else by the
   clause below it.

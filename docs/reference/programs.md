@@ -34,6 +34,7 @@ searching =
 - `var e as λ x → …` is a variable that starts at `e`. `x ≔ e` changes
   it, and `xs ! i ≔ e` changes an array.
 - `return` may stand anywhere, also inside a loop.
+- `/` and `%` round toward 0, as in C: they mean `quot` and `rem`.
 - `every λ k → …` in a contract is about all integers.
 - A loop states its `invariant` and what it `decreases`.
 
