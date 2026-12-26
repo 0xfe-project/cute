@@ -32,11 +32,10 @@ within-suc {m n : ℕ} (b : Within m n) : Below m (suc n)
 within-suc = (fst b , ap suc (snd b))
 
 within-trans {a b c : ℕ} (p : Within a b) (q : Within b c) : Within a c
-within-trans =
-  (fst p + fst q , add-assoc a (fst p) (fst q) ⁻¹ ∙ ap (◌ + fst q) (snd p) ∙ snd q)
+within-trans = (fst p + fst q , add-assoc a (fst p) (fst q) ⁻¹ ∙ ap (◌ + fst q) (snd p) ∙ snd q)
 
 -- m ≤ n, or n < m
-compare : (m n : ℕ) → Sum (Within m n) (Below n m)
+compare : (m n : ℕ) → Within m n ⊎ Below n m
 compare zero n = left (n , refl)
 compare (suc m) zero = right (m , refl)
 compare (suc m) (suc n) <= elim compare m n
@@ -54,20 +53,17 @@ add-is-zero (suc a) b p = absurd (zero-is-no-successor (p ⁻¹))
 irreflexive (n : ℕ) (b : Below n n) : Empty
 irreflexive =
   zero-is-no-successor
-    (add-cancel n 0 (suc (fst b))
-       (add-zero n ∙ snd b ⁻¹ ∙ add-suc n (fst b) ⁻¹))
+    (add-cancel n 0 (suc (fst b)) (add-zero n ∙ snd b ⁻¹ ∙ add-suc n (fst b) ⁻¹))
 
 mul-assoc : (a b c : ℕ) → a * b * c ≡ a * (b * c)
 mul-assoc zero b c = refl
-mul-assoc (suc a) b c =
-  mul-plus b (a * b) c ∙ ap (b * c + ◌) (mul-assoc a b c)
+mul-assoc (suc a) b c = mul-plus b (a * b) c ∙ ap (b * c + ◌) (mul-assoc a b c)
 
 divides-itself (n : ℕ) : Divides n n
 divides-itself = (1 , add-zero n)
 
 divides-trans {a b c : ℕ} (p : Divides a b) (q : Divides b c) : Divides a c
-divides-trans =
-  (fst q * fst p , mul-assoc (fst q) (fst p) a ∙ ap (fst q * ◌) (snd p) ∙ snd q)
+divides-trans = (fst q * fst p , mul-assoc (fst q) (fst p) a ∙ ap (fst q * ◌) (snd p) ∙ snd q)
 
 divides-times {d n : ℕ} (k : ℕ) (p : Divides d n) : Divides d (k * n)
 divides-times = (k * fst p , mul-assoc k (fst p) d ∙ ap (k * ◌) (snd p))
@@ -89,8 +85,7 @@ squeezed (a b : ℕ) (p : Within a b) (q : Within b a) : a ≡ b
 squeezed =
   let gap : fst p + fst q ≡ 0 =
     add-cancel a (fst p + fst q) 0
-      (add-assoc a (fst p) (fst q) ⁻¹ ∙ ap (◌ + fst q) (snd p) ∙ snd q
-         ∙ add-zero a ⁻¹) in
+      (add-assoc a (fst p) (fst q) ⁻¹ ∙ ap (◌ + fst q) (snd p) ∙ snd q ∙ add-zero a ⁻¹) in
   add-zero a ⁻¹ ∙ ap (a + ◌) (add-is-zero (fst p) (fst q) gap ⁻¹) ∙ snd p
 
 factorial : ℕ → ℕ
@@ -113,10 +108,10 @@ divides-factorial (suc n) d w <= elim compare (suc d) n
     (factorial n , ap (factorial n * ◌) same ∙ mul-comm (factorial n) (suc n))
 
 Prime (p : ℕ) : Type 0
-Prime = Below 1 p × ((d : ℕ) → Divides d p → Sum (d ≡ 1) (d ≡ p))
+Prime = Below 1 p × ((d : ℕ) → Divides d p → d ≡ 1 ⊎ d ≡ p)
 
 Decided (P : Type ℓ) : Type ℓ
-Decided = Sum P (P → Empty)
+Decided = P ⊎ (P → Empty)
 
 same-number : (m n : ℕ) → Decided (m ≡ n)
 same-number zero zero = left refl
@@ -136,7 +131,7 @@ one-more k b p <= elim compare n k
 
 -- look through all numbers below n
 search {P : ℕ → Type ℓ} (decided : (k : ℕ) → Decided (P k))
-  : (n : ℕ) → Sum ((k : ℕ) × (Below k n × P k)) ((k : ℕ) → Below k n → P k → Empty)
+  : (n : ℕ) → (k : ℕ) × (Below k n × P k) ⊎ ((k : ℕ) → Below k n → P k → Empty)
 search zero = right (λ k b _ → not-below-zero b)
 search (suc n) <= elim search decided n
   left (k , below , p) =
@@ -154,8 +149,7 @@ divides-decided d n <= elim search (λ k → same-number (k * suc d) n) (suc n)
   left (k , _ , p) = left (k , p)
   right none =
     right
-      (λ p →
-         none (fst p) (within-suc (fst p * d , mul-suc (fst p) d ⁻¹ ∙ snd p)) (snd p))
+      (λ p → none (fst p) (within-suc (fst p * d , mul-suc (fst p) d ⁻¹ ∙ snd p)) (snd p))
 
 Splits (n d : ℕ) : Type 0
 Splits = Below 1 d × Divides d n
@@ -171,16 +165,14 @@ splits-decided (suc d) <= elim compare (suc d) 1
 -- a number above 1 that nothing splits is prime
 only-trivial (n : ℕ)
   (none : (d : ℕ) → Below d (suc n) → Splits (suc n) d → Empty)
-  : (d : ℕ) → Divides d (suc n) → Sum (d ≡ 1) (d ≡ suc n)
+  : (d : ℕ) → Divides d (suc n) → d ≡ 1 ⊎ d ≡ suc n
 only-trivial zero p = absurd (zero-is-no-successor (mul-zero (fst p) ⁻¹ ∙ snd p))
 only-trivial (suc e) p <= elim compare (suc e) 1
   left small = left (squeezed (suc e) 1 small (e , refl))
   right above <= elim compare (suc n) (suc e)
     left whole =
       right
-        (squeezed (suc e) (suc n)
-           (divisor-is-within (suc e) (fst p) n (snd p))
-           whole)
+        (squeezed (suc e) (suc n) (divisor-is-within (suc e) (fst p) n (snd p)) whole)
     right less = absurd (none (suc e) less (above , p))
 
 prime-divisor

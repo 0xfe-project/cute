@@ -2,9 +2,11 @@ open import Cute.Path
 open import Cute.Data.Nat
 open import Cute.Data.Bool
 
-data Sum (A : Type ℓ) (B : Type ℓ') : Type (ℓ ⊔ ℓ') where
-  left : (a : A) → Sum A B
-  right : (b : B) → Sum A B
+right ◌⊎◌ weaker than ◌×◌ ◌≡◌
+
+data ◌⊎◌ (A : Type ℓ) (B : Type ℓ') : Type (ℓ ⊔ ℓ') where
+  left : (a : A) → A ⊎ B
+  right : (b : B) → A ⊎ B
 
 data List (A : Type ℓ) : Type ℓ where
   nil : List A
@@ -39,7 +41,7 @@ choose {A : Type ℓ} : Bool → A → A → A
 choose true a _ = a
 choose false _ b = b
 
-decide (b : Bool) : Sum (So b) (So (not b))
+decide (b : Bool) : So b ⊎ So (not b)
 decide <= elim b
   true = left star
   false = right star

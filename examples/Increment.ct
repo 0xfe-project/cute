@@ -51,14 +51,14 @@ increment-names : Names IncrementVariable IncrementArray
 increment-names = (increment-number , λ a → 0)
 
 Incremented (old now : Array) (end : ℤ) : Type 0
-Incremented = (k : ℤ) → Le (pos 0) k → Lt k end → So (eq (read now k) (read old k + pos 1))
+Incremented = (k : ℤ) → pos 0 ≤ k → k < end → So (eq (read now k) (read old k + pos 1))
 
 Untouched (old now : Array) (from end : ℤ) : Type 0
-Untouched = (k : ℤ) → Le from k → Lt k end → So (eq (read now k) (read old k))
+Untouched = (k : ℤ) → from ≤ k → k < end → So (eq (read now k) (read old k))
 
 same-place : (k i : ℤ)
-             → Le (pos 0) k
-             → Le (pos 0) i
+             → pos 0 ≤ k
+             → pos 0 ≤ i
              → So (eqNat (magnitude k) (magnitude i))
              → k ≡ i
 same-place (pos k) (pos i) p q same = ap pos (eqNat-path k i same)
@@ -70,8 +70,8 @@ chosen (P : ℤ → Type 0) (n x : ℤ)
 chosen true hit miss = hit star
 chosen false hit miss = miss star
 
-increments-one-more (old now : Array) (n i end : ℤ) (start : Le (pos 0) i)
-  (inside-cells : Lt i end)
+increments-one-more (old now : Array) (n i end : ℤ) (start : pos 0 ≤ i)
+  (inside-cells : i < end)
   (done : Incremented old now i)
   (rest : Untouched old now i end)
   (here : n ≡ read now i + pos 1)
@@ -124,8 +124,8 @@ increment =
             let counted : fst t count ≡ fst s count = fst same count star in
             ((star , star)
              , (λ more →
-                  let within-cells : Lt (fst t at) (pos (fst (snd t cells))) = linear in
-                  let within-old : Lt (fst t at) (pos (fst (snd s cells))) = linear in
+                  let within-cells : fst t at < pos (fst (snd t cells)) = linear in
+                  let within-old : fst t at < pos (fst (snd s cells)) = linear in
                   let unchanged = untouched (fst t at) (le-refl (fst t at)) within-cells in
                   let small = small-enough (fst t at) start within-old in
                   let typed-cell = cells-fit (fst t at) (start , within-old) in

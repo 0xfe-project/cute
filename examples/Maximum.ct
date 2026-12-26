@@ -54,26 +54,26 @@ Length (xs : Array) : ℤ
 Length = pos (fst xs)
 
 Bounded (xs : Array) (n top : ℤ) : Type 0
-Bounded = (k : ℤ) → Le (pos 0) k → Lt k n → Le (read xs k) top
+Bounded = (k : ℤ) → pos 0 ≤ k → k < n → read xs k ≤ top
 
 Reached (xs : Array) (n top : ℤ) : Type 0
-Reached = (k : ℤ) × Le (pos 0) k × Lt k n × So (eq top (read xs k))
+Reached = (k : ℤ) × pos 0 ≤ k × k < n × So (eq top (read xs k))
 
 Fits (xs : Array) : Type 0
 Fits = (i : ℤ) → Inside xs i → Within int32 (read xs i)
 
 bounded-grows (xs : Array) (n top higher : ℤ) (below : Bounded xs n top)
-  (up : Le top higher)
-  (last : Le (read xs n) higher)
+  (up : top ≤ higher)
+  (last : read xs n ≤ higher)
   : Bounded xs (n + pos 1) higher
 bounded-grows k p q <= elim decide (lt k n)
   left early = linear (below k p early) up
   right late =
-    let here : n ≡ k = linear q late in subst (λ z → Le (read xs z) higher) here last
+    let here : n ≡ k = linear q late in subst (λ z → read xs z ≤ higher) here last
 
-reached-grows (xs : Array) (n top higher : ℤ) (from : Le (pos 0) n)
+reached-grows (xs : Array) (n top higher : ℤ) (from : pos 0 ≤ n)
   (reached : Reached xs n top)
-  (which : Sum (So (eq higher top)) (So (eq higher (read xs n))))
+  (which : So (eq higher top) ⊎ So (eq higher (read xs n)))
   : Reached xs (n + pos 1) higher
 reached-grows <= elim which
   left same <= elim reached
@@ -81,7 +81,7 @@ reached-grows <= elim which
       (k , start , linear earlier , linear same at-top)
   right same = (n , from , linear , same)
 
-reached-fits (xs : Array) (n top : ℤ) (fits : Fits xs) (short : Le n (pos (fst xs)))
+reached-fits (xs : Array) (n top : ℤ) (fits : Fits xs) (short : n ≤ pos (fst xs))
   (reached : Reached xs n top)
   : Within int32 top
 reached-fits <= elim reached
@@ -91,7 +91,7 @@ reached-fits <= elim reached
 
 larger-gives (x y : ℤ) (r : Result)
   (given : snd (contracts-of (fst with-larger) 0) (x ∷ y ∷ nil) nil r)
-  : Le x (fst r) × Le y (fst r) × Sum (So (eq (fst r) x)) (So (eq (fst r) y))
+  : x ≤ fst r × y ≤ fst r × (So (eq (fst r) x) ⊎ So (eq (fst r) y))
 larger-gives <= elim given
   (t , answers , _ , same , above-left , above-right , which) =
     let on-left : fst t left-one ≡ x = fst same left-one star in

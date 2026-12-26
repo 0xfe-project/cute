@@ -79,38 +79,32 @@ Size = pos (fst xs)
 
 Sorted (xs : Array) : Type 0
 Sorted =
-  (i : ℤ)
-  → Le (pos 0) i
-  → Lt i (Size xs)
-  → (j : ℤ)
-  → Le i j
-  → Lt j (Size xs)
-  → Le (read xs i) (read xs j)
+  (i : ℤ) → pos 0 ≤ i → i < Size xs → (j : ℤ) → i ≤ j → j < Size xs → read xs i ≤ read xs j
 
 Searching (xs : Array) (key lo hi found : ℤ) : Type 0
 Searching =
-  Le (pos 0) lo
-  × Le lo hi
-  × Le hi (Size xs)
-  × Lt found (Size xs)
-  × (Le (pos 0) found → So (eq (read xs found) key))
-  × (Lt found (pos 0)
-     → ((k : ℤ) → Le (pos 0) k → Lt k lo → Lt (read xs k) key)
-       × ((k : ℤ) → Le hi k → Lt k (Size xs) → Lt key (read xs k)))
+  pos 0 ≤ lo
+  × lo ≤ hi
+  × hi ≤ Size xs
+  × found < Size xs
+  × (pos 0 ≤ found → So (eq (read xs found) key))
+  × (found < pos 0
+     → ((k : ℤ) → pos 0 ≤ k → k < lo → read xs k < key)
+       × ((k : ℤ) → hi ≤ k → k < Size xs → key < read xs k))
 
 Answer (xs : Array) (key found : ℤ) : Type 0
 Answer =
-  Lt found (Size xs)
-  × (Le (pos 0) found → So (eq (read xs found) key))
-  × (Lt found (pos 0) → (k : ℤ) → Le (pos 0) k → Lt k (Size xs) → So (not (eq (read xs k) key)))
+  found < Size xs
+  × (pos 0 ≤ found → So (eq (read xs found) key))
+  × (found < pos 0 → (k : ℤ) → pos 0 ≤ k → k < Size xs → So (not (eq (read xs k) key)))
 
 Shrinks (lo hi low high : ℤ) : Type 0
-Shrinks = Lt (high - low) (hi - lo)
+Shrinks = high - low < hi - lo
 
 middle (lo hi : ℤ) : ℤ
 middle = lo + quotient (hi - lo) (pos 2)
 
-middle-between (lo hi : ℤ) (more : Lt lo hi) : Le lo (middle lo hi) × Lt (middle lo hi) hi
+middle-between (lo hi : ℤ) (more : lo < hi) : lo ≤ middle lo hi × middle lo hi < hi
 middle-between = linear more
 
 starts (xs : Array) (key n : ℤ) (size : So (eq n (Size xs)))
@@ -125,8 +119,8 @@ starts =
 
 goes-right (xs : Array) (key lo hi found m : ℤ) (sorted : Sorted xs)
   (now : Searching xs key lo hi found)
-  (between : Le lo m × Lt m hi)
-  (below : Lt (read xs m) key)
+  (between : lo ≤ m × m < hi)
+  (below : read xs m < key)
   : Searching xs key (m + pos 1) hi found × Shrinks lo hi (m + pos 1) hi
 goes-right =
   let (low , _ , high , from , to , outside) = now in
@@ -144,8 +138,8 @@ goes-right =
 
 goes-left (xs : Array) (key lo hi found m : ℤ) (sorted : Sorted xs)
   (now : Searching xs key lo hi found)
-  (between : Le lo m × Lt m hi)
-  (above : Lt key (read xs m))
+  (between : lo ≤ m × m < hi)
+  (above : key < read xs m)
   : Searching xs key lo m found × Shrinks lo hi lo m
 goes-left =
   let (low , _ , high , from , to , outside) = now in
@@ -162,8 +156,8 @@ goes-left =
    , linear between)
 
 finds (xs : Array) (key lo hi found m : ℤ) (now : Searching xs key lo hi found)
-  (more : Lt lo hi)
-  (between : Le lo m × Lt m hi)
+  (more : lo < hi)
+  (between : lo ≤ m × m < hi)
   (not-below : So (not (lt (read xs m) key)))
   (not-above : So (not (lt key (read xs m))))
   : Searching xs key lo lo m × Shrinks lo hi lo lo
@@ -191,15 +185,15 @@ ends =
            let step = snd (outside absent) k (linear late stop) q in linear step)
 
 inside-middle (xs : Array) (key lo hi found : ℤ) (now : Searching xs key lo hi found)
-  (more : Lt lo hi)
+  (more : lo < hi)
   : Inside xs (middle lo hi)
 inside-middle =
   let (low , _ , high , _) = now in
   linear (middle-between lo hi more) low high
 
 middle-fits (xs : Array) (key lo hi found : ℤ) (now : Searching xs key lo hi found)
-  (more : Lt lo hi)
-  (top : Le (Size xs) (pos 2147483647))
+  (more : lo < hi)
+  (top : Size xs ≤ pos 2147483647)
   : Within int32 (hi - lo)
     × Within int32 (quotient (hi - lo) (pos 2))
     × Within int32 (middle lo hi)
@@ -243,7 +237,7 @@ binary-search =
             let best = fst t found in
             let sorted : Sorted list = subst Sorted (snd (snd same xs) star ⁻¹) sorted-before in
             let sizes : Size list ≡ Size (snd s xs) = ap Size (snd (snd same xs) star) in
-            let top : Le (Size list) (pos 2147483647) = linear sizes size (fst typed) in
+            let top : Size list ≤ pos 2147483647 = linear sizes size (fst typed) in
             ((star , star)
              , (λ more →
                   let (width , half , middle-fit , next-fit) =

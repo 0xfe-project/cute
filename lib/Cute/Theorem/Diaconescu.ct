@@ -116,7 +116,7 @@ isSet-Bool : isSet Bool
 isSet-Bool = hedberg same-bool
 
 Decided (P : Type ℓ) : Type ℓ
-Decided = Sum P (P → Empty)
+Decided = P ⊎ (P → Empty)
 
 isProp-Decided {P : Type ℓ} (h : isProp P) : isProp (Decided P)
 isProp-Decided (left p) (left q) = ap left (h p q)
@@ -130,8 +130,7 @@ from-picks {P : Type ℓ} (h : isProp P) (g : Susp P → Bool)
   : (a b : Bool) → g north ≡ a → g south ≡ b → Decided P
 from-picks _ false p q = left (poles-meet h (ap pole q ⁻¹ ∙ section south))
 from-picks true true p q = left (poles-meet h (section north ⁻¹ ∙ ap pole p))
-from-picks false true p q =
-  right (λ x → true-is-not-false (q ⁻¹ ∙ ap g (merid x ◌) ⁻¹ ∙ p))
+from-picks false true p q = right (λ x → true-is-not-false (q ⁻¹ ∙ ap g (merid x ◌) ⁻¹ ∙ p))
 
 -- Diaconescu: choice decides every proposition
 choice-decides (choice : (Choice : Type (ℓ + 1))) (P : Type ℓ) (h : isProp P) : Decided P

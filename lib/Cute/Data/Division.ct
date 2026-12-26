@@ -13,7 +13,7 @@ divided-from : (k m n j c : ℕ)
                → pos (k ℕ.* suc m) + (pos c + pos n)
                  ≡ pos (divideFrom k m n j ℕ.* suc m) +
                      pos (remainderFrom c m n j)
-                 × Le (pos (remainderFrom c m n j)) (pos m)
+                 × pos (remainderFrom c m n j) ≤ pos m
 divided-from k m zero j c p =
   let q : pos (c ℕ.+ j) ≡ pos m = ap pos p in (linear , linear q)
 divided-from k m (suc n) zero c p =
@@ -27,8 +27,8 @@ divided-from k m (suc n) (suc j) c p =
 Shares (m : ℕ) (a low high : ℤ) : Type 0
 Shares =
   a ≡ pos (suc m) * quotient a (pos (suc m)) + remainder a (pos (suc m))
-  × Le low (remainder a (pos (suc m)))
-  × Le (remainder a (pos (suc m))) high
+  × low ≤ remainder a (pos (suc m))
+  × remainder a (pos (suc m)) ≤ high
 
 shares-pos (m n : ℕ) : Shares m (pos n) (pos 0) (pos m)
 shares-pos =
@@ -48,16 +48,16 @@ shares-neg =
   let r = remNat (suc n) (suc m) in
   let turned : pos (suc m) * negNat d ≡ neg (pos (suc m) * pos d) = times-negNat (suc m) d in
   let sum : pos (suc n) ≡ pos (suc m) * pos d + pos r = fst whole in
-  let top : Le (pos r) (pos m) = snd (snd whole) in
+  let top : pos r ≤ pos m = snd (snd whole) in
   let equation : neg (pos (suc n)) ≡ pos (suc m) * negNat d + neg (pos r) = linear turned sum in
-  let bounds : Le (neg (pos m)) (neg (pos r)) × Le (neg (pos r)) (pos 0) = linear top in
+  let bounds : neg (pos m) ≤ neg (pos r) × neg (pos r) ≤ pos 0 = linear top in
   (equation , bounds)
 
-shares-upward (m : ℕ) : (a : ℤ) → Le (pos 0) a → Shares m a (pos 0) (pos m)
+shares-upward (m : ℕ) : (a : ℤ) → pos 0 ≤ a → Shares m a (pos 0) (pos m)
 shares-upward (pos n) p = shares-pos m n
 shares-upward (negsuc n) p = absurd p
 
-shares-downward (m : ℕ) : (a : ℤ) → Le a (pos 0) → Shares m a (neg (pos m)) (pos 0)
+shares-downward (m : ℕ) : (a : ℤ) → a ≤ pos 0 → Shares m a (neg (pos m)) (pos 0)
 shares-downward (pos zero) p = let whole = shares-pos m 0 in (fst whole , linear)
 shares-downward (pos (suc n)) p = absurd p
 shares-downward (negsuc n) p = shares-neg m n

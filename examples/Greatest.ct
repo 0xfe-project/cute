@@ -41,8 +41,8 @@ greatest-program =
 Upto (xs : Array) (n top : ℤ) : Type 0
 Upto = Bounded xs n top × Reached xs n top
 
-more-than-one (n : ℤ) (least : Le (pos 1) n) (other : So (not (eq n (pos 1))))
-  : Lt (pos 1) n
+more-than-one (n : ℤ) (least : pos 1 ≤ n) (other : So (not (eq n (pos 1))))
+  : pos 1 < n
 more-than-one <= elim decide (lt (pos 1) n)
   left more = more
   right late = absurd (contradiction (eq n (pos 1)) (linear late least) other)
@@ -62,7 +62,7 @@ greatest-meaningful : Meaningful greatest-names greatest-program
 greatest-meaningful =
   ((λ s typed arrays → ((star , star) , λ _ → (star , star)))
    , λ s t typed arrays before same →
-       let within-numbers : Le (fst t upto) (Length (snd t numbers)) =
+       let within-numbers : fst t upto ≤ Length (snd t numbers) =
          linear (snd before) (fst same upto star)
            (ap pos (fst (snd same numbers))) in
        ((star , star , λ k p q → ((star , linear p q within-numbers) , star))

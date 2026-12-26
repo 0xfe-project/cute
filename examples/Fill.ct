@@ -40,7 +40,7 @@ fill-names : Names FillVariable FillArray
 fill-names = (fill-number , λ a → 0)
 
 Filled (xs : Array) (n end : ℤ) : Type 0
-Filled = (k : ℤ) → Le (pos 0) k → Lt k end → So (eq (read xs k) n)
+Filled = (k : ℤ) → pos 0 ≤ k → k < end → So (eq (read xs k) n)
 
 either-is (b : Bool) (n x : ℤ) : (So (not b) → So (eq x n)) → So (eq (choose b n x) n)
 either-is other <= elim b
@@ -83,7 +83,7 @@ fill =
             let short = fst arrays in
             ((star , star)
              , (λ more →
-                  let within-cells : Lt (fst t at) (pos (fst (snd t cells))) =
+                  let within-cells : fst t at < pos (fst (snd t cells)) =
                     linear more whole counted before in
                   (linear within
                    , star

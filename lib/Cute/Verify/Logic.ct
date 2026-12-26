@@ -20,12 +20,12 @@ holds {V A : Type 0} (o s : State V A) : Assertion V A → List ℤ → Type 0
 holds always ks = Unit
 holds (relation c a b) ks = So (related c (quantity o s a ks) (quantity o s b ks))
 holds (conjunction p q) ks = holds o s p ks × holds o s q ks
-holds (disjunction p q) ks = Sum (holds o s p ks) (holds o s q ks)
+holds (disjunction p q) ks = holds o s p ks ⊎ holds o s q ks
 holds (implication p q) ks = holds o s p ks → holds o s q ks
 holds (every from to p) ks =
-  (k : ℤ) → Le (quantity o s from ks) k → Lt k (quantity o s to ks) → holds o s p (k ∷ ks)
+  (k : ℤ) → quantity o s from ks ≤ k → k < quantity o s to ks → holds o s p (k ∷ ks)
 holds (some from to p) ks =
-  (k : ℤ) × Le (quantity o s from ks) k × Lt k (quantity o s to ks) × holds o s p (k ∷ ks)
+  (k : ℤ) × quantity o s from ks ≤ k × k < quantity o s to ks × holds o s p (k ∷ ks)
 
 Readable-quantity {V A : Type 0} (o s : State V A) : Quantity V A → List ℤ → Type 0
 Readable-quantity (current x) ks = Unit
@@ -49,17 +49,11 @@ readable (implication p q) ks = readable o s p ks × (holds o s p ks → readabl
 readable (every from to p) ks =
   Readable-quantity o s from ks
   × Readable-quantity o s to ks
-  × ((k : ℤ)
-     → Le (quantity o s from ks) k
-     → Lt k (quantity o s to ks)
-     → readable o s p (k ∷ ks))
+  × ((k : ℤ) → quantity o s from ks ≤ k → k < quantity o s to ks → readable o s p (k ∷ ks))
 readable (some from to p) ks =
   Readable-quantity o s from ks
   × Readable-quantity o s to ks
-  × ((k : ℤ)
-     → Le (quantity o s from ks) k
-     → Lt k (quantity o s to ks)
-     → readable o s p (k ∷ ks))
+  × ((k : ℤ) → quantity o s from ks ≤ k → k < quantity o s to ks → readable o s p (k ∷ ks))
 
 Readable {V A : Type 0} (o s : State V A) (p : Assertion V A) : Type 0
 Readable = readable o s p nil
@@ -191,9 +185,9 @@ weakest (while p invariant variant c) post s =
      → Holds o t invariant
      → Testable t p
        × (So (test t p)
-          → Le (pos 0) (measure o t variant)
+          → pos 0 ≤ measure o t variant
             × weakest contracts names o c
-                (λ u → Holds o u invariant × Lt (measure o u variant) (measure o t variant))
+                (λ u → Holds o u invariant × measure o u variant < measure o t variant)
                 t)
        × (So (not (test t p)) → post t))
 
@@ -220,7 +214,7 @@ Variant-decreases {V A : Type 0} (names : Names V A) (variant : Quantity V A)
   : Function V A → List ℤ → List Array → Type 0
 Variant-decreases (function inputs arrays locals output requires ensures body) ks xss =
   let t = entered names inputs arrays ks xss in
-  Le (pos 0) (measure s s variant) × Lt (measure t t variant) (measure s s variant)
+  pos 0 ≤ measure s s variant × measure t t variant < measure s s variant
 
 repeating {V A : Type 0} (contracts : Contracts) (names : Names V A) (f : Function V A)
   (variant : Quantity V A)

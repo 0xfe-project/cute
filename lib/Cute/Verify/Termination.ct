@@ -154,7 +154,7 @@ below-next : (n : ℕ) → So (not (leNat (suc n) n))
 below-next zero = star
 below-next (suc n) = below-next n
 
-below-magnitude : (a : ℤ) → Lt a (pos (suc (magnitude a)))
+below-magnitude : (a : ℤ) → a < pos (suc (magnitude a))
 below-magnitude (pos n) = below-next n
 below-magnitude (negsuc n) = star
 
@@ -162,15 +162,15 @@ loop-ends {S : Type 0} (ok go : S → Bool) (step : ℕ → S → Outcome S) (si
   (invariant post : S → Type 0)
   (more : (n : ℕ) (s t : S) → Reaches (step n s) t → Reaches (step (suc n) s) t)
   (fine : (s : S) → invariant s → So (ok s))
-  (positive : (s : S) → invariant s → So (go s) → Le (pos 0) (size s))
+  (positive : (s : S) → invariant s → So (go s) → pos 0 ≤ size s)
   (body : (s : S)
           → invariant s
           → So (go s)
-          → Ends (λ t → invariant t × Lt (size t) (size s)) (step ◌ s))
+          → Ends (λ t → invariant t × size t < size s) (step ◌ s))
   (end : (s : S) → invariant s → So (not (go s)) → post s)
   : (b : ℕ) (s : S)
     → invariant s
-    → Lt (size s) (pos b)
+    → size s < pos b
     → Ends post (iterate ok go step ◌ s)
 loop-ends zero s i small =
   match decide (go s) of
@@ -406,8 +406,8 @@ variant-decreases {V A : Type 0} (names : Names V A) (variant : Quantity V A)
   (s : State V A)
   : (f : Function V A) (ks : List ℤ) (xss : List Array)
     → Variant-decreases names variant s f ks xss
-    → Le (pos 0) (measure s s variant)
-      × Lt (Variant-of names f variant ks xss) (measure s s variant)
+    → pos 0 ≤ measure s s variant
+      × Variant-of names f variant ks xss < measure s s variant
 variant-decreases (function inputs arrays locals output requires ensures body) ks xss smaller =
   smaller
 
@@ -419,7 +419,7 @@ again-ends {V A : Type 0} (contracts : Contracts) (calls : Calls) (more : More c
   (valid : Valid-from (repeating contracts names f variant) names f)
   : (b : ℕ) (ks : List ℤ) (xss : List Array)
     → fst (promised names f) ks xss
-    → Lt (Variant-of names f variant ks xss) (pos b)
+    → Variant-of names f variant ks xss < pos b
     → Ends (snd (promised names f) ks xss)
         (performed (again calls names f b) names f ◌ ks xss)
 again-ends zero ks xss fit small =

@@ -175,7 +175,7 @@ Fact = Linear × Linear
 
 All (env : List ℤ) : List Fact → Type 0
 All nil = Unit
-All (f ∷ fs) = Le (mean env (fst f)) (mean env (snd f)) × All env fs
+All (f ∷ fs) = mean env (fst f) ≤ mean env (snd f) × All env fs
 
 both-facts (f g : Fact) : Fact
 both-facts = (sum (fst f) (fst g) , sum (snd f) (snd g))
@@ -317,7 +317,7 @@ leNat-previous a zero p = star
 leNat-previous zero (suc b) p = absurd p
 leNat-previous (suc a) (suc b) p = leNat-previous a b p
 
-lt-next : (a b : ℤ) → Lt a b → Le (a + pos 1) b
+lt-next : (a b : ℤ) → a < b → a + pos 1 ≤ b
 lt-next (pos a) (pos b) p = subst (λ n → So (leNat n b)) (add-comm 1 a) (leNat-next b a p)
 lt-next (pos a) (negsuc b) p = absurd p
 lt-next (negsuc zero) (pos b) p = star
@@ -333,7 +333,7 @@ by-refutation <= elim decide b
 linear-le (env : List ℤ) (fs : List Fact) (a b : Linear) (ws : List ℕ)
   (no : So (impossible (combined ws ((sum b (constant (pos 1)) , a) ∷ fs))))
   (all : All env fs)
-  : Le (mean env a) (mean env b)
+  : mean env a ≤ mean env b
 linear-le =
   by-refutation (le (mean env a) (mean env b))
     (λ more →
@@ -343,21 +343,21 @@ linear-le =
 linear-lt (env : List ℤ) (fs : List Fact) (a b : Linear) (ws : List ℕ)
   (no : So (impossible (combined ws ((b , a) ∷ fs))))
   (all : All env fs)
-  : Lt (mean env a) (mean env b)
+  : mean env a < mean env b
 linear-lt <= elim decide (le (mean env b) (mean env a))
   left p = absurd (linear-absurd env ((b , a) ∷ fs) ws no (p , all))
   right p = p
 
-path-le (a b : ℤ) (p : a ≡ b) : Le a b
-path-le = subst (Le a ◌) p (le-refl a)
+path-le (a b : ℤ) (p : a ≡ b) : a ≤ b
+path-le = subst (a ≤ ◌) p (le-refl a)
 
-path-ge (a b : ℤ) (p : a ≡ b) : Le b a
+path-ge (a b : ℤ) (p : a ≡ b) : b ≤ a
 path-ge = path-le b a (p ⁻¹)
 
-eq-le (a b : ℤ) (p : So (eq a b)) : Le a b
+eq-le (a b : ℤ) (p : So (eq a b)) : a ≤ b
 eq-le = path-le a b (eq-path a b p)
 
-eq-ge (a b : ℤ) (p : So (eq a b)) : Le b a
+eq-ge (a b : ℤ) (p : So (eq a b)) : b ≤ a
 eq-ge = path-ge a b (eq-path a b p)
 
 leNat-antisym : (a b : ℕ) → So (leNat a b) → So (leNat b a) → So (eqNat a b)
@@ -366,16 +366,16 @@ leNat-antisym zero (suc b) p q = absurd q
 leNat-antisym (suc a) zero p q = absurd p
 leNat-antisym (suc a) (suc b) p q = leNat-antisym a b p q
 
-le-eq : (a b : ℤ) → Le a b → Le b a → So (eq a b)
+le-eq : (a b : ℤ) → a ≤ b → b ≤ a → So (eq a b)
 le-eq (pos a) (pos b) p q = leNat-antisym a b p q
 le-eq (pos a) (negsuc b) p q = absurd p
 le-eq (negsuc a) (pos b) p q = absurd q
 le-eq (negsuc a) (negsuc b) p q = leNat-antisym a b q p
 
-le-path (a b : ℤ) (p : Le a b) (q : Le b a) : a ≡ b
+le-path (a b : ℤ) (p : a ≤ b) (q : b ≤ a) : a ≡ b
 le-path = eq-path a b (le-eq a b p q)
 
-le-not-lt (a b : ℤ) (p : Le b a) : So (not (lt a b))
+le-not-lt (a b : ℤ) (p : b ≤ a) : So (not (lt a b))
 le-not-lt = subst So (notnot (le b a) ⁻¹) p
 
 differs (a b : ℤ) (no : So (eq a b) → Empty) : So (not (eq a b))
@@ -383,8 +383,8 @@ differs <= elim decide (eq a b)
   left p = absurd (no p)
   right p = p
 
-lt-differs (a b : ℤ) (p : Lt a b) : So (not (eq a b))
+lt-differs (a b : ℤ) (p : a < b) : So (not (eq a b))
 lt-differs = differs a b (λ e → contradiction (le b a) (eq-ge a b e) p)
 
-gt-differs (a b : ℤ) (p : Lt b a) : So (not (eq a b))
+gt-differs (a b : ℤ) (p : b < a) : So (not (eq a b))
 gt-differs = differs a b (λ e → contradiction (le a b) (eq-le a b e) p)

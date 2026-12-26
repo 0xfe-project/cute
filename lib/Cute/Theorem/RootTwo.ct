@@ -13,8 +13,7 @@ open ℕ
 -- a sum of products
 mul-plus : (a b c : ℕ) → (a + b) * c ≡ a * c + b * c
 mul-plus zero b c = refl
-mul-plus (suc a) b c =
-  ap (c + ◌) (mul-plus a b c) ∙ add-assoc c (a * c) (b * c) ⁻¹
+mul-plus (suc a) b c = ap (c + ◌) (mul-plus a b c) ∙ add-assoc c (a * c) (b * c) ⁻¹
 
 plus-mul (a b c : ℕ) : a * (b + c) ≡ a * b + a * c
 plus-mul =
@@ -22,8 +21,7 @@ plus-mul =
     ∙ ap (a * b + ◌) (mul-comm c a)
 
 square-of-double (a : ℕ) : (a + a) * (a + a) ≡ (a * a + a * a) + (a * a + a * a)
-square-of-double =
-  mul-plus a a (a + a) ∙ ap (λ x → x + x) (plus-mul a a a)
+square-of-double = mul-plus a a (a + a) ∙ ap (λ x → x + x) (plus-mul a a a)
 
 -- odd numbers
 differ : Bool → Bool → Bool
@@ -67,7 +65,7 @@ odd-square (n : ℕ) : odd (n * n) ≡ odd n
 odd-square = odd-times n n ∙ and-itself (odd n)
 
 -- an even number is twice another
-halves : (n : ℕ) → (a : ℕ) × Sum (n ≡ a + a) (n ≡ suc (a + a))
+halves : (n : ℕ) → (a : ℕ) × (n ≡ a + a ⊎ n ≡ suc (a + a))
 halves zero = (0 , left refl)
 halves (suc n) <= elim halves n
   (a , left p) = (a , right (ap suc p))
@@ -100,8 +98,7 @@ double-injective (suc a) (suc b) p =
 descent
   : (k m n : ℕ) → (d : ℕ) × m + d ≡ k → m * m ≡ n * n + n * n → m ≡ 0
 descent zero zero n small p = refl
-descent zero (suc m) n small p =
-  absurd (true-is-not-false (ap leading (snd small) ⁻¹))
+descent zero (suc m) n small p = absurd (true-is-not-false (ap leading (snd small) ⁻¹))
 descent (suc k) m n small p =
   let m-half : (a : ℕ) × m ≡ a + a =
     half-of-even m (odd-square m ⁻¹ ∙ ap odd p ∙ odd-double (n * n)) in

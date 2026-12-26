@@ -34,11 +34,11 @@ contradiction : (b : Bool) → So b → So (not b) → Empty
 contradiction true p q = q
 contradiction false p q = p
 
-le-refl : (a : ℤ) → Le a a
+le-refl : (a : ℤ) → a ≤ a
 le-refl (pos n) = leNat-refl n
 le-refl (negsuc n) = leNat-refl n
 
-le-trans : (a b c : ℤ) → Le a b → Le b c → Le a c
+le-trans : (a b c : ℤ) → a ≤ b → b ≤ c → a ≤ c
 le-trans (pos a) (pos b) (pos c) p q = leNat-trans a b c p q
 le-trans (pos a) (pos b) (negsuc c) p q = absurd q
 le-trans (pos a) (negsuc b) c p q = absurd p
@@ -47,23 +47,23 @@ le-trans (negsuc a) (pos b) (negsuc c) p q = absurd q
 le-trans (negsuc a) (negsuc b) (pos c) p q = star
 le-trans (negsuc a) (negsuc b) (negsuc c) p q = leNat-trans c b a q p
 
-le-total : (a b : ℤ) → So (not (le a b)) → Le b a
+le-total : (a b : ℤ) → So (not (le a b)) → b ≤ a
 le-total (pos a) (pos b) p = leNat-total a b p
 le-total (pos a) (negsuc b) p = star
 le-total (negsuc a) (pos b) p = absurd p
 le-total (negsuc a) (negsuc b) p = leNat-total b a p
 
-le-lt : (a b : ℤ) → Lt a b → Le a b
+le-lt : (a b : ℤ) → a < b → a ≤ b
 le-lt a b = le-total b a
 
 so-not-not : (b : Bool) → So (not (not b)) → So b
 so-not-not true p = star
 so-not-not false p = absurd p
 
-not-lt : (a b : ℤ) → So (not (lt a b)) → Le b a
+not-lt : (a b : ℤ) → So (not (lt a b)) → b ≤ a
 not-lt a b = so-not-not (le b a)
 
-lt-le-trans : (a b c : ℤ) → Lt a b → Le b c → Lt a c
+lt-le-trans : (a b c : ℤ) → a < b → b ≤ c → a < c
 lt-le-trans a b c p q <= elim decide (le c a)
   left r = absurd (contradiction (le b a) (le-trans b c a q r) p)
   right r = r

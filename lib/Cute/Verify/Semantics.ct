@@ -32,7 +32,7 @@ within (t : Scalar) (n : ℤ) : Bool
 within = and (le (smallest t) n) (le n (largest t))
 
 Within (t : Scalar) (n : ℤ) : Type 0
-Within = Le (smallest t) n × Le n (largest t)
+Within = smallest t ≤ n × n ≤ largest t
 
 calculate : Operator → ℤ → ℤ → ℤ
 calculate adding a b = a + b
@@ -61,7 +61,7 @@ inside (xs : Array) (i : ℤ) : Bool
 inside = and (le (pos 0) i) (lt i (pos (fst xs)))
 
 Inside (xs : Array) (i : ℤ) : Type 0
-Inside = Le (pos 0) i × Lt i (pos (fst xs))
+Inside = pos 0 ≤ i × i < pos (fst xs)
 
 assigned {V A : Type 0} (names : Names V A) (x : V) (n : ℤ) (s : State V A) : State V A
 assigned = ((λ y → choose (eqNat (fst names y) (fst names x)) n (fst s y)) , snd s)
