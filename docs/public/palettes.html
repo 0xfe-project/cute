@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<title>cute 芒果配色與漸層</title>
+<meta name="viewport" content="width=device-width">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/juliamono@5.2.2/400.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#131313);--ink:light-dark(#151515,#f1f1f1);--mute:light-dark(#5a5a5a,#a8a8a8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"PingFang TC","Noto Sans TC",sans-serif;overflow-x:clip}
+header,section{padding:clamp(24px,4vw,48px) max(5vw,16px)}
+h1{font-size:clamp(32px,5vw,46px);line-height:1.1;margin:0 0 10px}
+h2{font-size:28px;line-height:1.2;margin:0}
+p{max-width:46em;margin:6px 0 18px}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));gap:18px}
+.doc{background:var(--b);color:var(--i);border-radius:10px;overflow:hidden;box-shadow:0 0 0 1px var(--l);font-size:14px}
+.top{background:var(--h);color:var(--hi);padding:12px 16px;font-weight:700;font-size:19px}
+.body{display:grid;grid-template-columns:128px 1fr}
+nav{background:var(--n);padding:14px 10px;display:grid;gap:4px;align-content:start}
+nav b{font-size:13px}nav span{padding:3px 8px;border-radius:5px}
+nav .on{background:var(--a);color:var(--ai)}
+main{padding:16px}
+h3{font:400 23px/1.3 JuliaMono,Menlo,monospace;margin:0 0 10px}
+h3 i{font-style:normal;color:var(--m)}
+pre{margin:0 0 12px;padding:12px;background:var(--c);border:1px solid var(--l);border-radius:7px;overflow-x:auto;font:13px/1.7 JuliaMono,Menlo,monospace}
+.k{color:var(--k)}.d{color:var(--d)}.o{color:var(--m)}
+a{color:var(--t)}
+@media(max-width:480px){.body{grid-template-columns:1fr}nav{display:flex;flex-wrap:wrap}}
+</style></head><body>
+<header><h1>芒果配色,四種漸層</h1><p>左邊淺色、右邊深色。底色、文字和程式碼的顏色都一樣,只有頂欄和選單目前位置的漸層不同。A 是網站現在的樣子。</p></header>
+<div id="all"></div>
+<script>{
+const L={b:"#ffffff",i:"#1d1a12",hi:"#1d1a12",n:"#fff9e9",ai:"#1d1a12",l:"#f0dfaa",m:"#76694a",c:"#fffbee",k:"#a84300",d:"#24743a",t:"#a84300"};
+const D={b:"#1b1710",i:"#fbf3df",hi:"#1d1a12",n:"#262015",ai:"#1d1a12",l:"#443a24",m:"#b3a582",c:"#262015",k:"#ffb35c",d:"#8fdb9f",t:"#ffd468"};
+const P=[
+["A 芒果 → 木瓜","黃到橘,最像熟透的芒果。","linear-gradient(100deg,#ffd84a,#ffb01f 55%,#ff7f45)"],
+["B 芒果 → 草莓","尾端轉成粉紅,最甜、最活潑。","linear-gradient(100deg,#ffd84a,#ffa45c 50%,#ff7d9c)"],
+["C 青芒果 → 熟芒果","從青綠熟到金黃,和程式碼裡的葉子綠呼應。","linear-gradient(100deg,#a9d65c,#ffdc4d 50%,#ffb01f)"],
+["D 煉乳 → 芒果","奶白化進芒果黃,最淡、最安靜。","linear-gradient(100deg,#fff4d2,#ffdf80 50%,#ffc21a)"]
+].map(([n,t,g])=>[n,t,{...L,h:g,a:g},{...D,h:g,a:g}]);
+const doc=c=>`<div class="doc" style="${Object.entries(c).map(([k,v])=>`--${k}:${v}`).join(';')}"><div class="top">cute</div><div class="body"><nav><b>API</b><span>Data.List</span><span class="on">Data.Sum</span><span>Data.Vector</span></nav><main><h3><i>◌</i>⊎<i>◌</i></h3><pre><span class="k">data</span> ◌⊎◌ (A <span class="o">:</span> <span class="k">Type ℓ</span>) (B <span class="o">:</span> <span class="k">Type ℓ'</span>)
+  <span class="o">:</span> <span class="k">Type</span> (ℓ ⊔ ℓ') <span class="k">where</span>
+  <span class="d">left</span> <span class="o">:</span> (a <span class="o">:</span> A) <span class="o">→</span> A ⊎ B
+  <span class="d">right</span> <span class="o">:</span> (b <span class="o">:</span> B) <span class="o">→</span> A ⊎ B</pre><a href="#all">Source</a></main></div></div>`;
+document.getElementById('all').innerHTML=P.map(([n,t,l,d])=>`<section><h2>${n}</h2><p>${t}</p><div class="pair">${doc(l)}${doc(d)}</div></section>`).join('');
+}</script></body></html>
