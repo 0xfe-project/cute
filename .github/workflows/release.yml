@@ -15,40 +15,36 @@ jobs:
       - run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" src/cute/version.hf
       - run: grep -qx "## ${GITHUB_REF_NAME#v}" CHANGELOG.md
 
-  package:
+  release:
     needs: version
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          awk -v heading="## $version" '$0 == heading { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > notes.md
+          gh release create "$GITHUB_REF_NAME" --title "cute $version" --notes-file notes.md
+
+  package:
+    needs: release
     strategy:
+      fail-fast: false
       matrix:
         include:
           - { os: ubuntu-24.04, platform: linux-x64 }
           - { os: ubuntu-24.04-arm, platform: linux-arm64 }
           - { os: macos-latest, platform: macos-arm64 }
     runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/heff
-      - run: ci/release.sh ${{ matrix.platform }} "$PWD/dist"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: package-${{ matrix.platform }}
-          path: dist
-
-  release:
-    needs: package
-    runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: package-*
-          path: dist
-          merge-multiple: true
+      - uses: ./.github/actions/heff
+      - run: ci/release.sh ${{ matrix.platform }} "$PWD/dist"
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          version=${GITHUB_REF_NAME#v}
-          (cd dist && sha256sum *.tar.gz > SHA256SUMS)
-          awk -v heading="## $version" '$0 == heading { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > notes.md
-          gh release create "$GITHUB_REF_NAME" dist/* --title "cute $version" --notes-file notes.md
+        run: gh release upload "$GITHUB_REF_NAME" dist/*.tar.gz --clobber
