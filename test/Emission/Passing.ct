@@ -27,19 +27,19 @@ forgets =
            (element-before numbers (bound 0))))
      (call result 0 (literal int64 (pos 0) ∷ variable count ∷ nil)
         (lent numbers ∷ nil))
-   , (star
-      , (((λ s typed arrays → (star , star))
-          , λ s t typed arrays before same →
-              (star
-               , (star
-                  , λ k p q →
-                      ((star , linear p q)
-                       , (star , linear p q (ap (λ m → pos m) (fst (snd same numbers))))))))
-         , λ s typed arrays before →
-             ((star , (star , star))
-              , (star
-                 , ((((star , star) , typed) , (arrays , before))
-                    , λ r gave → λ k p q → eq-refl (read (snd s numbers) k)))))))
+   , star
+   , ((λ s typed arrays → (star , star))
+      , λ s t typed arrays before same →
+          (star
+           , star
+           , λ k p q →
+               ((star , linear p q)
+                , star , linear p q (ap (λ m → pos m) (fst (snd same numbers))))))
+   , λ s typed arrays before →
+       ((star , star , star)
+        , star
+        , (((star , star) , typed) , arrays , before)
+        , λ r gave → λ k p q → eq-refl (read (snd s numbers) k)))
 
 gives : Verified with-maximum passing-names
 gives =
@@ -50,8 +50,8 @@ gives =
         (relation equal (current count) (size numbers)))
      always
      (call result 0 (variable count ∷ nil) (given numbers ∷ nil))
-   , (star
-      , (((λ s typed arrays → ((star , star) , λ _ → (star , star)))
-          , λ s t typed arrays before same → star)
-         , λ s typed arrays before →
-             ((star , star) , (star , ((typed , (arrays , before)) , λ r gave → star))))))
+   , star
+   , ((λ s typed arrays → ((star , star) , λ _ → (star , star)))
+      , λ s t typed arrays before same → star)
+   , λ s typed arrays before →
+       ((star , star) , star , (typed , arrays , before) , λ r gave → star))

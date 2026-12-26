@@ -156,8 +156,7 @@ same-trans {V A : Type 0} (free : V → Bool) (fixed : A → Bool) (s t u : Stat
 same-trans =
   ((λ x f → fst q x f ∙ fst p x f)
    , λ a →
-       (fst (snd q a) ∙ fst (snd p a)
-        , λ f → snd (snd q a) f ∙ snd (snd p a) f))
+       (fst (snd q a) ∙ fst (snd p a) , λ f → snd (snd q a) f ∙ snd (snd p a) f))
 
 same-fewer {V A : Type 0} (free more : V → Bool) (fixed others : A → Bool) (s t : State V A)
   (f : (x : V) → So (more x) → So (free x))
@@ -316,58 +315,58 @@ sound {V A : Type 0} (contracts : Contracts) (calls : Calls)
     → weakest contracts names o c post s
     → Safe post (run calls names c n s)
 sound skip post n s w = w
-sound (assign x e) post n s w =
-  safe-guarded post (defined s e) _ (so-defined s e (fst w)) (snd w)
-sound (call x f es ps) post n s w =
+sound (assign x e) post n s (fine , holds) =
+  safe-guarded post (defined s e) _ (so-defined s e fine) holds
+sound (call x f es ps) post n s (fine , distinct , asked , after) =
   safe-guarded post (and (all-defined s es) (apart names ps)) _
-    (so-and (all-defined s es) (apart names ps) (so-all-defined s es (fst w)) (fst (snd w)))
+    (so-and (all-defined s es) (apart names ps) (so-all-defined s es fine) distinct)
     (safe-continue (snd (contracts f) (values s es) (passed s ps)) post
        (calls f n (values s es) (passed s ps))
        (λ r → finished (returned names x ps r s))
-       (honest f n (values s es) (passed s ps) (fst (snd (snd w))))
-       (snd (snd (snd w))))
-sound (store t a i e) post n s w =
+       (honest f n (values s es) (passed s ps) asked)
+       after)
+sound (store t a i e) post n s (index-fine , fine , within , holds) =
   safe-guarded post (and (defined s i) (and (defined s e) (inside (snd s a) (value s i)))) _
-    (so-and (defined s i) _ (so-defined s i (fst w))
-       (so-and (defined s e) _ (so-defined s e (fst (snd w)))
-          (so-inside (snd s a) (value s i) (fst (snd (snd w))))))
-    (snd (snd (snd w)))
+    (so-and (defined s i) _ (so-defined s i index-fine)
+       (so-and (defined s e) _ (so-defined s e fine)
+          (so-inside (snd s a) (value s i) within)))
+    holds
 sound (sequence c d) post n s w =
   safe-continue (weakest contracts names o d post) post (run calls names c n s)
     (run calls names d n)
     (sound contracts calls honest names o c (weakest contracts names o d post) n s w)
     (sound contracts calls honest names o d post n)
-sound (branch p c d) post n s w =
-  safe-guarded post (testable s p) _ (so-testable s p (fst w))
+sound (branch p c d) post n s (fine , when , otherwise) =
+  safe-guarded post (testable s p) _ (so-testable s p fine)
     (safe-choice post (test s p) _ _
-       (λ yes → sound contracts calls honest names o c post n s (fst (snd w) yes))
-       (λ no → sound contracts calls honest names o d post n s (snd (snd w) no)))
-sound (while p invariant variant c) post n s w =
+       (λ yes → sound contracts calls honest names o c post n s (when yes))
+       (λ no → sound contracts calls honest names o d post n s (otherwise no)))
+sound (while p invariant variant c) post n s (at-first , each-time) =
   safe-iterate (testable ◌ p) (test ◌ p) (run calls names c)
     (λ t → Kept names c s t × Holds o t invariant)
     post
-    (λ t i → so-testable t p (fst (snd w t (fst i) (snd i))))
-    (λ m t i yes →
+    (λ t (same , now) → so-testable t p (fst (each-time t same now)))
+    (λ m t (same , now) yes →
        safe-weaker
          (λ u →
             (Holds o u invariant × Lt (measure o u variant) (measure o t variant))
             × Kept names c t u)
          (λ u → Kept names c s u × Holds o u invariant)
          (run calls names c m t)
-         (λ u all →
-            (same-trans (unassigned names c) (unstored names c) s t u (fst i) (snd all)
-             , fst (fst all)))
+         (λ u ((holds , _) , still) →
+            (same-trans (unassigned names c) (unstored names c) s t u same still
+             , holds))
          (safe-and-perhaps
             (λ u → Holds o u invariant × Lt (measure o u variant) (measure o t variant))
             (Kept names c t)
             (run calls names c m t)
             (sound contracts calls honest names o c _ m t
-               (snd (fst (snd (snd w t (fst i) (snd i))) yes)))
+               (snd (fst (snd (each-time t same now)) yes)))
             (kept calls names c m t)))
-    (λ t i no → snd (snd (snd w t (fst i) (snd i))) no)
+    (λ t (same , now) → snd (snd (each-time t same now)))
     n
     s
-    (same-self (unassigned names c) (unstored names c) s , fst w)
+    (same-self (unassigned names c) (unstored names c) s , at-first)
 
 Valid-from {V A : Type 0} (contracts : State V A → Contracts) (names : Names V A)
   : Function V A → Type 0
@@ -428,7 +427,7 @@ performed-honest (function inputs arrays locals output requires ensures body) va
        (sound (contracts s) calls (honest s) names s body (Holds s ◌ ensures) n s
           (valid s (fst fit) (fst (snd fit)) (snd (snd fit))))
        (kept calls names body n s))
-    (λ t w → (t , (refl , (refl , (snd w , fst w)))))
+    (λ t w → (t , refl , refl , snd w , fst w))
 
 honest-beside (own : Contract) (contracts : Contracts) (go : Run) (calls : Calls)
   (once : (n : ℕ) (ks : List ℤ) (xss : List Array)
@@ -526,8 +525,8 @@ Verified =
 link {V A : Type 0} (library : Checked) (names : Names V A) (f : Verified library names)
   : Checked
 link =
-  (linked (fst library) V A names (fst f)
-   , (snd library , (fst (snd f) , snd (snd (snd f)))))
+  let (program , apart-names , _ , valid) = f in
+  (linked (fst library) V A names program , snd library , apart-names , valid)
 
 Recursive {V A : Type 0} (library : Checked) (names : Names V A) : Type 0
 Recursive =
@@ -542,8 +541,8 @@ link-recursive {V A : Type 0} (library : Checked) (names : Names V A)
   (f : Recursive library names)
   : Checked
 link-recursive =
-  (repeated (fst library) V A names (fst f) (fst (snd (snd (snd f))))
-   , (snd library , (fst (snd f) , snd (snd (snd (snd (snd f)))))))
+  let (program , apart-names , _ , variant , _ , valid) = f in
+  (repeated (fst library) V A names program variant , snd library , apart-names , valid)
 
 correct {V A : Type 0} (library : Checked) (names : Names V A)
   : (f : Function V A)
@@ -567,40 +566,37 @@ weakest-brought {V A : Type 0} (contracts : Contracts) (names : Names V A) (o : 
     → weakest (contracts-of none) names o c strong s
     → weakest contracts names o c weak s
 weakest-brought skip strong weak s f w = f s w
-weakest-brought (assign x e) strong weak s f w =
-  (fst w , f (assigned names x (value s e) s) (snd w))
-weakest-brought (call x g es ps) strong weak s f w = absurd (fst (snd (snd w)))
-weakest-brought (store t a i e) strong weak s f w =
-  (fst w
-   , (fst (snd w)
-      , (fst (snd (snd w))
-         , f (stored names a (value s i) (value s e) s) (snd (snd (snd w))))))
+weakest-brought (assign x e) strong weak s f (fine , holds) =
+  (fine , f (assigned names x (value s e) s) holds)
+weakest-brought (call x g es ps) strong weak s f (_ , _ , none-to-call , _) = absurd none-to-call
+weakest-brought (store t a i e) strong weak s f (index-fine , fine , within , holds) =
+  (index-fine , fine , within , f (stored names a (value s i) (value s e) s) holds)
 weakest-brought (sequence c d) strong weak s f w =
   weakest-brought contracts names o c (weakest (contracts-of none) names o d strong)
     (weakest contracts names o d weak)
     s
     (weakest-brought contracts names o d strong weak ◌ f)
     w
-weakest-brought (branch p c d) strong weak s f w =
-  (fst w
-   , ((λ yes → weakest-brought contracts names o c strong weak s f (fst (snd w) yes))
-      , λ no → weakest-brought contracts names o d strong weak s f (snd (snd w) no)))
-weakest-brought (while p invariant variant c) strong weak s f w =
-  (fst w
+weakest-brought (branch p c d) strong weak s f (fine , when , otherwise) =
+  (fine
+   , (λ yes → weakest-brought contracts names o c strong weak s f (when yes))
+   , λ no → weakest-brought contracts names o d strong weak s f (otherwise no))
+weakest-brought (while p invariant variant c) strong weak s f (at-first , each-time) =
+  (at-first
    , λ t same now →
-       let at = snd w t same now in
-       (fst at
-        , ((λ yes →
-              (fst (fst (snd at) yes)
-               , weakest-brought contracts names o c
-                   (λ u →
-                      Holds o u invariant × Lt (measure o u variant) (measure o t variant))
-                   (λ u →
-                      Holds o u invariant × Lt (measure o u variant) (measure o t variant))
-                   t
-                   (λ u q → q)
-                   (snd (fst (snd at) yes))))
-           , λ no → f t (snd (snd at) no))))
+       let (fine , inside , after) = each-time t same now in
+       (fine
+        , (λ yes →
+             (fst (inside yes)
+              , weakest-brought contracts names o c
+                  (λ u →
+                     Holds o u invariant × Lt (measure o u variant) (measure o t variant))
+                  (λ u →
+                     Holds o u invariant × Lt (measure o u variant) (measure o t variant))
+                  t
+                  (λ u q → q)
+                  (snd (inside yes))))
+        , λ no → f t (after no)))
 
 valid-brought {V A : Type 0} (contracts : Contracts) (names : Names V A)
   : (f : Function V A) → Valid (contracts-of none) names f → Valid contracts names f
@@ -614,7 +610,8 @@ brought {V A : Type 0} (library : Checked) (names : Names V A)
   (f : Verified standalone names)
   : Verified library names
 brought =
-  (fst f
-   , (fst (snd f)
-      , (fst (snd (snd f))
-         , valid-brought (contracts-of (fst library)) names (fst f) (snd (snd (snd f))))))
+  let (program , apart-names , meaningful , valid) = f in
+  (program
+   , apart-names
+   , meaningful
+   , valid-brought (contracts-of (fst library)) names program valid)

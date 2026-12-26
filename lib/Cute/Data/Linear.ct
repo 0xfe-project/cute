@@ -100,11 +100,11 @@ scaling (pos n) p = (stretched n (fst p) , stretched n (snd p))
 scaling (negsuc n) p = (stretched (suc n) (snd p) , stretched (suc n) (fst p))
 
 signed : ℤ → Weights × Weights
-signed (pos n) = ((n , nil) , (0 , nil))
-signed (negsuc n) = ((0 , nil) , (suc n , nil))
+signed (pos n) = ((n , nil) , 0 , nil)
+signed (negsuc n) = ((0 , nil) , suc n , nil)
 
 parts : Linear → Weights × Weights
-parts (atom k) = ((0 , only k) , (0 , nil))
+parts (atom k) = ((0 , only k) , 0 , nil)
 parts (constant n) = signed n
 parts (sum a b) =
   (joined (fst (parts a)) (fst (parts b)) , joined (snd (parts a)) (snd (parts b)))
@@ -300,8 +300,7 @@ refuted g =
       ∙ plus-assoc (pos l) w (pos (fst g)) ⁻¹
       ∙ ap (pos l + ◌ + pos (fst g)) (same ⁻¹)
       ∙ gap-sides env f g in
-  let equal-sides =
-    ap natural-part (plus-cancel (pos (l ℕ.+ fst g)) (pos s) w sums) in
+  let equal-sides = ap natural-part (plus-cancel (pos (l ℕ.+ fst g)) (pos s) w sums) in
   no-larger l (fst g)
     (subst (λ x → So (leNat (suc x) l)) (equal-sides ⁻¹)
        (and-right (alike (snd (larger-side f)) (snd (smaller-side f))) (leNat (suc s) l)

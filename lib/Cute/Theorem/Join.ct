@@ -100,7 +100,7 @@ Straightening {B : Type ℓ} {T : Type ℓ'} (a : T) (v : B → T) (q : Path (B 
 Straightening = (d : Drawn a v (λ y j → q j y)) → (m : Seen B T) × from-join m ≡ drawn d
 
 straight {B : Type ℓ} {T : Type ℓ'} {a : T} : Straightening {B} a (λ _ → a) (λ _ _ → a)
-straight d = ((a , (fst d , λ y i → snd d i y)) , refl)
+straight d = ((a , fst d , λ y i → snd d i y) , refl)
 
 join-seen {B : Type ℓ} {T : Type ℓ'} (k : Join S1 B → T) : (m : Seen B T) × from-join m ≡ k
 join-seen =
@@ -168,7 +168,7 @@ Folding {B : Type ℓ} {T : Type ℓ'} (n s : T) (q : n ≡ s) : Type (ℓ ⊔ �
 Folding = (p : n ≡ s) (h : B → p ≡ q) → (m : Seen B T) × from-susp m ≡ suspended (meridians h)
 
 fold-here {B : Type ℓ} {T : Type ℓ'} {n : T} : Folding {B} n n refl
-fold-here p h = ((n , (p , λ y i j → h y j i)) , refl)
+fold-here p h = ((n , p , λ y i j → h y j i) , refl)
 
 susp-seen {B : Type ℓ} {T : Type ℓ'} (k : Susp (Susp B) → T)
   : (m : Seen B T) × from-susp m ≡ k

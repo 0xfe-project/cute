@@ -47,7 +47,7 @@ greatest-gives (n : ℤ) (xs : Array) (r : Result)
   (gave : snd (promised greatest-names greatest-program) (n ∷ nil) (xs ∷ nil) r)
   : Upto xs n (fst r)
 greatest-gives <= match gave
-  (t , (answers , (_ , (same , upto-all)))) =
+  (t , answers , _ , same , upto-all) =
     let same-numbers : snd t numbers ≡ xs = snd (snd same numbers) star in
     let same-upto : fst t upto ≡ n = fst same upto star in
     subst (Upto xs n ◌) answers
@@ -61,62 +61,58 @@ greatest-meaningful =
        let within-numbers : Le (fst t upto) (Length (snd t numbers)) =
          linear (snd before) (fst same upto star)
            (ap pos (fst (snd same numbers))) in
-       ((star , (star , λ k p q → ((star , linear p q within-numbers) , star)))
-        , λ _ → (star , (star , λ k p q → (star , (star , linear p q within-numbers))))))
+       ((star , star , λ k p q → ((star , linear p q within-numbers) , star))
+        , λ _ → (star , star , λ k p q → (star , star , linear p q within-numbers))))
 
 greatest : Recursive with-larger greatest-names
 greatest =
   (greatest-program
-   , (star
-      , (greatest-meaningful
-         , (current upto
-            , ((λ s typed arrays before → star)
-               , λ s typed arrays before →
-                   let xs = snd s numbers in
-                   let n = fst s upto in
-                   let last = n - pos 1 in
-                   ((star , star)
-                    , ((λ yes →
-                          let start = read xs (pos 0) in
-                          ((star , linear before)
-                           , ((λ k p q →
-                                 bounded-grows xs (pos 0) start start
-                                   (λ j a b → absurd (linear a b))
-                                   linear
-                                   linear
-                                   k
-                                   p
-                                   (linear q yes))
-                              , (pos 0 , (star , (linear yes , eq-refl start))))))
-                       , λ no →
-                           let small : Within uint64 last =
-                             linear (fst typed) (fst before) in
-                           let here : Inside xs last = linear before in
-                           (((star , (star , (star , small))) , star)
-                            , (star
-                               , ((((small , star)
-                                    , (arrays
-                                       , linear (more-than-one n (fst before) no) before))
-                                   , linear (fst before))
-                                  , λ r gave →
-                                      let found = greatest-gives last xs r gave in
-                                      ((star
-                                        , (((star , (star , (star , small))) , here) , star))
-                                       , (star
-                                          , (((reached-fits xs last (fst r)
-                                                 (fst (snd arrays))
-                                                 (linear (snd before))
-                                                 (snd found)
-                                               , (fst (snd arrays) last here , star))
-                                              , (star , star))
-                                             , λ q given →
-                                                 let gives =
-                                                   larger-gives (fst r) (read xs last) q given in
-                                                 let reached =
-                                                   reached-grows xs last (fst r) (fst q) (fst here) (snd found) (snd (snd gives)) in
-                                                 ((λ k a b →
-                                                     bounded-grows xs last (fst r) (fst q) (fst found) (fst gives) (fst (snd gives)) k a (linear b))
-                                                  , (fst reached
-                                                     , (fst (snd reached)
-                                                        , (linear (fst (snd (snd reached)))
-                                                           , snd (snd (snd reached)))))))))))))))))))
+   , star
+   , greatest-meaningful
+   , current upto
+   , (λ s typed arrays before → star)
+   , λ s typed arrays (least , most) →
+       let (_ , fits , _) = arrays in
+       let xs = snd s numbers in
+       let n = fst s upto in
+       let last = n - pos 1 in
+       ((star , star)
+        , (λ yes →
+             let start = read xs (pos 0) in
+             ((star , linear least)
+              , (λ k p q →
+                   bounded-grows xs (pos 0) start start
+                     (λ j a b → absurd (linear a b))
+                     linear
+                     linear
+                     k
+                     p
+                     (linear q yes))
+              , pos 0 , star , linear yes , eq-refl start))
+        , λ no →
+            let small : Within uint64 last = linear (fst typed) least in
+            let here : Inside xs last = linear least most in
+            (((star , star , star , small) , star)
+             , star
+             , (((small , star) , arrays , linear (more-than-one n least no) least most)
+                , linear least)
+             , λ r gave →
+                 let (bounded , reached) = greatest-gives last xs r gave in
+                 ((star , ((star , star , star , small) , here) , star)
+                  , star
+                  , ((reached-fits xs last (fst r)
+                        fits
+                        (linear most)
+                        reached
+                      , fits last here , star)
+                     , star , star)
+                  , λ q given →
+                      let (above-first , above-last , which) = larger-gives (fst r) (read xs last) q given in
+                      let (k , from , early , at-top) =
+                        reached-grows xs last (fst r) (fst q) (fst here) reached which in
+                      ((λ k a b →
+                          bounded-grows xs last (fst r) (fst q) bounded above-first above-last k a (linear b))
+                       , k
+                       , from
+                       , linear early
+                       , at-top)))))

@@ -49,7 +49,7 @@ maximum-gives (n : ℤ) (xs : Array) (r : Result)
   (gave : snd (contracts-of (fst with-maximum) 0) (n ∷ nil) (xs ∷ nil) r)
   : Greatest xs (fst r)
 maximum-gives <= match gave
-  (t , (answers , (_ , (same , greatest)))) =
+  (t , answers , _ , same , greatest) =
     let same-items : snd t items ≡ xs = snd (snd same items) star in
     subst (Greatest xs ◌) answers
       (subst (Greatest ◌ (fst t best)) same-items greatest)
@@ -58,33 +58,30 @@ spread-meaningful : Meaningful spread-names spread-program
 spread-meaningful =
   ((λ s typed arrays → ((star , star) , λ _ → ((star , star) , λ _ → (star , star))))
    , λ s t typed arrays before same →
-       ((star , (star , λ k p q → ((star , linear p q) , star)))
+       ((star , star , λ k p q → ((star , linear p q) , star))
         , λ _ →
-            ((star , (star , λ k p q → ((star , linear p q) , star)))
-             , λ _ → (star , (star , λ k p q → (star , (star , linear p q)))))))
+            ((star , star , λ k p q → ((star , linear p q) , star))
+             , λ _ → (star , star , λ k p q → (star , star , linear p q)))))
 
 spread : Verified with-both spread-names
 spread =
   (spread-program
-   , (star
-      , (spread-meaningful
-         , λ s typed arrays before →
-             let xs = snd s origin in
-             ((star , star)
-              , (star
-                 , (((fst typed , star)
-                     , ((fst arrays , (fst (snd arrays) , star))
-                        , (fst before , fst (snd before))))
-                    , λ r gave →
-                        let greatest = maximum-gives (fst s count) xs r gave in
-                        let small : Within int32 (fst r) =
-                          reached-fits xs (Length xs) (fst r) (fst (snd arrays)) linear
-                            (snd greatest) in
-                        (((star , linear small) , (star , star))
-                         , (star
-                            , (((linear small , snd typed)
-                                , (snd (snd arrays) , snd (snd before)))
-                               , λ q filled-up →
-                                   (fill-gives (fst r) (fst s room) (snd s target) q
-                                      filled-up
-                                    , greatest))))))))))
+   , star
+   , spread-meaningful
+   , λ s (count-fits , room-fits) (short , fits , target-fits) (some-items , counts , roomy) →
+       let xs = snd s origin in
+       ((star , star)
+        , star
+        , ((count-fits , star)
+           , (short , fits , star)
+           , some-items , counts)
+        , λ r gave →
+            let greatest = maximum-gives (fst s count) xs r gave in
+            let small : Within int32 (fst r) =
+              reached-fits xs (Length xs) (fst r) fits linear
+                (snd greatest) in
+            (((star , linear small) , star , star)
+             , star
+             , ((linear small , room-fits) , target-fits , roomy)
+             , λ q filled-up →
+                 (fill-gives (fst r) (fst s room) (snd s target) q filled-up , greatest))))

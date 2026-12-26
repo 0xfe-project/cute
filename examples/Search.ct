@@ -117,11 +117,11 @@ starts (xs : Array) (key n : ℤ) (size : So (eq n (Size xs)))
   : Searching xs key (pos 0) n (negsuc 0)
 starts =
   (linear
-   , (linear size
-      , (linear size
-         , (linear
-            , ((λ h → linear h)
-               , λ _ → ((λ k p q → linear p q) , λ k p q → linear p q size))))))
+   , linear size
+   , linear size
+   , linear
+   , (λ h → linear h)
+   , λ _ → ((λ k p q → linear p q) , λ k p q → linear p q size))
 
 goes-right (xs : Array) (key lo hi found m : ℤ) (sorted : Sorted xs)
   (now : Searching xs key lo hi found)
@@ -129,20 +129,19 @@ goes-right (xs : Array) (key lo hi found m : ℤ) (sorted : Sorted xs)
   (below : Lt (read xs m) key)
   : Searching xs key (m + pos 1) hi found × Shrinks lo hi (m + pos 1) hi
 goes-right =
-  let high = fst (snd (snd now)) in
-  let rest = snd (snd (snd now)) in
-  ((linear (fst now) between
-    , (linear between
-       , (high
-          , (fst rest
-             , (fst (snd rest)
-                , λ absent →
-                    ((λ k p q →
-                        let step =
-                          sorted k p (linear q between high) m (linear q)
-                            (linear between high) in
-                        linear step below)
-                     , snd (snd (snd rest) absent)))))))
+  let (low , _ , high , from , to , outside) = now in
+  ((linear low between
+    , linear between
+    , high
+    , from
+    , to
+    , λ absent →
+        ((λ k p q →
+            let step =
+              sorted k p (linear q between high) m (linear q)
+                (linear between high) in
+            linear step below)
+         , snd (outside absent)))
    , linear between)
 
 goes-left (xs : Array) (key lo hi found m : ℤ) (sorted : Sorted xs)
@@ -151,19 +150,17 @@ goes-left (xs : Array) (key lo hi found m : ℤ) (sorted : Sorted xs)
   (above : Lt key (read xs m))
   : Searching xs key lo m found × Shrinks lo hi lo m
 goes-left =
-  let high = fst (snd (snd now)) in
-  let rest = snd (snd (snd now)) in
-  ((fst now
-    , (linear between
-       , (linear between high
-          , (fst rest
-             , (fst (snd rest)
-                , λ absent →
-                    (fst (snd (snd rest) absent)
-                     , λ k p q →
-                         let step =
-                           sorted m (linear (fst now) between) (linear between high) k p q in
-                         linear step above))))))
+  let (low , _ , high , from , to , outside) = now in
+  ((low
+    , linear between
+    , linear between high
+    , from
+    , to
+    , λ absent →
+        (fst (outside absent)
+         , λ k p q →
+             let step = sorted m (linear low between) (linear between high) k p q in
+             linear step above))
    , linear between)
 
 finds (xs : Array) (key lo hi found m : ℤ) (now : Searching xs key lo hi found)
@@ -173,33 +170,34 @@ finds (xs : Array) (key lo hi found m : ℤ) (now : Searching xs key lo hi found
   (not-above : So (not (lt key (read xs m))))
   : Searching xs key lo lo m × Shrinks lo hi lo lo
 finds =
-  let high = fst (snd (snd now)) in
-  ((fst now
-    , (linear
-       , (linear more high
-          , (linear between high
-             , ((λ _ → linear not-below not-above)
-                , λ absent → absurd (linear absent (fst now) between))))))
+  let (low , _ , high , _) = now in
+  ((low
+    , linear
+    , linear more high
+    , linear between high
+    , (λ _ → linear not-below not-above)
+    , λ absent → absurd (linear absent low between))
    , linear more)
 
 ends (xs : Array) (key lo hi found : ℤ) (now : Searching xs key lo hi found)
   (stop : So (not (lt lo hi)))
   : Answer xs key found
 ends =
-  let rest = snd (snd (snd now)) in
-  (fst rest
-   , (fst (snd rest)
-      , λ absent k p q →
-          match decide (lt k lo) of
-            left early ↦ let step = fst (snd (snd rest) absent) k p early in linear step
-            right late ↦
-              let step = snd (snd (snd rest) absent) k (linear late stop) q in linear step))
+  let (_ , _ , _ , from , to , outside) = now in
+  (from
+   , to
+   , λ absent k p q →
+       match decide (lt k lo) of
+         left early ↦ let step = fst (outside absent) k p early in linear step
+         right late ↦
+           let step = snd (outside absent) k (linear late stop) q in linear step)
 
 inside-middle (xs : Array) (key lo hi found : ℤ) (now : Searching xs key lo hi found)
   (more : Lt lo hi)
   : Inside xs (middle lo hi)
 inside-middle =
-  let between = middle-between lo hi more in linear between (fst now) (fst (snd (snd now)))
+  let (low , _ , high , _) = now in
+  linear (middle-between lo hi more) low high
 
 middle-fits (xs : Array) (key lo hi found : ℤ) (now : Searching xs key lo hi found)
   (more : Lt lo hi)
@@ -209,8 +207,8 @@ middle-fits (xs : Array) (key lo hi found : ℤ) (now : Searching xs key lo hi f
     × Within int32 (middle lo hi)
     × Within int32 (middle lo hi + pos 1)
 middle-fits =
-  let between = middle-between lo hi more in
-  let low = fst now in let high = fst (snd (snd now)) in linear between low high more top
+  let (low , _ , high , _) = now in
+  linear (middle-between lo hi more) low high more top
 
 binary-search-meaningful : Meaningful search-names search-program
 binary-search-meaningful =
@@ -218,68 +216,62 @@ binary-search-meaningful =
       ((star , star)
        , λ _ →
            (star
-            , (star
-               , λ i p q →
-                   (star , (star , λ j a b → ((star , linear p q) , (star , linear p a b))))))))
+            , star
+            , λ i p q →
+                (star , star , λ j a b → ((star , linear p q) , star , linear p a b)))))
    , λ s t typed arrays before same →
        ((star , star)
         , λ short →
             (((star , star) , λ there → ((star , linear there short) , star))
              , λ _ →
                  ((star , star)
-                  , λ _ → (star , (star , λ k p q → ((star , linear p q) , star)))))))
+                  , λ _ → (star , star , λ k p q → ((star , linear p q) , star))))))
 
 binary-search : Verified standalone search-names
 binary-search =
   (search-program
-   , (star
-      , (binary-search-meaningful
-         , λ s typed arrays before →
-             (star
-              , (star
-                 , (star
-                    , (starts (snd s xs) (fst s key) (fst s n) (fst before)
-                       , λ t same now →
-                           let list = snd t xs in
-                           let sought = fst t key in
-                           let lower = fst t lo in
-                           let upper = fst t hi in
-                           let best = fst t found in
-                           let sorted : Sorted list =
-                             subst Sorted (snd (snd same xs) star ⁻¹) (snd before) in
-                           let sizes : Size list ≡ Size (snd s xs) =
-                             ap Size (snd (snd same xs) star) in
-                           let top : Le (Size list) (pos 2147483647) =
-                             linear sizes (fst before) (fst typed) in
-                           ((star , star)
-                            , ((λ more →
-                                  let fits =
-                                    middle-fits list sought lower upper best now more top in
-                                  let between = middle-between lower upper more in
-                                  let reached =
-                                    inside-middle list sought lower upper best now more in
-                                  let m = middle lower upper in
-                                  (linear more
-                                   , ((star
-                                       , (((star , (star , (star , fst fits)))
-                                           , (star , (star , fst (snd fits))))
-                                          , (star , fst (snd (snd fits)))))
-                                      , (((star , reached) , star)
-                                         , ((λ below →
-                                               ((star
-                                                 , (star , (star , snd (snd (snd fits)))))
-                                                , goes-right list sought lower upper best m
-                                                    sorted
-                                                    now
-                                                    between
-                                                    below))
-                                            , λ not-below →
-                                                ((star , (star , reached))
-                                                 , ((λ above →
-                                                       (star
-                                                        , goes-left list sought lower upper best m sorted now between above))
-                                                    , λ not-above →
-                                                        (star
-                                                         , (star
-                                                            , finds list sought lower upper best m now more between not-below not-above)))))))))
-                               , λ stop → ends list sought lower upper best now stop)))))))))
+   , star
+   , binary-search-meaningful
+   , λ s typed arrays (size , sorted-before) →
+       (star
+        , star
+        , star
+        , starts (snd s xs) (fst s key) (fst s n) size
+        , λ t same now →
+            let list = snd t xs in
+            let sought = fst t key in
+            let lower = fst t lo in
+            let upper = fst t hi in
+            let best = fst t found in
+            let sorted : Sorted list = subst Sorted (snd (snd same xs) star ⁻¹) sorted-before in
+            let sizes : Size list ≡ Size (snd s xs) = ap Size (snd (snd same xs) star) in
+            let top : Le (Size list) (pos 2147483647) = linear sizes size (fst typed) in
+            ((star , star)
+             , (λ more →
+                  let (width , half , middle-fit , next-fit) =
+                    middle-fits list sought lower upper best now more top in
+                  let between = middle-between lower upper more in
+                  let reached = inside-middle list sought lower upper best now more in
+                  let m = middle lower upper in
+                  (linear more
+                   , (star
+                      , ((star , star , star , width) , star , star , half)
+                      , star , middle-fit)
+                   , ((star , reached) , star)
+                   , (λ below →
+                        ((star , star , star , next-fit)
+                         , goes-right list sought lower upper best m
+                             sorted
+                             now
+                             between
+                             below))
+                   , λ not-below →
+                       ((star , star , reached)
+                        , (λ above →
+                             (star
+                              , goes-left list sought lower upper best m sorted now between above))
+                        , λ not-above →
+                            (star
+                             , star
+                             , finds list sought lower upper best m now more between not-below not-above))))
+             , λ stop → ends list sought lower upper best now stop)))

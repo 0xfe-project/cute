@@ -30,21 +30,21 @@ element-one : Meaningful names (ensuring (element (pos 1)))
 element-one =
   ((λ s typed arrays → (star , star))
    , λ s t typed arrays before same →
-       ((star , linear before (lengths s t same)) , (star , linear before)))
+       ((star , linear before (lengths s t same)) , star , linear before))
 
 refuse
   element-two : Meaningful names (ensuring (element (pos 2)))
   element-two =
     ((λ s typed arrays → (star , star))
      , λ s t typed arrays before same →
-         ((star , linear before (lengths s t same)) , (star , linear before)))
+         ((star , linear before (lengths s t same)) , star , linear before))
 
 refuse
   element-below-zero : Meaningful names (ensuring (element (negsuc 0)))
   element-below-zero =
     ((λ s typed arrays → (star , star))
      , λ s t typed arrays before same →
-         ((star , linear before (lengths s t same)) , (star , linear before)))
+         ((star , linear before (lengths s t same)) , star , linear before))
 
 dividing-by (n : ℤ) : Assertion Only One
 dividing-by =
@@ -53,19 +53,19 @@ dividing-by =
 by-ten : Meaningful names (ensuring (dividing-by (pos 10)))
 by-ten =
   ((λ s typed arrays → (star , star))
-   , λ s t typed arrays before same → ((star , (star , star)) , star))
+   , λ s t typed arrays before same → ((star , star , star) , star))
 
 refuse
   by-zero : Meaningful names (ensuring (dividing-by (pos 0)))
   by-zero =
     ((λ s typed arrays → (star , star))
-     , λ s t typed arrays before same → ((star , (star , star)) , star))
+     , λ s t typed arrays before same → ((star , star , star) , star))
 
 measured : Meaningful-variant (arithmetic dividing (number (pos 5)) (number (pos 2)))
              (ensuring always)
-measured = λ s typed arrays before → (star , (star , star))
+measured = λ s typed arrays before → (star , star , star)
 
 refuse
   unmeasured : Meaningful-variant (arithmetic dividing (number (pos 5)) (number (pos 0)))
                  (ensuring always)
-  unmeasured = λ s typed arrays before → (star , (star , star))
+  unmeasured = λ s typed arrays before → (star , star , star)

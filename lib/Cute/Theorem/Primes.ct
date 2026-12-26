@@ -33,8 +33,7 @@ within-suc = (fst b , ap suc (snd b))
 
 within-trans {a b c : ℕ} (p : Within a b) (q : Within b c) : Within a c
 within-trans =
-  (fst p + fst q
-   , add-assoc a (fst p) (fst q) ⁻¹ ∙ ap (◌ + fst q) (snd p) ∙ snd q)
+  (fst p + fst q , add-assoc a (fst p) (fst q) ⁻¹ ∙ ap (◌ + fst q) (snd p) ∙ snd q)
 
 -- m ≤ n, or n < m
 compare : (m n : ℕ) → Sum (Within m n) (Below n m)
@@ -111,8 +110,7 @@ divides-factorial (suc n) d w <= match compare (suc d) n
   left below = divides-times (suc n) (divides-factorial n d below)
   right above =
     let same : suc d ≡ suc n = ap suc (squeezed d n (below-suc w) (below-suc above)) in
-    (factorial n
-     , ap (factorial n * ◌) same ∙ mul-comm (factorial n) (suc n))
+    (factorial n , ap (factorial n * ◌) same ∙ mul-comm (factorial n) (suc n))
 
 Prime (p : ℕ) : Type 0
 Prime = Below 1 p × ((d : ℕ) → Divides d p → Sum (d ≡ 1) (d ≡ p))
@@ -141,10 +139,10 @@ search {P : ℕ → Type ℓ} (decided : (k : ℕ) → Decided (P k))
   : (n : ℕ) → Sum ((k : ℕ) × (Below k n × P k)) ((k : ℕ) → Below k n → P k → Empty)
 search zero = right (λ k b _ → not-below-zero b)
 search (suc n) <= match search decided n
-  left (k , (below , p)) =
-    left (k , (within-suc (within-trans (1 , add-comm k 1) below) , p))
+  left (k , below , p) =
+    left (k , within-suc (within-trans (1 , add-comm k 1) below) , p)
   right none <= match decided n
-    left here = left (n , ((0 , add-zero (suc n)) , here))
+    left here = left (n , (0 , add-zero (suc n)) , here)
     right not-here = right (one-more none not-here)
 
 divisor-is-within : (d k n : ℕ) → k * d ≡ suc n → Within d (suc n)
@@ -153,7 +151,7 @@ divisor-is-within d (suc k) n p = (k * d , p)
 
 divides-decided : (d n : ℕ) → Decided (Divides (suc d) n)
 divides-decided d n <= match search (λ k → same-number (k * suc d) n) (suc n)
-  left (k , (_ , p)) = left (k , p)
+  left (k , _ , p) = left (k , p)
   right none =
     right
       (λ p →
@@ -190,9 +188,9 @@ prime-divisor
 prime-divisor fuel zero w large = absurd (not-below-zero large)
 prime-divisor zero (suc n) w large = absurd (not-below-zero w)
 prime-divisor (suc fuel) (suc n) w large <= match search (splits-decided (suc n)) (suc n)
-  right none = (suc n , ((large , only-trivial n none) , divides-itself (suc n)))
-  left (d , (b , (above , q))) <= match prime-divisor fuel d (below-suc (within-trans b w)) above
-    (p , (prime , r)) = (p , (prime , divides-trans r q))
+  right none = (suc n , (large , only-trivial n none) , divides-itself (suc n))
+  left (d , b , above , q) <= match prime-divisor fuel d (below-suc (within-trans b w)) above
+    (p , prime , r) = (p , prime , divides-trans r q)
 
 one-is-not-large {p : ℕ} (large : Below 1 p) (one : p ≡ 1) : Empty
 one-is-not-large = irreflexive 1 (subst (Below 1) one large)
@@ -216,5 +214,4 @@ primes-without-end =
     prime-divisor next next (0 , add-zero next)
       (within-suc (factorial-is-positive n)) in
   let prime : Prime (fst found) = fst (snd found) in
-  (fst found
-   , (divisor-of-next-is-larger n (fst found) prime (snd (snd found)) , prime))
+  (fst found , divisor-of-next-is-larger n (fst found) prime (snd (snd found)) , prime)

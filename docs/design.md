@@ -33,7 +33,8 @@ As in Agda, except:
 
 - Parameters left of the colon are in scope in the clauses, which do not repeat them. A recursive call still gives them.
 - `◌` marks the arguments of an operator, `◌+◌`, and leaves an argument out of any expression: `(◌+ 1)`, `(p ◌)`. Its scope is the nearest brackets. `_` means only "infer this".
-- `(x : A) × B` is a Σ type, `(a , b)` a pair, `(e : A)` an annotation, `?name` a hole.
+- `(x : A) × B` is a Σ type, `(a , b , c)` a tuple, nested to the right, `(e : A)` an annotation, `?name` a hole.
+- A clause, a `let` and a `λ` take tuples apart: `let (a , b , c) = e in`, `λ (x , y) → e`. In a `let` and a `λ` the names stand for the parts themselves.
 - Faces are written `[ i = 0 ↦ a | j = 1 ↦ b ]`.
 - The branches of `match e of` are `pattern ↦ e`, one a line or separated by `;`.
 

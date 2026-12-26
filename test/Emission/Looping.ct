@@ -32,31 +32,28 @@ looping-program =
 looping : Recursive standalone looping-names
 looping =
   (looping-program
-   , (star
-      , (((λ s typed arrays → (star , star)) , λ s t typed arrays before same → star)
-         , (current depth
-            , ((λ s typed arrays before → star)
-               , λ s typed arrays before →
-                   ((star , star)
-                    , ((λ yes →
-                          (star
-                           , (linear
-                              , λ t same now →
-                                  let kept-depth : fst t depth ≡ fst s depth =
-                                    fst same depth star in
-                                  let smaller : Within uint64 (fst t depth - pos 1) =
-                                    linear (fst typed) yes kept-depth in
-                                  ((star , star)
-                                   , ((λ more →
-                                         (linear more
-                                          , (((star , (star , (star , smaller))) , star)
-                                             , (star
-                                                , ((((smaller , star)
-                                                     , (star , linear before kept-depth))
-                                                    , (linear yes , linear kept-depth))
-                                                   , λ r gave →
-                                                       ((star
-                                                         , (star , (star , linear now more)))
-                                                        , (linear now , linear)))))))
-                                      , λ stop → star)))))
-                       , λ no → star)))))))
+   , star
+   , ((λ s typed arrays → (star , star)) , λ s t typed arrays before same → star)
+   , current depth
+   , (λ s typed arrays before → star)
+   , λ s typed arrays before →
+       ((star , star)
+        , (λ yes →
+             (star
+              , linear
+              , λ t same now →
+                  let kept-depth : fst t depth ≡ fst s depth =
+                    fst same depth star in
+                  let smaller : Within uint64 (fst t depth - pos 1) =
+                    linear (fst typed) yes kept-depth in
+                  ((star , star)
+                   , (λ more →
+                        (linear more
+                         , ((star , star , star , smaller) , star)
+                         , star
+                         , (((smaller , star) , star , linear before kept-depth)
+                            , linear yes , linear kept-depth)
+                         , λ r gave →
+                             ((star , star , star , linear now more) , linear now , linear)))
+                   , λ stop → star)))
+        , λ no → star))

@@ -18,10 +18,9 @@ fill-gives (n m : ℤ) (xs : Array) (r : Result)
   (gave : snd (contracts-of (fst with-fill) 0) (n ∷ m ∷ nil) (xs ∷ nil) r)
   : Filled (head-array (snd r)) n (pos (fst xs))
 fill-gives k p q <= match gave
-  (t , (_ , (back , (same , (_ , filled-up))))) =
+  (t , _ , back , same , _ , filled-up) =
     let kept-what : fst t what ≡ n = fst same what star in
-    let whole : pos (fst (snd t cells)) ≡ pos (fst xs) =
-      ap pos (fst (snd same cells)) in
+    let whole : pos (fst (snd t cells)) ≡ pos (fst xs) = ap pos (fst (snd same cells)) in
     let here : read (snd t cells) k ≡ read (head-array (snd r)) k =
       ap (λ yss → read (head-array yss) k) back in
     linear (filled-up k p (linear q whole)) here kept-what
@@ -41,15 +40,15 @@ clear-meaningful : Meaningful clear-names clear-program
 clear-meaningful =
   ((λ s typed arrays → (star , star))
    , λ s t typed arrays before same →
-       (star , (star , λ k p q → ((star , linear p q) , star))))
+       (star , star , λ k p q → ((star , linear p q) , star)))
 
 clear : Verified with-fill clear-names
 clear =
   (clear-program
-   , (star
-      , (clear-meaningful
-         , λ s typed arrays before →
-             ((star , (star , star))
-              , (star
-                 , ((((star , star) , typed) , (arrays , before))
-                    , λ r gave → fill-gives (pos 0) (fst s length) (snd s buffer) r gave))))))
+   , star
+   , clear-meaningful
+   , λ s typed arrays before →
+       ((star , star , star)
+        , star
+        , (((star , star) , typed) , arrays , before)
+        , λ r gave → fill-gives (pos 0) (fst s length) (snd s buffer) r gave))

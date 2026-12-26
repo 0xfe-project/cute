@@ -35,7 +35,7 @@ shares-pos =
   let whole = divided-from 0 m n m 0 refl in
   let turned : pos (suc m ℕ.* divNat n (suc m)) ≡ pos (divNat n (suc m) ℕ.* suc m) =
     ap pos (mul-comm (suc m) (divNat n (suc m))) in
-  (linear (fst whole) turned , (star , snd whole))
+  (linear (fst whole) turned , star , snd whole)
 
 times-negNat (m : ℕ) : (n : ℕ) → pos m * negNat n ≡ neg (pos m * pos n)
 times-negNat zero =
@@ -47,12 +47,10 @@ shares-neg =
   let whole = shares-pos m (suc n) in
   let d = divNat (suc n) (suc m) in
   let r = remNat (suc n) (suc m) in
-  let turned : pos (suc m) * negNat d ≡ neg (pos (suc m) * pos d) =
-    times-negNat (suc m) d in
+  let turned : pos (suc m) * negNat d ≡ neg (pos (suc m) * pos d) = times-negNat (suc m) d in
   let sum : pos (suc n) ≡ pos (suc m) * pos d + pos r = fst whole in
   let top : Le (pos r) (pos m) = snd (snd whole) in
-  let equation : neg (pos (suc n)) ≡ pos (suc m) * negNat d + neg (pos r) =
-    linear turned sum in
+  let equation : neg (pos (suc n)) ≡ pos (suc m) * negNat d + neg (pos r) = linear turned sum in
   let bounds : Le (neg (pos m)) (neg (pos r)) × Le (neg (pos r)) (pos 0) = linear top in
   (equation , bounds)
 

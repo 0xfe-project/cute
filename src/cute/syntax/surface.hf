@@ -63,6 +63,9 @@ structural =
 openers : List String
 openers = ["λ", "let", "match", "box", "unfold", "fold", "open"]
 
+whole : String
+whole = "the pair taken apart"
+
 closedByIn : List String
 closedByIn = ["let", "unfold", "fold", "open"]
 
@@ -376,15 +379,9 @@ mutual
     "λ" -> case cutAt (isLeaf "→") rest of
       Just (binders, _, body) -> do
         require (not (List.null binders)) "line \(row): λ binds nothing"
-        bs <- all (lambdaBinder f) binders
         e <- expression f row body
-        pure
-            (At
-               row
-               (List.foldr
-                  (\(i, x, a) b -> Abstraction i x a b)
-                  e
-                  (List.concat bs)))
+        u <- abstracted f row binders e
+        pure (At row u)
       Nothing -> bad row "λ x → e is wanted"
     "let" -> case balanced closedByIn "in" 0 rest of
       Just (binding, body) -> case cutAt (isLeaf "=") binding of
@@ -397,10 +394,14 @@ mutual
               t <- expression f row a
               pure (At row (Local name (Just t) u b))
             _ -> case left of
-              [x] -> do
-                name <- nameIn x
+              [Leaf p x] -> do
+                name <- nameIn (Leaf p x)
                 pure (At row (Local name Nothing u b))
-              _ -> bad row "let x = e in b is wanted"
+              _ -> do
+                e <- expression f row left
+                p <- patternOf row e
+                parts <- unpacked row p (Name whole) b
+                pure (At row (Local whole Nothing u parts))
         Nothing -> bad row "let x = e in b is wanted"
       Nothing -> bad row "let without in"
     "match" -> case balanced ["match"] "of" 0 rest of
@@ -498,19 +499,32 @@ mutual
     [line] -> piecesAt (isLeaf ";") line
     _ -> lines
 
-  lambdaBinder : Fixities
-               -> Tree
-               -> Result (List (Icit, String, Maybe Expression))
-  lambdaBinder f t = case t of
-    Group _ Curly [x] -> do
-      name <- nameIn x
-      pure [(Implicit, name, Nothing)]
-    Group _ _ _ -> do
-      ps <- parameters f t
-      pure (List.map (\(p : Parameter) -> (p.icit, p.name, Just p.typ)) ps)
-    _ -> do
-      name <- nameIn t
-      pure [(Explicit, name, Nothing)]
+  abstracted : Fixities -> Int -> List Tree -> Expression -> Result Expression
+  abstracted f row binders body = case binders of
+    [] -> pure body
+    t :: rest -> do
+      inner <- abstracted f row rest body
+      case t of
+        Group _ Curly [x] -> do
+          name <- nameIn x
+          pure (Abstraction Implicit name Nothing inner)
+        Group _ _ _ ->
+          if isBinder t
+          then do
+            ps <- parameters f t
+            pure
+                (List.foldr
+                   (\(p : Parameter) b -> Abstraction p.icit p.name (Just p.typ) b)
+                   inner
+                   ps)
+          else do
+            e <- atom f t
+            p <- patternOf row e
+            parts <- unpacked row p (Name whole) inner
+            pure (Abstraction Explicit whole Nothing parts)
+        _ -> do
+          name <- nameIn t
+          pure (Abstraction Explicit name Nothing inner)
 
   atom : Fixities -> Tree -> Result Expression
   atom f t = case t of
@@ -738,6 +752,15 @@ mutual
     At _ u -> unwound u args
     Application Explicit g a -> unwound g (a :: args)
     _ -> (e, args)
+
+  unpacked : Int -> Pattern -> Expression -> Expression -> Result Expression
+  unpacked row p e body = case p of
+    Variable "_" -> pure body
+    Variable x -> pure (Local x Nothing e body)
+    Paired a b -> do
+      rest <- unpacked row b (SecondOf e) body
+      unpacked row a (FirstOf e) rest
+    _ -> bad row "names, or pairs of names, are wanted here"
 
   patternOf : Int -> Expression -> Result Pattern
   patternOf row e = case unwound e [] of

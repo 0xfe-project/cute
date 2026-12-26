@@ -26,16 +26,16 @@ larger-meaningful : Meaningful larger-names larger-program
 larger-meaningful =
   ((λ s typed arrays → star)
    , λ s t typed arrays before same →
-       ((star , star) , λ _ → ((star , star) , λ _ → ((star , star) , (star , star)))))
+       ((star , star) , λ _ → ((star , star) , λ _ → ((star , star) , star , star))))
 
 larger : Verified standalone larger-names
 larger =
   (larger-program
-   , (star
-      , (larger-meaningful
-         , λ s i a r →
-             let x = fst s left-one in
-             let y = fst s right-one in
-             ((star , star)
-              , ((λ less → (star , (le-lt x y less , (le-refl y , right (eq-refl y)))))
-                 , λ more → (star , (le-refl x , (not-lt x y more , left (eq-refl x)))))))))
+   , star
+   , larger-meaningful
+   , λ s i a r →
+       let x = fst s left-one in
+       let y = fst s right-one in
+       ((star , star)
+        , (λ less → (star , le-lt x y less , le-refl y , right (eq-refl y)))
+        , λ more → (star , le-refl x , not-lt x y more , left (eq-refl x))))

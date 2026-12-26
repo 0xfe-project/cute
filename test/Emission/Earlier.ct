@@ -19,9 +19,9 @@ keeps =
   (function (declare x int32 ∷ nil) nil (declare r int32 ∷ nil) r always
      (relation equal (current r) (before x))
      (sequence (assign r (variable x)) (assign x (literal int32 (pos 5))))
-   , (star
-      , (((λ s typed arrays → star) , λ s t typed arrays before same → (star , star))
-         , λ s i arr q → (star , (star , eq-refl (fst s x))))))
+   , star
+   , ((λ s typed arrays → star) , λ s t typed arrays before same → (star , star))
+   , λ s i arr q → (star , star , eq-refl (fst s x)))
 
 requires-before : Verified standalone earlier-names
 requires-before =
@@ -29,17 +29,17 @@ requires-before =
      (relation less (before x) (number (pos 9)))
      always
      (assign r (variable x))
-   , (star
-      , (((λ s typed arrays → (star , star)) , λ s t typed arrays before same → star)
-         , λ s i arr q → (star , star))))
+   , star
+   , ((λ s typed arrays → (star , star)) , λ s t typed arrays before same → star)
+   , λ s i arr q → (star , star))
 
 outside : Verified standalone na
 outside =
   (function nil (declare a int32 ∷ nil) (declare r int32 ∷ nil) r always always
      skip
-   , (star
-      , (((λ s typed arrays → star) , λ s t typed arrays before same → star)
-         , λ s i arr q → star)))
+   , star
+   , ((λ s typed arrays → star) , λ s t typed arrays before same → star)
+   , λ s i arr q → star)
 
 index-now : Verified standalone na
 index-now =
@@ -51,12 +51,12 @@ index-now =
            (relation equal (current-element a (current r)) (element-before a (current r)))
            (number (pos 0))
            skip))
-   , (star
-      , (((λ s typed arrays → (star , star)) , λ s t typed arrays before same → star)
-         , λ s i arr q →
-             (star
-              , (eq-refl (snd (snd s a) 0)
-                 , λ t same inv → ((star , star) , ((λ more → absurd more) , λ stop → star)))))))
+   , star
+   , ((λ s typed arrays → (star , star)) , λ s t typed arrays before same → star)
+   , λ s i arr q →
+       (star
+        , eq-refl (snd (snd s a) 0)
+        , λ t same inv → ((star , star) , (λ more → absurd more) , λ stop → star)))
 
 count-program : Function Earlier-variable Empty
 count-program =

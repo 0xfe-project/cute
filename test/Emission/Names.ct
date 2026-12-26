@@ -12,8 +12,8 @@ abs =
   (function (declare x int32 ∷ nil) nil (declare r int32 ∷ nil) r always
      (relation equal (current r) (number (pos 7)))
      (assign r (literal int32 (pos 7)))
-   , (star
-      , (((λ s i a → star) , λ s t i a b k → (star , star)) , λ s i a q → (star , star))))
+   , star
+   , ((λ s i a → star) , λ s t i a b k → (star , star)) , λ s i a q → (star , star))
 
 with-abs : Checked
 with-abs = link standalone named-names abs
@@ -23,16 +23,16 @@ calls-abs =
   (function (declare x int32 ∷ nil) nil (declare r int32 ∷ nil) r always
      (relation equal (current r) (number (pos 7)))
      (call r 0 (variable x ∷ nil) nil)
-   , (star
-      , (((λ s i a → star) , λ s t i a b k → (star , star))
-         , λ s i a q →
-             ((star , star)
-              , (star
-                 , ((i , (star , star))
-                    , λ z gave →
-                        let t = fst gave in
-                        let out : fst t r ≡ fst z = fst (snd gave) in
-                        linear (snd (snd (snd (snd gave)))) out))))))
+   , star
+   , ((λ s i a → star) , λ s t i a b k → (star , star))
+   , λ s i a q →
+       ((star , star)
+        , star
+        , (i , star , star)
+        , λ z gave →
+            let t = fst gave in
+            let out : fst t r ≡ fst z = fst (snd gave) in
+            linear (snd (snd (snd (snd gave)))) out))
 
 small-every : Assertion Named-variable Empty
 small-every =
@@ -44,26 +44,26 @@ bounded-every =
   (function (declare x int32 ∷ nil) nil (declare r int32 ∷ nil) r small-every
      (relation less (current r) (number (pos 6)))
      (assign r (binary adding int32 (variable x) (literal int32 (pos 1))))
-   , (star
-      , (((λ s i a → ((star , (star , λ k p q → star)) , λ _ → (star , star)))
-          , λ s t i a b k → (star , star))
-         , λ s i a q →
-             let small : Lt (fst s x) (pos 5) = q (λ k l m → star) in
-             ((star , (star , (star , linear small (fst (fst i))))) , linear small))))
+   , star
+   , ((λ s i a → ((star , star , λ k p q → star) , λ _ → (star , star)))
+      , λ s t i a b k → (star , star))
+   , λ s i a q →
+       let small : Lt (fst s x) (pos 5) = q (λ k l m → star) in
+       ((star , star , star , linear small (fst (fst i))) , linear small))
 
 ensures-some : Verified standalone named-names
 ensures-some =
   (function (declare x int32 ∷ nil) nil (declare r int32 ∷ nil) r always
      (some (number (pos 7)) (number (pos 8)) (relation equal (current r) (bound 0)))
      (assign r (literal int32 (pos 7)))
-   , (star
-      , (((λ s i a → star) , λ s t i a b k → (star , (star , λ k l m → (star , star))))
-         , λ s i a q → (star , (pos 7 , (star , (star , star)))))))
+   , star
+   , ((λ s i a → star) , λ s t i a b k → (star , star , λ k l m → (star , star)))
+   , λ s i a q → (star , pos 7 , star , star , star))
 
 CUTE-larger-H : Verified standalone named-names
 CUTE-larger-H =
   (function (declare x int32 ∷ nil) nil (declare r int32 ∷ nil) r always
      (relation equal (current r) (number (pos 7)))
      (assign r (literal int32 (pos 7)))
-   , (star
-      , (((λ s i a → star) , λ s t i a b k → (star , star)) , λ s i a q → (star , star))))
+   , star
+   , ((λ s i a → star) , λ s t i a b k → (star , star)) , λ s i a q → (star , star))

@@ -81,8 +81,7 @@ increments-one-more =
       chosen (λ x → So (eq x (read old k + pos 1))) n (read now k)
         (eqNat (magnitude k) (magnitude i))
         (λ same →
-           let moved : read old k ≡ read old i =
-             ap (read old) (same-place k i p start same) in
+           let moved : read old k ≡ read old i = ap (read old) (same-place k i p start same) in
            linear)
         (λ apart →
            match decide (lt k i) of
@@ -103,58 +102,49 @@ increments-one-more =
 increment-meaningful : Meaningful increment-names increment-program
 increment-meaningful =
   ((λ s typed arrays →
-      ((star , star) , λ _ → (star , (star , λ k p q → ((star , linear) , star)))))
+      ((star , star) , λ _ → (star , star , λ k p q → ((star , linear) , star))))
    , λ s t typed arrays before same →
        let whole : pos (fst (snd t cells)) ≡ pos (fst (snd s cells)) =
          ap pos (fst (snd same cells)) in
-       (star , (star , λ k p q → ((star , linear) , ((star , linear) , (star , star))))))
+       (star , star , λ k p q → ((star , linear) , (star , linear) , star , star)))
 
 increment : Verified standalone increment-names
 increment =
   (increment-program
-   , (star
-      , (increment-meaningful
-         , λ s typed arrays before →
-             (star
-              , ((linear
-                  , (linear
-                     , ((λ k p q → linear p q) , λ k p q → eq-refl (read (snd s cells) k))))
-                 , λ t same now →
-                     let whole : pos (fst (snd t cells)) ≡ pos (fst (snd s cells)) =
-                       ap pos (fst (snd same cells)) in
-                     let counted : fst t count ≡ fst s count = fst same count star in
-                     let sized = fst before in
-                     let start = fst now in
-                     let reached = fst (snd now) in
-                     let short = fst arrays in
-                     ((star , star)
-                      , ((λ more →
-                            let within-cells : Lt (fst t at) (pos (fst (snd t cells))) =
-                              linear in
-                            let within-old : Lt (fst t at) (pos (fst (snd s cells))) =
-                              linear in
-                            let unchanged =
-                              snd (snd (snd now)) (fst t at) (le-refl (fst t at))
-                                within-cells in
-                            let small = snd before (fst t at) start within-old in
-                            let typed-cell =
-                              fst (snd arrays) (fst t at) (start , within-old) in
-                            (linear
-                             , (star
-                                , (((star , linear) , (star , (star , linear)))
-                                   , (linear
-                                      , ((star , (star , (star , linear)))
-                                         , ((linear
-                                             , (linear
-                                                , increments-one-more (snd s cells)
-                                                    (snd t cells)
-                                                    (read (snd t cells) (fst t at) + pos 1)
-                                                    (fst t at)
-                                                    (pos (fst (snd t cells)))
-                                                    start
-                                                    within-cells
-                                                    (fst (snd (snd now)))
-                                                    (snd (snd (snd now)))
-                                                    refl))
-                                            , linear)))))))
-                         , λ stop → λ k p q → fst (snd (snd now)) k p linear)))))))
+   , star
+   , increment-meaningful
+   , λ s typed (short , cells-fit , _) (sized , small-enough) →
+       (star
+        , (linear , linear , (λ k p q → linear p q) , λ k p q → eq-refl (read (snd s cells) k))
+        , λ t same (start , within , done , untouched) →
+            let whole : pos (fst (snd t cells)) ≡ pos (fst (snd s cells)) =
+              ap pos (fst (snd same cells)) in
+            let counted : fst t count ≡ fst s count = fst same count star in
+            ((star , star)
+             , (λ more →
+                  let within-cells : Lt (fst t at) (pos (fst (snd t cells))) = linear in
+                  let within-old : Lt (fst t at) (pos (fst (snd s cells))) = linear in
+                  let unchanged =
+                    untouched (fst t at) (le-refl (fst t at))
+                      within-cells in
+                  let small = small-enough (fst t at) start within-old in
+                  let typed-cell = cells-fit (fst t at) (start , within-old) in
+                  (linear
+                   , star
+                   , ((star , linear) , star , star , linear)
+                   , linear
+                   , (star , star , star , linear)
+                   , (linear
+                      , linear
+                      , increments-one-more (snd s cells)
+                          (snd t cells)
+                          (read (snd t cells) (fst t at) + pos 1)
+                          (fst t at)
+                          (pos (fst (snd t cells)))
+                          start
+                          within-cells
+                          done
+                          untouched
+                          refl)
+                   , linear))
+             , λ stop → λ k p q → done k p linear)))

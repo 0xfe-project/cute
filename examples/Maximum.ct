@@ -74,15 +74,15 @@ reached-grows (xs : Array) (n top higher : ℤ) (from : Le (pos 0) n)
   : Reached xs (n + pos 1) higher
 reached-grows <= match which
   left same <= match reached
-    (k , (start , (earlier , at-top))) =
-      (k , (start , (linear earlier , linear same at-top)))
-  right same = (n , (from , (linear , same)))
+    (k , start , earlier , at-top) =
+      (k , start , linear earlier , linear same at-top)
+  right same = (n , from , linear , same)
 
 reached-fits (xs : Array) (n top : ℤ) (fits : Fits xs) (short : Le n (pos (fst xs)))
   (reached : Reached xs n top)
   : Within int32 top
 reached-fits <= match reached
-  (k , (start , (earlier , same))) =
+  (k , start , earlier , same) =
     let element-fits = fits k (start , linear earlier short) in
     linear element-fits same
 
@@ -90,80 +90,69 @@ larger-gives (x y : ℤ) (r : Result)
   (given : snd (contracts-of (fst with-larger) 0) (x ∷ y ∷ nil) nil r)
   : Le x (fst r) × Le y (fst r) × Sum (So (eq (fst r) x)) (So (eq (fst r) y))
 larger-gives <= match given
-  (t , (answers , (_ , (same , (above-left , (above-right , which)))))) =
+  (t , answers , _ , same , above-left , above-right , which) =
     let on-left : fst t left-one ≡ x = fst same left-one star in
     let on-right : fst t right-one ≡ y = fst same right-one star in
     (linear above-left answers on-left
-     , (linear above-right answers on-right
-        , match which of
-            left e ↦ left (linear e answers on-left)
-            right e ↦ right (linear e answers on-right)))
+     , linear above-right answers on-right
+     , match which of
+         left e ↦ left (linear e answers on-left)
+         right e ↦ right (linear e answers on-right))
 
 maximum-meaningful : Meaningful maximum-names maximum-program
 maximum-meaningful =
   ((λ s typed arrays → ((star , star) , λ _ → (star , star)))
    , λ s t typed arrays before same →
-       ((star , (star , λ k p q → ((star , linear p q) , star)))
-        , λ _ → (star , (star , λ k p q → (star , (star , linear p q))))))
+       ((star , star , λ k p q → ((star , linear p q) , star))
+        , λ _ → (star , star , λ k p q → (star , star , linear p q))))
 
 maximum : Verified with-larger maximum-names
 maximum =
   (maximum-program
-   , (star
-      , (maximum-meaningful
-         , λ s typed arrays before →
-             let first = snd s items in
-             let start = read first (pos 0) in
-             ((star , linear (fst before))
-              , (star
-                 , ((linear
-                     , (linear (fst before)
-                        , (bounded-grows first (pos 0) start start
-                             (λ k p q → absurd (linear p q))
-                             linear
-                             linear
-                           , (pos 0 , (star , (star , eq-refl start))))))
-                    , λ t same now →
-                        let xs = snd t items in
-                        let n = fst t at in
-                        let top = fst t best in
-                        let same-items : xs ≡ first = snd (snd same items) star in
-                        let counted : fst t count ≡ fst s count = fst same count star in
-                        let sizes : pos (fst xs) ≡ pos (fst first) =
-                          ap Length same-items in
-                        let fits : Fits xs =
-                          subst Fits (same-items ⁻¹) (fst (snd arrays)) in
-                        let low = fst now in
-                        let short = fst (snd now) in
-                        let bounded = fst (snd (snd now)) in
-                        let reached = snd (snd (snd now)) in
-                        ((star , star)
-                         , (λ more →
-                              let reaches : Inside xs n =
-                                linear low more counted sizes (snd before) in
-                              (linear short
-                               , ((star , ((star , reaches) , star))
-                                  , (star
-                                     , (((reached-fits xs n top fits short reached
-                                          , (fits n reaches , star))
-                                         , (star , star))
-                                        , λ r given →
-                                            let gives =
-                                              larger-gives top (read xs n) r given in
-                                            ((star
-                                              , (star
-                                                 , (star
-                                                    , linear reaches (fst arrays) sizes)))
-                                             , ((linear low
-                                                 , (linear reaches
-                                                    , (bounded-grows xs n top (fst r) bounded (fst gives) (fst (snd gives))
-                                                       , reached-grows xs n top (fst r) (fst reaches) reached (snd (snd gives)))))
-                                                , linear)))))))
-                         , λ stop →
-                             let done : n ≡ pos (fst xs) =
-                               linear stop short counted sizes (snd before) in
-                             ((λ k p q → bounded k p (linear q done))
-                              , (fst reached
-                                 , (fst (snd reached)
-                                    , (linear (fst (snd (snd reached))) done
-                                       , snd (snd (snd reached)))))))))))))
+   , star
+   , maximum-meaningful
+   , λ s typed (short-items , fits-items , _) (some-items , counts) →
+       let first = snd s items in
+       let start = read first (pos 0) in
+       ((star , linear some-items)
+        , star
+        , (linear
+           , linear some-items
+           , bounded-grows first (pos 0) start start
+               (λ k p q → absurd (linear p q))
+               linear
+               linear
+           , pos 0 , star , star , eq-refl start)
+        , λ t same now →
+            let xs = snd t items in
+            let n = fst t at in
+            let top = fst t best in
+            let same-items : xs ≡ first = snd (snd same items) star in
+            let counted : fst t count ≡ fst s count = fst same count star in
+            let sizes : pos (fst xs) ≡ pos (fst first) = ap Length same-items in
+            let fits : Fits xs = subst Fits (same-items ⁻¹) fits-items in
+            let (low , short , bounded , reached) = now in
+            let (k , from , early , at-top) = reached in
+            ((star , star)
+             , (λ more →
+                  let reaches : Inside xs n = linear low more counted sizes counts in
+                  (linear short
+                   , (star , (star , reaches) , star)
+                   , star
+                   , ((reached-fits xs n top fits short reached , fits n reaches , star)
+                      , star , star)
+                   , λ r given →
+                       let (above-top , above-last , which) = larger-gives top (read xs n) r given in
+                       ((star , star , star , linear reaches short-items sizes)
+                        , (linear low
+                           , linear reaches
+                           , bounded-grows xs n top (fst r) bounded above-top above-last
+                           , reached-grows xs n top (fst r) (fst reaches) reached which)
+                        , linear)))
+             , λ stop →
+                 let done : n ≡ pos (fst xs) = linear stop short counted sizes counts in
+                 ((λ k p q → bounded k p (linear q done))
+                  , k
+                  , from
+                  , linear early done
+                  , at-top))))
