@@ -22,7 +22,7 @@ collect-distribute (a , left b) = refl
 collect-distribute (a , right c) = refl
 
 -- the second part's type depends on the first
-positive : (p : (n : ℕ) × (n ≡ 0 → Empty)) → (m : ℕ) × fst p ≡ suc m
+positive : (p : (n : ℕ) × (n ≡ 0 → Empty)) → (m : ℕ) × p.1 ≡ suc m
 positive (zero , no) = absurd (no refl)
 positive (suc m , no) = (m , refl)
 
@@ -36,6 +36,18 @@ firsts (suc n) f = firsts n f
 
 nothing {A : Type 0} : ℕ × Empty → A
 nothing (_ , ())
+
+turned-by-hand {A B : Type 0} (p : A × B) : B × A
+turned-by-hand = (p.2 , p.1)
+
+middle {A B C : Type 0} (p : A × B × C) : B
+middle = p.2.1
+
+carried : middle {ℕ} {ℕ} {ℕ} (1 , 2 , 3) ≡ (turned-by-hand {ℕ} {ℕ} (1 , 2)).1
+carried = refl
+
+seconds {A B : Type 0} : (A × B → B) × (A × B → B)
+seconds = ((◌.2) , λ p → p.2)
 
 turned : ℕ × ℕ → ℕ × ℕ
 turned (zero , b) = (b , zero)

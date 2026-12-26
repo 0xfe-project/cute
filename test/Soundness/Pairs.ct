@@ -105,7 +105,7 @@ eta-sigma-left : (x : A) × F x → (x : A) × F x
 eta-sigma-left = λ x → x
 
 eta-sigma-right : (x : A) × F x → (x : A) × F x
-eta-sigma-right = λ x → (fst x , snd x)
+eta-sigma-right = λ x → (x.1 , x.2)
 
 eta-path-left : a ≡ b → a ≡ b
 eta-path-left = λ x → x
@@ -113,11 +113,11 @@ eta-path-left = λ x → x
 eta-path-right : a ≡ b → a ≡ b
 eta-path-right = λ x i → x i
 
-eta-glue-left : PathP (λ i → ua e i) a (fst e a) → PathP (λ i → ua e i) a (fst e a)
+eta-glue-left : PathP (λ i → ua e i) a (e.1 a) → PathP (λ i → ua e i) a (e.1 a)
 eta-glue-left = λ x → x
 
-eta-glue-right : PathP (λ i → ua e i) a (fst e a) → PathP (λ i → ua e i) a (fst e a)
-eta-glue-right = λ x i → glue [ i = 0 ↦ a | i = 1 ↦ fst e a ] (unglue (x i))
+eta-glue-right : PathP (λ i → ua e i) a (e.1 a) → PathP (λ i → ua e i) a (e.1 a)
+eta-glue-right = λ x i → glue [ i = 0 ↦ a | i = 1 ↦ e.1 a ] (unglue (x i))
 
 split-left : a ≡ a
 split-left = λ i → box k of i = 1 ↦ a ; i = 0 ↦ a ── a

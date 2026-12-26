@@ -19,33 +19,33 @@ isProp-hasLevel (suc n) = isProp-pi (λ x → isProp-pi (λ y → isProp-hasLeve
 
 subtype-paths {A : Type ℓ} {P : A → Type ℓ'} (n : ℕ) (prop : (x : A) → isProp (P x))
   (u v : (x : A) × P x)
-  (h : hasLevel n (fst u ≡ fst v))
+  (h : hasLevel n (u.1 ≡ v.1))
   : hasLevel n (u ≡ v)
 subtype-paths =
-  level-retract {u ≡ v} {fst u ≡ fst v} n (λ p i → fst (p i))
-    (λ q i → (q i , isProp-over {A} {P} prop q (snd u) (snd v) i))
+  level-retract {u ≡ v} {u.1 ≡ v.1} n (λ p i → (p i).1)
+    (λ q i → (q i , isProp-over {A} {P} prop q u.2 v.2 i))
     (λ p j i →
-       (fst (p i)
-        , set-line (λ k → P (fst (p k))) (isProp->isSet (prop (fst u))) (snd u) (snd v)
-            (isProp-over {A} {P} prop (λ k → fst (p k)) (snd u) (snd v))
-            (λ k → snd (p k))
+       ((p i).1
+        , set-line (λ k → P (p k).1) (isProp->isSet (prop u.1)) u.2 v.2
+            (isProp-over {A} {P} prop (λ k → (p k).1) u.2 v.2)
+            (λ k → (p k).2)
             j i))
     h
 
 level-equivalences {A B : Type ℓ} : (n : ℕ) → hasLevel n A → hasLevel n B → hasLevel n (A ≃ B)
 level-equivalences zero a b =
   let same : isProp B = isContr->isProp b in
-  let f : A → B = λ _ → fst b in
+  let f : A → B = λ _ → b.1 in
   ((f
     , λ y →
-        ((fst a , same (fst b) y)
+        ((a.1 , same b.1 y)
          , isProp-sigma {A} {λ x → f x ≡ y} (isContr->isProp a)
              (λ x → isProp->isSet same (f x) y)
-             (fst a , same (fst b) y)))
-   , λ e → equiv-path (λ i x → same (fst b) (fst e x) i))
+             (a.1 , same b.1 y)))
+   , λ e → equiv-path (λ i x → same b.1 (e.1 x) i))
 level-equivalences (suc n) a b = λ d e →
   subtype-paths {A → B} {λ f → isEquiv f} n isProp-isEquiv d e
-    (level-pi {A} {λ _ → B} (suc n) (λ _ → b) (fst d) (fst e))
+    (level-pi {A} {λ _ → B} (suc n) (λ _ → b) d.1 e.1)
 
 TypeOfLevel (n : ℕ) : Type (ℓ + 1)
 TypeOfLevel = (X : Type ℓ) × hasLevel n X
@@ -53,7 +53,7 @@ TypeOfLevel = (X : Type ℓ) × hasLevel n X
 level-TypeOfLevel (n : ℕ) : hasLevel (suc n) (TypeOfLevel n : Type (ℓ + 1))
 level-TypeOfLevel X Y =
   subtype-paths {Type ℓ} {λ Z → hasLevel n Z} n (λ Z → isProp-hasLevel n) X Y
-    (level-retract n pathToEquiv ua ua-eta (level-equivalences n (snd X) (snd Y)))
+    (level-retract n pathToEquiv ua ua-eta (level-equivalences n X.2 Y.2))
 
 Connected (n : ℕ) (A : Type ℓ) : Type ℓ
 Connected = isContr (Truncation (suc n) A)
@@ -69,7 +69,7 @@ extend {B : Type ℓ} (n : ℕ) (c : Connected n B) {P : B → Type ℓ'}
 extend =
   let family : Truncation (suc n) B → (TypeOfLevel n : Type (ℓ' + 1)) =
     truncation-elim n {λ _ → (TypeOfLevel n : Type (ℓ' + 1))} (λ _ → level-TypeOfLevel n) (λ x → (P x , h x)) in
-  let F : Truncation (suc n) B → Type ℓ' = λ x → fst (family x) in
+  let F : Truncation (suc n) B → Type ℓ' = λ x → (family x).1 in
   let way : (x : B) → Path (Truncation (suc n) B) (inside b) (inside x) =
     λ x → isContr->isProp c (inside b) (inside x) in
   ((λ x → subst F (way x) d)
@@ -83,22 +83,22 @@ straightened k =
 
 Agreement {B : Type ℓ} {b : B} {P : B → Type ℓ'} {d : P b} (x y : Extension b P d)
   : Type (ℓ ⊔ ℓ')
-Agreement = Extension b (λ z → fst x z ≡ fst y z) (transp (λ j → snd x (~ j) ≡ snd y (~ j)) 0 refl)
+Agreement = Extension b (λ z → x.1 z ≡ y.1 z) (transp (λ j → x.2 (~ j) ≡ y.2 (~ j)) 0 refl)
 
 Meeting {B : Type ℓ} {b : B} {P : B → Type ℓ'} {d : P b} (x y : Extension b P d)
   : Type (ℓ ⊔ ℓ')
-Meeting = (s : (z : B) → fst x z ≡ fst y z) × PathP (λ j → snd x j ≡ snd y j) (s b) refl
+Meeting = (s : (z : B) → x.1 z ≡ y.1 z) × PathP (λ j → x.2 j ≡ y.2 j) (s b) refl
 
 meeting-is-agreement {B : Type ℓ} {b : B} {P : B → Type ℓ'} {d : P b} (x y : Extension b P d)
   : Meeting x y ≡ Agreement x y
 meeting-is-agreement k =
-  (s : (z : B) → fst x z ≡ fst y z)
-  × straightened (λ j → snd x j ≡ snd y j) (s b) refl k
+  (s : (z : B) → x.1 z ≡ y.1 z)
+  × straightened (λ j → x.2 j ≡ y.2 j) (s b) refl k
 
 met {B : Type ℓ} {b : B} {P : B → Type ℓ'} {d : P b} {x y : Extension b P d}
   (m : Meeting x y)
   : x ≡ y
-met i = ((λ z → fst m z i) , λ j → snd m j i)
+met i = ((λ z → m.1 z i) , λ j → m.2 j i)
 
 level-extension {B : Type ℓ} (n : ℕ) (c : Connected n B) (b : B)
   : (k : ℕ) (P : B → Type ℓ') (h : (x : B) → hasLevel (k ℕ.+ n) (P x)) (d : P b)
@@ -109,13 +109,13 @@ level-extension zero P h d =
    , λ y →
        met
          (return (meeting-is-agreement e y)
-            (extend n c {λ z → fst e z ≡ fst y z} (λ z → level-up n (h z) (fst e z) (fst y z)) b
-               (transp (λ j → snd e (~ j) ≡ snd y (~ j)) 0 refl))))
+            (extend n c {λ z → e.1 z ≡ y.1 z} (λ z → level-up n (h z) (e.1 z) (y.1 z)) b
+               (transp (λ j → e.2 (~ j) ≡ y.2 (~ j)) 0 refl))))
 level-extension (suc k) P h d = λ x y →
-  level-retract {x ≡ y} {Meeting x y} k (λ p → ((λ z i → fst (p i) z) , λ j i → snd (p i) j)) met (λ p → refl)
+  level-retract {x ≡ y} {Meeting x y} k (λ p → ((λ z i → (p i).1 z) , λ j i → (p i).2 j)) met (λ p → refl)
     (subst (λ X → hasLevel k X) (meeting-is-agreement x y ⁻¹)
-       (level-extension n c b k (λ z → fst x z ≡ fst y z) (λ z → h z (fst x z) (fst y z))
-          (transp (λ j → snd x (~ j) ≡ snd y (~ j)) 0 refl)))
+       (level-extension n c b k (λ z → x.1 z ≡ y.1 z) (λ z → h z (x.1 z) (y.1 z))
+          (transp (λ j → x.2 (~ j) ≡ y.2 (~ j)) 0 refl)))
 
 wedge {A : Type ℓ} {B : Type ℓ'} (m n : ℕ) (left-side : Connected m A) (right-side : Connected n B)
   (a : A)
@@ -131,7 +131,7 @@ wedge =
     extend m left-side {λ x → Extension b (P x) (f x)}
       (λ x → level-extension n right-side b m (P x) (h x) (f x))
       a (g , agree) in
-  ((λ x → fst (fst whole x)) , (λ x → snd (fst whole x)) , λ y i → fst (snd whole i) y)
+  ((λ x → (whole.1 x).1) , (λ x → (whole.1 x).2) , λ y i → (whole.2 i).1 y)
 
 level-path {A : Type ℓ} (n : ℕ) (x y : Truncation (suc n) A) : hasLevel (suc n) (x ≡ y)
 level-path = level-up (suc n) (level-Truncation n) x y
@@ -146,19 +146,19 @@ connected-map {A : Type ℓ} {B : Type ℓ'} (n : ℕ) (f : A → B)
   : Truncation (suc n) A ≃ Truncation (suc n) B
 connected-map =
   let first : (b : B) → Truncation (suc n) (fiber f b) → Truncation (suc n) A =
-    λ b → truncation-map n (λ x → fst x) in
+    λ b → truncation-map n (λ x → x.1) in
   let back : Truncation (suc n) B → Truncation (suc n) A =
     truncation-elim n {λ _ → Truncation (suc n) A} (λ _ → level-Truncation n)
-      (λ b → first b (fst (c b))) in
+      (λ b → first b (c b).1) in
   isoToEquiv (truncation-map n f) back
     (truncation-elim n (λ x → level-path n (truncation-map n f (back x)) x)
        (λ b →
           truncation-elim n {λ z → truncation-map n f (first b z) ≡ inside b}
             (λ z → level-path n (truncation-map n f (first b z)) (inside b))
-            (λ x → ap inside (snd x))
-            (fst (c b))))
+            (λ x → ap inside x.2)
+            (c b).1))
     (truncation-elim n (λ x → level-path n (back (truncation-map n f x)) x)
-       (λ a → ap (first (f a)) (snd (c (f a)) (inside (a , refl)))))
+       (λ a → ap (first (f a)) ((c (f a)).2 (inside (a , refl)))))
 
 suspension-connected {A : Type ℓ} (n : ℕ) (c : Connected n A) : Connected (suc n) (Susp A)
 suspension-connected =
@@ -168,9 +168,9 @@ suspension-connected =
   let over : Truncation (suc n) A → Path T (inside north) (inside south) =
     truncation-elim n {λ _ → Path T (inside north) (inside south)} (λ _ → level)
       (λ a i → inside (merid a i)) in
-  let across : Path T (inside north) (inside south) = over (fst c) in
+  let across : Path T (inside north) (inside south) = over c.1 in
   let reach : (x : Susp A) → Path T (inside north) (inside x) =
-    reached (λ x → inside x) across (λ a → ap over (snd c (inside a))) in
+    reached (λ x → inside x) across (λ a → ap over (c.2 (inside a))) in
   (inside north
    , truncation-elim (suc n) {λ x → inside north ≡ x}
        (λ x → level-path (suc n) (inside north) x)
@@ -178,5 +178,5 @@ suspension-connected =
 
 ball-connected : (n : ℕ) → Connected n (Ball (suc n))
 ball-connected zero =
-  (inside north , λ y → fst (level-Truncation zero (inside north) y))
+  (inside north , λ y → (level-Truncation zero (inside north) y).1)
 ball-connected (suc n) = suspension-connected n (ball-connected n)

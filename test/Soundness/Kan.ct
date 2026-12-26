@@ -19,7 +19,7 @@ glue-gen =
     λ j →
       unglue
         (transp (λ i → Glue (ua e (i ∨ j)) [ i = 0 ∧ j = 0 ↦ A , idEquiv A ]) 0
-           (glue [ j = 0 ↦ a ] (glue [ j = 0 ↦ a | j = 1 ↦ fst e a ] (fst e a)))) in
+           (glue [ j = 0 ↦ a ] (glue [ j = 0 ↦ a | j = 1 ↦ e.1 a ] (e.1 a)))) in
   star
 
 glue-gen2 {A B : Type 0} (e : A ≃ B) (a : A) : Unit
@@ -27,7 +27,7 @@ glue-gen2 =
   let x : PathP (λ j → Glue B [ j = 1 ↦ B , idEquiv B ]) _ _ =
     λ j →
       transp (λ i → Glue B [ i = 0 ∧ j = 0 ∨ i = 1 ∧ j = 1 ↦ B , idEquiv B ]) 0
-        (glue [ j = 0 ↦ fst e a ] (fst e a)) in
+        (glue [ j = 0 ↦ e.1 a ] (e.1 a)) in
   star
 
 glue-gen3 {A B : Type 0} (e : A ≃ B) (a : A) : Unit
@@ -39,7 +39,7 @@ glue-gen3 =
            Glue B
              [ i = 1 ∧ (i = 0 ∧ j = 1) ↦ A , e | i = 0 ∧ (i = 1 ∧ k = 0) ↦ B , idEquiv B ])
         (j ∧ k)
-        (glue [ ] (fst e a)) in
+        (glue [ ] (e.1 a)) in
   star
 
 glue-stay {A B : Type 0} (e : A ≃ B) (P : B ≡ B) (Q : A ≡ A) (E : (r : Type 0) → Type 0)
@@ -49,7 +49,7 @@ glue-stay =
   let x : PathP (λ j → Glue B [ j = 0 ↦ A , e | j = 1 ↦ B , idEquiv B ]) _ _ =
     λ j →
       transp (λ i → Glue B [ j = 0 ↦ A , e | j = 1 ↦ B , idEquiv B ]) 0
-        (glue [ j = 0 ↦ a | j = 1 ↦ fst e a ] (fst e a)) in
+        (glue [ j = 0 ↦ a | j = 1 ↦ e.1 a ] (e.1 a)) in
   star
 
 glue-family {X : Type 0} (A B : X → Type 0) (e : (x : X) → A x ≃ B x) {x y : X}
@@ -64,7 +64,7 @@ glue-family =
            Glue (B (p i))
              [ j = 0 ↦ A (p i) , e (p i) | j = 1 ↦ B (p i) , idEquiv (B (p i)) ])
         0
-        (glue [ j = 0 ↦ a | j = 1 ↦ fst (e x) a ] (fst (e x) a)) in
+        (glue [ j = 0 ↦ a | j = 1 ↦ (e x).1 a ] ((e x).1 a)) in
   star
 
 glue-family-r {X : Type 0} (A B : X → Type 0) (e : (x : X) → A x ≃ B x) {x y : X}
@@ -80,7 +80,7 @@ glue-family-r =
              [ j = 0 ↦ A (p (i ∧ k)) , e (p (i ∧ k))
              | j = 1 ↦ B (p (i ∧ k)) , idEquiv (B (p (i ∧ k))) ])
         (~ k)
-        (glue [ j = 0 ↦ a | j = 1 ↦ fst (e x) a ] (fst (e x) a)) in
+        (glue [ j = 0 ↦ a | j = 1 ↦ (e x).1 a ] ((e x).1 a)) in
   star
 
 glue-mixed {X : Type 0} (A B : X → Type 0) (e : (x : X) → A x ≃ B x) {x y : X}
@@ -97,10 +97,10 @@ glue-hcomp =
   let x : PathP (λ j → Path (ua e j) _ _) _ _ =
     λ j i →
       box {ua e j} k of
-        i = 0 ↦ glue [ j = 0 ↦ a | j = 1 ↦ fst e a ] (fst e a)
-        i = 1 ↦ glue [ j = 0 ↦ q k | j = 1 ↦ fst e (q k) ] (fst e (q k))
+        i = 0 ↦ glue [ j = 0 ↦ a | j = 1 ↦ e.1 a ] (e.1 a)
+        i = 1 ↦ glue [ j = 0 ↦ q k | j = 1 ↦ e.1 (q k) ] (e.1 (q k))
         ────────────────────────────────────────────────────────────
-        glue [ j = 0 ↦ p i | j = 1 ↦ fst e (p i) ] (fst e (p i)) in
+        glue [ j = 0 ↦ p i | j = 1 ↦ e.1 (p i) ] (e.1 (p i)) in
   star
 
 u-hcomp {A B C : Type 0} (p : A ≡ B) (q : B ≡ C) (a : A) : C

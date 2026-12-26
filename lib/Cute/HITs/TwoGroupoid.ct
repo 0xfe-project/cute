@@ -86,23 +86,23 @@ isGroupoid-subtype {A : Type ℓ} {B : A → Type ℓ'} (h : isGroupoid A)
   : isGroupoid ((x : A) × B x)
 isGroupoid-subtype d e p q r s =
   let base
-    : Path (Path (fst d ≡ fst e) (λ o → fst (p o)) (λ o → fst (q o))) (λ n o → fst (r n o))
-        (λ n o → fst (s n o)) =
-    h (fst d) (fst e) (λ o → fst (p o)) (λ o → fst (q o)) (λ n o → fst (r n o))
-      (λ n o → fst (s n o)) in
+    : Path (Path (d.1 ≡ e.1) (λ o → (p o).1) (λ o → (q o).1)) (λ n o → (r n o).1)
+        (λ n o → (s n o).1) =
+    h d.1 e.1 (λ o → (p o).1) (λ o → (q o).1) (λ n o → (r n o).1)
+      (λ n o → (s n o).1) in
   λ i j k →
     (base i j k
      , prop-line
          (λ m →
-           PathP (λ n → PathP (λ o → B (base m n o)) (snd d) (snd e)) (λ o → snd (p o))
-             (λ o → snd (q o)))
-         (set-line (λ n → PathP (λ o → B (fst (r n o))) (snd d) (snd e))
+           PathP (λ n → PathP (λ o → B (base m n o)) d.2 e.2) (λ o → (p o).2)
+             (λ o → (q o).2))
+         (set-line (λ n → PathP (λ o → B (r n o).1) d.2 e.2)
             (isProp->isSet
-               (set-line (λ o → B (fst (p o))) (isProp->isSet (prop (fst d))) (snd d) (snd e)))
-            (λ o → snd (p o))
-            (λ o → snd (q o)))
-         (λ n o → snd (r n o))
-         (λ n o → snd (s n o))
+               (set-line (λ o → B (p o).1) (isProp->isSet (prop d.1)) d.2 e.2))
+            (λ o → (p o).2)
+            (λ o → (q o).2))
+         (λ n o → (r n o).2)
+         (λ n o → (s n o).2)
          i j k)
 
 isGroupoid-retract {A : Type ℓ} {B : Type ℓ'} (f : A → B) (g : B → A) (t : (a : A) → g (f a) ≡ a)
@@ -139,40 +139,40 @@ isTwoGroupoid-GroupoidType : isTwoGroupoid (GroupoidType : Type (ℓ + 1))
 isTwoGroupoid-GroupoidType x y p q r s t u =
   let sides
     : Path
-        (Path (Path (fst x ≡ fst y) (λ o → fst (p o)) (λ o → fst (q o))) (λ n o → fst (r n o))
-           (λ n o → fst (s n o)))
-        (λ m n o → fst (t m n o))
-        (λ m n o → fst (u m n o)) =
-    isGroupoid-lines (snd y) (λ o → fst (p o)) (λ o → fst (q o)) (λ n o → fst (r n o))
-      (λ n o → fst (s n o))
-      (λ m n o → fst (t m n o))
-      (λ m n o → fst (u m n o)) in
+        (Path (Path (x.1 ≡ y.1) (λ o → (p o).1) (λ o → (q o).1)) (λ n o → (r n o).1)
+           (λ n o → (s n o).1))
+        (λ m n o → (t m n o).1)
+        (λ m n o → (u m n o).1) =
+    isGroupoid-lines y.2 (λ o → (p o).1) (λ o → (q o).1) (λ n o → (r n o).1)
+      (λ n o → (s n o).1)
+      (λ m n o → (t m n o).1)
+      (λ m n o → (u m n o).1) in
   λ i j k l →
     (sides i j k l
      , prop-line
          (λ m →
            PathP
              (λ n →
-               PathP (λ o → PathP (λ v → isGroupoid (sides m n o v)) (snd x) (snd y))
-                 (λ v → snd (p v))
-                 (λ v → snd (q v)))
-             (λ o v → snd (r o v))
-             (λ o v → snd (s o v)))
+               PathP (λ o → PathP (λ v → isGroupoid (sides m n o v)) x.2 y.2)
+                 (λ v → (p v).2)
+                 (λ v → (q v).2))
+             (λ o v → (r o v).2)
+             (λ o v → (s o v).2))
          (set-line
             (λ n →
-              PathP (λ o → PathP (λ v → isGroupoid (fst (t n o v))) (snd x) (snd y))
-                (λ v → snd (p v))
-                (λ v → snd (q v)))
+              PathP (λ o → PathP (λ v → isGroupoid (t n o v).1) x.2 y.2)
+                (λ v → (p v).2)
+                (λ v → (q v).2))
             (isProp->isSet
-               (set-line (λ o → PathP (λ v → isGroupoid (fst (r o v))) (snd x) (snd y))
+               (set-line (λ o → PathP (λ v → isGroupoid (r o v).1) x.2 y.2)
                   (isProp->isSet
-                     (set-line (λ v → isGroupoid (fst (p v))) (isProp->isSet isProp-isGroupoid)
-                        (snd x)
-                        (snd y)))
-                  (λ v → snd (p v))
-                  (λ v → snd (q v))))
-            (λ o v → snd (r o v))
-            (λ o v → snd (s o v)))
-         (λ n o v → snd (t n o v))
-         (λ n o v → snd (u n o v))
+                     (set-line (λ v → isGroupoid (p v).1) (isProp->isSet isProp-isGroupoid)
+                        x.2
+                        y.2))
+                  (λ v → (p v).2)
+                  (λ v → (q v).2)))
+            (λ o v → (r o v).2)
+            (λ o v → (s o v).2))
+         (λ n o v → (t n o v).2)
+         (λ n o v → (u n o v).2)
          i j k l)

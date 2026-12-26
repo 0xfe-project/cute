@@ -88,14 +88,14 @@ isProp-isSet = isProp-pi (λ x → isProp-pi (λ y → isProp-isProp))
 isSet-subtype {A : Type ℓ} {B : A → Type ℓ'} (h : isSet A) (prop : (x : A) → isProp (B x))
   : isSet ((x : A) × B x)
 isSet-subtype d e p q i j =
-  (h (fst d) (fst e) (λ m → fst (p m)) (λ m → fst (q m)) i j
+  (h d.1 e.1 (λ m → (p m).1) (λ m → (q m).1) i j
    , prop-line
        (λ m →
-         PathP (λ n → B (h (fst d) (fst e) (λ o → fst (p o)) (λ o → fst (q o)) m n)) (snd d)
-           (snd e))
-       (set-line (λ n → B (fst (p n))) (isProp->isSet (prop (fst d))) (snd d) (snd e))
-       (λ m → snd (p m))
-       (λ m → snd (q m))
+         PathP (λ n → B (h d.1 e.1 (λ o → (p o).1) (λ o → (q o).1) m n)) d.2
+           e.2)
+       (set-line (λ n → B (p n).1) (isProp->isSet (prop d.1)) d.2 e.2)
+       (λ m → (p m).2)
+       (λ m → (q m).2)
        i j)
 
 isSet-retract {A : Type ℓ} {B : Type ℓ'} (f : A → B) (g : B → A) (t : (a : A) → g (f a) ≡ a)
@@ -122,23 +122,23 @@ isSet-lines = isSet-retract {A ≡ B} {A ≃ B} pathToEquiv ua ua-eta (isSet-Equ
 isGroupoid-SetType : isGroupoid (SetType : Type (ℓ + 1))
 isGroupoid-SetType x y p q r s =
   let sides
-    : Path (Path (fst x ≡ fst y) (λ n → fst (p n)) (λ n → fst (q n))) (λ m n → fst (r m n))
-        (λ m n → fst (s m n)) =
-    isSet-lines (snd y) (λ n → fst (p n)) (λ n → fst (q n)) (λ m n → fst (r m n))
-      (λ m n → fst (s m n)) in
+    : Path (Path (x.1 ≡ y.1) (λ n → (p n).1) (λ n → (q n).1)) (λ m n → (r m n).1)
+        (λ m n → (s m n).1) =
+    isSet-lines y.2 (λ n → (p n).1) (λ n → (q n).1) (λ m n → (r m n).1)
+      (λ m n → (s m n).1) in
   λ i j k →
     (sides i j k
      , prop-line
          (λ m →
-           PathP (λ n → PathP (λ o → isSet (sides m n o)) (snd x) (snd y)) (λ o → snd (p o))
-             (λ o → snd (q o)))
-         (set-line (λ n → PathP (λ o → isSet (fst (r n o))) (snd x) (snd y))
+           PathP (λ n → PathP (λ o → isSet (sides m n o)) x.2 y.2) (λ o → (p o).2)
+             (λ o → (q o).2))
+         (set-line (λ n → PathP (λ o → isSet (r n o).1) x.2 y.2)
             (isProp->isSet
-               (set-line (λ o → isSet (fst (p o))) (isProp->isSet isProp-isSet) (snd x) (snd y)))
-            (λ o → snd (p o))
-            (λ o → snd (q o)))
-         (λ n o → snd (r n o))
-         (λ n o → snd (s n o))
+               (set-line (λ o → isSet (p o).1) (isProp->isSet isProp-isSet) x.2 y.2))
+            (λ o → (p o).2)
+            (λ o → (q o).2))
+         (λ n o → (r n o).2)
+         (λ n o → (s n o).2)
          i j k)
 
 set-rec {A : Type ℓ} {B : Type ℓ'} (h : isSet B) (f : A → B) : SetTrunc A → B
@@ -162,10 +162,10 @@ set-prop (trunc x y p q i j) =
 Joined {A : Type ℓ} (a : A) : GroupoidTrunc A → (SetType : Type (ℓ + 1))
 Joined = into-groupoid isGroupoid-SetType (λ b → (SetTrunc (a ≡ b) , trunc))
 
-unwrap {A : Type ℓ} {a : A} (x : GroupoidTrunc A) (p : point a ≡ x) : fst (Joined a x)
-unwrap = transp (λ i → fst (Joined a (p i))) 0 (el refl)
+unwrap {A : Type ℓ} {a : A} (x : GroupoidTrunc A) (p : point a ≡ x) : (Joined a x).1
+unwrap = transp (λ i → (Joined a (p i)).1) 0 (el refl)
 
-rewrap {A : Type ℓ} {a : A} : (x : GroupoidTrunc A) → fst (Joined a x) → point a ≡ x
+rewrap {A : Type ℓ} {a : A} : (x : GroupoidTrunc A) → (Joined a x).1 → point a ≡ x
 rewrap =
   into-sets (λ x → isSet-pi (λ _ → isGroupoid-GroupoidTrunc (point a) x))
     (λ b → set-rec (isGroupoid-GroupoidTrunc (point a) (point b)) (ap point))

@@ -73,7 +73,7 @@ still-onward =
   ap point (λ i → transp (λ j → north {S1} ≡ merid x (i ∨ j)) i (λ j → merid x (i ∧ j)))
 
 lower-base : lower base ≡ still
-lower-base = fst (arrived (along Reached base) still (still-onward base))
+lower-base = (arrived (along Reached base) still (still-onward base)).1
 
 along-base (x : S1) : onward x (lower base) ≡ down (times x base)
 along-base = ap (onward x) lower-base ∙ (still-onward x ∙ ap down (times-base x ⁻¹))
@@ -85,7 +85,7 @@ spun =
     (λ y → forth-return (along Reached base) (down y))
     along-base
     (ap (ap (onward base) lower-base ∙ ◌) (compPath-filler (still-onward base) refl ⁻¹)
-       ∙ snd (arrived (along Reached base) still (still-onward base)))
+       ∙ (arrived (along Reached base) still (still-onward base)).2)
 
 -- a point of the Hopf fibre over x gives a way to x
 climb : (x : Susp S1) → Hopf x → Reached x

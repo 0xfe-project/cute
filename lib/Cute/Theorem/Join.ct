@@ -19,7 +19,7 @@ Seen (B : Type ℓ) (T : Type ℓ') : Type (ℓ ⊔ ℓ')
 Seen = (a : T) × (l : a ≡ a) × (B → Disc l)
 
 seen-along {B : Type ℓ} {T : Type ℓ'} {U : Type ℓ''} (h : T → U) (m : Seen B T) : Seen B U
-seen-along = (h (fst m) , (λ i → h (fst (snd m) i)) , λ y i j → h (snd (snd m) y i j))
+seen-along = (h m.1 , (λ i → h (m.2.1 i)) , λ y i j → h (m.2.2 y i j))
 
 J-refl {A : Type ℓ} {a : A} (P : (b : A) → a ≡ b → Type ℓ') (d : P a (refl {A} {a}))
   : J P d (refl {A} {a}) ≡ d
@@ -35,19 +35,19 @@ Drawn {B : Type ℓ} {T : Type ℓ'} (a : T) (v : B → T) (q : (y : B) → a �
 Drawn = (l : a ≡ a) × PathP (λ i → (y : B) → l i ≡ v y) q q
 
 lines {B : Type ℓ} {T : Type ℓ'} {a : T} {v : B → T} {q : (y : B) → a ≡ v y} (d : Drawn a v q)
-  : (x : S1) (y : B) → around (fst d) x ≡ v y
+  : (x : S1) (y : B) → around d.1 x ≡ v y
 lines base = q
-lines (loop i) = snd d i
+lines (loop i) = d.2 i
 
 drawn {B : Type ℓ} {T : Type ℓ'} {a : T} {v : B → T} {q : (y : B) → a ≡ v y} (d : Drawn a v q)
   : Join S1 B → T
-drawn (inl x) = around (fst d) x
+drawn (inl x) = around d.1 x
 drawn (inr y) = v y
-drawn (push-path s j) = lines d (fst s) (snd s) j
+drawn (push-path s j) = lines d s.1 s.2 j
 
 as-drawn {B : Type ℓ} {T : Type ℓ'} (m : Seen B T)
-  : Drawn {B} (fst m) (λ _ → fst m) (λ _ → refl)
-as-drawn = (fst (snd m) , λ i y → snd (snd m) y i)
+  : Drawn {B} m.1 (λ _ → m.1) (λ _ → refl)
+as-drawn = (m.2.1 , λ i y → m.2.2 y i)
 
 from-join {B : Type ℓ} {T : Type ℓ'} (m : Seen B T) : Join S1 B → T
 from-join = drawn (as-drawn m)
@@ -59,7 +59,7 @@ around-along (loop i) = refl
 
 lines-along {B : Type ℓ} {T : Type ℓ'} {U : Type ℓ''} (h : T → U) (m : Seen B T)
   : (x : S1) (y : B)
-    → PathP (λ k → around-along h (fst (snd m)) x k ≡ h (fst m))
+    → PathP (λ k → around-along h m.2.1 x k ≡ h m.1)
         (lines (as-drawn (seen-along h m)) x y)
         (λ j → h (lines (as-drawn m) x y j))
 lines-along base = λ y → refl
@@ -67,9 +67,9 @@ lines-along (loop i) = λ y → refl
 
 from-join-along {B : Type ℓ} {T : Type ℓ'} {U : Type ℓ''} (h : T → U) (m : Seen B T)
   : (x : Join S1 B) → from-join (seen-along h m) x ≡ h (from-join m x)
-from-join-along (inl x) = around-along h (fst (snd m)) x
+from-join-along (inl x) = around-along h m.2.1 x
 from-join-along (inr y) = refl
-from-join-along (push-path s j) = λ k → lines-along h m (fst s) (snd s) k j
+from-join-along (push-path s j) = λ k → lines-along h m s.1 s.2 k j
 
 -- a map out of the join taken apart: where the base goes and how that is joined to B, then where
 -- the loop goes and how that is joined to B
@@ -92,7 +92,7 @@ taken-apart-same {B : Type ℓ} {T : Type ℓ'} (k : Join S1 B → T)
   : (x : Join S1 B) → drawn (taken-apart k) x ≡ k x
 taken-apart-same (inl x) = around-same (λ z → k (inl z)) x
 taken-apart-same (inr y) = refl
-taken-apart-same (push-path s j) = λ n → lines-same k (fst s) (snd s) n j
+taken-apart-same (push-path s j) = λ n → lines-same k s.1 s.2 n j
 
 -- pulling B back to the base leaves what is seen by T
 Straightening {B : Type ℓ} {T : Type ℓ'} (a : T) (v : B → T) (q : Path (B → T) (λ _ → a) v)
@@ -100,19 +100,19 @@ Straightening {B : Type ℓ} {T : Type ℓ'} (a : T) (v : B → T) (q : Path (B 
 Straightening = (d : Drawn a v (λ y j → q j y)) → (m : Seen B T) × from-join m ≡ drawn d
 
 straight {B : Type ℓ} {T : Type ℓ'} {a : T} : Straightening {B} a (λ _ → a) (λ _ _ → a)
-straight d = ((a , fst d , λ y i → snd d i y) , refl)
+straight d = ((a , d.1 , λ y i → d.2 i y) , refl)
 
 join-seen {B : Type ℓ} {T : Type ℓ'} (k : Join S1 B → T) : (m : Seen B T) × from-join m ≡ k
 join-seen =
   let s =
     J (Straightening (k (inl base))) straight (λ j y → k (push-path (base , y) j))
       (taken-apart k) in
-  (fst s , snd s ∙ funExt (taken-apart-same k))
+  (s.1 , s.2 ∙ funExt (taken-apart-same k))
 
-join-seen-back {B : Type ℓ} {T : Type ℓ'} (m : Seen B T) : fst (join-seen (from-join m)) ≡ m
+join-seen-back {B : Type ℓ} {T : Type ℓ'} (m : Seen B T) : (join-seen (from-join m)).1 ≡ m
 join-seen-back =
-  ap (λ (f : Straightening {B} (fst m) (λ _ → fst m) (λ _ _ → fst m)) → fst (f (as-drawn m)))
-    (J-refl (Straightening (fst m)) straight)
+  ap (λ (f : Straightening {B} m.1 (λ _ → m.1) (λ _ _ → m.1)) → (f (as-drawn m)).1)
+    (J-refl (Straightening m.1) straight)
 
 -- out of the double suspension
 
@@ -127,7 +127,7 @@ suspended south = s
 suspended (merid x i) = h x i
 
 from-susp {B : Type ℓ} {T : Type ℓ'} (m : Seen B T) : Susp (Susp B) → T
-from-susp = suspended (meridians {B} {T} {fst m} {fst m} {fst (snd m)} {refl} (λ y j i → snd (snd m) y i j))
+from-susp = suspended (meridians {B} {T} {m.1} {m.1} {m.2.1} {refl} (λ y j i → m.2.2 y i j))
 
 meridians-same {B : Type ℓ} {T : Type ℓ'} {n s : T} (k : Susp B → n ≡ s)
   : (x : Susp B) → meridians (λ y i → k (merid y i)) x ≡ k x
@@ -144,13 +144,13 @@ suspended-same (merid x i) = λ n → meridians-same (λ z j → k (merid z j)) 
 
 meridians-along {B : Type ℓ} {T : Type ℓ'} {U : Type ℓ''} (h : T → U) (m : Seen B T)
   : (x : Susp B)
-    → Path (h (fst m) ≡ h (fst m))
-        (meridians {B} {U} {h (fst m)} {h (fst m)} {λ i → h (fst (snd m) i)} {refl}
-           (λ y j i → h (snd (snd m) y i j))
+    → Path (h m.1 ≡ h m.1)
+        (meridians {B} {U} {h m.1} {h m.1} {λ i → h (m.2.1 i)} {refl}
+           (λ y j i → h (m.2.2 y i j))
            x)
         (λ i →
           h
-            (meridians {B} {T} {fst m} {fst m} {fst (snd m)} {refl} (λ y j i → snd (snd m) y i j)
+            (meridians {B} {T} {m.1} {m.1} {m.2.1} {refl} (λ y j i → m.2.2 y i j)
                x i))
 meridians-along north = refl
 meridians-along south = refl
@@ -175,12 +175,12 @@ susp-seen =
   let s =
     J (Folding {B} (k north)) fold-here (λ i → k (merid south i)) (λ i → k (merid north i))
       (λ y j i → k (merid (merid y j) i)) in
-  (fst s , snd s ∙ funExt (suspended-same k))
+  (s.1 , s.2 ∙ funExt (suspended-same k))
 
-susp-seen-back {B : Type ℓ} {T : Type ℓ'} (m : Seen B T) : fst (susp-seen (from-susp m)) ≡ m
+susp-seen-back {B : Type ℓ} {T : Type ℓ'} (m : Seen B T) : (susp-seen (from-susp m)).1 ≡ m
 susp-seen-back =
-  ap (λ (f : Folding {B} (fst m) (fst m) refl) → fst (f (fst (snd m)) (λ y j i → snd (snd m) y i j)))
-    (J-refl (Folding {B} (fst m)) fold-here)
+  ap (λ (f : Folding {B} m.1 m.1 refl) → (f m.2.1 (λ y j i → m.2.2 y i j)).1)
+    (J-refl (Folding {B} m.1) fold-here)
 
 -- the two see each other
 
@@ -198,10 +198,10 @@ exchanged =
   let f : Join S1 B → Susp (Susp B) = from-join m in
   let g : Susp (Susp B) → Join S1 B = from-susp n in
   let there : seen-along f n ≡ m =
-    told-apart from-join (λ k → fst (join-seen k)) join-seen-back
+    told-apart from-join (λ k → (join-seen k).1) join-seen-back
       (funExt (from-join-along f n) ∙ ap (λ (k : Join S1 B → Join S1 B) x → f (k x)) q) in
   let back : seen-along g m ≡ n =
-    told-apart from-susp (λ k → fst (susp-seen k)) susp-seen-back
+    told-apart from-susp (λ k → (susp-seen k).1) susp-seen-back
       (funExt (from-susp-along g m)
          ∙ ap (λ (k : Susp (Susp B) → Susp (Susp B)) x → g (k x)) p) in
   isoToEquiv f g
@@ -213,7 +213,7 @@ circle-join {B : Type ℓ} : Join S1 B ≃ Susp (Susp B)
 circle-join =
   let there : (m : Seen B (Susp (Susp B))) × from-susp m ≡ (λ x → x) = susp-seen (λ x → x) in
   let back : (m : Seen B (Join S1 B)) × from-join m ≡ (λ x → x) = join-seen (λ x → x) in
-  exchanged (fst there) (snd there) (fst back) (snd back)
+  exchanged there.1 there.2 back.1 back.2
 
 S3 : Type 0
 S3 = Susp (Susp S1)

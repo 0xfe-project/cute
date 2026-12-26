@@ -18,15 +18,15 @@ rotLoop (loop i) =
 isPropIsContr {A : Type 0} : isProp (isContr A)
 isPropIsContr =
   λ u v j →
-    (snd u (fst v) j
+    (u.2 v.1 j
      , λ y i →
          box k of
-           i = 0 ↦ snd u (snd u (fst v) j) k
-           i = 1 ↦ snd u y k
-           j = 0 ↦ snd u (snd u y i) k
-           j = 1 ↦ snd u (snd v y i) k
+           i = 0 ↦ u.2 (u.2 v.1 j) k
+           i = 1 ↦ u.2 y k
+           j = 0 ↦ u.2 (u.2 y i) k
+           j = 1 ↦ u.2 (v.2 y i) k
            ─────────────────────────────────
-           fst u)
+           u.1)
 
 isPropIsEquiv {A B : Type 0} (f : A → B) : isProp (isEquiv f)
 isPropIsEquiv = λ p q i y → isPropIsContr (p y) (q y) i
@@ -36,8 +36,8 @@ turn =
   λ i →
     ((λ x → rotLoop x i)
      , isPropIsEquiv (λ x → rotLoop x i)
-         (transp (λ k → isEquiv (λ x → rotLoop x (i ∧ k))) (~ i) (snd (idEquiv S1)))
-         (transp (λ k → isEquiv (λ x → rotLoop x (i ∨ ~ k))) i (snd (idEquiv S1)))
+         (transp (λ k → isEquiv (λ x → rotLoop x (i ∧ k))) (~ i) (idEquiv S1).2)
+         (transp (λ k → isEquiv (λ x → rotLoop x (i ∨ ~ k))) i (idEquiv S1).2)
          i)
 
 data S2 : Type 0 where

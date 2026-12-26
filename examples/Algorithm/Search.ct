@@ -26,7 +26,7 @@ search-between (suc n) lo hi =
   else -1
 
 search (xs : Array) (key : ℤ) : ℤ
-search = search-between xs key (suc (fst xs)) 0 (pos (fst xs))
+search = search-between xs key (suc xs.1) 0 (pos xs.1)
 
 Sorted (xs : Array) : Type 0
 Sorted = (i j : ℤ) → 0 ≤ i → i ≤ j → j < Size xs → read xs i ≤ read xs j
@@ -117,8 +117,8 @@ search-between-answers (suc n) lo hi now few =
 
 search-answers (xs : Array) (key : ℤ) (sorted : Sorted xs) : Answer xs key (search xs key)
 search-answers =
-  let one-more : pos (suc (fst xs)) ≡ 1 + pos (fst xs) = refl in
-  search-between-answers xs key sorted (suc (fst xs)) 0 (Size xs)
+  let one-more : pos (suc xs.1) ≡ 1 + pos xs.1 = refl in
+  search-between-answers xs key sorted (suc xs.1) 0 (Size xs)
     (linear , linear , linear , (λ k from to → absurd (linear from to)) , λ k from to → absurd (linear from to))
     (linear one-more)
 

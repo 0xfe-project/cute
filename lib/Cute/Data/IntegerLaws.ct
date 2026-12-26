@@ -94,7 +94,7 @@ leNat-gap : (a b : ℕ) → isTrue (a ℕ.≤? b) → (k : ℕ) × a ℕ.+ k ≡
 leNat-gap zero b p = (b , refl)
 leNat-gap (suc a) zero p = absurd p
 leNat-gap (suc a) (suc b) p =
-  let rest = leNat-gap a b p in (fst rest , ap suc (snd rest))
+  let rest = leNat-gap a b p in (rest.1 , ap suc rest.2)
 
 subNat-gap : (n k : ℕ) → subNat (n ℕ.+ k) n ≡ pos k
 subNat-gap zero k = subNat-zero k
@@ -109,9 +109,9 @@ Gap = (k : ℕ) × a + pos k ≡ b
 
 le-gap : (a b : ℤ) → a ≤ b → Gap a b
 le-gap (pos a) (pos b) p =
-  let rest = leNat-gap a b p in (fst rest , ap pos (snd rest))
+  let rest = leNat-gap a b p in (rest.1 , ap pos rest.2)
 le-gap (pos a) (negsuc b) p = absurd p
 le-gap (negsuc a) (pos b) p = (suc a ℕ.+ b , subNat-gap (suc a) b)
 le-gap (negsuc a) (negsuc b) p =
   let rest = leNat-gap b a p in
-  (fst rest , ap (λ n → subNat (fst rest) (suc n)) (snd rest ⁻¹) ∙ subNat-below b (fst rest))
+  (rest.1 , ap (λ n → subNat rest.1 (suc n)) (rest.2 ⁻¹) ∙ subNat-below b rest.1)

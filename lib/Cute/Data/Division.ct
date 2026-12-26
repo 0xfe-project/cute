@@ -19,10 +19,10 @@ divided-from k m zero j c p =
 divided-from k m (suc n) zero c p =
   let q : pos (c ℕ.+ 0) ≡ pos m = ap pos p in
   let z : pos (c ℕ.+ 0) ≡ pos c = ap pos (add-zero c) in
-  let rest = divided-from (suc k) m n m 0 refl in (linear q z (fst rest) , snd rest)
+  let rest = divided-from (suc k) m n m 0 refl in (linear q z rest.1 , rest.2)
 divided-from k m (suc n) (suc j) c p =
   let rest = divided-from k m n j (suc c) (add-suc c j ⁻¹ ∙ p) in
-  (linear (fst rest) , snd rest)
+  (linear rest.1 , rest.2)
 
 Shares (m : ℕ) (a q r low high : ℤ) : Type 0
 Shares = a ≡ pos (suc m) * q + r × low ≤ r × r ≤ high
@@ -32,7 +32,7 @@ shares-pos =
   let whole = divided-from 0 m n m 0 refl in
   let turned : pos (suc m ℕ.* (n ℕ./ suc m)) ≡ pos ((n ℕ./ suc m) ℕ.* suc m) =
     ap pos (mul-comm (suc m) (n ℕ./ suc m)) in
-  (linear (fst whole) turned , star , snd whole)
+  (linear whole.1 turned , star , whole.2)
 
 shares (m : ℕ) : (a : ℤ) → Shares m a (a / pos (suc m)) (a % pos (suc m)) 0 (pos m)
 shares (pos n) = shares-pos m n
@@ -61,8 +61,8 @@ cut-neg =
   let d = suc n ℕ./ suc m in
   let r = suc n ℕ.% suc m in
   let turned : pos (suc m) * negNat d ≡ - (pos (suc m) * pos d) = times-negNat (suc m) d in
-  let sum : pos (suc n) ≡ pos (suc m) * pos d + pos r = fst whole in
-  let top : pos r ≤ pos m = snd (snd whole) in
+  let sum : pos (suc n) ≡ pos (suc m) * pos d + pos r = whole.1 in
+  let top : pos r ≤ pos m = whole.2.2 in
   let equation : - pos (suc n) ≡ pos (suc m) * negNat d + - pos r = linear turned sum in
   let bounds : - pos m ≤ - pos r × - pos r ≤ 0 = linear top in
   (equation , bounds)
@@ -72,10 +72,10 @@ cut-upward (pos n) p = shares-pos m n
 cut-upward (negsuc n) p = absurd p
 
 cut-downward (m : ℕ) : (a : ℤ) → a ≤ 0 → Cut m a (- pos m) 0
-cut-downward (pos zero) p = let whole = shares-pos m 0 in (fst whole , linear)
+cut-downward (pos zero) p = let whole = shares-pos m 0 in (whole.1 , linear)
 cut-downward (pos (suc n)) p = absurd p
 cut-downward (negsuc n) p = cut-neg m n
 
 cut (m : ℕ) : (a : ℤ) → Cut m a (- pos m) (pos m)
-cut (pos n) = let whole = shares-pos m n in (fst whole , linear (snd whole))
-cut (negsuc n) = let whole = cut-neg m n in (fst whole , linear (snd whole))
+cut (pos n) = let whole = shares-pos m n in (whole.1 , linear whole.2)
+cut (negsuc n) = let whole = cut-neg m n in (whole.1 , linear whole.2)

@@ -35,7 +35,7 @@ Filled (xs : Array) (n below : ℤ) : Type 0
 Filled = (k : ℤ) → 0 ≤ᶻ k → k <ᶻ below → isTrue (read xs k ≟ n)
 
 fills-one-more (xs : Array) (n i : ℤ) (below : Filled xs n i)
-  : Filled (fst xs , put (snd xs) (magnitude i) n) n (i ℤ.+ 1)
+  : Filled (xs.1 , put xs.2 (magnitude i) n) n (i ℤ.+ 1)
 fills-one-more k p q =
   by-cases (λ m → isTrue (m ≟ n)) (magnitude k ℕ.≟ magnitude i) (λ _ → eq-refl n)
     (λ apart →
@@ -65,8 +65,8 @@ fill-correct s (holding , _) now =
   ((linear , linear)
    , (linear , linear , λ k (low , high) → absurd (linear low high))
    , λ t (numbers , arrays) (start , upto , filled) →
-       let whole : Size (snd t 0) ≡ Size (snd s 0) = ap pos (fst (arrays 0)) in
-       let long = snd (fst holding) in
+       let whole : Size (t.2 0) ≡ Size (s.2 0) = ap pos (arrays 0).1 in
+       let long = holding.1.2 in
        ((star , linear long whole , linear long whole)
         , (λ more →
              (linear more
@@ -75,12 +75,12 @@ fill-correct s (holding , _) now =
                  , (linear start
                     , linear more
                     , λ k (low , high) →
-                        fills-one-more (snd t 0) (fst t 1) (fst t 2) (λ j a b → filled j (a , b)) k low high)
+                        fills-one-more (t.2 0) (t.1 1) (t.1 2) (λ j a b → filled j (a , b)) k low high)
                  , linear)))
         , λ stop → (star
            , linear stop upto
            , λ k (low , high) →
-               subst (λ n → isTrue (read (snd t 0) k ≟ n)) (numbers 1 star) (filled k (low , high)))))
+               subst (λ n → isTrue (read (t.2 0) k ≟ n)) (numbers 1 star) (filled k (low , high)))))
 
 fill : Verified arguments int64
 fill = (filling , fill-meaningful , fill-correct)

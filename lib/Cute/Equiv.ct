@@ -12,12 +12,12 @@ none ◌≃◌
 ◌≃◌ = (f : A → B) × isEquiv f
 
 idEquiv (A : Type ℓ) : A ≃ A
-idEquiv = ((◌) , λ y → ((y , refl) , λ z i → (snd z (~ i) , λ j → snd z (~ i ∨ j))))
+idEquiv = ((◌) , λ y → ((y , refl) , λ z i → (z.2 (~ i) , λ j → z.2 (~ i ∨ j))))
 
 ua {A B : Type ℓ} (e : A ≃ B) : A ≡ B
 ua i = Glue B [ i = 0 ↦ A , e | i = 1 ↦ B , idEquiv B ]
 
-uaBeta {A B : Type ℓ} (e : A ≃ B) (a : A) : transport (ua e) a ≡ fst e a
+uaBeta {A B : Type ℓ} (e : A ≃ B) (a : A) : transport (ua e) a ≡ e.1 a
 uaBeta i = unglue (transp (λ j → ua e (~ i ∧ j)) i a)
 
 isoFill {A : Type ℓ} {B : Type ℓ'} (f : A → B) (g : B → A) (t : (a : A) → g (f a) ≡ a) {y : B} (x : A)
@@ -60,7 +60,7 @@ isoToIsEquiv y =
                j = 1 ↦ s y
                ─────────────────────────
                f (sq i (~ j))) in
-  ((g y , s y) , λ z → joined (g y) (fst z) (s y) (snd z))
+  ((g y , s y) , λ z → joined (g y) z.1 (s y) z.2)
 
 isoToEquiv {A : Type ℓ} {B : Type ℓ'} (f : A → B) (g : B → A) (s : (b : B) → f (g b) ≡ b)
   (t : (a : A) → g (f a) ≡ a)

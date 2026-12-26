@@ -98,32 +98,32 @@ double-injective (suc a) (suc b) p =
 descent
   : (k m n : ℕ) → (d : ℕ) × m + d ≡ k → m * m ≡ n * n + n * n → m ≡ 0
 descent zero zero n small p = refl
-descent zero (suc m) n small p = absurd (true-is-not-false (ap leading (snd small) ⁻¹))
+descent zero (suc m) n small p = absurd (true-is-not-false (ap leading small.2 ⁻¹))
 descent (suc k) m n small p =
   let m-half : (a : ℕ) × m ≡ a + a =
     half-of-even m (odd-square m ⁻¹ ∙ ap odd p ∙ odd-double (n * n)) in
-  let a : ℕ = fst m-half in
+  let a : ℕ = m-half.1 in
   let n-square : n * n ≡ a * a + a * a =
     double-injective (n * n) (a * a + a * a)
-      (p ⁻¹ ∙ ap (λ x → x * x) (snd m-half) ∙ square-of-double a) in
+      (p ⁻¹ ∙ ap (λ x → x * x) m-half.2 ∙ square-of-double a) in
   let n-half : (b : ℕ) × n ≡ b + b =
     half-of-even n (odd-square n ⁻¹ ∙ ap odd n-square ∙ odd-double (a * a)) in
-  let b : ℕ = fst n-half in
+  let b : ℕ = n-half.1 in
   let a-square : a * a ≡ b * b + b * b =
     double-injective (a * a) (b * b + b * b)
-      (n-square ⁻¹ ∙ ap (λ x → x * x) (snd n-half) ∙ square-of-double b) in
+      (n-square ⁻¹ ∙ ap (λ x → x * x) n-half.2 ∙ square-of-double b) in
   let smaller : (a : ℕ) → (d : ℕ) × (a + a) + d ≡ suc k → (d : ℕ) × a + d ≡ k =
     λ a s → match a of
       zero → (k , refl)
       suc a' →
-        (a' + fst s
-         , ap suc (add-assoc a' a' (fst s) ⁻¹)
-             ∙ ap (◌ + fst s) (add-suc a' a' ⁻¹)
-             ∙ ap pred (snd s)) in
+        (a' + s.1
+         , ap suc (add-assoc a' a' s.1 ⁻¹)
+             ∙ ap (◌ + s.1) (add-suc a' a' ⁻¹)
+             ∙ ap pred s.2) in
   let a-is-zero : a ≡ 0 =
     descent k a b
-      (smaller a (fst small , ap (◌ + fst small) (snd m-half) ⁻¹ ∙ snd small)) a-square in
-  snd m-half ∙ ap (λ x → x + x) a-is-zero
+      (smaller a (small.1 , ap (◌ + small.1) m-half.2 ⁻¹ ∙ small.2)) a-square in
+  m-half.2 ∙ ap (λ x → x + x) a-is-zero
 
 -- no fraction m / n squares to two
 root-two-is-irrational (m n : ℕ) (p : m * m ≡ 2 * (suc n * suc n)) : Empty

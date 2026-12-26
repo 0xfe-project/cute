@@ -61,16 +61,16 @@ Weights : Type 0
 Weights = ℕ × List ℕ
 
 total (env : List ℤ) (s : Weights) : ℤ
-total = pos (fst s) + weigh (snd s) env
+total = pos s.1 + weigh s.2 env
 
 joined (s t : Weights) : Weights
-joined = (fst s ℕ.+ fst t , merge (snd s) (snd t))
+joined = (s.1 ℕ.+ t.1 , merge s.2 t.2)
 
 total-joined (env : List ℤ) (s t : Weights)
   : total env s + total env t ≡ total env (joined s t)
 total-joined =
-  plus-swap (pos (fst s)) (weigh (snd s) env) (pos (fst t)) (weigh (snd t) env)
-    ∙ ap (pos (fst s ℕ.+ fst t) + ◌) (weigh-merge (snd s) (snd t) env)
+  plus-swap (pos s.1) (weigh s.2 env) (pos t.1) (weigh t.2 env)
+    ∙ ap (pos (s.1 ℕ.+ t.1) + ◌) (weigh-merge s.2 t.2 env)
 
 stretch (n : ℕ) : List ℕ → List ℕ
 stretch nil = nil
@@ -86,18 +86,18 @@ weigh-stretch (c ∷ cs) (v ∷ env) =
     ∙ many-plus n (many c v) (weigh cs env) ⁻¹
 
 stretched (n : ℕ) (s : Weights) : Weights
-stretched = (n ℕ.* fst s , stretch n (snd s))
+stretched = (n ℕ.* s.1 , stretch n s.2)
 
 total-stretched (env : List ℤ) (n : ℕ) (s : Weights)
   : total env (stretched n s) ≡ many n (total env s)
 total-stretched =
-  ap (◌ + weigh (stretch n (snd s)) env) (many-pos n (fst s) ⁻¹)
-    ∙ ap (many n (pos (fst s)) + ◌) (weigh-stretch n (snd s) env)
-    ∙ many-plus n (pos (fst s)) (weigh (snd s) env) ⁻¹
+  ap (◌ + weigh (stretch n s.2) env) (many-pos n s.1 ⁻¹)
+    ∙ ap (many n (pos s.1) + ◌) (weigh-stretch n s.2 env)
+    ∙ many-plus n (pos s.1) (weigh s.2 env) ⁻¹
 
 scaling : ℤ → Weights × Weights → Weights × Weights
-scaling (pos n) p = (stretched n (fst p) , stretched n (snd p))
-scaling (negsuc n) p = (stretched (suc n) (snd p) , stretched (suc n) (fst p))
+scaling (pos n) p = (stretched n p.1 , stretched n p.2)
+scaling (negsuc n) p = (stretched (suc n) p.2 , stretched (suc n) p.1)
 
 signed : ℤ → Weights × Weights
 signed (pos n) = ((n , nil) , 0 , nil)
@@ -107,13 +107,13 @@ parts : Linear → Weights × Weights
 parts (atom k) = ((0 , only k) , 0 , nil)
 parts (constant n) = signed n
 parts (sum a b) =
-  (joined (fst (parts a)) (fst (parts b)) , joined (snd (parts a)) (snd (parts b)))
-parts (opposite a) = (snd (parts a) , fst (parts a))
+  (joined (parts a).1 (parts b).1 , joined (parts a).2 (parts b).2)
+parts (opposite a) = ((parts a).2 , (parts a).1)
 parts (scaled c a) = scaling c (parts a)
 parts (scaled-by a c) = scaling c (parts a)
 
 signed-balance (env : List ℤ)
-  : (n : ℤ) → n + total env (snd (signed n)) ≡ total env (fst (signed n))
+  : (n : ℤ) → n + total env (signed n).2 ≡ total env (signed n).1
 signed-balance (pos n) = refl
 signed-balance (negsuc n) = ap (subNat ◌ n) (add-zero n) ∙ subNat-self n
 
@@ -136,38 +136,38 @@ balance-stretched =
     ∙ total-stretched env n larger ⁻¹
 
 balance-scaling (env : List ℤ) (m : ℤ) (p : Weights × Weights)
-  (q : m + total env (snd p) ≡ total env (fst p))
+  (q : m + total env p.2 ≡ total env p.1)
   : (c : ℤ)
-    → c * m + total env (snd (scaling c p)) ≡ total env (fst (scaling c p))
+    → c * m + total env (scaling c p).2 ≡ total env (scaling c p).1
 balance-scaling (pos n) =
-  ap (◌ + total env (stretched n (snd p))) (times-pos n m)
-    ∙ balance-stretched env m (fst p) (snd p) q n
+  ap (◌ + total env (stretched n p.2)) (times-pos n m)
+    ∙ balance-stretched env m p.1 p.2 q n
 balance-scaling (negsuc n) =
-  ap (◌ + total env (stretched (suc n) (fst p))) (times-negsuc n m)
-    ∙ balance-opposite (many (suc n) m) (total env (stretched (suc n) (fst p)))
-        (total env (stretched (suc n) (snd p)))
-        (balance-stretched env m (fst p) (snd p) q (suc n))
+  ap (◌ + total env (stretched (suc n) p.1)) (times-negsuc n m)
+    ∙ balance-opposite (many (suc n) m) (total env (stretched (suc n) p.1))
+        (total env (stretched (suc n) p.2))
+        (balance-stretched env m p.1 p.2 q (suc n))
 
 balance (env : List ℤ)
-  : (e : Linear) → mean env e + total env (snd (parts e)) ≡ total env (fst (parts e))
+  : (e : Linear) → mean env e + total env (parts e).2 ≡ total env (parts e).1
 balance (atom k) =
   plus-zero (lookup env k) ∙ weigh-only k env ⁻¹ ∙ zero-plus (weigh (only k) env) ⁻¹
 balance (constant n) = signed-balance env n
 balance (sum a b) =
   ap (mean env a + mean env b + ◌)
-    (total-joined env (snd (parts a)) (snd (parts b)) ⁻¹)
-    ∙ plus-swap (mean env a) (mean env b) (total env (snd (parts a)))
-        (total env (snd (parts b)))
-    ∙ ap (◌ + (mean env b + total env (snd (parts b))))
+    (total-joined env (parts a).2 (parts b).2 ⁻¹)
+    ∙ plus-swap (mean env a) (mean env b) (total env (parts a).2)
+        (total env (parts b).2)
+    ∙ ap (◌ + (mean env b + total env (parts b).2))
         (balance env a)
-    ∙ ap (total env (fst (parts a)) + ◌) (balance env b)
-    ∙ total-joined env (fst (parts a)) (fst (parts b))
+    ∙ ap (total env (parts a).1 + ◌) (balance env b)
+    ∙ total-joined env (parts a).1 (parts b).1
 balance (opposite a) =
-  balance-opposite (mean env a) (total env (fst (parts a))) (total env (snd (parts a)))
+  balance-opposite (mean env a) (total env (parts a).1) (total env (parts a).2)
     (balance env a)
 balance (scaled c a) = balance-scaling env (mean env a) (parts a) (balance env a) c
 balance (scaled-by a c) =
-  ap (◌ + total env (snd (scaling c (parts a))))
+  ap (◌ + total env (scaling c (parts a)).2)
     (times-comm (mean env a) c)
     ∙ balance-scaling env (mean env a) (parts a) (balance env a) c
 
@@ -176,10 +176,10 @@ Fact = Linear × Linear
 
 All (env : List ℤ) : List Fact → Type 0
 All nil = Unit
-All (f ∷ fs) = mean env (fst f) ≤ mean env (snd f) × All env fs
+All (f ∷ fs) = mean env f.1 ≤ mean env f.2 × All env fs
 
 both-facts (f g : Fact) : Fact
-both-facts = (sum (fst f) (fst g) , sum (snd f) (snd g))
+both-facts = (sum f.1 g.1 , sum f.2 g.2)
 
 times-fact : ℕ → Fact → Fact
 times-fact zero f = (constant 0 , constant 0)
@@ -191,15 +191,15 @@ combined (w ∷ ws) nil = (constant 0 , constant 0)
 combined (w ∷ ws) (f ∷ fs) = both-facts (times-fact w f) (combined ws fs)
 
 Gapped (env : List ℤ) (f : Fact) : Type 0
-Gapped = Gap (mean env (fst f)) (mean env (snd f))
+Gapped = Gap (mean env f.1) (mean env f.2)
 
 gap-both (env : List ℤ) (f g : Fact) (p : Gapped env f) (q : Gapped env g)
   : Gapped env (both-facts f g)
 gap-both =
-  (fst p ℕ.+ fst q
-   , plus-swap (mean env (fst f)) (mean env (fst g)) (pos (fst p)) (pos (fst q))
-       ∙ ap (◌ + (mean env (fst g) + pos (fst q))) (snd p)
-       ∙ ap (mean env (snd f) + ◌) (snd q))
+  (p.1 ℕ.+ q.1
+   , plus-swap (mean env f.1) (mean env g.1) (pos p.1) (pos q.1)
+       ∙ ap (◌ + (mean env g.1 + pos q.1)) p.2
+       ∙ ap (mean env f.2 + ◌) q.2)
 
 gap-times (env : List ℤ) (f : Fact) (p : Gapped env f)
   : (n : ℕ) → Gapped env (times-fact n f)
@@ -212,8 +212,8 @@ gap-combined nil fs all = (0 , refl)
 gap-combined (w ∷ ws) nil all = (0 , refl)
 gap-combined (w ∷ ws) (f ∷ fs) all =
   gap-both env (times-fact w f) (combined ws fs)
-    (gap-times env f (le-gap (mean env (fst f)) (mean env (snd f)) (fst all)) w)
-    (gap-combined env ws fs (snd all))
+    (gap-times env f (le-gap (mean env f.1) (mean env f.2) all.1) w)
+    (gap-combined env ws fs all.2)
 
 weightless : List ℕ → Bool
 weightless nil = true
@@ -248,39 +248,39 @@ weigh-alike (c ∷ cs) (d ∷ ds) (v ∷ env) p =
         (weigh-alike cs ds env (and-right p))
 
 larger-side (f : Fact) : Weights
-larger-side = joined (fst (parts (fst f))) (snd (parts (snd f)))
+larger-side = joined (parts f.1).1 (parts f.2).2
 
 smaller-side (f : Fact) : Weights
-smaller-side = joined (fst (parts (snd f))) (snd (parts (fst f)))
+smaller-side = joined (parts f.2).1 (parts f.1).2
 
 impossible (f : Fact) : Bool
 impossible =
-  alike (snd (larger-side f)) (snd (smaller-side f))
-  ∧ suc (fst (smaller-side f)) ℕ.≤? fst (larger-side f)
+  alike (larger-side f).2 (smaller-side f).2
+  ∧ suc (smaller-side f).1 ℕ.≤? (larger-side f).1
 
 no-larger : (l k : ℕ) → ¬ isTrue (suc (l ℕ.+ k) ℕ.≤? l)
 no-larger zero k p = p
 no-larger (suc l) k p = no-larger l k p
 
 gap-sides (env : List ℤ) (f : Fact) (g : Gapped env f)
-  : total env (larger-side f) + pos (fst g) ≡ total env (smaller-side f)
+  : total env (larger-side f) + pos g.1 ≡ total env (smaller-side f)
 gap-sides =
-  let a = mean env (fst f) in
-  let b = mean env (snd f) in
-  let na = total env (snd (parts (fst f))) in
-  let nb = total env (snd (parts (snd f))) in
-  let k = pos (fst g) in
+  let a = mean env f.1 in
+  let b = mean env f.2 in
+  let na = total env (parts f.1).2 in
+  let nb = total env (parts f.2).2 in
+  let k = pos g.1 in
   ap (◌ + k)
-    (total-joined env (fst (parts (fst f))) (snd (parts (snd f))) ⁻¹)
-    ∙ ap (◌ + nb + k) (balance env (fst f) ⁻¹)
+    (total-joined env (parts f.1).1 (parts f.2).2 ⁻¹)
+    ∙ ap (◌ + nb + k) (balance env f.1 ⁻¹)
     ∙ plus-assoc (a + na) nb k
     ∙ ap (a + na + ◌) (plus-comm nb k)
     ∙ plus-swap a na k nb
-    ∙ ap (◌ + (na + nb)) (snd g)
+    ∙ ap (◌ + (na + nb)) g.2
     ∙ ap (b + ◌) (plus-comm na nb)
     ∙ plus-assoc b nb na ⁻¹
-    ∙ ap (◌ + na) (balance env (snd f))
-    ∙ total-joined env (fst (parts (snd f))) (snd (parts (fst f)))
+    ∙ ap (◌ + na) (balance env f.2)
+    ∙ total-joined env (parts f.2).1 (parts f.1).2
 
 natural-part : ℤ → ℕ
 natural-part (pos n) = n
@@ -288,18 +288,18 @@ natural-part (negsuc n) = 0
 
 refuted (env : List ℤ) (f : Fact) (no : isTrue (impossible f)) : ¬ Gapped env f
 refuted g =
-  let l = fst (larger-side f) in
-  let s = fst (smaller-side f) in
-  let w = weigh (snd (smaller-side f)) env in
-  let same = weigh-alike (snd (larger-side f)) (snd (smaller-side f)) env (and-left no) in
-  let sums : pos (l ℕ.+ fst g) + w ≡ pos s + w =
-    plus-assoc (pos l) (pos (fst g)) w
-      ∙ ap (pos l + ◌) (plus-comm (pos (fst g)) w)
-      ∙ plus-assoc (pos l) w (pos (fst g)) ⁻¹
-      ∙ ap (pos l + ◌ + pos (fst g)) (same ⁻¹)
+  let l = (larger-side f).1 in
+  let s = (smaller-side f).1 in
+  let w = weigh (smaller-side f).2 env in
+  let same = weigh-alike (larger-side f).2 (smaller-side f).2 env (and-left no) in
+  let sums : pos (l ℕ.+ g.1) + w ≡ pos s + w =
+    plus-assoc (pos l) (pos g.1) w
+      ∙ ap (pos l + ◌) (plus-comm (pos g.1) w)
+      ∙ plus-assoc (pos l) w (pos g.1) ⁻¹
+      ∙ ap (pos l + ◌ + pos g.1) (same ⁻¹)
       ∙ gap-sides env f g in
-  let equal-sides = ap natural-part (plus-cancel (pos (l ℕ.+ fst g)) (pos s) w sums) in
-  no-larger l (fst g)
+  let equal-sides = ap natural-part (plus-cancel (pos (l ℕ.+ g.1)) (pos s) w sums) in
+  no-larger l g.1
     (subst (λ x → isTrue (suc x ℕ.≤? l)) (equal-sides ⁻¹) (and-right no))
 
 linear-absurd (env : List ℤ) (fs : List Fact) (ws : List ℕ)

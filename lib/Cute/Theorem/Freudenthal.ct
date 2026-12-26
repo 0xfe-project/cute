@@ -41,7 +41,7 @@ landed k = transp (λ j → l (k ∨ j)) k (p k)
 
 along-glue {X Y Z : Type ℓ} (l : Y ≡ Z) (e : X ≃ Y) (x : X)
   : transp (λ i → Glue (l i) [ i = 0 ↦ X , e | i = 1 ↦ Z , idEquiv Z ]) 0 x
-    ≡ transport l (fst e x)
+    ≡ transport l (e.1 x)
 along-glue k =
   let glued : X ≡ Z = λ i → Glue (l i) [ i = 0 ↦ X , e | i = 1 ↦ Z , idEquiv Z ] in
   transp (λ j → l (~ k ∨ j)) (~ k) (unglue (transp (λ j → glued (~ k ∧ j)) k x))
@@ -67,24 +67,23 @@ exchange {A : Type ℓ} (n : ℕ) (c : Connected (suc n) A) (a₀ : A) (p : nort
   : Near n a₀ p → Near n a p
 exchange =
   truncation-elim (height n) {λ _ → Near n a p} (λ _ → level-Truncation (height n))
-    (λ x → fst (axes n c a₀ p) a (fst x) (snd x))
+    (λ x → (axes n c a₀ p).1 a x.1 x.2)
 
 exchange-self {A : Type ℓ} (n : ℕ) (c : Connected (suc n) A) (a₀ : A) (p : north {A} ≡ north)
   : (t : Near n a₀ p) → exchange n c a₀ p a₀ t ≡ t
 exchange-self =
   truncation-elim (height n) {λ t → exchange n c a₀ p a₀ t ≡ t}
     (λ t → level-path (height n) (exchange n c a₀ p a₀ t) t)
-    (λ x i → snd (snd (axes n c a₀ p)) (fst x) i (snd x))
+    (λ x i → (axes n c a₀ p).2.2 x.1 i x.2)
 
 exchange-is-equivalence {A : Type ℓ} (n : ℕ) (c : Connected (suc n) A) (a₀ : A)
   (p : north {A} ≡ north)
   : (a : A) → isEquiv (exchange n c a₀ p a)
 exchange-is-equivalence =
-  fst
-    (extend (suc n) c {λ a → isEquiv (exchange n c a₀ p a)}
+  (extend (suc n) c {λ a → isEquiv (exchange n c a₀ p a)}
        (λ a → prop-level (isProp-isEquiv (exchange n c a₀ p a)) n)
        a₀
-       (subst isEquiv (funExt (exchange-self n c a₀ p) ⁻¹) (snd (idEquiv (Near n a₀ p)))))
+       (subst isEquiv (funExt (exchange-self n c a₀ p) ⁻¹) (idEquiv (Near n a₀ p)).2)).1
 
 Midway {A : Type ℓ} (n : ℕ) (a : A)
   : PathP (λ i → north {A} ≡ merid a i → Type ℓ) (Near n a)
@@ -110,7 +109,7 @@ coded = J {Susp A} {north} (Code n c a₀) (inside (a₀ , undone a₀)) p
 exchange-start {A : Type ℓ} (n : ℕ) (c : Connected (suc n) A) (a₀ a : A)
   : exchange n c a₀ refl a (inside (a₀ , undone a₀)) ≡ inside (a , undone a)
 exchange-start =
-  (λ i → fst (snd (axes n c a₀ refl)) a i (undone a₀))
+  (λ i → (axes n c a₀ refl).2.1 a i (undone a₀))
     ∙ λ i → inside (a , back-and-there (undone a) (undone a₀) i)
 
 undone-meridian {A : Type ℓ} (n : ℕ) (a : A)

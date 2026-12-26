@@ -18,7 +18,9 @@ Parameters left of the colon are in scope in the clauses, which do not
 repeat them. A recursive call still gives them.
 
 - `(x : A) × B` is a Σ type, `(a , b , c)` a tuple, nested to the right,
-  `(e : A)` an annotation and `?name` a hole. `_` means "infer this".
+  and `p.1` and `p.2` are its two parts. So `p.2.1` is the middle of
+  three.
+- `(e : A)` is an annotation and `?name` a hole. `_` means "infer this".
 - A numeral is of the type wanted where it stands: `0` in ℕ or ℤ, `-1`
   in ℤ, and `# 3` in a type with a constructor `#◌`. `∧` and `∨` join
   dimensions, and truths where a truth is wanted.

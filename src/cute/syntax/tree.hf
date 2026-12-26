@@ -9,6 +9,7 @@ module cute.syntax.tree
   , cutAt
   , piecesAt
   , blockOf
+  , projectionsOf
   , trees
   )
 
@@ -28,6 +29,7 @@ data Tree
 data Token
   = Word Place String
   | Quotation Place String
+  | Projection String
   | Open Place Bracket
   | Close Place Bracket
 
@@ -97,6 +99,16 @@ isDashes w = String.startsWith "--" w && String.replace "-" "" w == ""
 width : String -> Int
 width = String.foldBytes (\n b -> if b >= 128 && b < 192 then n else n + 1) 0
 
+projectionsOf : String -> (String, List String)
+projectionsOf w =
+  let ending : Maybe String = List.head (List.keepIf (\p -> String.endsWith p w) [".1", ".2"]) in
+  case ending of
+  Nothing -> (w, [])
+  Just p -> let (base, inner) = projectionsOf (String.trimSuffix p w) in (base, inner ++ [p])
+
+closesAt : Int -> String -> Bool
+closesAt i s = i > 0 && String.byteAt (i - 1) s == 41
+
 tokens : String -> Int -> Place -> List Token -> Result (List Token)
 tokens s i p done = case String.byteAt i s of
   (-1) -> pure (List.reverse done)
@@ -125,7 +137,15 @@ tokens s i p done = case String.byteAt i s of
     else let end = wordEnd s i in
          let w = String.slice i end s in
          if isDashes w then tokens s (lineEnd s end) p done
-         else tokens s end (past (width w)) (Word p w :: done)
+         else let (base, projections) = projectionsOf w in
+              if base == "" && not (closesAt i s)
+              then refuse "line \(p.row): \(w) follows at once what it is taken of, as in p\(w)"
+              else let taken : List Token = if base == "" then done else Word p base :: done in
+                   tokens
+                     s
+                     end
+                     (past (width w))
+                     (List.foldl (\found x -> Projection x :: found) taken projections)
   where
   past : Int -> Place
   past n = { row = p.row, column = p.column + n, first = False }
@@ -143,6 +163,9 @@ build [] _ (p :: _) = refuse "line \(p.place.row): a bracket never closed"
 build (t :: ts) top stack = case t of
   Word p w -> placed (Leaf p w)
   Quotation p w -> placed (Quoted p w)
+  Projection w -> case stack of
+    p :: rest -> build ts top ({ p | items = taking w p.items } :: rest)
+    [] -> build ts (taking w top) []
   Open p b -> build ts top ({ place = p, bracket = b, items = [] } :: stack)
   Close at b -> case stack of
     [] -> refuse "line \(at.row): a bracket never opened"
@@ -150,6 +173,10 @@ build (t :: ts) top stack = case t of
       if p.bracket == b then onto rest (closed p)
       else refuse "line \(at.row): a bracket closed by another"
   where
+  taking : String -> List Tree -> List Tree
+  taking w items = case items of
+    x :: before -> Group (placeOf x) Round [Leaf (placeOf x) w, x] :: before
+    [] -> []
   onto : List Pending -> Tree -> Result (List Tree)
   onto open x = case open of
     [] -> build ts (x :: top) []

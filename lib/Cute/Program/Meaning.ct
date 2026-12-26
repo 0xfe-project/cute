@@ -14,10 +14,10 @@ Array : Type 0
 Array = ℕ × (ℕ → ℤ)
 
 read (xs : Array) (i : ℤ) : ℤ
-read = snd xs (magnitude i)
+read = xs.2 (magnitude i)
 
 Size (xs : Array) : ℤ
-Size = pos (fst xs)
+Size = pos xs.1
 
 Inside (xs : Array) (i : ℤ) : Type 0
 Inside = 0 ≤ᶻ i × i <ᶻ Size xs
@@ -34,15 +34,15 @@ State : Type 0
 State = (ℕ → ℤ) × (ℕ → Array)
 
 value {t : Scalar} (s : State) : Term Here t → ℤ
-value (variable x) = fst s x
+value (variable x) = s.1 x
 value (# n) = n
 value (a + b) = value s a ℤ.+ value s b
 value (a - b) = value s a ℤ.- value s b
 value (a * b) = value s a ℤ.* value s b
 value (a / b) = ℤ.quot (value s a) (value s b)
 value (a % b) = ℤ.rem (value s a) (value s b)
-value (size◌ u xs) = Size (snd s xs)
-value (◌!◌ u xs i) = read (snd s xs) (value s i)
+value (size◌ u xs) = Size (s.2 xs)
+value (◌!◌ u xs i) = read (s.2 xs) (value s i)
 
 test (s : State) : Test Here → Bool
 test (◌<◌ t a b) = value s a <? value s b
@@ -65,7 +65,7 @@ Readable (a * b) = Readable s a × Readable s b
 Readable (a / b) = Readable s a × Readable s b × Divides (value s b)
 Readable (a % b) = Readable s a × Readable s b × Divides (value s b)
 Readable (size◌ u xs) = Unit
-Readable (◌!◌ u xs i) = Readable s i × Inside (snd s xs) (value s i)
+Readable (◌!◌ u xs i) = Readable s i × Inside (s.2 xs) (value s i)
 
 -- and besides, each result fits its type; C has a remainder only where the quotient fits
 Defined {t : Scalar} (s : State) : Term Here t → Type 0
@@ -78,8 +78,8 @@ Defined (a / b) =
   Defined s a × Defined s b × Divides (value s b) × Fits t (ℤ.quot (value s a) (value s b))
 Defined (a % b) =
   Defined s a × Defined s b × Divides (value s b) × Fits t (ℤ.quot (value s a) (value s b))
-Defined (size◌ u xs) = Fits t (Size (snd s xs))
-Defined (◌!◌ u xs i) = Defined s i × Inside (snd s xs) (value s i)
+Defined (size◌ u xs) = Fits t (Size (s.2 xs))
+Defined (◌!◌ u xs i) = Defined s i × Inside (s.2 xs) (value s i)
 
 Testable (s : State) : Test Here → Type 0
 Testable (◌<◌ t a b) = Defined s a × Defined s b
@@ -128,8 +128,8 @@ defined (a / b) =
   defined s a ∧ defined s b ∧ not (value s b ≟ 0) ∧ fits t (ℤ.quot (value s a) (value s b))
 defined (a % b) =
   defined s a ∧ defined s b ∧ not (value s b ≟ 0) ∧ fits t (ℤ.quot (value s a) (value s b))
-defined (size◌ u xs) = fits t (Size (snd s xs))
-defined (◌!◌ u xs i) = defined s i ∧ inside (snd s xs) (value s i)
+defined (size◌ u xs) = fits t (Size (s.2 xs))
+defined (◌!◌ u xs i) = defined s i ∧ inside (s.2 xs) (value s i)
 
 testable (s : State) : Test Here → Bool
 testable (◌<◌ t a b) = defined s a ∧ defined s b
@@ -143,12 +143,12 @@ put {A : Type 0} (f : ℕ → A) (x : ℕ) (a : A) (y : ℕ) : A
 put = if y ℕ.≟ x then a else f y
 
 keep (s : State) (x : ℕ) (n : ℤ) : State
-keep = (put (fst s) x n , snd s)
+keep = (put s.1 x n , s.2)
 
 store (s : State) (xs : ℕ) (i n : ℤ) : State
 store =
-  let (long , cells) = snd s xs in
-  (fst s , put (snd s) xs (long , put cells (magnitude i) n))
+  let (long , cells) = s.2 xs in
+  (s.1 , put s.2 xs (long , put cells (magnitude i) n))
 
 data Outcome : Type 0 where
   finished : (s : State) → Outcome
@@ -167,7 +167,7 @@ checked = if b then o else fault
 assign {t : Scalar} (s : State) (n : ℤ) : Term Here t → Outcome
 assign (variable x) = finished (keep s x n)
 assign (◌!◌ u xs i) =
-  checked (defined s i ∧ inside (snd s xs) (value s i)) (finished (store s xs (value s i) n))
+  checked (defined s i ∧ inside (s.2 xs) (value s i)) (finished (store s xs (value s i) n))
 assign _ = fault
 
 -- looks at the test at most as often as the first number says

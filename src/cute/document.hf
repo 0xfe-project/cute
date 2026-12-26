@@ -259,13 +259,21 @@ piecesIn text = go 0 True []
   end i =
     if i >= String.length text || isBoundary (String.byteAt i text) then i
     else end (i + 1)
+  parted : Int -> List String -> List Piece -> List Piece
+  parted at projections done = case projections of
+    [] -> done
+    p :: rest -> parted (at + String.length p) rest ({ at = at, word = p, opens = False } :: done)
   go : Int -> Bool -> List Piece -> List Piece
   go i first done =
     if i >= String.length text then List.reverse done
     else if String.byteAt i text == 10 then go (i + 1) True done
     else if String.byteAt i text <= 32 then go (i + 1) first done
     else let j = max (i + 1) (end i) in
-         go j False ({ at = i, word = String.slice i j text, opens = first } :: done)
+         let (base, projections) = projectionsOf (String.slice i j text) in
+         let started : List Piece =
+           if base == "" then done else { at = i, word = base, opens = first } :: done
+         in
+         go j False (parted (i + String.length base) projections started)
 
 columnAt : String -> Int -> Int
 columnAt text at =
@@ -438,8 +446,8 @@ builtins =
   , ("◌", "f ◌ b", "the function that takes x to f x b")
   , ("+", "ℓ + 1", "the level above ℓ")
   , ("λ", "λ x → b", "the function that takes x to b")
-  , ("fst", "fst p", "the first part of a pair")
-  , ("snd", "snd p", "the second part of a pair")
+  , (".1", "p.1", "the first part of a pair")
+  , (".2", "p.2", "the second part of a pair")
   , ("transp", "transp A r a", "a carried along the line of types A, staying as it is where r is 1")
   , ("hcomp", "box k of\n  i = 0 ↦ q k\n  i = 1 ↦ r k\n  ───────────\n  p i", "the lid of a box")
   , ("Glue", "Glue A [ … ]", "A with other types glued on along equivalences")
@@ -451,6 +459,9 @@ saidOf word =
     (List.mapMaybe
        (\(x, shape, meaning) -> if x == word then Just "\(shape) : \(meaning)" else Nothing)
        builtins)
+
+titleOf : String -> String
+titleOf word = if String.startsWith "." word then "◌" ^ word else word
 
 builtinsNamed : String
 builtinsNamed = "Built-in"
@@ -598,7 +609,7 @@ builtinsPage =
     else ""
   section : (String, String, String) -> String
   section (word, shape, meaning) =
-    "## `\(word)` {.primitive}\n\n```cute\n\(shape)\n```\n\n\(meaning)\n\n\(more word)\(guided word)"
+    "## `\(titleOf word)` {.primitive}\n\n```cute\n\(shape)\n```\n\n\(meaning)\n\n\(more word)\(guided word)"
 
 type Known =
   { around : OrdMap.OrdMap Int (List (String, String)), locals : OrdMap.OrdMap Int Meaning }
@@ -855,7 +866,7 @@ rendered r block known from to =
       else if OrdMap.member p.word r.visible then linked r False p.word scope
       else case saidOf p.word of
         Just says ->
-          "<a class=\"ct-ref ct-built\(coloured p.word)\" data-key=\"\(escaped p.word)\" data-sig=\"\(escaped says)\"\(scope) href=\"\(pathFrom r.source.name builtinsNamed)#\(escaped p.word)\">\(escaped p.word)</a>"
+          "<a class=\"ct-ref ct-built\(coloured p.word)\" data-key=\"\(escaped p.word)\" data-sig=\"\(escaped says)\"\(scope) href=\"\(pathFrom r.source.name builtinsNamed)#\(escaped (titleOf p.word))\">\(escaped p.word)</a>"
         Nothing -> linked r False p.word scope
   go : OrdMap.OrdMap Int String
      -> OrdMap.OrdMap Int String

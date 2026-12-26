@@ -46,7 +46,7 @@ translate-is-equivalence : (a : S2) → isEquiv (translate a)
 translate-is-equivalence =
   sphere-into-sets {λ a → isEquiv (translate a)}
     (λ a → isProp->isSet (isProp-isEquiv (translate a)))
-    (snd (idEquiv K2))
+    (idEquiv K2).2
 
 Code : Susp S2 → Type 0
 Code north = K2
@@ -72,13 +72,13 @@ Fibres2 =
     (λ x → (GroupoidTrunc (Hopf2 x) , isGroupoid-GroupoidTrunc))
 
 down-two : (dot pole ≡ dot pole) → GroupoidTrunc S1
-down-two p = transp (λ i → fst (Fibres2 (p i))) 0 (point base)
+down-two p = transp (λ i → (Fibres2 (p i)).1) 0 (point base)
 
 Fibres1 : GroupoidTrunc S1 → SetType
 Fibres1 = into-groupoid isGroupoid-SetType (λ x → (SetTrunc (helix x) , trunc))
 
 down-three : (point base ≡ point base) → SetTrunc ℤ
-down-three p = transp (λ i → fst (Fibres1 (p i))) 0 (el 0)
+down-three p = transp (λ i → (Fibres1 (p i)).1) 0 (el 0)
 
 around : S1 → pole ≡ pole
 around base = refl

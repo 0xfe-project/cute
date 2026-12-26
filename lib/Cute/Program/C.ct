@@ -204,9 +204,9 @@ definition (requires p ensures q do c) =
 to-header {ks : List Kind} {r : Scalar} (name : Text) (names : List Text) (m : Verified ks r) : Text
 to-header =
   "#pragma once\n#include <stdint.h>\n\n"
-  ++ contract name (named names 0) ks (applied ks 0 (fst m Here))
+  ++ contract name (named names 0) ks (applied ks 0 (m.1 Here))
 
 to-source {ks : List Kind} {r : Scalar} (name : Text) (names : List Text) (m : Verified ks r) : Text
 to-source =
   "#include \"" ++ name ++ ".h\"\n\n"
-  ++ definition name (named names 0) ks (applied ks 0 (fst m Here))
+  ++ definition name (named names 0) ks (applied ks 0 (m.1 Here))
