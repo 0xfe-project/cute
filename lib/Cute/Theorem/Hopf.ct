@@ -78,6 +78,13 @@ glued-is-join : Glued Hopf ≡ Join S1 S1
 glued-is-join i =
   Pushout {ua shearing i} {S1} {S1} (λ s → fst (unglue s)) (λ s → snd (unglue s))
 
--- the total space of the Hopf fibration is the join of two circles
+-- The total space of the Hopf fibration is the join of two circles, which is $S^3$:
+--
+-- ```tikzcd
+-- S^1 \arrow[r, hook] & S^1 * S^1 \arrow[d, two heads] \\
+--                     & S^2
+-- ```
+--
+-- It is `flattening` followed by `glued-is-join`.
 hopf-total : ((x : Susp S1) × Hopf x) ≡ Join S1 S1
 hopf-total = ◌∙◌ (flattening Hopf ⁻¹) glued-is-join

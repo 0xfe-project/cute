@@ -11,6 +11,7 @@ module cute.elab.expression
 
 import cute.elab.clauses
 import cute.elab.linear
+import cute.elab.boxes
 import cute.elab.monad
 import cute.elab.readback
 import cute.elab.scope
@@ -972,7 +973,9 @@ mutual
     t <- check s u ty
     base <- evaluate s t
     pieces <- sidesUnder s (side s x ty base) (sidePairs sides)
-    pure (HComp x a pieces t)
+    let whole : Term = HComp x a pieces t
+    sketched s whole
+    pure whole
 
   filling : Scope
           -> String

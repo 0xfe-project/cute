@@ -1,11 +1,13 @@
 module cute.document (Page, documented)
 
+import cute.drawing
 import cute.elab.monad as Elab
 import cute.project
 import cute.syntax.fixity
 import cute.syntax.namespace
 import cute.syntax.presyntax
 import cute.syntax.tree
+import rune as Rune
 import std.ordmap as OrdMap
 import string as String
 
@@ -26,6 +28,7 @@ type Reader =
   , sources : List Source
   , visible : OrdMap.OrdMap String String
   , signatures : OrdMap.OrdMap String String
+  , drawings : List Elab.Drawing
   , around : OrdMap.OrdMap (Int, Int) (List (String, String))
   , documented : List String
   }
@@ -75,10 +78,10 @@ isBlank : String -> Bool
 isBlank l = String.trim l == ""
 
 isRemark : String -> Bool
-isRemark l = String.startsWith "-- " (String.trimStart l)
+isRemark l = String.trim l == "--" || String.startsWith "-- " (String.trimStart l)
 
 remark : String -> String
-remark l = String.trimPrefix "-- " (String.trim l)
+remark l = if String.trim l == "--" then "" else String.trimPrefix "-- " (String.trim l)
 
 blockAt : List String -> Int -> List String
 blockAt ls row = case List.drop (row - 1) ls of
@@ -411,29 +414,62 @@ localsIn r block = go [] [] [] (piecesIn text) []
       Just m -> go shared locals outer ps ((p.at, m) :: done)
       Nothing -> go shared locals outer ps done
 
-builtins : List (String, String)
+builtins : List (String, String, String)
 builtins =
-  [ ("Type", "Type ℓ : the universe of types at level ℓ")
-  , ("→", "(x : A) → B : functions, whose result may depend on x")
-  , ("×", "(x : A) × B : pairs, whose second part may depend on x")
-  , ("≡", "a ≡ b : the paths from a to b")
-  , ("Path", "Path A a b : the paths from a to b in A")
-  , ("PathP", "PathP A a b : the paths from a in A 0 to b in A 1, over the line A")
-  , ("𝕀", "𝕀 : the interval, from 0 to 1")
-  , ("∧", "i ∧ j : the lesser of two places on the interval")
-  , ("∨", "i ∨ j : the greater of two places on the interval")
-  , ("~", "~ i : the place opposite to i on the interval")
-  , ("⊔", "ℓ ⊔ ℓ' : the higher of two levels")
-  , ("↦", "i = 0 ↦ a : it is a where i is 0")
-  , ("◌", "f ◌ b : the function that takes x to f x b")
-  , ("+", "ℓ + 1 : the level above ℓ")
-  , ("λ", "λ x → b : the function that takes x to b")
-  , ("fst", "fst p : the first part of a pair")
-  , ("snd", "snd p : the second part of a pair")
-  , ("transp", "transp A r a : a carried along the line of types A, staying as it is where r is 1")
-  , ("hcomp", "hcomp : the lid of a box")
-  , ("Glue", "Glue A [ … ] : A with other types glued on along equivalences")
+  [ ("Type", "Type ℓ", "the universe of types at level ℓ")
+  , ("→", "(x : A) → B", "functions, whose result may depend on x")
+  , ("×", "(x : A) × B", "pairs, whose second part may depend on x")
+  , ("≡", "a ≡ b", "the paths from a to b")
+  , ("Path", "Path A a b", "the paths from a to b in A")
+  , ("PathP", "PathP A a b", "the paths from a in A 0 to b in A 1, over the line A")
+  , ("𝕀", "𝕀", "the interval, from 0 to 1")
+  , ("∧", "i ∧ j", "the lesser of two places on the interval")
+  , ("∨", "i ∨ j", "the greater of two places on the interval")
+  , ("~", "~ i", "the place opposite to i on the interval")
+  , ("⊔", "ℓ ⊔ ℓ'", "the higher of two levels")
+  , ("↦", "i = 0 ↦ a", "it is a where i is 0")
+  , ("◌", "f ◌ b", "the function that takes x to f x b")
+  , ("+", "ℓ + 1", "the level above ℓ")
+  , ("λ", "λ x → b", "the function that takes x to b")
+  , ("fst", "fst p", "the first part of a pair")
+  , ("snd", "snd p", "the second part of a pair")
+  , ("transp", "transp A r a", "a carried along the line of types A, staying as it is where r is 1")
+  , ("hcomp", "hcomp", "the lid of a box")
+  , ("Glue", "Glue A [ … ]", "A with other types glued on along equivalences")
   ]
+
+saidOf : String -> Maybe String
+saidOf word =
+  List.head
+    (List.mapMaybe
+       (\(x, shape, meaning) -> if x == word then Just "\(shape) : \(meaning)" else Nothing)
+       builtins)
+
+builtinsNamed : String
+builtinsNamed = "Built-in"
+
+builtinsPage : Page
+builtinsPage =
+  { path = pathOf builtinsNamed
+  , contents =
+      "---\ntitle: Built in\n---\n\nWhat no module defines: the kernel and the syntax have these from the start.\n\n"
+      ^ String.join "\n" (List.map section builtins)
+  }
+  where
+  more : String -> String
+  more word = case word of
+    "transp" ->
+      "$\\mathsf{transp} : (A : \\mathbb{I} \\to \\mathsf{Type}\\ \\ell)\\ (r : \\mathbb{I}) \\to A\\,0 \\to A\\,1$. Where $r = 1$ the line `A` must stand still, and `transp A r a` is `a`.\n\n"
+    "hcomp" ->
+      "Walls that stand on a floor, and what closes them above. It is written as a [box](../reference/syntax.md#boxes), and drawn below every definition that has one.\n\n"
+    "Glue" ->
+      "The type is `A`, and on each face it is a type equivalent to `A`, joined to it by that equivalence. Univalence is made of it.\n\n"
+    "PathP" ->
+      "A path whose ends are of different types, joined by the line `A`. Where `A` stands still it is `Path`.\n\n"
+    _ -> ""
+  section : (String, String, String) -> String
+  section (word, shape, meaning) =
+    "## `\(word)` {.primitive}\n\n```cute\n\(shape)\n```\n\n\(meaning)\n\n\(more word)"
 
 type Known =
   { around : OrdMap.OrdMap Int (List (String, String)), locals : OrdMap.OrdMap Int Meaning }
@@ -503,6 +539,76 @@ knownIn r block =
 toldScope : List (String, String) -> String
 toldScope names = String.join "\n" (List.map (\(x, a) -> "\(x) : \(a)") names)
 
+data Joint = Group_ | Result_ | Arrow_
+
+type Chunk = { from : Int, width : Int, joint : Joint }
+
+widest : Int
+widest = 64
+
+gapsOf : String -> OrdMap.OrdMap Int String
+gapsOf signed =
+  if fits then OrdMap.fromList joined
+  else OrdMap.fromList
+      (joined
+       ++ placed (Rune.count (String.trim (String.slice 0 (startOf chunks) signed))) chunks)
+  where
+  pieces : List Piece
+  pieces = List.takeWhile (\p -> p.word /= "where") (piecesIn signed)
+  endOf : Piece -> Int
+  endOf p = p.at + String.length p.word
+  extent : Int
+  extent = maybe 0 endOf (List.last pieces)
+  flat : Int -> Int -> String
+  flat from to = String.join " " (String.words (String.slice from to signed))
+  fits : Bool
+  fits = Rune.count (flat 0 extent) <= widest
+  gaps : List Int
+  gaps = List.map endOf pieces
+  broken : Int -> Bool
+  broken at =
+    at < extent
+    && String.contains
+      "\n"
+      (String.slice
+         at
+         (maybe at (\(p : Piece) -> p.at) (List.head (List.dropWhile (\p -> p.at < at) pieces)))
+         signed)
+  joined : List (Int, String)
+  joined = List.map (\at -> (at, " ")) (List.keepIf broken gaps)
+  joints : Int -> Bool -> Int -> List Piece -> List (Int, Joint)
+  joints _ _ _ [] = []
+  joints depth result before (p :: ps) =
+    let next : Int =
+      if isOpening p.word then depth + 1 else if isClosing p.word then depth - 1 else depth
+    in
+    let rest = joints next (result || (depth == 0 && p.word == ":")) (endOf p) ps in
+    if depth > 0 || p.at == 0 then rest
+    else if not result && p.word == ":" then (before, Result_) :: rest
+    else if not result && isOpening p.word then (before, Group_) :: rest
+    else if result && p.word == "→" then (before, Arrow_) :: rest
+    else rest
+  measured : List (Int, Joint) -> List Chunk
+  measured [] = []
+  measured ((at, j) :: rest) =
+    let to = maybe extent fst (List.head rest) in
+    { from = at, width = Rune.count (flat at to), joint = j } :: measured rest
+  chunks : List Chunk
+  chunks = measured (joints 0 False 0 pieces)
+  startOf : List Chunk -> Int
+  startOf cs = maybe extent (\(c : Chunk) -> c.from) (List.head cs)
+  placed : Int -> List Chunk -> List (Int, String)
+  placed _ [] = []
+  placed column (c :: cs) =
+    let on = column + 1 + c.width in
+    let over = on > widest in
+    let step : (String, Int) = case c.joint of
+      Result_ -> ("\n  ", 2 + c.width)
+      Group_ -> if over then ("\n  ", 2 + c.width) else (" ", on)
+      Arrow_ -> if over then ("\n    ", 4 + c.width) else (" ", on)
+    in
+    (c.from, fst step) :: placed (snd step) cs
+
 rendered : Reader -> Block -> Known -> Int -> Int -> String
 rendered r block known from to =
   let told =
@@ -523,8 +629,9 @@ rendered r block known from to =
     if List.null scopes then ""
     else " data-contexts=\"\(escaped (String.join "\n\n" scopes))\""
   in
+  let gaps = gapsOf (String.slice 0 (if from == 0 then to else 0) block.text) in
   let pieces = List.keepIf (\p -> p.at >= from && p.at < to) (piecesIn block.text) in
-  "<pre class=\"cute-code\"\(contexts)>\(String.join "" (go places from (-1) pieces []))</pre>"
+  "<pre class=\"cute-code\"\(contexts)>\(String.join "" (go gaps places from (-1) pieces []))</pre>"
   where
   meant : Piece -> String -> String -> Meaning -> String
   meant p scope kind m =
@@ -546,27 +653,52 @@ rendered r block known from to =
           "ct-ref ct-level"
           { key = "\(block.place):\(p.word)", says = "\(p.word) : Level" }
       else if OrdMap.member p.word r.visible then linked r False p.word scope
-      else case List.lookup p.word builtins of
-        Just says -> meant p scope "ct-ref ct-built\(coloured p.word)" { key = p.word, says = says }
+      else case saidOf p.word of
+        Just says ->
+          "<a class=\"ct-ref ct-built\(coloured p.word)\" data-key=\"\(escaped p.word)\" data-sig=\"\(escaped says)\"\(scope) href=\"\(pathFrom r.source.name builtinsNamed)#\(escaped p.word)\">\(escaped p.word)</a>"
         Nothing -> linked r False p.word scope
-  go : OrdMap.OrdMap Int Int -> Int -> Int -> List Piece -> List String -> List String
-  go _ i _ [] done = List.reverse (escaped (String.slice i to block.text) :: done)
-  go places i heading (p :: ps) done =
+  go : OrdMap.OrdMap Int String
+     -> OrdMap.OrdMap Int Int
+     -> Int
+     -> Int
+     -> List Piece
+     -> List String
+     -> List String
+  go _ _ i _ [] done = List.reverse (escaped (String.slice i to block.text) :: done)
+  go gaps places i heading (p :: ps) done =
     let leads = p.opens || heading == p.at || p.at == 0 in
     let defines = leads && List.elem p.word block.own in
     let after = p.at + String.length p.word in
     let following : Int = if defines then maybe -1 (\(q : Piece) -> q.at) (List.head ps) else -1 in
     let scope : String = maybe "" (\n -> " data-context=\"\(n)\"") (OrdMap.lookup p.at places) in
     go
+      gaps
       places
       after
       following
       ps
-      (shown p scope defines :: escaped (String.slice i p.at block.text) :: done)
+      (shown p scope defines
+       :: fromMaybe (escaped (String.slice i p.at block.text)) (OrdMap.lookup i gaps)
+       :: done)
 
-paragraph : List String -> String
-paragraph [] = ""
-paragraph ls = "<p>\(escaped (String.join " " ls))</p>\n\n"
+paragraph : Reader -> List String -> String
+paragraph _ [] = ""
+paragraph r ls = String.join "\n" (told False ls) ^ "\n\n"
+  where
+  called : String -> String
+  called word =
+    if OrdMap.member word r.visible
+    then "<code class=\"cute-code\">\(linked r False word "")</code>"
+    else "`\(word)`"
+  quoted : List String -> List String
+  quoted parts = case parts of
+    before :: word :: after :: rest -> before :: called word :: quoted (after :: rest)
+    _ -> [String.join "`" parts]
+  told : Bool -> List String -> List String
+  told _ [] = []
+  told fenced (l :: rest) =
+    if String.startsWith "```" (String.trim l) then l :: told (not fenced) rest
+    else (if fenced then l else String.join "" (quoted (String.split "`" l))) :: told fenced rest
 
 pageOf : Reader -> Page
 pageOf r =
@@ -575,7 +707,7 @@ pageOf r =
   { path = pathOf r.source.name
   , contents =
       "---\ntitle: \(r.source.name)\n---\n\n"
-      ^ paragraph (remarksOpening ls entries)
+      ^ paragraph r (remarksOpening ls entries)
       ^ imports
       ^ String.join "\n" (List.map (section ls) entries)
   }
@@ -609,6 +741,13 @@ pageOf r =
   imports =
     named (\(i : Importing) -> not i.public) "Imports"
     ^ named (\(i : Importing) -> i.public) "Hands on all of"
+  distinct : List Elab.Drawing -> List Elab.Drawing
+  distinct ds = case ds of
+    [] -> []
+    d :: rest ->
+      d
+      :: distinct
+        (List.dropIf (\(o : Elab.Drawing) -> drawnBox escaped "" o == drawnBox escaped "" d) rest)
   section : List String -> Entry -> String
   section ls e =
     let signed = String.join "\n" (blockAt ls e.row) in
@@ -630,15 +769,31 @@ pageOf r =
       if List.null clauses then ""
       else rendered r block known (cut + 1) (String.length text) ^ "\n\n"
     in
+    let rows = String.occurrences "\n" text in
+    let within =
+      List.keepIf
+        (\(d : Elab.Drawing) -> d.place.row >= e.row && d.place.row <= e.row + rows)
+        r.drawings
+    in
+    let pictures =
+      List.map (\(n, d) -> drawnBox escaped "box-\(e.row)-\(n)" d) (List.indexed (distinct within))
+    in
+    let boxes : String =
+      if List.null pictures then ""
+      else "<div class=\"cute-boxes\">\(String.join "" pictures)</div>\n\n"
+    in
     "## `\(e.name)` {.\(e.kind)}\n\n"
-    ^ paragraph (remarksAbove ls e.row)
+    ^ paragraph r (remarksAbove ls e.row)
     ^ "<details class=\"cute-definition\">\n<summary>\n\n\(rendered r block known 0 cut)\n\n</summary>\n\n"
+    ^ "<div class=\"cute-body\">\n\n"
     ^ body
-    ^ "[Source](\(r.source.path)#L\(e.row))\n\n</details>\n"
+    ^ boxes
+    ^ "[Source](\(r.source.path)#L\(e.row))\n\n</div>\n</details>\n"
 
 documented : List String -> List Source -> Report -> List Page
 documented paths sources report =
-  List.map
+  builtinsPage
+  :: List.map
     (\s -> pageOf (readerFor s))
     (List.keepIf (\(s : Source) -> List.elem s.path paths) sources)
   where
@@ -669,6 +824,7 @@ documented paths sources report =
     , sources = sources
     , visible = visibleIn sources (spacesIn s ++ [""]) state
     , signatures = signatures
+    , drawings = List.reverse state.drawings
     , around =
         OrdMap.fromList
           (List.map

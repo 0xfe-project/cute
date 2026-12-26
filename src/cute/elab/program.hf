@@ -10,6 +10,7 @@ module cute.elab.program
 
 import cute.elab.course
 import cute.elab.expression
+import cute.elab.boxes
 import cute.elab.monad
 import cute.elab.print
 import cute.elab.readback
@@ -63,6 +64,8 @@ start =
   , watching = False
   , occurrences = []
   , sightings = []
+  , frameworks = []
+  , drawings = []
   , holes = []
   , failures = []
   , owners = (OrdMap.empty : OrdMap.OrdMap String (List String))
@@ -135,6 +138,7 @@ solved t = do
              "\(printValue s c.ctx c.left)\n  is not known to be\n  \(printValue s c.ctx c.right)")
       [] -> do
         sighted
+        drawn
         pure done
 
 forgetting : Elab Unit
@@ -153,6 +157,7 @@ forgetting =
        , reached = []
        , holes = []
        , occurrences = []
+       , frameworks = []
        })
 
 bindingLevels : {a : Type} -> Elab a -> Elab (a, Int)

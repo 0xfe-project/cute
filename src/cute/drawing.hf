@@ -1,0 +1,130 @@
+module cute.drawing (drawnBox)
+
+import cute.elab.monad
+import rune as Rune
+import string as String
+
+type Point = { x : Int, y : Int }
+
+type Vertex = { name : String, at : Point, half : Int }
+
+drawnBox : (String -> String) -> String -> Drawing -> String
+drawnBox escaped tip d =
+  "<figure class=\"cute-box\"><svg viewBox=\"0 0 \(width) \(height)\" width=\"\(width)\" role=\"img\" aria-label=\"\(escaped described)\">"
+  ^ "<defs><marker id=\"\(tip)\" viewBox=\"0 0 8 8\" refX=\"7\" refY=\"4\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto\"><path d=\"M1 1 7 4 1 7\"/></marker></defs>"
+  ^ String.join "" (List.mapMaybe line edges)
+  ^ String.join "" (List.map corner vertices)
+  ^ "</svg><figcaption>\(escaped described)</figcaption></figure>"
+  where
+  solid : Bool
+  solid = List.length d.across == 2
+  width : Int
+  width = if solid then 620 else 520
+  height : Int
+  height = if solid then 300 else 210
+  described : String
+  described =
+    String.join
+      ", "
+      (List.zipWith
+         (\x way -> "\(x) \(way)")
+         (d.across ++ [d.along])
+         (if solid then ["→", "↗", "↑"] else ["→", "↑"]))
+  bits : List String
+  bits =
+    if solid then ["000", "010", "001", "011", "100", "110", "101", "111"]
+    else ["00", "01", "10", "11"]
+  bit : Int -> String -> Int
+  bit n name = if String.slice n (n + 1) name == "1" then 1 else 0
+  placed : String -> Point
+  placed name =
+    if solid
+    then { x = 110 + 250 * bit 1 name + 140 * bit 2 name
+         , y = 265 - 150 * bit 0 name - 75 * bit 2 name
+         }
+    else { x = 160 + 200 * bit 1 name, y = 170 - 130 * bit 0 name }
+  cellAt : String -> Maybe Cell
+  cellAt name = List.head (List.keepIf (\(c : Cell) -> c.name == name) d.cells)
+  valueAt : String -> Maybe String
+  valueAt name = maybeMap (\(c : Cell) -> c.shown) (cellAt name)
+  composite : String -> Bool
+  composite v = String.contains "hcomp" v || String.contains "box" v
+  offsetOf : Int -> String -> Int
+  offsetOf n v =
+    let step : (Int, Int) -> Int -> Rune -> (Int, Int) = \(seen, at) i _ ->
+        (seen + 1, if seen == n then i else at)
+    in
+    snd (Rune.foldl step (0, String.length v) v)
+  short : Int -> String -> String
+  short most v =
+    if composite v then "∙"
+    else if Rune.count v <= most then v
+    else String.slice 0 (offsetOf (most - 1) v) v ^ "…"
+  vertices : List Vertex
+  vertices =
+    List.map
+      (\name ->
+         { name = name
+         , at = placed name
+         , half = 4 * Rune.count (short 13 (fromMaybe "" (valueAt name))) + 6
+         })
+      bits
+  text : String -> Point -> String -> Int -> String -> String
+  text kind p anchor most v =
+    "<text class=\"\(kind)\" x=\"\(p.x)\" y=\"\(p.y)\" text-anchor=\"\(anchor)\">\(escaped (short most v))<title>\(escaped v)</title></text>"
+  corner : Vertex -> String
+  corner v =
+    text "cute-corner" { x = v.at.x, y = v.at.y + 4 } "middle" 13 (fromMaybe "" (valueAt v.name))
+  between : String -> String -> Maybe String
+  between a b =
+    let count = String.length a in
+    let differing = List.keepIf (\n -> bit n a /= bit n b) (List.range 0 count) in
+    case differing of
+    [n] ->
+      if bit n a == 0 then Just (String.slice 0 n a ^ "*" ^ String.slice (n + 1) count a)
+      else Nothing
+    _ -> Nothing
+  edges : List (String, Vertex, Vertex)
+  edges =
+    List.concatMap
+      (\a -> List.mapMaybe (\b -> maybeMap (\n -> (n, a, b)) (between a.name b.name)) vertices)
+      vertices
+  size : Int -> Int
+  size n = if n < 0 then -n else n
+  away : Int -> Int -> Int -> (Int, Int)
+  away half dx dy =
+    let across : Int = if dx == 0 then 1000 else half * 1000 / size dx in
+    let up : Int = if dy == 0 then 1000 else 13000 / size dy in
+    let share : Int = if across < up then across else up in
+    (dx * share / 1000, dy * share / 1000)
+  line : (String, Vertex, Vertex) -> Maybe String
+  line (name, a, b) = case cellAt name of
+    Nothing -> Nothing
+    Just c ->
+      let v = c.shown in
+      let dx = b.at.x - a.at.x in
+      let dy = b.at.y - a.at.y in
+      let (ax, ay) = away a.half dx dy in
+      let (bx, by_) = away b.half dx dy in
+      let moved : Int -> Int -> String = \ox oy ->
+          "M\(a.at.x + ax + ox) \(a.at.y + ay + oy)L\(b.at.x - bx + ox) \(b.at.y - by_ + oy)"
+      in
+      let path = moved 0 0 in
+      let sx : Int = if dy == 0 then 0 else if dx == 0 then 2 else 1 in
+      let sy : Int = if dx == 0 then 0 else 2 in
+      let kind : String = if String.startsWith "1" name then " cute-lid" else "" in
+      let drawn : String =
+        if c.still
+        then "<path d=\"\(moved (-sx) (-sy))\(moved sx sy)\"/>"
+        else "<path class=\"cute-edge\(kind)\" d=\"\(path)\" marker-end=\"url(#\(tip))\"><title>\(escaped v)</title></path>"
+      in
+      let mx = (a.at.x + b.at.x) / 2 in
+      let my = (a.at.y + b.at.y) / 2 in
+      let label : String =
+        if solid || c.still || composite v then ""
+        else if dx == 0
+        then if mx < 200 then text "cute-label" { x = mx - 10, y = my + 4 } "end" 18 v
+          else text "cute-label" { x = mx + 10, y = my + 4 } "start" 18 v
+        else text "cute-label" { x = mx, y = if my > 100 then my + 20 else my - 10 } "middle" 18 v
+      in
+      Just (drawn ^ label)

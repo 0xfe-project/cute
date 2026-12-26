@@ -164,6 +164,20 @@ entryShown s (x, held_) = case held_.entry of
     shown <- display s a
     pure (x, shown)
 
+relabelled : Scope -> Elab Unit
+relabelled s = modify (\st -> { st | labels = List.foldr named st.labels s.names })
+  where
+  levelAt : Int -> Maybe Int
+  levelAt i = case List.drop i s.kinds of
+    Bound :: older -> Just (List.length (List.keepIf (\k -> k == Bound) older))
+    _ -> Nothing
+  named : (String, Held) -> OrdMap.OrdMap Int String -> OrdMap.OrdMap Int String
+  named (x, h) labels = case here s h of
+    Var i ->
+      if String.contains " " x then labels
+      else maybe labels (\l -> OrdMap.insert l x labels) (levelAt i)
+    _ -> labels
+
 noticed : Scope -> Elab Unit
 noticed s =
   modify
@@ -186,6 +200,7 @@ sighted = do
   written = List.dropIf (\(x, _) -> String.contains " " x)
   sighting : Occurrence -> Elab Sighting
   sighting o = do
+    relabelled o.scope
     around <- traverse (entryShown o.scope) (List.reverse (written (innermost o.scope.names)))
     pure { place = o.place, around = around }
 

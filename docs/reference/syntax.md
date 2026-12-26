@@ -155,3 +155,33 @@ joined i <= box
 A wall is a path up from the floor; `box j` names the way up instead.
 Another line stacks another box, whose floor is the lid below. In an
 expression it is `box j of`.
+
+## Remarks
+
+`--` begins a remark, to the end of its line. The remarks right above a
+definition are its description on the API pages, and are Markdown:
+
+- `$…$` is mathematics in TeX, and `$$…$$` on lines of their own is a
+  formula by itself.
+- A name in backquotes links to its definition.
+- A block of `tikzcd` is a commutative diagram, and one of `tikz` any
+  other drawing, such as a string diagram. Either may begin with options
+  in brackets.
+
+````cute
+-- The square of $p$ and $q$ commutes, see `ap`:
+--
+-- ```tikzcd
+-- a \arrow[r, "p"] \arrow[d, "q"'] & b \arrow[d, "r"] \\
+-- c \arrow[r, "s"']                & d
+-- ```
+````
+
+```tikzcd
+a \arrow[r, "p"] \arrow[d, "q"'] & b \arrow[d, "r"] \\
+c \arrow[r, "s"']                & d
+```
+
+Boxes need no drawing by hand: each one with walls in one or two
+directions is drawn below its definition, its corners computed. A double
+line is an edge that stands still, and a dashed one is of the lid.

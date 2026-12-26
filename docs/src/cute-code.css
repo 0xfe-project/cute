@@ -1,5 +1,6 @@
 :root {
   --ct-bg: #262015;
+  --ct-veil: rgb(38 32 21 / 84%);
   --ct-border: #443a24;
   --ct-text: #fbf3df;
   --ct-kw: #ffb35c;
@@ -13,6 +14,7 @@
 
 :root[data-theme="light"] {
   --ct-bg: #fffbee;
+  --ct-veil: rgb(255 252 243 / 68%);
   --ct-border: #f0dfaa;
   --ct-text: #1d1a12;
   --ct-kw: #a84300;
@@ -88,6 +90,14 @@
   color: inherit;
 }
 
+.cute-code a.ct-level {
+  color: var(--ct-kw);
+}
+
+.cute-code a.ct-sym {
+  color: var(--ct-sym);
+}
+
 .cute-code a.ct-con,
 .cute-code a.ct-kw {
   color: var(--ct-con);
@@ -142,8 +152,7 @@
 }
 
 .sl-markdown-content details.cute-definition > summary {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 2.75rem;
+  display: block;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -154,25 +163,10 @@
 .sl-markdown-content details.cute-definition > summary::marker,
 .sl-markdown-content
   details.cute-definition
-  > summary::-webkit-details-marker {
+  > summary::-webkit-details-marker,
+.sl-markdown-content details.cute-definition > summary::after {
   display: none;
   content: none;
-}
-
-.sl-markdown-content .cute-definition > summary::after {
-  content: "";
-  justify-self: center;
-  width: 0.45rem;
-  height: 0.45rem;
-  margin-top: 1.2rem;
-  border: solid var(--ct-cmt);
-  border-width: 0 1.5px 1.5px 0;
-  transform: rotate(45deg);
-  transition: transform 0.15s;
-}
-
-.sl-markdown-content .cute-definition[open] > summary::after {
-  transform: rotate(225deg);
 }
 
 .sl-markdown-content details.cute-definition:not([open]):hover {
@@ -185,22 +179,40 @@
   border: 0;
 }
 
-.sl-markdown-content
-  .cute-definition[open]
-  > summary:has(+ pre)
-  > pre.cute-code {
+.cute-body {
+  margin: 0;
+  padding: 0.75rem 0 0.5rem;
+  background:
+    linear-gradient(var(--ct-veil), var(--ct-veil)), var(--mango);
+  border-top: 1px solid var(--ct-border);
+  border-radius: 0 0 0.375rem 0.375rem;
+}
+
+.sl-markdown-content .cute-body > * + * {
+  margin-top: 0;
+}
+
+.sl-markdown-content .cute-body > pre.cute-code {
+  padding-top: 0;
   padding-bottom: 0;
 }
 
-.sl-markdown-content .cute-definition > summary + pre.cute-code {
-  padding-top: 0;
+.sl-markdown-content .cute-body > p {
+  margin: 0;
+  padding: 0 1rem;
+  font-size: var(--sl-text-xs);
+  text-align: right;
 }
 
-.sl-markdown-content .cute-definition > p {
-  margin: 0;
-  padding: 0.4rem 1rem;
-  font-size: var(--sl-text-sm);
-  border-top: 1px solid var(--ct-border);
+.sl-markdown-content .cute-body > p a {
+  color: var(--ct-text);
+  text-decoration: none;
+  opacity: 0.7;
+}
+
+.sl-markdown-content .cute-body > p a:hover {
+  text-decoration: underline;
+  opacity: 1;
 }
 
 .sl-markdown-content details.cute-modules {
@@ -313,4 +325,67 @@
 .ct-name.ct-operator {
   font-size: 1.25rem;
   line-height: 1.3;
+}
+
+.cute-boxes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin: 0;
+  padding: 0.5rem 1rem 1rem;
+  overflow-x: auto;
+}
+
+.sl-markdown-content .cute-box {
+  max-width: 100%;
+  margin: 0;
+}
+
+.cute-box svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.cute-box text {
+  font-family: var(--sl-font-mono);
+  font-size: 13px;
+  fill: var(--ct-text);
+}
+
+.cute-box .cute-label {
+  fill: var(--ct-kw);
+}
+
+.cute-box path {
+  fill: none;
+  stroke: var(--ct-text);
+  stroke-width: 1.3;
+}
+
+.cute-box path.cute-edge.cute-lid {
+  stroke-dasharray: 5 4;
+}
+
+.cute-box figcaption {
+  font-family: var(--sl-font-mono);
+  font-size: var(--sl-text-xs);
+  text-align: center;
+  color: var(--ct-cmt);
+}
+
+.cute-diagram {
+  display: flex;
+  justify-content: center;
+  overflow-x: auto;
+}
+
+.cute-diagram svg {
+  flex: none;
+  zoom: 1.5;
+  fill: currentColor;
+}
+
+.katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
 }
