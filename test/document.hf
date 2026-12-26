@@ -1,0 +1,27 @@
+module test.document
+
+import check
+import co
+import cute.document
+import cute.project
+import std.path as Path
+import std.process
+import string as String
+
+documenting : Test
+documenting = integration "documenting" $ do
+  root <- getEnv "HEFF_TEST_ROOT"
+  setWorkingDir (Path.parse (fromMaybe "." root))
+  let paths : List String =
+    ["lib/Cute/Raise.ct", "lib/Cute/Data/Nat.ct", "lib/Cute/HITs/Torus.ct", "lib/Cute/Verify.ct"]
+  loaded <- load paths
+  case loaded of
+    Left why -> failure why
+    Right sources ->
+      golden
+        "pages.txt"
+        (String.join
+           "\n"
+           (List.map
+              (\(p : Page) -> "==== \(p.path)\n\(p.contents)")
+              (documented paths sources (elaborate sources))))

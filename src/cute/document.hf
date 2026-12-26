@@ -1,0 +1,296 @@
+module cute.document (Page, documented)
+
+import cute.elab.monad as Elab
+import cute.project
+import cute.syntax.fixity
+import cute.syntax.namespace
+import cute.syntax.presyntax
+import cute.syntax.tree
+import std.ordmap as OrdMap
+import string as String
+
+type Page = { path : String, contents : String }
+
+type Entry =
+  { name : String
+  , kind : String
+  , row : Int
+  , members : List String
+  }
+
+type Reader =
+  { source : Source
+  , sources : List Source
+  , visible : OrdMap.OrdMap String String
+  , signatures : OrdMap.OrdMap String String
+  , documented : List String
+  }
+
+entriesIn : String -> List Located -> List Entry
+entriesIn space =
+  List.concatMap (\(l : Located) -> case l.statement of
+    Define _ x _ _ _ -> [entry l x "definition" []]
+    Assume x _ -> [entry l x "postulate" []]
+    Inductively x _ _ cs -> [entry l x "data" (List.map (\(c : ConstructorSyntax) -> c.name) cs)]
+    Namespace name ls ->
+      entriesIn
+        (qualified space name)
+        (List.map (\(p, s) -> ({ position = p, statement = s } : Located)) ls)
+    _ -> [])
+  where
+  entry : Located -> String -> String -> List String -> Entry
+  entry l x kind members =
+    { name = qualified space x, kind = kind, row = l.position.row, members = members }
+
+indentOf : String -> Int
+indentOf l = String.length l - String.length (String.trimStart l)
+
+isBlank : String -> Bool
+isBlank l = String.trim l == ""
+
+isRemark : String -> Bool
+isRemark l = String.startsWith "-- " (String.trimStart l)
+
+remark : String -> String
+remark l = String.trimPrefix "-- " (String.trim l)
+
+blockAt : List String -> Int -> List String
+blockAt ls row = case List.drop (row - 1) ls of
+  [] -> []
+  first :: after ->
+    let margin = indentOf first in
+    let inside = List.takeWhile (\l -> isBlank l || indentOf l > margin) after in
+    let kept = List.reverse (List.dropWhile isBlank (List.reverse inside)) in
+    List.map (\l -> String.slice margin (String.length l) l) (first :: kept)
+
+remarksAbove : List String -> Int -> List String
+remarksAbove ls row =
+  List.map
+    remark
+    (List.reverse
+       (List.takeWhile isRemark (List.reverse (List.take (row - 1) ls))))
+
+remarksOpening : List String -> List Entry -> List String
+remarksOpening ls entries =
+  let opening = List.takeWhile isRemark ls in
+  let below = List.length opening + 1 in
+  if List.any (\(e : Entry) -> e.row == below) entries then []
+  else List.map remark opening
+
+escaped : String -> String
+escaped s =
+  String.replace
+    "\""
+    "&quot;"
+    (String.replace
+       ">"
+       "&gt;"
+       (String.replace "<" "&lt;" (String.replace "&" "&amp;" s)))
+
+ownerOf : List Source -> String -> Maybe (Source, String)
+ownerOf sources global =
+  List.last
+    (List.sortOn
+       ownLength
+       (List.mapMaybe
+          (\(s : Source) ->
+             if String.startsWith (s.name ^ ".") global
+             then Just (s, String.trimPrefix (s.name ^ ".") global)
+             else Nothing)
+          sources))
+  where
+  ownLength : (Source, String) -> Int
+  ownLength (s, _) = String.length s.name
+
+pathOf : String -> String
+pathOf name = String.replace "." "/" name ^ ".md"
+
+pathFrom : String -> String -> String
+pathFrom from to = String.repeat (List.length (String.split "." from) - 1) "../" ^ pathOf to
+
+visibleIn : List Source -> List String -> Elab.State -> OrdMap.OrdMap String String
+visibleIn sources spaces state = OrdMap.fromList (constructors ++ pieces ++ whole)
+  where
+  constructors : List (String, String)
+  constructors =
+    List.mapMaybe
+      (\(c, datas) -> case datas of
+       [d] ->
+         maybeMap
+           (\(s, _) -> (c, qualified (s : Source).name c))
+           (ownerOf sources d)
+       _ -> Nothing)
+      (OrdMap.toList state.owners)
+  whole : List (String, String)
+  whole =
+    List.concatMap
+      (\space ->
+         List.mapMaybe
+           (\(x, globals) -> case (memberOf space x, globals) of
+            (Just member, global :: _) -> Just (member, global)
+            _ -> Nothing)
+           (OrdMap.toList state.scope))
+      spaces
+  pieces : List (String, String)
+  pieces =
+    List.concatMap
+      (\(x, global) ->
+         if isOperatorName x
+         then List.map (\part -> (part, global)) (List.dropIf (\part -> part == "◌") (piecesOf x))
+         else [])
+      whole
+
+linked : Reader -> Bool -> String -> String
+linked r defines word =
+  if defines
+  then "<span class=\"ct-def\" id=\"\(escaped word)\">\(escaped word)</span>"
+  else case OrdMap.lookup word r.visible of
+    Nothing -> classed word
+    Just global -> case ownerOf r.sources global of
+      Nothing -> classed word
+      Just (s, member) ->
+        let said =
+          "data-key=\"\(escaped global)\" data-sig=\"\(escaped (fromMaybe "" (OrdMap.lookup global r.signatures)))\""
+        in
+        if List.elem s.path r.documented
+        then "<a class=\"ct-ref\" \(said) href=\"\(pathFrom r.source.name s.name)#\(escaped member)\">\(escaped word)</a>"
+        else "<span class=\"ct-ref\" \(said)>\(escaped word)</span>"
+  where
+  classed : String -> String
+  classed w =
+    if List.elem w ["data", "where", "opaque", "postulate", "Type", "Path", "PathP", "Level"]
+       || String.startsWith "ℓ" w
+    then "<span class=\"ct-kw\">\(escaped w)</span>"
+    else if List.elem w [":", "→", "λ", "=", "|", "↦"]
+    then "<span class=\"ct-sym\">\(escaped w)</span>"
+    else escaped w
+
+boundIn : (String -> Bool) -> List Tree -> List String
+boundIn known =
+  List.concatMap (\t -> case t of
+    Group _ _ ts -> case cutAt (isLeaf ":") ts of
+      Just (before, _, after) ->
+        let words =
+          List.mapMaybe
+            (\u -> case u of
+             Leaf _ x -> Just x
+             _ -> Nothing)
+            before
+        in
+        (if isTerm words then [] else words) ++ boundIn known after
+      Nothing -> boundIn known ts
+    _ -> [])
+  where
+  isTerm : List String -> Bool
+  isTerm words = case words of
+    f :: _ :: _ -> known f
+    _ -> False
+
+isBoundary : Int -> Bool
+isBoundary b = b <= 32 || List.elem b [40, 41, 91, 93, 123, 125, 34, 44, 59]
+
+rendered : Reader -> List String -> String -> String
+rendered r own text = go 0 ""
+  where
+  bound : List String
+  bound = case trees text of
+    Right ts -> boundIn (\x -> OrdMap.member x r.visible) ts
+    Left _ -> []
+  shown : String -> String -> String
+  shown w before =
+    if List.elem w own
+       && List.all
+         (\x -> List.elem x own)
+         (String.words (fromMaybe "" (List.last (String.split "\n" before))))
+    then linked r True w
+    else if List.elem w bound then escaped w
+    else linked r False w
+  end : Int -> Int
+  end i =
+    if i >= String.length text || isBoundary (String.byteAt i text) then i
+    else end (i + 1)
+  go : Int -> String -> String
+  go i done =
+    if i >= String.length text then done
+    else let j = end i in
+         if j == i then go (i + 1) (done ^ escaped (String.slice i (i + 1) text))
+         else go j (done ^ shown (String.slice i j text) (String.slice 0 i text))
+
+paragraph : List String -> String
+paragraph [] = ""
+paragraph ls = "<p>\(escaped (String.join " " ls))</p>\n\n"
+
+pageOf : Reader -> Page
+pageOf r =
+  let ls = String.split "\n" r.source.text in
+  let entries = entriesIn "" r.source.statements in
+  { path = pathOf r.source.name
+  , contents =
+      "---\ntitle: \(r.source.name)\n---\n\n"
+      ^ paragraph (remarksOpening ls entries)
+      ^ imports
+      ^ String.join "\n" (List.map (section ls) entries)
+  }
+  where
+  moduleLink : String -> String
+  moduleLink name =
+    if List.any (\(s : Source) -> s.name == name && List.elem s.path r.documented) r.sources
+    then "[\(name)](\(pathFrom r.source.name name))"
+    else name
+  named : (Importing -> Bool) -> String -> String
+  named wanted label =
+    let found =
+      List.mapMaybe
+        (\(l : Located) -> case l.statement of
+         Import i -> if wanted i then Just (moduleLink i.from) else Nothing
+         _ -> Nothing)
+        r.source.statements
+    in
+    if List.null found then "" else "\(label) \(String.join ", " found).\n\n"
+  imports : String
+  imports =
+    named (\(i : Importing) -> not i.public) "Imports"
+    ^ named (\(i : Importing) -> i.public) "Hands on all of"
+  section : List String -> Entry -> String
+  section ls e =
+    let block = String.join "\n" (blockAt ls e.row) in
+    "## `\(e.name)` {.\(e.kind)}\n\n"
+    ^ paragraph (remarksAbove ls e.row)
+    ^ "<pre class=\"cute-code\">\(rendered r e.members block)</pre>\n\n"
+    ^ "[Source](\(r.source.path)#L\(e.row))\n"
+
+documented : List String -> List Source -> Report -> List Page
+documented paths sources report =
+  List.map
+    (\s -> pageOf (readerFor s))
+    (List.keepIf (\(s : Source) -> List.elem s.path paths) sources)
+  where
+  signatures : OrdMap.OrdMap String String
+  signatures =
+    OrdMap.fromList
+      (List.concatMap
+         (\(s : Source) ->
+            let ls = String.split "\n" s.text in
+            List.concatMap
+              (\(e : Entry) ->
+                 let shown = String.join "\n" (blockAt ls e.row) in
+                 List.map (\x -> (qualified s.name x, shown)) (e.name :: e.members))
+              (entriesIn "" s.statements))
+         sources)
+  spacesIn : Source -> List String
+  spacesIn s =
+    List.concatMap
+      (\(l : Located) -> case l.statement of
+       Open x -> [x]
+       Namespace x _ -> [x]
+       _ -> [])
+      s.statements
+  readerFor : Source -> Reader
+  readerFor s =
+    let state = stateOf report s.path in
+    { source = s
+    , sources = sources
+    , visible = visibleIn sources (spacesIn s ++ [""]) state
+    , signatures = signatures
+    , documented = paths
+    }
