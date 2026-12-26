@@ -19,7 +19,8 @@ mapped i = f (p i)
 walks along `p` and applies `f` at each step. The library calls them
 `refl` and `ap`.
 
-Dimensions have `~ i`, the way back, and `i ∧ j` and `i ∨ j`:
+Dimensions have `~ i`, the way back, and `i ∧ j` and `i ∨ j`, which
+[The interval](interval.md) draws:
 
 ```cute
 backwards {A : Type ℓ} {a b : A} (p : a ≡ b) : b ≡ a

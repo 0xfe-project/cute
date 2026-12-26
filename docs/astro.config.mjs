@@ -55,7 +55,7 @@ export default defineConfig({
       customCss: ['@fontsource/juliamono/400.css', 'katex/dist/katex.min.css', 'node-tikzjax/css/fonts.css', './src/theme.css', './src/cute-code.css'],
       head: ['cute-code', 'boxes', 'sidebar', 'kinds'].map((name) => ({ tag: 'script', content: local(`./src/${name}.js`) })),
       sidebar: [
-        { label: 'Tutorial', items: ['tutorial/first-proof', 'tutorial/paths', 'tutorial/holes', 'tutorial/contracts'] },
+        { label: 'Tutorial', items: ['tutorial/first-proof', 'tutorial/paths', 'tutorial/interval', 'tutorial/holes', 'tutorial/contracts'] },
         {
           label: 'Reference',
           items: [

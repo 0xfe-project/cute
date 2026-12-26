@@ -441,7 +441,7 @@ builtins =
   , ("fst", "fst p", "the first part of a pair")
   , ("snd", "snd p", "the second part of a pair")
   , ("transp", "transp A r a", "a carried along the line of types A, staying as it is where r is 1")
-  , ("hcomp", "hcomp", "the lid of a box")
+  , ("hcomp", "box k of\n  i = 0 ↦ q k\n  i = 1 ↦ r k\n  ───────────\n  p i", "the lid of a box")
   , ("Glue", "Glue A [ … ]", "A with other types glued on along equivalences")
   ]
 
@@ -465,18 +465,140 @@ builtinsPage =
   where
   more : String -> String
   more word = case word of
-    "transp" ->
-      "$\\mathsf{transp} : (A : \\mathbb{I} \\to \\mathsf{Type}\\ \\ell)\\ (r : \\mathbb{I}) \\to A\\,0 \\to A\\,1$. Where $r = 1$ the line `A` must stand still, and `transp A r a` is `a`.\n\n"
-    "hcomp" ->
-      "Walls that stand on a floor, and what closes them above. It is written as a [box](../reference/syntax.md#boxes), and drawn below every definition that has one.\n\n"
-    "Glue" ->
-      "The type is `A`, and on each face it is a type equivalent to `A`, joined to it by that equivalence. Univalence is made of it.\n\n"
+    "Path" ->
+      String.join
+        "\n"
+        [ "A path gives a point of `A` for each place on the interval: `a` at 0, and `b` at 1."
+        , ""
+        , "```tikzcd"
+        , "a \\arrow[r, \"p\\,i\"] & b"
+        , "```"
+        , ""
+        ]
     "PathP" ->
-      "A path whose ends are of different types, joined by the line `A`. Where `A` stands still it is `Path`.\n\n"
+      String.join
+        "\n"
+        [ "A path whose ends are of different types. Each `A i` is a type, and the path has a point `p i` in each."
+        , ""
+        , "```tikz"
+        , "[thick]"
+        , "\\draw (0,0) ellipse (0.35 and 0.8);"
+        , "\\draw (5,0) ellipse (0.45 and 1.1);"
+        , "\\draw (0,0.8) .. controls (1.7,0.8) and (3.2,1.3) .. (5,1.1);"
+        , "\\draw (0,-0.8) .. controls (1.7,-0.5) and (3.2,-1.2) .. (5,-1.1);"
+        , "\\draw[densely dotted] (2.5,0) ellipse (0.3 and 0.93);"
+        , "\\node at (0,1.15) {$A\\,0$}; \\node at (2.5,1.35) {$A\\,i$}; \\node at (5,1.5) {$A\\,1$};"
+        , "\\draw[->] (0,-1.7) -- (5,-1.7) node[midway,below] {$i$};"
+        , "\\node at (-0.25,-1.7) {$0$}; \\node at (5.25,-1.7) {$1$};"
+        , "\\fill[orange!75!red] (0,-0.2) circle (2pt) (5,0.3) circle (2pt) (2.5,0.17) circle (2pt);"
+        , "\\draw[orange!75!red] (0,-0.2) .. controls (1.5,0.2) and (3.2,0.1) .. (5,0.3);"
+        , "\\node at (-0.65,-0.2) {$a$}; \\node at (5.75,0.3) {$b$}; \\node at (2.5,-0.2) {$p\\,i$};"
+        , "```"
+        , ""
+        , "Where `A` stands still, all of them are one type, and it is `Path`."
+        , ""
+        ]
+    "∧" ->
+      String.join
+        "\n"
+        [ "With a path `p : a ≡ b` it fills a square, where `i` goes right and `j` up. The two edges at 0 stand still at `a`."
+        , ""
+        , "```tikzcd"
+        , "[sep=large]"
+        , "a \\arrow[r, \"p\\,i\"] \\arrow[rd, phantom, \"p\\,(i \\wedge j)\"] & b \\\\"
+        , "a \\arrow[u, equal] \\arrow[r, equal] & a \\arrow[u, \"p\\,j\"']"
+        , "```"
+        , ""
+        ]
+    "∨" ->
+      String.join
+        "\n"
+        [ "With a path `p : a ≡ b` it fills a square, where `i` goes right and `j` up. The two edges at 1 stand still at `b`."
+        , ""
+        , "```tikzcd"
+        , "[sep=large]"
+        , "b \\arrow[r, equal] \\arrow[rd, phantom, \"p\\,(i \\vee j)\"] & b \\\\"
+        , "a \\arrow[u, \"p\\,j\"] \\arrow[r, \"p\\,i\"'] & b \\arrow[u, equal]"
+        , "```"
+        , ""
+        ]
+    "~" ->
+      String.join
+        "\n"
+        [ "It turns a path `p : a ≡ b` around."
+        , ""
+        , "```tikzcd"
+        , "b \\arrow[r, \"p\\,(\\sim i)\"] & a"
+        , "```"
+        , ""
+        ]
+    "transp" ->
+      String.join
+        "\n"
+        [ "$\\mathsf{transp} : (A : \\mathbb{I} \\to \\mathsf{Type}\\ \\ell)\\ (r : \\mathbb{I}) \\to A\\,0 \\to A\\,1$. The types change along the line, and `a` is carried from the first to the last."
+        , ""
+        , "```tikz"
+        , "[thick]"
+        , "\\draw (0,0) ellipse (0.35 and 0.8);"
+        , "\\draw (5,0) ellipse (0.45 and 1.1);"
+        , "\\draw (0,0.8) .. controls (1.7,0.8) and (3.2,1.3) .. (5,1.1);"
+        , "\\draw (0,-0.8) .. controls (1.7,-0.5) and (3.2,-1.2) .. (5,-1.1);"
+        , "\\draw[densely dotted] (2.5,0) ellipse (0.3 and 0.93);"
+        , "\\node at (0,1.15) {$A\\,0$}; \\node at (2.5,1.35) {$A\\,i$}; \\node at (5,1.5) {$A\\,1$};"
+        , "\\draw[->] (0,-1.7) -- (5,-1.7) node[midway,below] {$i$};"
+        , "\\node at (-0.25,-1.7) {$0$}; \\node at (5.25,-1.7) {$1$};"
+        , "\\fill[orange!75!red] (0,-0.2) circle (2pt) (5,0.3) circle (2pt);"
+        , "\\draw[orange!75!red,dashed,->] (0.1,-0.19) .. controls (1.5,0.2) and (3.2,0.1) .. (4.88,0.3);"
+        , "\\node at (-0.65,-0.2) {$a$}; \\node[right] at (5.5,0.3) {$\\mathsf{transp}\\,A\\,0\\,a$};"
+        , "```"
+        , ""
+        , "Where `r` is 1 the line `A` must stand still. There is nowhere to go, and `transp A 1 a` is `a` itself."
+        , ""
+        , "```tikz"
+        , "[thick]"
+        , "\\draw (0,0) ellipse (0.35 and 0.8);"
+        , "\\draw (5,0) ellipse (0.35 and 0.8);"
+        , "\\draw (0,0.8) -- (5,0.8) (0,-0.8) -- (5,-0.8);"
+        , "\\node at (0,1.15) {$A$}; \\node at (5,1.15) {$A$};"
+        , "\\fill[orange!75!red] (0,-0.1) circle (2pt) (5,-0.1) circle (2pt);"
+        , "\\draw[orange!75!red,double,double distance=2pt] (0.12,-0.1) -- (4.88,-0.1);"
+        , "\\node at (-0.65,-0.1) {$a$}; \\node at (5.65,-0.1) {$a$};"
+        , "```"
+        , ""
+        ]
+    "hcomp" ->
+      String.join
+        "\n"
+        [ "A floor and walls that stand on it leave a side open, and `hcomp` is what closes it. Here the floor is `p`, the walls are `q` and `r`, and the lid goes from `c` to `d`."
+        , ""
+        , "```tikzcd"
+        , "c \\arrow[r, dashed, \"\\mathsf{lid}\"] & d \\\\"
+        , "a \\arrow[u, \"q\\,k\"] \\arrow[r, \"p\\,i\"'] & b \\arrow[u, \"r\\,k\"']"
+        , "```"
+        , ""
+        , "It is written as a [box](../reference/syntax.md#boxes), with the walls above the line and the floor below."
+        , ""
+        ]
+    "Glue" ->
+      String.join
+        "\n"
+        [ "The type is `A`, and on each face it is a type equivalent to `A`, joined to it by that equivalence. With an equivalence `e : T ≃ A` at one end and the identity at the other, it is a line from `T` to `A`, which is how univalence makes a path of `e`."
+        , ""
+        , "```tikzcd"
+        , "T \\arrow[r, dashed, \"\\mathsf{Glue}\"] \\arrow[d, \"e\"', \"\\simeq\"] & A \\arrow[d, \"\\mathsf{id}\", \"\\simeq\"'] \\\\"
+        , "A \\arrow[r, equal] & A"
+        , "```"
+        , ""
+        ]
     _ -> ""
+  guided : String -> String
+  guided word =
+    if List.elem word ["𝕀", "∧", "∨", "~"]
+    then "[The interval](../tutorial/interval.md) shows how to use it.\n\n"
+    else ""
   section : (String, String, String) -> String
   section (word, shape, meaning) =
-    "## `\(word)` {.primitive}\n\n```cute\n\(shape)\n```\n\n\(meaning)\n\n\(more word)"
+    "## `\(word)` {.primitive}\n\n```cute\n\(shape)\n```\n\n\(meaning)\n\n\(more word)\(guided word)"
 
 type Known =
   { around : OrdMap.OrdMap Int (List (String, String)), locals : OrdMap.OrdMap Int Meaning }
