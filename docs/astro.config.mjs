@@ -1,39 +1,69 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'astro/config';
-import starlight from '@astrojs/starlight';
+import { themes } from "./src/mango.js";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { defineConfig } from "astro/config";
+import starlight from "@astrojs/starlight";
 
-const base = '/cute';
-const repository = 'https://github.com/0xfe-project/cute';
-const root = fileURLToPath(new URL('.', import.meta.url));
-const local = (file) => readFileSync(new URL(file, import.meta.url), 'utf8');
+const base = "/cute";
+const repository = "https://github.com/0xfe-project/cute";
+const root = fileURLToPath(new URL(".", import.meta.url));
+const local = (file) =>
+  readFileSync(new URL(file, import.meta.url), "utf8");
 
 function pageUrl(dir, url) {
-  if (url.includes(':')) return url;
+  if (url.includes(":")) return url;
   const source = /^((?:lib|examples|test)\/[^#]+)(#.*)?$/.exec(url);
-  if (source) return `${repository}/blob/main/${source[1]}${source[2] ?? ''}`;
+  if (source)
+    return `${repository}/blob/main/${source[1]}${source[2] ?? ""}`;
   const page = /^([^#]+?)(\/?index)?\.md(#.*)?$/.exec(url);
   if (!page) return url;
-  const to = path.posix.normalize(path.posix.join(dir, page[1])).toLowerCase();
-  return `${base}/${to === '.' ? '' : `${to}/`}${page[3] ?? ''}`;
+  const to = path.posix
+    .normalize(path.posix.join(dir, page[1]))
+    .toLowerCase();
+  return `${base}/${to === "." ? "" : `${to}/`}${page[3] ?? ""}`;
 }
 
 function heading(node) {
   const [name, kind] = node.children;
-  const found = name?.type === 'inlineCode' && kind?.type === 'text' && /^ \{\.([a-z]+)\}$/.exec(kind.value);
+  const found =
+    name?.type === "inlineCode" &&
+    kind?.type === "text" &&
+    /^ \{\.([a-z]+)\}$/.exec(kind.value);
   if (!found) return;
-  node.children = name.value.split(/(◌)/).filter(Boolean).map((part) => (part === '◌' ? { type: 'emphasis', data: { hName: 'span', hProperties: { className: ['ct-hole'] } }, children: [{ type: 'text', value: part }] } : { type: 'text', value: part }));
-  node.data = { hProperties: { id: name.value, 'data-kind': found[1] } };
+  node.children = name.value
+    .split(/(◌)/)
+    .filter(Boolean)
+    .map((part) =>
+      part === "◌"
+        ? {
+            type: "emphasis",
+            data: {
+              hName: "span",
+              hProperties: { className: ["ct-hole"] },
+            },
+            children: [{ type: "text", value: part }],
+          }
+        : { type: "text", value: part },
+    );
+  node.data = {
+    hProperties: { id: name.value, "data-kind": found[1] },
+  };
 }
 
 function pages() {
   return (tree, file) => {
-    const dir = path.posix.dirname(path.relative(root, file.path).split(path.sep).join('/'));
+    const dir = path.posix.dirname(
+      path.relative(root, file.path).split(path.sep).join("/"),
+    );
     const walk = (node) => {
-      if (node.type === 'heading') heading(node);
-      if (node.type === 'link') node.url = pageUrl(dir, node.url);
-      if (node.type === 'html') node.value = node.value.replace(/ href="([^"]*)"/g, (_, url) => ` href="${pageUrl(dir, url)}"`);
+      if (node.type === "heading") heading(node);
+      if (node.type === "link") node.url = pageUrl(dir, node.url);
+      if (node.type === "html")
+        node.value = node.value.replace(
+          / href="([^"]*)"/g,
+          (_, url) => ` href="${pageUrl(dir, url)}"`,
+        );
       node.children?.forEach(walk);
     };
     walk(tree);
@@ -41,33 +71,61 @@ function pages() {
 }
 
 export default defineConfig({
-  site: 'https://0xfe-project.github.io',
+  site: "https://0xfe-project.github.io",
   base,
   markdown: { remarkPlugins: [pages] },
   integrations: [
     starlight({
-      title: 'cute',
-      social: [{ icon: 'github', label: 'GitHub', href: repository }],
-      customCss: ['@fontsource/juliamono/400.css', './src/theme.css', './src/cute-code.css'],
-      head: ['cute-code', 'sidebar', 'kinds'].map((name) => ({ tag: 'script', content: local(`./src/${name}.js`) })),
+      title: "cute",
+      social: [{ icon: "github", label: "GitHub", href: repository }],
+      customCss: [
+        "@fontsource/juliamono/400.css",
+        "./src/theme.css",
+        "./src/cute-code.css",
+      ],
+      head: ["cute-code", "sidebar", "kinds"].map((name) => ({
+        tag: "script",
+        content: local(`./src/${name}.js`),
+      })),
       sidebar: [
-        { label: 'Tutorial', items: ['tutorial/first-proof', 'tutorial/paths', 'tutorial/holes', 'tutorial/contracts'] },
         {
-          label: 'Reference',
+          label: "Tutorial",
           items: [
-            'reference/commands',
-            'reference/syntax',
-            'reference/theory',
-            'reference/linear',
-            'reference/contracts',
-            'reference/programs',
-            'reference/server',
-            'reference/trust',
+            "tutorial/first-proof",
+            "tutorial/paths",
+            "tutorial/holes",
+            "tutorial/contracts",
           ],
         },
-        { label: 'API', items: [{ autogenerate: { directory: 'api' } }] },
+        {
+          label: "Reference",
+          items: [
+            "reference/commands",
+            "reference/syntax",
+            "reference/theory",
+            "reference/linear",
+            "reference/contracts",
+            "reference/programs",
+            "reference/server",
+            "reference/trust",
+          ],
+        },
+        {
+          label: "API",
+          items: [{ autogenerate: { directory: "api" } }],
+        },
       ],
-      expressiveCode: { styleOverrides: { codeFontFamily: 'var(--sl-font-mono)' }, shiki: { langs: [JSON.parse(local('./src/cute.tmLanguage.json'))] } },
+      expressiveCode: {
+        themes,
+        styleOverrides: {
+          codeFontFamily: "var(--sl-font-mono)",
+          codeBackground: "var(--ct-bg)",
+          borderColor: "var(--ct-border)",
+        },
+        shiki: {
+          langs: [JSON.parse(local("./src/cute.tmLanguage.json"))],
+        },
+      },
     }),
   ],
 });
