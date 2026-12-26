@@ -1,0 +1,210 @@
+module cute.server (Session, begun, Answer(..), answer, unread, files)
+
+import cute.elab.monad as Elab
+import cute.elab.program as Program
+import cute.elab.scope
+import cute.project
+import cute.syntax.fixity
+import cute.syntax.presyntax
+import cute.syntax.sexp
+import cute.syntax.surface as Surface
+import cute.util.result as Result
+import std.ordmap as OrdMap
+import string as String
+
+type Session =
+  { modules : OrdMap.OrdMap String Checked
+  , texts : List (String, String)
+  , holes : List (Int, String, Elab.Hole)
+  , next : Int
+  }
+
+begun : Session
+begun =
+  { modules = (OrdMap.empty : OrdMap.OrdMap String Checked)
+  , texts = []
+  , holes = []
+  , next = 1
+  }
+
+data Answer
+  = Says Session Sexp
+  | Reads Session String
+  | Leaves
+
+atom : String -> Sexp
+atom = Atom 0
+
+text : String -> Sexp
+text = Text 0
+
+form : String -> List Sexp -> Sexp
+form name parts = Nested 0 Round (atom name :: parts)
+
+number : Int -> Sexp
+number n = atom "\(n)"
+
+wrongly : String -> Sexp
+wrongly why = form "error" [text why]
+
+saidAs : String -> Said -> Sexp
+saidAs name s = form name [text s.path, number s.place.row, number s.place.column, text s.message]
+
+asked : {a : Type} -> Elab.State -> Elab.Elab a -> Either String a
+asked s m = case m s of
+  Right (x, _) -> Right x
+  Left why -> Left why.message
+
+around : Elab.Hole -> Elab.State
+around hole = fromMaybe Program.start (Elab.partsOf hole).around
+
+holeAs : (Int, String, Elab.Hole) -> Sexp
+holeAs (n, path, hole) =
+  let h = Elab.partsOf hole in
+  case asked (around hole) (seenFrom hole) of
+  Left why -> wrongly why
+  Right seen ->
+    form
+      "hole"
+      [ number n
+      , text h.name
+      , text path
+      , number h.place.row
+      , number h.place.column
+      , form "given" (List.map (\(x, a) -> Nested 0 Round [text x, text a]) seen.given)
+      , form "goal" [text seen.goal]
+      ]
+
+numbered : Int -> List (String, Elab.Hole) -> List (Int, String, Elab.Hole)
+numbered from found = List.map (\(i, (p, h)) -> (from + i, p, h)) (List.indexed found)
+
+readIn_ : Elab.Hole -> String -> Either String Expression
+readIn_ hole e = Surface.expressionIn (List.foldr opened state.fixities state.frames) e
+  where
+  state : Elab.State
+  state = around hole
+  opened : Frame -> Fixities -> Fixities
+  opened frame f = case frame of
+    Opening space -> opening space f
+    _ -> f
+
+tried : Session -> String -> Elab.Hole -> String -> (Session, Sexp)
+tried session path hole e = case readIn_ hole e of
+  Left why -> (session, form "wrong" [text why])
+  Right u ->
+    let h = Elab.partsOf hole in
+    case Program.filling h.scope h.goal h.term u (around hole) of
+    Left why -> (session, form "wrong" [text why.message])
+    Right (left_, _) ->
+      let found = numbered session.next (List.map (\x -> (path, x)) left_) in
+      ( { session | holes = session.holes ++ found, next = session.next + List.length found }
+      , form "fits" (List.map holeAs found)
+      )
+
+typed : Elab.Hole -> String -> Sexp
+typed hole e = case readIn_ hole e of
+  Left why -> form "wrong" [text why]
+  Right u ->
+    let h = Elab.partsOf hole in
+    case asked (around hole) (Program.typeShown h.scope u) of
+    Left why -> form "wrong" [text why]
+    Right a -> form "type" [text a]
+
+normal : Elab.Hole -> String -> Sexp
+normal hole e = case readIn_ hole e of
+  Left why -> form "wrong" [text why]
+  Right u ->
+    let h = Elab.partsOf hole in
+    case asked (around hole) (Program.normalShown h.scope u) of
+    Left why -> form "wrong" [text why]
+    Right a -> form "normal" [text a]
+
+names : Session -> String -> String -> Sexp
+names session path part = case List.find
+    (\(c : Checked) -> c.source.path == path)
+    (List.map snd (OrdMap.toList session.modules)) of
+  Nothing -> wrongly "\(path) is not checked"
+  Just c ->
+    form
+      "names"
+      (List.mapMaybe
+         (\global ->
+            let x = Elab.calledIn c.state global in
+            if String.contains part x
+            then maybeMap
+                (\a -> Nested 0 Round [text x, text a])
+                (Program.globalShown c.state global)
+            else Nothing)
+         (List.unique (List.concatMap snd (OrdMap.toList c.state.scope))))
+
+answer : Session -> String -> Answer
+answer session request = case parse request of
+  Left why -> Says session (wrongly why)
+  Right [Nested _ Round (Atom _ name :: args)] -> case (name, args) of
+    ("check", [Text _ path]) ->
+      Reads { session | texts = List.dropIf (\(p, _) -> p == path) session.texts } path
+    ("check", [Text _ path, Text _ contents]) ->
+      Reads
+        { session
+        | texts = (path, contents) :: List.dropIf (\(p, _) -> p == path) session.texts
+        }
+        path
+    ("holes", []) -> Says session (form "holes" (List.map holeAs session.holes))
+    ("try", [Atom _ n, Text _ e]) -> inside n (\path hole -> tried session path hole e)
+    ("type", [Atom _ n, Text _ e]) -> inside n (\_ hole -> (session, typed hole e))
+    ("normal", [Atom _ n, Text _ e]) -> inside n (\_ hole -> (session, normal hole e))
+    ("names", [Text _ path, Text _ part]) -> Says session (names session path part)
+    ("quit", []) -> Leaves
+    _ -> Says session (wrongly usage)
+  Right _ -> Says session (wrongly usage)
+  where
+  usage : String
+  usage =
+    "a request is (check \"FILE\"), (check \"FILE\" \"TEXT\"), (holes), (try HOLE \"TERM\"), "
+    ^ "(type HOLE \"TERM\"), (normal HOLE \"TERM\"), (names \"FILE\" \"PART\") or (quit)"
+  inside : String -> (String -> Elab.Hole -> (Session, Sexp)) -> Answer
+  inside n use = case List.find
+      (\(k, _, _) -> "\(k)" == n)
+      session.holes of
+    Just (_, path, hole) -> let (after, said) = use path hole in Says after said
+    Nothing -> Says session (wrongly "no hole \(n)")
+
+unread : String -> String -> Sexp
+unread path why =
+  form
+    "checked"
+    [text path, atom "unread", form "problem" [text path, number 1, number 1, text why]]
+
+files : Session -> Report -> String -> (Session, Sexp)
+files session report path =
+  let found =
+    List.concatMap
+      (\(_, c) -> List.map (\h -> ((c : Checked).source.path, h)) c.holes)
+      (OrdMap.toList report.modules)
+  in
+  let holes = numbered 1 found in
+  let onlyHoles : Said -> Bool = \p ->
+      List.any
+        (\(_, at, hole) ->
+           let q = (Elab.partsOf hole).place in
+           at == p.path && q.row == p.place.row && q.column == p.place.column)
+        holes
+  in
+  let wrong = List.dropIf onlyHoles report.problems in
+  let standing : String =
+    if not (List.null wrong) then "wrong"
+    else if not (List.null holes) then "open"
+    else "holds"
+  in
+  ( { session
+    | modules = OrdMap.union report.modules session.modules
+    , holes = holes
+    , next = List.length holes + 1
+    }
+  , form
+    "checked"
+    ([text path, atom standing]
+     ++ List.map holeAs holes
+     ++ List.map (saidAs "problem") wrong
+     ++ List.map (saidAs "note") report.notes)
+  )

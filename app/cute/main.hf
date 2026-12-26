@@ -7,7 +7,9 @@ import cute.emit.output
 import cute.emit.plan
 import cute.kernel.value
 import cute.project
+import cute.server
 import cute.syntax.rule
+import cute.syntax.sexp
 import cute.trust
 import custodian
 import exception
@@ -24,6 +26,7 @@ data Asked
   = Check (List String)
   | Draw (List String)
   | Agda String String
+  | Serve
 
 commands : List (Command Asked)
 commands =
@@ -41,6 +44,10 @@ commands =
     ((\from to -> (Agda from to : Asked))
      <$> arg "FILE" (Files ".ct")
      <*> arg "OUTPUT" (Files ".agda"))
+  , command
+    "serve"
+    "answer requests read from the input, one s-expression for each"
+    (give (Serve : Asked))
   ]
 
 failed : {e : HFunctor}
@@ -164,6 +171,54 @@ agdaFrom from to =
       [] -> file
     [] -> path
 
+served : {e : HFunctor}
+       -> {{disk : filesystem <: e}}
+       -> {{io : stdio <: e}}
+       -> {{sys : process <: e}}
+       -> {{cu : custodian <: e}}
+       -> Co e Unit
+served = do
+  result <-
+    handle
+      (attempted FileError e)
+      (File.withStdin (\input -> asking input begun ""))
+  case result of
+    Left _ -> failed "the input cannot be read"
+    Right _ -> pure ()
+  where
+  replied : Sexp -> Co (exception FileError <+> e) Unit
+  replied said = do
+    print (rendered said)
+    flush
+  asking : {{ex : exception FileError <: (exception FileError <+> e)}}
+         -> File
+         -> Session
+         -> String
+         -> Co (exception FileError <+> e) Unit
+  asking input session before = do
+    next <- File.readLine input
+    case next of
+      Nothing -> pure ()
+      Just line_ -> do
+        let request = before ^ line_ ^ "\n"
+        if String.trim request == "" || unfinished request
+        then asking input session request
+        else case answer session request of
+          Leaves -> pure ()
+          Says after said -> do
+            replied said
+            asking input after ""
+          Reads after path -> do
+            loaded <- loadGiven after.texts [path]
+            case loaded of
+              Left why -> do
+                replied (unread path why)
+                asking input after ""
+              Right sources -> do
+                let (whole, said) = files after (elaborateAfter after.modules sources) path
+                replied said
+                asking input whole ""
+
 main : Co (stdio <+> process <+> filesystem <+> custodian) Unit
 main = do
   argv <- args
@@ -171,6 +226,7 @@ main = do
     Run (Check paths) -> checked paths
     Run (Draw paths) -> drawnIn paths
     Run (Agda from to) -> agdaFrom from to
+    Run Serve -> served
     Out text -> write text
     Fail text -> do
       writeErr text

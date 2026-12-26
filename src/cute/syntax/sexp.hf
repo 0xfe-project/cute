@@ -1,4 +1,4 @@
-module cute.syntax.sexp (Sexp(..), Bracket(..), parse)
+module cute.syntax.sexp (Sexp(..), Bracket(..), parse, rendered, unfinished)
 
 import cute.util.result
 import string as String
@@ -30,7 +30,51 @@ lineEnd s i =
 quoteEnd : String -> Int -> Int
 quoteEnd s i =
   if i >= String.length s || String.byteAt i s == 34 then i
+  else if String.byteAt i s == 92 then quoteEnd s (i + 2)
   else quoteEnd s (i + 1)
+
+unescaped : String -> String
+unescaped w = String.join "\\" (List.map plain (String.split "\\\\" w))
+  where
+  plain : String -> String
+  plain part =
+    String.replace "\\t" "\t" (String.replace "\\n" "\n" (String.replace "\\\"" "\"" part))
+
+quoted : String -> String
+quoted w =
+  "\""
+  ^ String.replace
+    "\t"
+    "\\t"
+    (String.replace
+       "\n"
+       "\\n"
+       (String.replace "\"" "\\\"" (String.replace "\\" "\\\\" w)))
+  ^ "\""
+
+rendered : Sexp -> String
+rendered s = case s of
+  Atom _ w -> w
+  Text _ w -> quoted w
+  Nested _ Round xs -> "(" ^ spaced xs ^ ")"
+  Nested _ Square xs -> "[" ^ spaced xs ^ "]"
+  Nested _ Curly xs -> "{" ^ spaced xs ^ "}"
+  where
+  spaced : List Sexp -> String
+  spaced xs = String.join " " (List.map rendered xs)
+
+unfinished : String -> Bool
+unfinished s = go 0 0
+  where
+  go : Int -> Int -> Bool
+  go depth i = case String.byteAt i s of
+    (-1) -> depth > 0
+    59 -> go depth (lineEnd s i)
+    34 -> let end = quoteEnd s (i + 1) in end >= String.length s || go depth (end + 1)
+    b ->
+      if List.elem b [40, 91, 123] then go (depth + 1) (i + 1)
+      else if List.elem b [41, 93, 125] then go (depth - 1) (i + 1)
+      else go depth (i + 1)
 
 tokens : String -> Int -> Int -> List Token -> List Token
 tokens s i row done = case String.byteAt i s of
@@ -45,7 +89,7 @@ tokens s i row done = case String.byteAt i s of
   59 -> tokens s (lineEnd s i) row done
   34 ->
     let end = quoteEnd s (i + 1) in
-    tokens s (end + 1) row (Quoted row (String.slice (i + 1) end s) :: done)
+    tokens s (end + 1) row (Quoted row (unescaped (String.slice (i + 1) end s)) :: done)
   b ->
     if b <= 32
     then tokens s (i + 1) row done

@@ -1,0 +1,90 @@
+module test.server
+
+import check
+import co
+import cute.project
+import cute.server
+import cute.syntax.sexp
+import std.filesystem
+import std.path as Path
+import std.process
+import string as String
+
+buffer : String
+buffer =
+  String.join
+    "\\n"
+    [ "open import Cute.Path"
+    , "open import Cute.Data.Nat"
+    , "open import Cute.Data.Int"
+    , "open import Cute.Data.Integer"
+    , "open import Cute.Data.Linear"
+    , "open ℕ"
+    , "step : (n m : ℕ) → n ≡ m → suc n ≡ suc m"
+    , "step n m p = ?goal"
+    , "two : ℕ × ℕ"
+    , "two = (suc ?one , ?other)"
+    , "broken : ℕ"
+    , "broken = suc +"
+    , "uses : ℕ"
+    , "uses = suc broken"
+    , "near : (a b c : ℤ) → a ≤ b → c < b → a ≤ c"
+    , "near a b c p q = linear p"
+    , "unnamed : ℕ"
+    , "unnamed = suc (suc nope)"
+    ]
+
+asked : List String
+asked =
+  [ "(check \"examples/Buffer.ct\" \"\(buffer)\")"
+  , "(try 1 \"ap suc ?inner\")"
+  , "(try 4 \"p\")"
+  , "(try 1 \"p\")"
+  , "(try 1 \"ap suc (\")"
+  , "(type 1 \"ap suc p\")"
+  , "(type 1 \"near\")"
+  , "(normal 1 \"suc n + 1\")"
+  , "(names \"examples/Buffer.ct\" \"transport\")"
+  , "(holes)"
+  , "(try 9 \"p\")"
+  , "(check \"examples/Nowhere.ct\")"
+  , "(check \"examples/Buffer.ct\" \"kept : Type 1\\nkept = Type 0\")"
+  , "(holes)"
+  , "(check"
+  , "(check \"examples/Compose.ct\" \"open import Cute.Data.Nat\\nbase : ℕ\\nbase = 1\")"
+  , "(check \"examples/First.ct\" \"open import Compose\\nopen import Cute.Path\\nfirst : base ≡ 1\\nfirst = refl\")"
+  , "(check \"examples/Second.ct\" \"open import Compose\\nopen import Cute.Path\\nsecond : base ≡ 1\\nsecond = refl\")"
+  , "(check \"examples/Compose.ct\" \"open import Cute.Data.Nat\\nbase : ℕ\\nbase = 2\")"
+  , "(check \"examples/First.ct\" \"open import Compose\\nopen import Cute.Path\\nfirst : base ≡ 2\\nfirst = refl\")"
+  , "(check \"examples/Second.ct\" \"open import Compose\\nopen import Cute.Path\\nsecond : base ≡ 1\\nsecond = refl\")"
+  ]
+
+replies : {e : HFunctor}
+        -> {{disk : filesystem <: e}}
+        -> {{sys : process <: e}}
+        -> Session
+        -> List String
+        -> Co e (List String)
+replies _ [] = pure []
+replies session (request :: rest) = case answer session request of
+  Leaves -> pure []
+  Says after said -> do
+    others <- replies after rest
+    pure (rendered said :: others)
+  Reads after path -> do
+    loaded <- loadGiven after.texts [path]
+    case loaded of
+      Left why -> do
+        others <- replies after rest
+        pure (rendered (unread path why) :: others)
+      Right sources -> do
+        let (whole, said) = files after (elaborateAfter after.modules sources) path
+        others <- replies whole rest
+        pure (rendered said :: others)
+
+conversation : Test
+conversation = integration "conversation" $ do
+  root <- getEnv "HEFF_TEST_ROOT"
+  setWorkingDir (Path.parse (fromMaybe "." root))
+  said <- replies begun asked
+  golden "conversation.txt" (String.unlines said)

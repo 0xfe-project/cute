@@ -5,14 +5,17 @@ module cute.project
   , contentsOf
   , isForeign
   , load
+  , loadGiven
   , Said
   , line
   , Checked
   , Report
   , elaborate
+  , elaborateAfter
   , stateOf
   )
 
+import bytes as Bytes
 import co
 import cute.contract.c as C
 import cute.contract.clause as Clause
@@ -29,13 +32,16 @@ import cute.util.result as Result
 import cute.kernel.value
 import std.filesystem as Filesystem
 import std.ordmap as OrdMap
+import std.hex as Hex
 import std.path as Path
 import std.process as Process
+import std.sha256 as Sha256
 import string as String
 
 type Source =
   { name : String
   , path : String
+  , text : String
   , statements : List Located
   , fixities : Fixity.Fixities
   , modules : List (String, String)
@@ -115,6 +121,18 @@ contentsOf : {e : HFunctor}
            -> Co e (Either Filesystem.FileError String)
 contentsOf p = op (disk (ReadFile (Path.render (Path.parse p)) (\r -> r))) val
 
+type Given = List (String, String)
+
+textOf : {e : HFunctor}
+       -> {{disk : Filesystem.filesystem <: e}}
+       -> Given
+       -> String
+       -> String
+       -> Co e (Either Filesystem.FileError String)
+textOf given whole p = case List.lookup whole given of
+  Just text -> pure (Right text)
+  Nothing -> contentsOf p
+
 named : {e : HFunctor}
       -> {{disk : Filesystem.filesystem <: e}}
       -> Path.Path
@@ -135,20 +153,21 @@ named from project package (x :: xs) = do
 
 visit : {e : HFunctor}
       -> {{disk : Filesystem.filesystem <: e}}
+      -> Given
       -> Path.Path
       -> Modules.Project
       -> Loaded
       -> List String
       -> List Modules.Place
       -> Co e (Either String Loaded)
-visit _ _ done _ [] = pure (Right done)
-visit from project done open (place :: rest) =
+visit _ _ _ done _ [] = pure (Right done)
+visit given from project done open (place :: rest) =
   if List.elem p open then pure (Left "\(p): imports itself")
-  else if List.elem p done.seen then visit from project done open rest
+  else if List.elem p done.seen then visit given from project done open rest
   else case OrdMap.lookup place.name done.named of
     Just other -> pure (Left "\(p): \(other) is \(place.name) too")
     Nothing -> do
-      text <- contentsOf p
+      text <- textOf given place.path p
       case text of
         Left _ -> pure (Left "\(p): cannot be read")
         Right contents -> case readingOf place contents of
@@ -165,7 +184,7 @@ visit from project done open (place :: rest) =
               Left why -> pure (Left "\(p): \(why)")
               Right places -> do
                 let imported = List.map snd (List.take (List.length reading.imports) places)
-                result <- visit from project done (p :: open) imported
+                result <- visit given from project done (p :: open) imported
                 case result of
                   Left why -> pure (Left why)
                   Right after -> case reading.finish
@@ -178,11 +197,13 @@ visit from project done open (place :: rest) =
                     Left why -> pure (Left "\(p): \(why)")
                     Right (statements, inside, offered) ->
                       visit
+                        given
                         from
                         project
                         { sources =
                             { name = place.name
                             , path = p
+                            , text = contents
                             , statements = statements
                             , fixities = inside
                             , modules = List.map (\(x, q) -> (x, shown q)) places
@@ -200,17 +221,17 @@ visit from project done open (place :: rest) =
   p : String
   p = shown place
 
-load : {e : HFunctor}
-     -> {{disk : Filesystem.filesystem <: e}}
-     -> {{sys : Process.process <: e}}
-     -> List String
-     -> Co e (Either String (List Source))
-load paths = do
+loadGiven : {e : HFunctor}
+          -> {{disk : Filesystem.filesystem <: e}}
+          -> {{sys : Process.process <: e}}
+          -> Given
+          -> List String
+          -> Co e (Either String (List Source))
+loadGiven texts paths = do
   from <- Process.workingDir
-  let absolute =
-    List.map
-      (\p -> Path.render (Path.normal (Path.join from (Path.parse p))))
-      paths
+  let whole : String -> String = \p -> Path.render (Path.normal (Path.join from (Path.parse p)))
+  let absolute = List.map whole paths
+  let given = List.map (\(p, text) -> (whole p, text)) texts
   case absolute of
     [] -> pure (Right [])
     first :: _ -> do
@@ -220,6 +241,7 @@ load paths = do
         Right project -> do
           result <-
             visit
+              given
               from
               project
               { sources = []
@@ -233,6 +255,13 @@ load paths = do
             Left why -> Left why
             Right l -> Right (List.reverse l.sources))
 
+load : {e : HFunctor}
+     -> {{disk : Filesystem.filesystem <: e}}
+     -> {{sys : Process.process <: e}}
+     -> List String
+     -> Co e (Either String (List Source))
+load = loadGiven []
+
 type Said = { path : String, place : Position, message : String }
 
 line : Said -> String
@@ -240,6 +269,7 @@ line s = "\(s.path):\(s.place.row):\(s.place.column): \(s.message)"
 
 type Checked =
   { source : Source
+  , key : String
   , state : Elab.State
   , problems : List Said
   , notes : List Said
@@ -265,8 +295,8 @@ stateOf : Report -> String -> Elab.State
 stateOf r path =
   maybe start (\(c : Checked) -> c.state) (OrdMap.lookup (Path.render (Path.parse path)) r.modules)
 
-elaborate : List Source -> Report
-elaborate sources =
+elaborateAfter : OrdMap.OrdMap String Checked -> List Source -> Report
+elaborateAfter before sources =
   go
     { modules = (OrdMap.empty : OrdMap.OrdMap String Checked)
     , problems = []
@@ -274,14 +304,26 @@ elaborate sources =
     }
     sources
   where
+  keyOf : Report -> Source -> String
+  keyOf r s =
+    let used =
+      List.concatMap
+        (\(name, p) -> [name, p, maybe "" (\(c : Checked) -> c.key) (OrdMap.lookup p r.modules)])
+        s.modules
+    in
+    let parts = s.name :: s.path :: s.text :: used in
+    Hex.encode
+      (Sha256.digest
+         (Bytes.fromString
+            (String.join "" (List.map (\x -> "\(String.length x):\(x)") parts))))
   including : Checked -> Report -> Report
   including c r =
     { modules = OrdMap.insert c.source.path c r.modules
     , problems = r.problems ++ c.problems
     , notes = r.notes ++ c.notes
     }
-  checkedAfter : Report -> Source -> Checked
-  checkedAfter r s =
+  checkedAfter : Report -> String -> Source -> Checked
+  checkedAfter r key s =
     let imported =
       List.mapMaybe
         (\p -> maybeMap (\(c : Checked) -> c.state) (OrdMap.lookup p r.modules))
@@ -295,6 +337,7 @@ elaborate sources =
       List.map (\(n : Elab.Note) -> { path = s.path, place = n.place, message = n.message })
     in
     { source = s
+    , key = key
     , state = { o.state | reports = [], frames = [] }
     , problems = said o.problems
     , notes = said o.notes
@@ -303,4 +346,12 @@ elaborate sources =
   go : Report -> List Source -> Report
   go r [] = r
   go r (s :: rest) =
-    go (including (checkedAfter r s) r) rest
+    let key = keyOf r s in
+    let c : Checked = case OrdMap.lookup s.path before of
+      Just old | old.key == key -> old
+      _ -> checkedAfter r key s
+    in
+    go (including c r) rest
+
+elaborate : List Source -> Report
+elaborate = elaborateAfter (OrdMap.empty : OrdMap.OrdMap String Checked)
