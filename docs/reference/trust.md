@@ -18,9 +18,7 @@ It has no formal proof of soundness. What stands in for one:
 
 - independent audits;
 - random terms and their mutants, in `test/fuzz.hf`;
-- substitution commuting with evaluation, in `test/coherence.hf`;
-- Cubical Agda, which rechecked all of `lib` until December 2026. It no
-  longer runs, so what changes in the kernel since is not covered by it.
+- substitution commuting with evaluation, in `test/coherence.hf`.
 
 The holes audits found had one cause: a shortcut that holds only under a
 condition that was not checked in full. A new shortcut in the kernel
