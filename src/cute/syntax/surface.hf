@@ -225,6 +225,12 @@ placeOfItems items = case items of
   _ :: rest -> placeOfItems rest
   [] -> { row = 0, column = 1 }
 
+folded : {a b : Type} -> (b -> a -> Result b) -> b -> List a -> Result b
+folded _ f [] = pure f
+folded g f (x :: xs) = do
+  h <- g f x
+  folded g h xs
+
 mutual
   readings : Fixities -> (Operator -> Bool) -> List Item -> List Expression
   readings f allowed items = case items of
@@ -427,6 +433,26 @@ mutual
       Nothing -> bad p.row "a binder (x : A) is wanted"
     _ -> bad (rowOf t) "a binder (x : A) is wanted"
 
+  bound : Fixities -> Int -> List Tree -> Expression -> Result Expression
+  bound f row binding body = case cutAt (isLeaf "=") binding of
+    Just (left, _, value) -> do
+      u <- expression f row value
+      case colonOf left of
+        Just ([x], a) -> do
+          name <- nameIn x
+          t <- expression f row a
+          pure (Local name (Just t) u body)
+        _ -> case left of
+          [Leaf p x] -> do
+            name <- nameIn (Leaf p x)
+            pure (Local name Nothing u body)
+          _ -> do
+            e <- expression f row left
+            p <- patternOf row e
+            parts <- unpacked row p (Name whole) body
+            pure (Local whole Nothing u parts)
+    Nothing -> bad row "x = e is wanted"
+
   opened : Fixities -> Int -> String -> List Tree -> Result Expression
   opened f row w rest = case w of
     "λ" -> case cutAt (isLeaf "→") rest of
@@ -437,25 +463,9 @@ mutual
         pure u
       Nothing -> bad row "λ x → e is wanted"
     "let" -> case balanced closedByIn "in" 0 rest of
-      Just (binding, body) -> case cutAt (isLeaf "=") binding of
-        Just (left, _, value) -> do
-          u <- expression f row value
-          b <- expression f row body
-          case colonOf left of
-            Just ([x], a) -> do
-              name <- nameIn x
-              t <- expression f row a
-              pure (Local name (Just t) u b)
-            _ -> case left of
-              [Leaf p x] -> do
-                name <- nameIn (Leaf p x)
-                pure (Local name Nothing u b)
-              _ -> do
-                e <- expression f row left
-                p <- patternOf row e
-                parts <- unpacked row p (Name whole) b
-                pure (Local whole Nothing u parts)
-        Nothing -> bad row "let x = e in b is wanted"
+      Just (binding, body) -> do
+        b <- expression f row body
+        bound f row binding b
       Nothing -> bad row "let without in"
     "match" -> case balanced ["match"] "of" 0 rest of
       Just (subject, block) -> do
@@ -760,7 +770,12 @@ mutual
               pure (MkClause place ps (Gives (At place (Match e cs))))
           _ -> refined ps rule block
       else do
-        e <- expression f row right
+        e <- case (form, cutAt (isLeaf "where") right) of
+          (Defining _, Just (body, _, block)) -> do
+            b <- expression f row body
+            lines <- blockOf block
+            folded (\inner l -> bound f (rowIn row l) l inner) b (List.reverse lines)
+          _ -> expression f row right
         pure (MkClause place ps (Gives e))
     Nothing -> do
       ps <- patterns line
@@ -1265,12 +1280,6 @@ operatorsNamed ts = case ts of
   heads us = case List.dropWhile (\u -> isPlainName u || isBinder u) us of
     t :: _ -> isLeaf ":" t
     [] -> False
-
-folded : {a b : Type} -> (b -> a -> Result b) -> b -> List a -> Result b
-folded _ f [] = pure f
-folded g f (x :: xs) = do
-  h <- g f x
-  folded g h xs
 
 introduced : String -> Fixities -> List Tree -> Fixities
 introduced space f line = case line of

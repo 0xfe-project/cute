@@ -8,7 +8,5 @@ not-its-own-negation false p = true-is-not-false (p ⁻¹)
 
 -- whatever f is, the subset of the a that f a leaves out is one that f does not reach
 cantor {A : Type ℓ} (f : A → A → Bool) : ¬ ((g : A → Bool) → fiber f g)
-cantor reaches =
-  let unseen : A → Bool = λ a → not (f a a) in
-  let found : fiber f unseen = reaches unseen in
-  not-its-own-negation (f (fst found) (fst found)) (snd found ◌ (fst found))
+cantor reaches = not-its-own-negation (f a a) (same ◌ a)
+  where (a , same) = reaches (λ a → not (f a a))

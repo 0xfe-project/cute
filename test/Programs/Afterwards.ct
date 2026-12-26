@@ -1,0 +1,26 @@
+open import Cute.Path
+open import Cute.Data.Nat
+
+open ℕ
+
+twice (n : ℕ) : ℕ
+twice = both + both
+  where both = n
+
+steps : (n m : ℕ) → ℕ × ℕ
+steps zero m = (m , m)
+steps (suc n) m = (last , first)
+  where
+    before : ℕ × ℕ = steps n m
+    (first , second) = before
+    last = suc second
+
+counted : steps 2 5 ≡ (6 , 6)
+counted = refl
+
+#refuse
+  too-soon : ℕ
+  too-soon = first
+    where
+      first = second
+      second = 1

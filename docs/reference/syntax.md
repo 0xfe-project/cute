@@ -27,6 +27,17 @@ repeat them. A recursive call still gives them.
 - A clause, a `let` and a `λ` take tuples apart:
   `let (a , b , c) = e in`, `λ (x , y) → e`. In a `let` and a `λ` the
   names stand for the parts themselves.
+- What a clause uses may be said after it, by `where`, as a `let` says
+  it. Each may use those above it:
+
+  ```cute
+  open import Cute.Data.Nat
+
+  twice (n : ℕ) : ℕ
+  twice = both ℕ.+ both
+    where both = n
+  ```
+
 - Faces are written `[ i = 0 ↦ a | j = 1 ↦ b ]`.
 
 Other statements:
