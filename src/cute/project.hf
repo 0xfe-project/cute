@@ -4,6 +4,9 @@ module cute.project
   , moduleIn
   , contentsOf
   , load
+  , Said
+  , line
+  , Checked
   , Report
   , elaborate
   , stateOf
@@ -207,10 +210,23 @@ load paths = do
             Left why -> Left why
             Right l -> Right (List.reverse l.sources))
 
+type Said = { path : String, place : Position, message : String }
+
+line : Said -> String
+line s = "\(s.path):\(s.place.row):\(s.place.column): \(s.message)"
+
+type Checked =
+  { source : Source
+  , state : Elab.State
+  , problems : List Said
+  , notes : List Said
+  , holes : List Elab.Hole
+  }
+
 type Report =
-  { modules : OrdMap.OrdMap String Elab.State
-  , problems : List String
-  , notes : List String
+  { modules : OrdMap.OrdMap String Checked
+  , problems : List Said
+  , notes : List Said
   }
 
 joined : Elab.State -> Elab.State -> Elab.State
@@ -223,35 +239,45 @@ joined s imported =
   }
 
 stateOf : Report -> String -> Elab.State
-stateOf r path = fromMaybe start (OrdMap.lookup (Path.render (Path.parse path)) r.modules)
+stateOf r path =
+  maybe start (\(c : Checked) -> c.state) (OrdMap.lookup (Path.render (Path.parse path)) r.modules)
 
 elaborate : List Source -> Report
 elaborate sources =
   go
-    { modules = (OrdMap.empty : OrdMap.OrdMap String Elab.State)
+    { modules = (OrdMap.empty : OrdMap.OrdMap String Checked)
     , problems = []
     , notes = []
     }
     sources
   where
-  shown : String -> Int -> String -> String
-  shown path row message = "\(path):\(row): \(message)"
-  go : Report -> List Source -> Report
-  go r [] = r
-  go r (s :: rest) =
+  including : Checked -> Report -> Report
+  including c r =
+    { modules = OrdMap.insert c.source.path c r.modules
+    , problems = r.problems ++ c.problems
+    , notes = r.notes ++ c.notes
+    }
+  checkedAfter : Report -> Source -> Checked
+  checkedAfter r s =
     let imported =
       List.mapMaybe
-        (\p -> OrdMap.lookup p r.modules)
+        (\p -> maybeMap (\(c : Checked) -> c.state) (OrdMap.lookup p r.modules))
         (List.mapMaybe
            (\(i : Importing) -> moduleIn s i.from)
            (importsOf s.statements))
     in
     let begun = List.foldl joined { start | self = s.name, fixities = s.fixities } imported in
     let o = run begun s.statements in
-    go
-      { modules = OrdMap.insert s.path { o.state | reports = [], frames = [] } r.modules
-      , problems =
-          r.problems ++ List.map (\(p : Elab.Problem) -> shown s.path p.row p.message) o.problems
-      , notes = r.notes ++ List.map (\(n : Elab.Note) -> shown s.path n.row n.message) o.notes
-      }
-      rest
+    let said : List Elab.Note -> List Said =
+      List.map (\(n : Elab.Note) -> { path = s.path, place = n.place, message = n.message })
+    in
+    { source = s
+    , state = { o.state | reports = [], frames = [] }
+    , problems = said o.problems
+    , notes = said o.notes
+    , holes = o.holes
+    }
+  go : Report -> List Source -> Report
+  go r [] = r
+  go r (s :: rest) =
+    go (including (checkedAfter r s) r) rest

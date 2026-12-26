@@ -8,6 +8,9 @@ import cute.syntax.word
 import cute.util.result
 import string as String
 
+on : Int -> Position
+on row = { row = row, column = 1 }
+
 rowOf : Sexp -> Int
 rowOf (Atom r _) = r
 rowOf (Text r _) = r
@@ -56,11 +59,11 @@ level s = case s of
 mutual
   expression : Sexp -> Result Expression
   expression s = case s of
-    Atom r w -> pure (At r (wordOf w))
+    Atom r w -> pure (At (on r) (wordOf w))
     Text _ _ -> bad s "a string is no expression"
     Nested r Round xs -> do
       e <- form s xs
-      pure (At r e)
+      pure (At (on r) e)
     Nested _ _ _ -> bad s "a bracket out of place"
 
   form : Sexp -> List Sexp -> Result Expression
@@ -320,19 +323,19 @@ mutual
       qs <- all pattern ps
       e <- expression subject
       below <- all clause cs
-      pure (MkClause r qs (Gives (At r (Match e below))))
+      pure (MkClause (on r) qs (Gives (At (on r) (Match e below))))
     Nested r Round (Atom _ "<=" :: Nested _ Round ps :: rule :: cs) -> do
       qs <- all pattern ps
       x <- refinement rule
       below <- all clause cs
-      pure (MkClause r qs (Refines x below))
+      pure (MkClause (on r) qs (Refines x below))
     Nested r Round [Nested _ Round ps, body] -> do
       qs <- all pattern ps
       e <- expression body
-      pure (MkClause r qs (Gives e))
+      pure (MkClause (on r) qs (Gives e))
     Nested r Round [Nested _ Round ps] -> do
       qs <- all pattern ps
-      pure (MkClause r qs (Gives Unknown))
+      pure (MkClause (on r) qs (Gives Unknown))
     _ ->
       bad
         s
@@ -391,7 +394,7 @@ mutual
   located : Sexp -> Result Located
   located s = do
     x <- statement s
-    pure { position = rowOf s, statement = x }
+    pure { position = on (rowOf s), statement = x }
 
   renaming : Sexp -> Result (String, String)
   renaming s = case s of

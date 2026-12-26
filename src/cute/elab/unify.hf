@@ -212,7 +212,7 @@ postpone ctx v w =
            { ctx = ctx
            , left = v
            , right = w
-           , row = s.row
+           , place = s.place
            , frames = s.frames
            }
            :: s.postponed
@@ -245,7 +245,7 @@ unifyLevel l k = do
       then modify
           (\s ->
              { s
-             | equations = { left = left, right = right, row = s.row } :: s.equations
+             | equations = { left = left, right = right, place = s.place } :: s.equations
              })
       else differentLevels left right
 
@@ -676,10 +676,10 @@ wake = do
   else do
     modify (\t -> { t | postponed = [], equations = [], sorts = [] })
     each
-        (\c -> located c.row (seeing c.frames (unify c.ctx c.left c.right)))
+        (\c -> located c.place (seeing c.frames (unify c.ctx c.left c.right)))
         pending
-    each (\e -> located e.row (unifyLevel e.left e.right)) equations
-    each (\p -> located p.row (seeing p.frames (sorted p))) sorts
+    each (\e -> located e.place (unifyLevel e.left e.right)) equations
+    each (\p -> located p.place (seeing p.frames (sorted p))) sorts
     t <- look
     if List.length t.postponed < List.length pending
        || List.length t.sorts < List.length sorts
@@ -713,7 +713,7 @@ settle = do
       (List.reverse s.equations) of
     Nothing -> modify (\t -> { t | equations = [] })
     Just e -> case completing e.left e.right of
-      Nothing -> located e.row (differentLevels e.left e.right)
+      Nothing -> located e.place (differentLevels e.left e.right)
       Just a -> do
         assignLevel a
         settle

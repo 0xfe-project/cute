@@ -26,7 +26,7 @@ written label path provenOnly definition target = integration label $ do
     Left why -> failure why
     Right sources -> do
       let report = elaborate sources
-      report.problems `assertEqual` []
+      List.map line report.problems `assertEqual` []
       case output
           (stateOf report path)
           "Cute.Verify.Soundness"
@@ -51,7 +51,7 @@ plan name = integration "plan-\(name)" $ do
   planOf sources = case maybeMap configurationOf (List.last sources) of
     Just (Right (Just asked)) ->
       let report = elaborate sources in
-      if not (List.null report.problems) then report.problems
+      if not (List.null report.problems) then List.map line report.problems
       else case planned asked report of
         Left why -> [why]
         Right files -> List.map (\(f : Written) -> f.path) files

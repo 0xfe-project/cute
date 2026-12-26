@@ -37,6 +37,6 @@ normal double 21
 
 ```sh
 $ .heff/bin/cute check Double.ct
-Double.ct:14: 42
+Double.ct:14:1: 42
 3 files hold
 ```

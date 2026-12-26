@@ -72,7 +72,7 @@ binderOf i x = { name = x, icit = i }
 
 dimensionOf : Scope -> Expression -> Elab Term
 dimensionOf s e = case e of
-  At row f -> located row (dimensionOf s f)
+  At place f -> located place (dimensionOf s f)
   Digits 0 -> pure DimZero
   Digits 1 -> pure DimOne
   Name x -> case List.lookup x s.names of
@@ -152,7 +152,7 @@ levelMeant l = case l of
   LevelFixed n -> pure (fixed n)
   LevelUnknown -> do
     l <- newLevel
-    modify (\s -> { s | blanks = (s.row, l) :: s.blanks })
+    modify (\s -> { s | blanks = (s.place, l) :: s.blanks })
     pure l
   LevelRaised k n -> do
     m <- levelMeant k
@@ -386,7 +386,7 @@ mutual
 mutual
   check : Scope -> Expression -> Value -> Elab Term
   check s e expected = case e of
-    At row f -> located row (check s f expected)
+    At place f -> located place (check s f expected)
     Arithmetic hypotheses -> arithmetic s hypotheses expected
     _ -> do
       ty <- settled s expected
@@ -432,17 +432,21 @@ mutual
     Unknown -> unknownOf s goal
     Goal x -> do
       t <- unknown s
-      shown <- display s goal
-      entries <- traverse (\(y, h) -> entryShown s y h) (List.reverse s.names)
-      modify
-          (\st ->
-             { st
-             | reports =
-                 { row = st.row
-                 , message = "?\(x)\n" ^ String.join "" entries ^ "  : " ^ shown
-                 }
-                 :: st.reports
-             })
+      case metasIn t of
+        m :: _ -> do
+          st <- look
+          let hole : Hole =
+            MkHole
+              { place = st.place
+              , name = x
+              , scope = s
+              , goal = goal
+              , meta = m
+              , term = t
+              , around = Nothing
+              }
+          modify (\u -> { u | holes = hole :: u.holes })
+        [] -> pure ()
       pure t
     Digits n -> case ty of
       VData d _ _ -> do
@@ -482,13 +486,6 @@ mutual
       ctx <- context s
       unify ctx got goal
       pure t
-
-  entryShown : Scope -> String -> Held -> Elab String
-  entryShown s x h = case h.entry of
-    Dimension -> pure "  \(x) : dimension\n"
-    Element a -> do
-      shown <- display s a
-      pure "  \(x) : \(shown)\n"
 
   wrong : {a : Type} -> Scope -> String -> Value -> Elab a
   wrong s what ty = do
@@ -621,7 +618,7 @@ mutual
 
   infer : Scope -> Maybe Value -> Expression -> Elab (Term, Value)
   infer s expected e = case e of
-    At row f -> located row (infer s expected f)
+    At place f -> located place (infer s expected f)
     Name x -> named s expected x
     Unknown -> do
       a <- unknown s
@@ -680,7 +677,7 @@ mutual
             Right (y, ty) -> do
               x <- check s a ty
               pure (x, y, ty)
-            Left _ -> located why.row (fail why.message)
+            Left _ -> located why.place (fail why.message)
       ty <- readIn s c
       l <- levelIn s ty
       pure (PathP "_" (weaken 1 ty) t u, VUniv l)
@@ -882,7 +879,7 @@ mutual
     where
     headed : Expression -> Elab (Term, Value)
     headed e = case e of
-      At row h -> located row (headed h)
+      At place h -> located place (headed h)
       Application j h w -> spine s (if i == Implicit then Nothing else expected) (count + 1) j h w
       _ -> infer s (if i == Implicit then Nothing else expected) e
 
@@ -1148,10 +1145,21 @@ mutual
       Trivial -> pure star
       Absurd -> contradiction s facts
       Opaque -> do
-        t <- contradiction s facts
-        a <- readIn s goal
-        l <- levelIn s a
-        pure (App Explicit (App Implicit (Const "Cute.Data.Bool.absurd" [l]) a) t)
+        whole <- settled s goal
+        case whole of
+          VPi x a b -> do
+            inner <- binding s "_" a
+            ctx_ <- context inner
+            own <- factsOf (\_ -> pure []) inner (Var 0) a
+            let around : List Evidence =
+              List.map (\(f : Evidence) -> { f | proof = weaken 1 f.proof }) facts
+            t <- provedBy inner (around ++ own) (Eval.instantiate b ctx_ (fresh s.kernel.ctx))
+            pure (Lam x t)
+          _ -> do
+            t <- contradiction s facts
+            a <- readIn s goal
+            l <- levelIn s a
+            pure (App Explicit (App Implicit (Const "Cute.Data.Bool.absurd" [l]) a) t)
 
   bothWays : Scope -> List Evidence -> String -> Value -> Value -> Elab Term
   bothWays s facts lemma x y = do
@@ -1161,8 +1169,39 @@ mutual
     b <- readIn s y
     pure (called lemma [a, b, t, u])
 
+  explaining : {a : Type} -> Scope -> List Evidence -> String -> Elab a -> Elab a
+  explaining s evidence wanted m = do
+    tried <- attempt m
+    case tried of
+      Right t -> pure t
+      Left why ->
+        if why.message /= unreachable then failWith why
+        else do
+          given <- traverse (relationShown s) evidence
+          let known_ : List String =
+            if List.null given then ["  from no hypothesis"]
+            else "  from" :: List.map (\g -> "    " ^ g) (List.unique given)
+          failWith
+              { why
+              | message = String.join "\n" (unreachable :: "  to show" :: "    " ^ wanted :: known_)
+              }
+
+  relationShown : Scope -> Evidence -> Elab String
+  relationShown s e = related s (if e.strict then "<" else "≤") e.lower e.upper
+
+  related : Scope -> String -> Value -> Value -> Elab String
+  related s sign x y = do
+    a <- display s x
+    b <- display s y
+    pure "\(a) \(sign) \(b)"
+
   settledBy : Scope -> List Evidence -> Value -> Value -> Bool -> Elab Term
   settledBy s evidence x y strict = do
+    wanted <- related s (if strict then "<" else "≤") x y
+    explaining s evidence wanted (settling s evidence x y strict)
+
+  settling : Scope -> List Evidence -> Value -> Value -> Bool -> Elab Term
+  settling s evidence x y strict = do
     ctx <- context s
     let (a, first) = shapeIn ctx [] x
     let (b, both) = shapeIn ctx first y
@@ -1224,7 +1263,7 @@ mutual
                ])
 
   contradiction : Scope -> List Evidence -> Elab Term
-  contradiction s evidence = do
+  contradiction s evidence = explaining s evidence "a contradiction" $ do
     (atoms, facts) <- known s [] evidence
     env <- environment s atoms
     orElse
@@ -1320,3 +1359,4 @@ definedBy : Scope -> List Held -> Body -> Value -> Elab Term
 definedBy s prefix body ty = case body of
   Direct e -> check s e ty
   Clauses clauses -> compile check s prefix clauses ty
+  Unreadable why -> fail why

@@ -2,6 +2,7 @@ module test.surface
 
 import check
 import co
+import cute.syntax.presyntax
 import cute.syntax.rule
 import cute.syntax.surface
 import std.path as Path
@@ -13,7 +14,16 @@ outcome text = case outlineOf text of
   Left why -> why
   Right o -> case read "Here" [] o of
     Left why -> why
-    Right (ls, _, _) -> "\(List.length ls) statements"
+    Right (ls, _, _) -> case List.concatMap unread ls of
+      [] -> "\(List.length ls) statements"
+      whys -> String.join "; " whys
+  where
+  unread : Located -> List String
+  unread l = case l.statement of
+    Broken why -> ["line \(l.position.row): \(why)"]
+    Namespace _ inner -> List.concatMap (\(p, st) -> unread { position = p, statement = st }) inner
+    Define _ _ _ _ (Unreadable why) -> ["line \(l.position.row): \(why)"]
+    _ -> []
 
 operators : String
 operators =

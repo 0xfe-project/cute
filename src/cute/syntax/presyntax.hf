@@ -4,7 +4,7 @@ import cute.syntax.namespace
 import cute.emit.target
 import cute.kernel.syntax
 
-type Position = Int
+type Position = { row : Int, column : Int }
 
 data LevelSyntax
   = LevelNamed String
@@ -86,7 +86,7 @@ type ConstructorSyntax =
   , boundary : List Side
   }
 
-data Body = Direct Expression | Clauses (List Clause)
+data Body = Direct Expression | Clauses (List Clause) | Unreadable String
 
 type Destination = { target : Target, directory : String }
 
@@ -108,5 +108,6 @@ data Statement
   | Refuse Statement
   | Evaluate Expression
   | Accelerate String Primitive
+  | Broken String
 
 type Located = { position : Position, statement : Statement }

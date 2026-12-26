@@ -13,15 +13,13 @@ import cute.syntax.presyntax
 import std.ordmap as OrdMap
 import string as String
 
-type Note = { row : Int, message : String }
-
-type Problem = { row : Int, message : String, unfounded : Bool }
+type Note = { place : Position, message : String }
 
 type Constraint =
   { ctx : Context
   , left : Value
   , right : Value
-  , row : Int
+  , place : Position
   , frames : List Frame
   }
 
@@ -29,49 +27,104 @@ type Sorted =
   { scope : Kernel.Scope
   , term : Term
   , typ : Value
-  , row : Int
+  , place : Position
   , frames : List Frame
   }
 
-type Equation = { left : Level, right : Level, row : Int }
+type Equation = { left : Level, right : Level, place : Position }
 
 type Interface =
   { names : OrdMap.OrdMap String (List String)
   , constructors : OrdMap.OrdMap String (List String)
   }
 
-type State =
-  { self : String
-  , scope : OrdMap.OrdMap String (List String)
-  , written : OrdMap.OrdMap String (List String)
-  , interfaces : OrdMap.OrdMap String Interface
-  , offered : Interface
-  , globals : OrdMap.OrdMap String Global
-  , metas : OrdMap.OrdMap Int Value
-  , solutions : OrdMap.OrdMap Int Term
-  , origins : OrdMap.OrdMap Int Int
-  , count : Int
-  , postponed : List Constraint
-  , sorts : List Sorted
-  , equations : List Equation
-  , blanks : List (Int, Level)
-  , levels : OrdMap.OrdMap Int Level
-  , universes : List String
-  , binding : Bool
-  , current : Maybe String
-  , row : Int
-  , reports : List Note
-  , owners : OrdMap.OrdMap String (List String)
-  , labels : OrdMap.OrdMap Int String
-  , reached : List Int
-  , hidden : List String
-  , frames : List Frame
-  , closed : Bool
-  , fixities : Fixities
-  , home : String
+data Kind = Bound | Given
+  deriving (Equality, Debug)
+
+type Held = { depth : Int, term : Term, entry : Kernel.Entry }
+
+type Recursion =
+  { prefix : List Held
+  , position : Int
+  , general : List Int
+  , indexed : List Int
+  , eliminator : Eliminator
+  , exact : List (Held, Held)
   }
 
+type Course = { fixed : List Held, whole : Held, below : Held }
+
+type Recursing =
+  { name : String
+  , typ : Value
+  , recursions : List Recursion
+  , courses : List Course
+  }
+
+type Scope =
+  { kernel : Kernel.Scope
+  , kinds : List Kind
+  , names : List (String, Held)
+  , recursive : Maybe Recursing
+  }
+
+mutual
+  type Problem =
+    { place : Position
+    , message : String
+    , unfounded : Bool
+    , open_ : List Hole = []
+    }
+
+  data Hole = MkHole HoleParts
+
+  type HoleParts =
+    { place : Position
+    , name : String
+    , scope : Scope
+    , goal : Value
+    , meta : Int
+    , term : Term
+    , around : Maybe State
+    }
+
+  type State =
+    { self : String
+    , scope : OrdMap.OrdMap String (List String)
+    , written : OrdMap.OrdMap String (List String)
+    , interfaces : OrdMap.OrdMap String Interface
+    , offered : Interface
+    , globals : OrdMap.OrdMap String Global
+    , metas : OrdMap.OrdMap Int Value
+    , solutions : OrdMap.OrdMap Int Term
+    , origins : OrdMap.OrdMap Int Position
+    , count : Int
+    , postponed : List Constraint
+    , sorts : List Sorted
+    , equations : List Equation
+    , blanks : List (Position, Level)
+    , levels : OrdMap.OrdMap Int Level
+    , universes : List String
+    , binding : Bool
+    , current : Maybe String
+    , place : Position
+    , reports : List Note
+    , holes : List Hole
+    , failures : List Problem
+    , owners : OrdMap.OrdMap String (List String)
+    , labels : OrdMap.OrdMap Int String
+    , reached : List Int
+    , hidden : List String
+    , frames : List Frame
+    , closed : Bool
+    , fixities : Fixities
+    , home : String
+    }
+
 type Elab a = State -> Either Problem (a, State)
+
+partsOf : Hole -> HoleParts
+partsOf (MkHole h) = h
 
 pure : {a : Type} -> a -> Elab a
 pure x s = Right (x, s)
@@ -82,7 +135,7 @@ bind m k s = case m s of
   Right (x, t) -> k x t
 
 fail : {a : Type} -> String -> Elab a
-fail why s = Left { row = s.row, message = why, unfounded = False }
+fail why s = Left { place = s.place, message = why, unfounded = False }
 
 failWith : {a : Type} -> Problem -> Elab a
 failWith problem _ = Left problem
@@ -93,10 +146,10 @@ look s = Right (s, s)
 modify : (State -> State) -> Elab Unit
 modify f s = Right ((), f s)
 
-located : {a : Type} -> Int -> Elab a -> Elab a
-located row m s = case m { s | row = row } of
+located : {a : Type} -> Position -> Elab a -> Elab a
+located place m s = case m { s | place = place } of
   Left e -> Left e
-  Right (x, t) -> Right (x, { t | row = s.row })
+  Right (x, t) -> Right (x, { t | place = s.place })
 
 orElse : {a : Type} -> Elab a -> Elab a -> Elab a
 orElse m n s = case m s of
@@ -208,7 +261,7 @@ failAbout global why s = fail (why (calledIn s global)) s
 failUnfounded : {a : Type} -> String -> Elab a
 failUnfounded name s =
   Left
-    { row = s.row
+    { place = s.place
     , message = "\(calledIn s name) called on what is not structurally smaller"
     , unfounded = True
     }
@@ -295,7 +348,7 @@ newMeta = do
       (\t ->
          { t
          | count = t.count + 1
-         , origins = OrdMap.insert s.count s.row t.origins
+         , origins = OrdMap.insert s.count s.place t.origins
          })
   pure s.count
 

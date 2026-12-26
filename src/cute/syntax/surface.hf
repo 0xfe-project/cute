@@ -1,4 +1,4 @@
-module cute.syntax.surface (Outline, outlineOf, modulesIn, read)
+module cute.syntax.surface (Outline, outlineOf, modulesIn, read, expressionIn)
 
 import cute.emit.target
 import cute.kernel.syntax
@@ -28,6 +28,14 @@ bad row why = refuse "line \(row): \(why)"
 
 at : {a : Type} -> Int -> Result a -> Result a
 at row r = within "line \(row)" r
+
+spot : Place -> Position
+spot p = { row = p.row, column = p.column }
+
+placeIn : Int -> List Tree -> Position
+placeIn row ts = case ts of
+  t :: _ -> spot (placeOf t)
+  [] -> { row = row, column = 1 }
 
 rowIn : Int -> List Tree -> Int
 rowIn row ts = case ts of
@@ -146,8 +154,8 @@ level row ts = case List.span (\t -> not (isLeaf "⊔" t)) ts of
 data Form = Defining String | Matching String
 
 data Item
-  = Operand Int Expression
-  | Part Int String
+  = Operand Position Expression
+  | Part Position String
   | Prefixed Operator (Expression -> Expression)
 
 impossible : String
@@ -212,12 +220,12 @@ splits items = go [] items
     Part _ w -> (List.reverse before, w, rest) :: go (i :: before) rest
     _ -> go (i :: before) rest
 
-rowOfItems : List Item -> Int
-rowOfItems items = case items of
+placeOfItems : List Item -> Position
+placeOfItems items = case items of
   Operand r _ :: _ -> r
   Part r _ :: _ -> r
-  _ :: rest -> rowOfItems rest
-  [] -> 0
+  _ :: rest -> placeOfItems rest
+  [] -> { row = 0, column = 1 }
 
 mutual
   readings : Fixities -> (Operator -> Bool) -> List Item -> List Expression
@@ -237,7 +245,7 @@ mutual
              (\(o : Operator) ->
                 if o.opensLeft == List.null before || not (allowed o) then []
                 else List.mapMaybe
-                    (\es -> maybeMap (At (rowOfItems items)) (built o es))
+                    (\es -> maybeMap (At (placeOfItems items)) (built o es))
                     (operands f o before after))
              (startingWith f w))
         (splits items)
@@ -291,8 +299,13 @@ mutual
   expression : Fixities -> Int -> List Tree -> Result Expression
   expression f row ts = case ts of
     [] -> bad row "an expression is wanted"
-    Leaf p w :: rest -> if List.elem w openers then opened f p.row w rest else operated f row ts
+    Leaf p w :: rest -> if List.elem w openers then maybeOpened p w rest else operated f row ts
     _ -> operated f row ts
+    where
+    maybeOpened : Place -> String -> List Tree -> Result Expression
+    maybeOpened p w rest = do
+      e <- opened f p.row w rest
+      pure (At (spot p) e)
 
   operated : Fixities -> Int -> List Tree -> Result Expression
   operated f row ts = do
@@ -301,12 +314,12 @@ mutual
     let start = rowIn row ts
     let names = String.join " " (operatorsIn items)
     e <- case readings f (\_ -> True) items of
-      [e] -> pure (At start e)
+      [e] -> pure (At (placeIn row ts) e)
       [] -> bad start "no way to read these together, write brackets: \(names)"
       _ -> bad start "more than one way to read these, write brackets: \(names)"
     pure
         (List.foldr
-           (\x b -> At start (Abstraction Explicit x Nothing b))
+           (\x b -> At (placeIn row ts) (Abstraction Explicit x Nothing b))
            e
            blanks)
 
@@ -315,11 +328,11 @@ mutual
     [] -> flushed []
     t :: rest -> case t of
       Leaf p w ->
-        if isPart f w then after (Part p.row w) rest
+        if isPart f w then after (Part (spot p) w) rest
         else if List.elem w openers
         then do
           e <- applied f (List.reverse (Group p Round ts :: run))
-          pure [Operand p.row e]
+          pure [Operand (spot p) e]
         else itemsOf f (t :: run) rest
       _ ->
         if List.null run && isBinder t then binding
@@ -330,7 +343,7 @@ mutual
       [] -> pure more
       us -> do
         e <- applied f us
-        pure (Operand (rowIn 0 us) e :: more)
+        pure (Operand (placeIn 0 us) e :: more)
     after : Item -> List Tree -> Result (List Item)
     after i rest = do
       more <- itemsOf f [] rest
@@ -354,7 +367,7 @@ mutual
               pure
                 (Prefixed
                    o
-                   (\b -> At p.row (List.foldr make b (List.concat ps)))
+                   (\b -> At (spot p) (List.foldr make b (List.concat ps)))
                  :: more)
             _ -> bad p.row "\(w) is out of place"
         else plain
@@ -381,7 +394,7 @@ mutual
         require (not (List.null binders)) "line \(row): λ binds nothing"
         e <- expression f row body
         u <- abstracted f row binders e
-        pure (At row u)
+        pure u
       Nothing -> bad row "λ x → e is wanted"
     "let" -> case balanced closedByIn "in" 0 rest of
       Just (binding, body) -> case cutAt (isLeaf "=") binding of
@@ -392,16 +405,16 @@ mutual
             Just ([x], a) -> do
               name <- nameIn x
               t <- expression f row a
-              pure (At row (Local name (Just t) u b))
+              pure (Local name (Just t) u b)
             _ -> case left of
               [Leaf p x] -> do
                 name <- nameIn (Leaf p x)
-                pure (At row (Local name Nothing u b))
+                pure (Local name Nothing u b)
               _ -> do
                 e <- expression f row left
                 p <- patternOf row e
                 parts <- unpacked row p (Name whole) b
-                pure (At row (Local whole Nothing u parts))
+                pure (Local whole Nothing u parts)
         Nothing -> bad row "let x = e in b is wanted"
       Nothing -> bad row "let without in"
     "match" -> case balanced ["match"] "of" 0 rest of
@@ -409,7 +422,7 @@ mutual
         e <- expression f row subject
         lines <- blockOf block
         cs <- all (clause f (Matching "→")) (alternatives lines)
-        pure (At row (Match e cs))
+        pure (Match e cs)
       Nothing -> bad row "match without of"
     "box" -> case cutAt (isLeaf "of") rest of
       Just (header, _, block) -> boxed f row header block
@@ -418,16 +431,14 @@ mutual
       Just ([x], body) -> do
         space <- nameIn x
         e <- expression (opening space f) row body
-        pure (At row (Framed (Opening space) e))
+        pure (Framed (Opening space) e)
       _ -> bad row "open NAMESPACE in e is wanted"
     _ -> case balanced closedByIn "in" 0 rest of
       Just (names, body) -> do
         xs <- all nameIn names
         e <- expression f row body
         pure
-            (At
-               row
-               (Framed (if w == "fold" then Folding xs else Unfolding xs) e))
+            (Framed (if w == "fold" then Folding xs else Unfolding xs) e)
       Nothing -> bad row "\(w) without in"
 
   boxed : Fixities -> Int -> List Tree -> List Tree -> Result Expression
@@ -492,7 +503,7 @@ mutual
                (\(MkSide r p) -> MkSide r (Application Explicit p (Name unused)))
                sides)
             base
-      raised typ along (At row composed) above
+      raised typ along composed above
 
   alternatives : List (List Tree) -> List (List Tree)
   alternatives lines = case lines of
@@ -528,17 +539,17 @@ mutual
 
   atom : Fixities -> Tree -> Result Expression
   atom f t = case t of
-    Leaf p "linear" -> pure (At p.row (Arithmetic []))
+    Leaf p "linear" -> pure (At (spot p) (Arithmetic []))
     Leaf p w ->
       if List.elem w structural then bad p.row "\(w) is out of place"
-      else pure (At p.row (wordOf w))
+      else pure (At (spot p) (wordOf w))
     Quoted p _ -> bad p.row "a string is no expression"
-    Group p Round [] -> pure (At p.row (Name impossible))
+    Group p Round [] -> pure (At (spot p) (Name impossible))
     Group p Round ts -> case colonOf ts of
       Just (e, a) -> do
         u <- expression f p.row e
         b <- expression f p.row a
-        pure (At p.row (Annotated u b))
+        pure (At (spot p) (Annotated u b))
       Nothing -> expression f p.row ts
     Group p Curly _ -> bad p.row "an implicit argument out of place"
     Group p Square _ -> bad p.row "[ … ] is out of place"
@@ -555,9 +566,9 @@ mutual
       if List.null args then pure e
       else do
         u <- spine f e args
-        pure (At (rowOf h) u)
+        pure (At (spot (placeOf h)) u)
     headed : Int -> Expression -> List Tree -> Result Expression
-    headed row e = spine f (At row e)
+    headed _ e = spine f (At (spot (placeOf h)) e)
     lineIn : Tree -> Result (String, List Tree)
     lineIn t = case t of
       Group _ Round (Leaf _ "λ" :: x :: Leaf _ "→" :: body) -> do
@@ -608,7 +619,7 @@ mutual
     special row w = case (w, args) of
       ("Type", [l]) -> do
         k <- level row [l]
-        pure (At row (Universe k))
+        pure (At (spot (placeOf h)) (Universe k))
       ("Type", _) -> bad row "Type and its level are wanted"
       ("Path", a :: u :: v :: rest) -> do
         x <- atom f a
@@ -660,7 +671,7 @@ mutual
       ("snd", a :: rest) -> alone row SecondOf a rest
       ("linear", _ :: _) -> do
         hypotheses <- all (atom f) args
-        pure (At row (Arithmetic hypotheses))
+        pure (At (spot (placeOf h)) (Arithmetic hypotheses))
       _ -> plain
 
   systemOf : Tree -> List (List Tree)
@@ -687,7 +698,7 @@ mutual
       spine f (Application Implicit e x) rest
     _ -> do
       x <- atom f t
-      spine f (Application Explicit e x) rest
+      spine f (Application Explicit e (At (placeIn 0 [t]) x)) rest
 
   clause : Fixities -> Form -> List Tree -> Result Clause
   clause f form line = case cutAt (isAny [arrow, "<="]) line of
@@ -699,27 +710,29 @@ mutual
         case rule of
           Leaf _ "box" :: header -> do
             e <- boxed f row header block
-            pure (MkClause row ps (Gives e))
+            pure (MkClause place ps (Gives e))
           Leaf _ "elim" :: subject ->
             if repeatsName block then refined ps rule block
             else do
               e <- expression f row subject
               lines <- blockOf block
               cs <- all (clause f (Matching "=")) lines
-              pure (MkClause row ps (Gives (At row (Match e cs))))
+              pure (MkClause place ps (Gives (At place (Match e cs))))
           _ -> refined ps rule block
       else do
         e <- expression f row right
-        pure (MkClause row ps (Gives e))
+        pure (MkClause place ps (Gives e))
     Nothing -> do
       ps <- patterns line
       require
           (List.any isImpossible ps)
           "line \(row): a clause without \(arrow) or <= needs an impossible pattern ()"
-      pure (MkClause row ps (Gives Unknown))
+      pure (MkClause place ps (Gives Unknown))
     where
     row : Int
     row = rowIn 0 line
+    place : Position
+    place = placeIn 0 line
     repeatsName : List Tree -> Bool
     repeatsName block = case (form, block) of
       (Defining x, Leaf _ w :: _) -> w == x
@@ -732,7 +745,7 @@ mutual
         Showing (Opening space) -> opening space f
         _ -> f
       cs <- all (clause within form) lines
-      pure (MkClause row ps (Refines r cs))
+      pure (MkClause place ps (Refines r cs))
     arrow : String
     arrow = case form of
       Defining _ -> "="
@@ -1068,104 +1081,128 @@ emission row ts = do
   destinations <- all destination lines
   pure { names = names, provenOnly = provenOnly, destinations = destinations }
 
-statements : String -> Fixities -> List (List Tree) -> Result (List Located)
-statements _ _ [] = pure []
-statements space f (line :: rest) = case line of
-  Leaf _ "open" :: Leaf _ "import" :: _ -> imported
-  Leaf _ "import" :: _ -> imported
-  Leaf _ "open" :: [x] -> do
-    name <- nameIn x
-    others <- statements space (opening name f) rest
-    pure ({ position = row, statement = Open name } :: others)
-  Leaf _ "open" :: _ -> bad row "open NAMESPACE is wanted"
-  Leaf _ "namespace" :: _ -> case namespaceIn line of
-    Just block -> do
-      (name, lines) <- block
-      let inner = qualified space name
-      ls <- statements inner (opening inner f) lines
-      alone
-          (Namespace
-             name
-             (List.map (\(l : Located) -> (l.position, l.statement)) ls))
-    Nothing -> bad row "namespace N where is wanted"
-  Leaf _ "trust" :: ts -> case ts of
-    [x] -> do
-      name <- moduleNamed x
-      alone (Trust name)
-    _ -> bad row "trust MODULE is wanted"
-  Leaf _ "emit" :: ts -> do
-    e <- emission row ts
-    alone (Emit e)
-  Leaf _ "postulate" :: ts -> do
-    (x, ps, typ) <- signature f row ts
-    require (List.null ps) "line \(row): a postulate takes no parameters"
-    a <- expression f row typ
-    alone (Assume x a)
-  Leaf _ "normal" :: ts -> do
-    e <- expression f row ts
-    alone (Evaluate e)
-  Leaf _ "accelerate" :: ts -> case ts of
-    [x, Leaf _ p] -> do
+unplaced : Position -> String -> (Position, String)
+unplaced place why = case String.cut ": " why of
+  Just (before, rest)
+    | String.startsWith "line " before -> case parseInt (String.trimPrefix "line " before) of
+      Just n -> (if n == place.row then place else { row = n, column = 1 }, rest)
+      Nothing -> (place, why)
+  _ -> (place, why)
+
+mutual
+  statements : String -> Fixities -> List (List Tree) -> Result (List Located)
+  statements _ _ [] = pure []
+  statements space f (line :: rest) = case statementsFrom space f line rest of
+    Right ls -> pure ls
+    Left why -> do
+      let (place, message) = unplaced (placeIn 0 line) why
+      others <- statements space f (List.dropWhile isClause rest)
+      pure ({ position = place, statement = Broken message } :: others)
+
+  statementsFrom : String
+                 -> Fixities
+                 -> List Tree
+                 -> List (List Tree)
+                 -> Result (List Located)
+  statementsFrom space f line rest = case line of
+    Leaf _ "open" :: Leaf _ "import" :: _ -> imported
+    Leaf _ "import" :: _ -> imported
+    Leaf _ "open" :: [x] -> do
       name <- nameIn x
-      case List.lookup p primitives of
-        Just q -> alone (Accelerate name q)
-        Nothing -> bad row "no primitive \(p)"
-    _ -> bad row "accelerate x PRIMITIVE is wanted"
-  Leaf _ "refuse" :: ts -> do
-    lines <- blockOf ts
-    inner <- statements space f lines
-    case inner of
-      [l] -> alone (Refuse l.statement)
-      _ -> bad row "refuse and one statement are wanted"
-  Leaf _ "data" :: ts -> do
-    d <- inductive ts
-    alone d
-  Leaf _ "opaque" :: ts -> definition True ts
-  _ -> if isFixity line then statements space f rest else definition False line
-  where
-  row : Int
-  row = rowIn 0 line
-  alone : Statement -> Result (List Located)
-  alone s = do
-    others <- statements space f rest
-    pure ({ position = row, statement = s } :: others)
-  inductive : List Tree -> Result Statement
-  inductive ts = do
-    (x, ps, after) <- signature f row ts
-    case after of
-      Leaf _ "Type" :: l :: more -> do
-        sort <- level row [l]
-        case more of
-          [] -> pure (Inductively x ps sort [])
-          Leaf _ "where" :: block -> do
-            lines <- blockOf block
-            cs <- all (constructors f x ps) lines
-            pure (Inductively x ps sort (List.concat cs))
-          _ -> bad row "where is wanted"
-      _ -> bad row "data D : Type 0 where is wanted"
-  bodyOf : List Clause -> Body
-  bodyOf cs = case cs of
-    [MkClause _ [] (Gives e)] -> Direct e
-    _ -> Clauses cs
-  definition : Bool -> List Tree -> Result (List Located)
-  definition hidden ts = do
-    (x, ps, typ) <- signature f row ts
-    a <- expression f row typ
-    let (mine, others) = List.span isClause rest
-    require (not (List.null mine)) "line \(row): \(x) has no body"
-    cs <- all (clause f (Defining x)) mine
-    more <- statements space f others
-    pure
-        ({ position = row, statement = Define hidden x ps a (bodyOf cs) }
-         :: more)
-  imported : Result (List Located)
-  imported = case importing line of
-    Just read_ ->
-      if space /= "" then bad row "an import stands outside every namespace"
-      else do
-        i <- read_
-        alone (Import i)
-    Nothing -> bad row "import MODULE is wanted"
+      others <- statements space (opening name f) rest
+      pure ({ position = placeIn 0 line, statement = Open name } :: others)
+    Leaf _ "open" :: _ -> bad row "open NAMESPACE is wanted"
+    Leaf _ "namespace" :: _ -> case namespaceIn line of
+      Just block -> do
+        (name, lines) <- block
+        let inner = qualified space name
+        ls <- statements inner (opening inner f) lines
+        alone
+            (Namespace
+               name
+               (List.map (\(l : Located) -> (l.position, l.statement)) ls))
+      Nothing -> bad row "namespace N where is wanted"
+    Leaf _ "trust" :: ts -> case ts of
+      [x] -> do
+        name <- moduleNamed x
+        alone (Trust name)
+      _ -> bad row "trust MODULE is wanted"
+    Leaf _ "emit" :: ts -> do
+      e <- emission row ts
+      alone (Emit e)
+    Leaf _ "postulate" :: ts -> do
+      (x, ps, typ) <- signature f row ts
+      require (List.null ps) "line \(row): a postulate takes no parameters"
+      a <- expression f row typ
+      alone (Assume x a)
+    Leaf _ "normal" :: ts -> do
+      e <- expression f row ts
+      alone (Evaluate e)
+    Leaf _ "accelerate" :: ts -> case ts of
+      [x, Leaf _ p] -> do
+        name <- nameIn x
+        case List.lookup p primitives of
+          Just q -> alone (Accelerate name q)
+          Nothing -> bad row "no primitive \(p)"
+      _ -> bad row "accelerate x PRIMITIVE is wanted"
+    Leaf _ "refuse" :: ts -> do
+      lines <- blockOf ts
+      inner <- statements space f lines
+      case inner of
+        [l] -> alone (Refuse l.statement)
+        _ -> bad row "refuse and one statement are wanted"
+    Leaf _ "data" :: ts -> do
+      d <- inductive ts
+      alone d
+    Leaf _ "opaque" :: ts -> definition True ts
+    _ -> if isFixity line then statements space f rest else definition False line
+    where
+    row : Int
+    row = rowIn 0 line
+    alone : Statement -> Result (List Located)
+    alone s = do
+      others <- statements space f rest
+      pure ({ position = placeIn 0 line, statement = s } :: others)
+    inductive : List Tree -> Result Statement
+    inductive ts = do
+      (x, ps, after) <- signature f row ts
+      case after of
+        Leaf _ "Type" :: l :: more -> do
+          sort <- level row [l]
+          case more of
+            [] -> pure (Inductively x ps sort [])
+            Leaf _ "where" :: block -> do
+              lines <- blockOf block
+              cs <- all (constructors f x ps) lines
+              pure (Inductively x ps sort (List.concat cs))
+            _ -> bad row "where is wanted"
+        _ -> bad row "data D : Type 0 where is wanted"
+    bodyOf : List Clause -> Body
+    bodyOf cs = case cs of
+      [MkClause _ [] (Gives e)] -> Direct e
+      _ -> Clauses cs
+    definition : Bool -> List Tree -> Result (List Located)
+    definition hidden ts = do
+      (x, ps, typ) <- signature f row ts
+      a <- expression f row typ
+      let (mine, others) = List.span isClause rest
+      require (not (List.null mine)) "line \(row): \(x) has no body"
+      more <- statements space f others
+      let named_ : Position -> Body -> Located = \p b ->
+          { position = p, statement = Define hidden x ps a b }
+      pure (case all (clause f (Defining x)) mine of
+        Right cs -> named_ (placeIn 0 line) (bodyOf cs) :: more
+        Left why ->
+          let (place, message) = unplaced (placeIn 0 line) why in
+          named_ place (Unreadable message) :: more)
+    imported : Result (List Located)
+    imported = case importing line of
+      Just read_ ->
+        if space /= "" then bad row "an import stands outside every namespace"
+        else do
+          i <- read_
+          alone (Import i)
+      Nothing -> bad row "import MODULE is wanted"
 
 relations : Int -> List Tree -> Result (List (Relation, String))
 relations row ts = do
@@ -1322,3 +1359,8 @@ read home imported outline = do
          else Nothing)
       imported
   pure (ls, topmost f, exported (namesDefined "" ls) public f)
+
+expressionIn : Fixities -> String -> Result Expression
+expressionIn f text = do
+  ts <- trees text
+  expression f 1 ts

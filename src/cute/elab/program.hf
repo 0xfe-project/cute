@@ -1,4 +1,12 @@
-module cute.elab.program (Outcome, start, run)
+module cute.elab.program
+  ( Outcome
+  , start
+  , run
+  , typeShown
+  , normalShown
+  , globalShown
+  , filling
+  )
 
 import cute.elab.course
 import cute.elab.expression
@@ -21,7 +29,12 @@ import cute.syntax.presyntax
 import std.ordmap as OrdMap
 import string as String
 
-type Outcome = { state : State, problems : List Problem, notes : List Note }
+type Outcome =
+  { state : State
+  , problems : List Note
+  , notes : List Note
+  , holes : List Hole
+  }
 
 start : State
 start =
@@ -33,7 +46,7 @@ start =
   , globals = (OrdMap.empty : OrdMap.OrdMap String Global)
   , metas = (OrdMap.empty : OrdMap.OrdMap Int Value)
   , solutions = (OrdMap.empty : OrdMap.OrdMap Int Term)
-  , origins = (OrdMap.empty : OrdMap.OrdMap Int Int)
+  , origins = (OrdMap.empty : OrdMap.OrdMap Int Position)
   , count = 0
   , postponed = []
   , sorts = []
@@ -43,8 +56,10 @@ start =
   , universes = []
   , binding = False
   , current = Nothing
-  , row = 0
+  , place = { row = 0, column = 0 }
   , reports = []
+  , holes = []
+  , failures = []
   , owners = (OrdMap.empty : OrdMap.OrdMap String (List String))
   , labels = (OrdMap.empty : OrdMap.OrdMap Int String)
   , reached = []
@@ -61,15 +76,34 @@ elaborating s = { emptyContext | globals = s.globals, volatile = True }
 plain : State -> Context
 plain s = { emptyContext | globals = s.globals }
 
+solvedAlready : State -> Hole -> Bool
+solvedAlready s (MkHole h) = OrdMap.member h.meta s.solutions
+
+remembering : State -> Hole -> Hole
+remembering s (MkHole h) = MkHole { h | around = Just { s | holes = [], failures = [] } }
+
 solved : Term -> Elab Term
 solved t = do
   settle
+  begun <- look
+  let (filled, open_) = List.partition (solvedAlready begun) (List.reverse begun.holes)
+  notes <- traverse (\h -> noteOf (remembering begun h)) filled
+  modify (\u -> { u | reports = List.reverse notes ++ u.reports, holes = [] })
+  case open_ of
+    [] -> pure ()
+    MkHole first :: _ ->
+      failWith
+        { place = first.place
+        , message = ""
+        , unfounded = False
+        , open_ = List.map (remembering begun) open_
+        }
   s <- look
   ctx <- refreshed emptyContext
   each
-      (\(row, l) ->
+      (\(place, l) ->
          located
-           row
+           place
            (require
               (not (isOpen (settledLevel ctx l)))
               "nothing before here settles the level _: write it"))
@@ -82,16 +116,16 @@ solved t = do
     m :: _ -> case List.reverse s.postponed of
       c :: _ ->
         located
-          c.row
+          c.place
           (fail
              "\(printValue s c.ctx c.left)\n  is not known to be\n  \(printValue s c.ctx c.right)")
       [] -> case OrdMap.lookup m s.origins of
-        Just row -> located row (fail "something here is not determined")
+        Just place -> located place (fail "something here is not determined")
         Nothing -> fail "something here is not determined"
     [] -> case List.reverse s.postponed of
       c :: _ ->
         located
-          c.row
+          c.place
           (fail
              "\(printValue s c.ctx c.left)\n  is not known to be\n  \(printValue s c.ctx c.right)")
       [] -> pure done
@@ -103,13 +137,14 @@ forgetting =
        { s
        | metas = (OrdMap.empty : OrdMap.OrdMap Int Value)
        , solutions = (OrdMap.empty : OrdMap.OrdMap Int Term)
-       , origins = (OrdMap.empty : OrdMap.OrdMap Int Int)
+       , origins = (OrdMap.empty : OrdMap.OrdMap Int Position)
        , postponed = []
        , sorts = []
        , equations = []
        , blanks = []
        , levels = (OrdMap.empty : OrdMap.OrdMap Int Level)
        , reached = []
+       , holes = []
        })
 
 bindingLevels : {a : Type} -> Elab a -> Elab (a, Int)
@@ -190,8 +225,24 @@ firstWorking structural fallback filled = do
       Right step -> pure (c.finished step)
       Left other -> among (if other.unfounded then problem else other) rest
 
+failing : Problem -> Elab Unit
+failing why = modify (\t -> { t | failures = why :: t.failures })
+
+isRead : Body -> Bool
+isRead body = case body of
+  Unreadable _ -> False
+  _ -> True
+
+unread : Body -> Elab Unit
+unread body = case body of
+  Unreadable why -> do
+    s <- look
+    failing { place = s.place, message = why, unfounded = False }
+  _ -> pure ()
+
 definition : Bool -> String -> List Parameter -> Expression -> Body -> Elab Unit
 definition hidden x ps a body = do
+  unread body
   s <- look
   let scope = top (elaborating s)
   (typ, count) <-
@@ -222,8 +273,13 @@ definition hidden x ps a body = do
       level <- universeOf scope.kernel typ
       coursesOf scope (List.length ps) (fromMaybe (fixed 0) level) typ
     _ -> pure []
-  term <- firstWorking (filled typ) fallback filled
-  admitting (Definition x count typ term)
+  result <- attempt (firstWorking (filled typ) fallback filled)
+  case result of
+    Right term -> admitting (Definition x count typ term)
+    Left why -> do
+      forgetting
+      admitting (Postulate x count typ)
+      if isRead body then failing why else pure ()
   if hidden then modify (\t -> { t | hidden = x :: t.hidden }) else pure ()
 
 dimensions : Scope -> List String -> Elab Scope
@@ -405,6 +461,31 @@ entering name s =
 leaving : State -> State -> State
 leaving before s = { s | home = before.home, frames = before.frames }
 
+unreadIn : Statement -> Maybe String
+unreadIn st = case st of
+  Broken why -> Just why
+  Define _ _ _ _ (Unreadable why) -> Just why
+  _ -> Nothing
+
+failingNow : Elab Unit -> Elab Unit
+failingNow m = do
+  before <- look
+  m
+  after <- look
+  case List.drop (List.length before.failures) (List.reverse after.failures) of
+    why :: _ -> failWith why
+    [] -> pure ()
+
+asNotes : Problem -> List Note
+asNotes why = case why.open_ of
+  [] -> [{ place = why.place, message = why.message }]
+  holes -> List.map said holes
+  where
+  said : Hole -> Note
+  said (MkHole h) = case noteOf (MkHole h) (fromMaybe start h.around) of
+    Right (n, _) -> n
+    Left _ -> { place = h.place, message = "?\(h.name)" }
+
 statement : Statement -> Elab Unit
 statement st = case st of
   Define hidden short ps a body -> do
@@ -440,17 +521,23 @@ statement st = case st of
     modify (leaving before)
   Refuse inner -> do
     s <- look
-    result <- attempt (statement inner)
+    case unreadIn inner of
+      Just why -> fail "\(why), and refuse is for what can be read"
+      Nothing -> pure ()
+    result <- attempt (failingNow (statement inner))
     case result of
       Left why ->
         modify
           (\_ ->
              { s
              | reports =
-                 { row = why.row, message = "refused: " ^ why.message }
-                 :: s.reports
+                 List.map
+                   (\(n : Note) -> { n | message = "refused: " ^ n.message })
+                   (List.reverse (asNotes why))
+                 ++ s.reports
              })
       Right _ -> fail "accepted, though it is to be refused"
+  Broken why -> fail why
   Accelerate short p -> do
     x <- defined short
     admitting (Accelerated x p)
@@ -470,10 +557,10 @@ statement st = case st of
            ctx
            v)
     modify
-        (\r -> { r | reports = { row = r.row, message = print (styleOf r) [] n } :: r.reports })
+        (\r -> { r | reports = { place = r.place, message = print (styleOf r) [] n } :: r.reports })
 
 run : State -> List Located -> Outcome
-run s [] = { state = s, problems = [], notes = List.reverse s.reports }
+run s [] = { state = s, problems = [], notes = List.reverse s.reports, holes = [] }
 run s (st :: rest) = case st.statement of
   Namespace name ls ->
     let inside =
@@ -484,12 +571,66 @@ run s (st :: rest) = case st.statement of
            ls)
     in
     let later = run (leaving s inside.state) rest in
-    { later | problems = inside.problems ++ later.problems }
+    { later
+    | problems = inside.problems ++ later.problems
+    , holes = inside.holes ++ later.holes
+    }
   _ -> case located
       st.position
       (statement st.statement)
       { s | labels = (OrdMap.empty : OrdMap.OrdMap Int String) } of
-    Right (_, t) -> run t rest
-    Left why ->
-      let later = run s rest in
-      { later | problems = why :: later.problems }
+    Right (_, t) -> adding (List.reverse t.failures) (run { t | failures = [] } rest)
+    Left why -> adding (alongside st.statement why) (run s rest)
+  where
+  alongside : Statement -> Problem -> List Problem
+  alongside statement_ why = case statement_ of
+    Define _ _ _ _ (Unreadable said) ->
+      [{ place = st.position, message = said, unfounded = False }, why]
+    _ -> [why]
+  adding : List Problem -> Outcome -> Outcome
+  adding whys later =
+    { later
+    | problems = List.concatMap asNotes whys ++ later.problems
+    , holes = List.concatMap (\(p : Problem) -> p.open_) whys ++ later.holes
+    }
+
+typeShown : Scope -> Expression -> Elab String
+typeShown scope e = do
+  (_, a) <- inferred scope e
+  settle
+  display scope a
+
+normalShown : Scope -> Expression -> Elab String
+normalShown scope e = do
+  (t, _) <- inferred scope e
+  settle
+  s <- look
+  ctx <- context scope
+  let v = Eval.eval ctx scope.kernel.env t
+  n <-
+    lifted
+      (quote
+         { base = 0, indexOf = \_ -> Nothing, forbidden = -1, eager = True }
+         ctx
+         v)
+  pure (print (styleOf s) (List.map fst scope.names) n)
+
+globalShown : State -> String -> Maybe String
+globalShown s x = case OrdMap.lookup x s.globals of
+  Just (Defined _ _ a _ _) -> Just (print (styleOf s) [] a)
+  Just (Assumed _ a) -> Just (print (styleOf s) [] a)
+  _ -> Nothing
+
+filling : Scope -> Value -> Term -> Expression -> Elab (List Hole)
+filling scope goal place e = do
+  t <- check scope e goal
+  ctx <- context scope
+  hole <- evaluate scope place
+  v <- evaluate scope t
+  unify ctx hole v
+  settle
+  s <- look
+  pure
+      (List.map
+         (remembering s)
+         (List.dropIf (solvedAlready s) (List.reverse s.holes)))

@@ -10,36 +10,7 @@ import cute.kernel.interval
 import cute.kernel.syntax
 import cute.kernel.value
 import std.ordmap as OrdMap
-
-data Kind = Bound | Given
-  deriving (Equality, Debug)
-
-type Held = { depth : Int, term : Term, entry : Kernel.Entry }
-
-type Recursion =
-  { prefix : List Held
-  , position : Int
-  , general : List Int
-  , indexed : List Int
-  , eliminator : Eliminator
-  , exact : List (Held, Held)
-  }
-
-type Course = { fixed : List Held, whole : Held, below : Held }
-
-type Recursing =
-  { name : String
-  , typ : Value
-  , recursions : List Recursion
-  , courses : List Course
-  }
-
-type Scope =
-  { kernel : Kernel.Scope
-  , kinds : List Kind
-  , names : List (String, Held)
-  , recursive : Maybe Recursing
-  }
+import string as String
 
 top : Context -> Scope
 top ctx = { kernel = Kernel.topScope ctx, kinds = [], names = [], recursive = Nothing }
@@ -138,7 +109,7 @@ sorting s t ty = do
              { scope = s.kernel
              , term = t
              , typ = ty
-             , row = st.row
+             , place = st.place
              , frames = st.frames
              }
              :: st.sorts
@@ -185,3 +156,27 @@ display s v = do
   ctx <- context s
   t <- look
   pure (printValue t ctx v)
+
+type Seen = { given : List (String, String), goal : String }
+
+seenFrom : Hole -> Elab Seen
+seenFrom (MkHole h) = do
+  goal <- display h.scope h.goal
+  given <- traverse entry (List.reverse h.scope.names)
+  pure { given = given, goal = goal }
+  where
+  entry : (String, Held) -> Elab (String, String)
+  entry (x, held_) = case held_.entry of
+    Dimension -> pure (x, "dimension")
+    Element a -> do
+      shown <- display h.scope a
+      pure (x, shown)
+
+noteOf : Hole -> Elab Note
+noteOf (MkHole h) = do
+  seen <- seenFrom (MkHole h)
+  let given = List.map (\(x, a) -> "  \(x) : \(a)\n") seen.given
+  pure
+      { place = h.place
+      , message = "?\(h.name)\n" ^ String.join "" given ^ "  : " ^ seen.goal
+      }

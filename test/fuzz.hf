@@ -188,7 +188,7 @@ block n = integration "seeds from \(n * 50)" $ do
     Left why -> failure why
     Right sources -> do
       let r = elaborate sources
-      r.problems `assertEqual` []
+      List.map line r.problems `assertEqual` []
       let ctx = contextOf (stateOf r source).globals
       let seeds = List.generate 50 (\k -> examined ctx (n * 50 + k))
       List.concatMap (\r -> r.problems) seeds `assertEqual` []
