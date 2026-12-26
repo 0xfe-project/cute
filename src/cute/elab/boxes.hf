@@ -6,24 +6,28 @@ import cute.kernel.conversion
 import cute.kernel.eval as Eval
 import cute.kernel.interval
 import cute.kernel.syntax
+import cute.syntax.presyntax
 import std.ordmap as OrdMap
 import string as String
 
 data Spot = Start | End | Along
 
-sketched : Scope -> Term -> Elab Unit
-sketched s t =
+sketched : Scope -> Term -> List (Position, Term) -> Elab Unit
+sketched s t walls =
   modify
     (\st ->
        if st.watching
-       then { st | frameworks = { place = st.place, scope = s, term = t } :: st.frameworks }
+       then { st
+            | frameworks = { place = st.place, scope = s, term = t, walls = walls } :: st.frameworks
+            }
        else st)
 
 drawing : Framework -> Elab (List Drawing)
 drawing f = case f.term of
   HComp x _ pieces base -> do
     relabelled f.scope
-    faces <- traverse (facesOf f.scope) pieces
+    faces <- traverse (\(r, _) -> facesOf f.scope r) pieces
+    walls <- traverse (\(_, r) -> facesOf f.scope r) f.walls
     st <- look
     let levels = List.unique (List.map levelOf (List.concat (List.concat faces))) in
       if List.length levels == 1 || List.length levels == 2
@@ -34,15 +38,30 @@ drawing f = case f.term of
               , along = x
               , across = List.map (\l -> fromMaybe "" (OrdMap.lookup l st.labels)) levels
               , cells = List.concat cells
+              , walls =
+                  List.zipWith
+                    (\(place, _) fs -> { place = place, faces = List.map (patternOf levels) fs })
+                    f.walls
+                    walls
               }
             ]
       else pure []
   _ -> pure []
   where
-  facesOf : Scope -> (Term, Term) -> Elab (List Face)
-  facesOf s (r, _) = do
+  facesOf : Scope -> Term -> Elab (List Face)
+  facesOf s r = do
     phi <- evaluateDim s r
     pure (solutions phi)
+  patternOf : List Int -> Face -> String
+  patternOf levels face =
+    String.join
+      ""
+      (List.map
+         (\l ->
+            if List.elem (2 * l) face then "0"
+            else if List.elem (2 * l + 1) face then "1"
+            else "*")
+         levels)
   placedAt : Int -> Spot -> Face
   placedAt l p = case p of
     Start -> [2 * l]

@@ -332,13 +332,34 @@
   line-height: 1.3;
 }
 
-.cute-boxes {
+.cute-body:has(.cute-boxes) {
   display: flex;
   flex-wrap: wrap;
-  gap: 1rem;
-  margin: 0;
-  padding: 0.5rem 1rem 1rem;
-  overflow-x: auto;
+  align-items: flex-start;
+}
+
+.cute-body:has(.cute-boxes) > pre.cute-code {
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+
+.cute-body:has(.cute-boxes) > p {
+  flex: 1 0 100%;
+}
+
+:root:has(.cute-definition) {
+  --sl-content-width: 58rem;
+}
+
+.cute-boxes {
+  display: flex;
+  flex: 1 1 17.5rem;
+  flex-direction: column;
+  gap: 0.75rem;
+  align-items: flex-end;
+  max-width: 100%;
+  margin-left: auto;
+  padding: 0 0.75rem;
 }
 
 .sl-markdown-content .cute-box {
@@ -347,6 +368,7 @@
 }
 
 .cute-box svg {
+  display: block;
   max-width: 100%;
   height: auto;
 }
@@ -355,10 +377,13 @@
   font-family: var(--sl-font-mono);
   font-size: 13px;
   fill: var(--ct-text);
+  stroke: var(--ct-bg);
+  stroke-width: 3px;
+  paint-order: stroke;
 }
 
 .cute-box .cute-label {
-  fill: var(--ct-kw);
+  font-size: 11px;
 }
 
 .cute-box path {
@@ -367,15 +392,65 @@
   stroke-width: 1.3;
 }
 
-.cute-box path.cute-edge.cute-lid {
+.cute-box marker path {
+  stroke: context-stroke;
+}
+
+.cute-box path.cute-lid {
   stroke-dasharray: 5 4;
 }
 
+.cute-box path[class*="ct-wall-"] {
+  stroke: var(--wall);
+  stroke-width: 1.6;
+}
+
+.cute-box .cute-label[class*="ct-wall-"] {
+  fill: var(--wall);
+}
+
+.cute-box .cute-sheet {
+  fill: var(--wall);
+  fill-opacity: 0.14;
+}
+
 .cute-box figcaption {
+  margin-top: 0.25rem;
   font-family: var(--sl-font-mono);
   font-size: var(--sl-text-xs);
   text-align: center;
   color: var(--ct-cmt);
+}
+
+.ct-wall {
+  padding: 0.1em 0.3em;
+  margin: 0 -0.3em;
+  background: color-mix(in srgb, var(--wall) 24%, transparent);
+  border-radius: 0.25rem;
+}
+
+.ct-wall-0 {
+  --wall: #2f7fd0;
+}
+
+.ct-wall-1 {
+  --wall: #d94a2b;
+}
+
+.ct-wall-2 {
+  --wall: #2a9358;
+}
+
+.ct-wall-3 {
+  --wall: #8a55d4;
+}
+
+.ct-wall-4 {
+  --wall: #11909a;
+}
+
+.ct-wall-5 {
+  --wall: #a87400;
 }
 
 .cute-diagram {

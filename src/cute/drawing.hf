@@ -1,4 +1,4 @@
-module cute.drawing (drawnBox)
+module cute.drawing (Written, drawnBox)
 
 import cute.elab.monad
 import rune as Rune
@@ -8,27 +8,31 @@ type Point = { x : Int, y : Int }
 
 type Vertex = { name : String, at : Point, half : Int }
 
-drawnBox : (String -> String) -> String -> Drawing -> String
-drawnBox escaped tip d =
+type Written = { tip : String, closing : String, upward : Bool }
+
+drawnBox : (String -> String) -> Written -> Drawing -> String
+drawnBox escaped w d =
   "<figure class=\"cute-box\"><svg viewBox=\"0 0 \(width) \(height)\" width=\"\(width)\" role=\"img\" aria-label=\"\(escaped described)\">"
-  ^ "<defs><marker id=\"\(tip)\" viewBox=\"0 0 8 8\" refX=\"7\" refY=\"4\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto\"><path d=\"M1 1 7 4 1 7\"/></marker></defs>"
-  ^ String.join "" (List.mapMaybe line edges)
+  ^ "<defs><marker id=\"\(w.tip)\" viewBox=\"0 0 8 8\" refX=\"7\" refY=\"4\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto\"><path d=\"M1 1 7 4 1 7\"/></marker></defs>"
+  ^ String.join "" (List.concatMap sheets (List.indexed d.walls))
+  ^ String.join "" (List.map fst lines)
+  ^ String.join "" (List.map snd lines)
   ^ String.join "" (List.map corner vertices)
   ^ "</svg><figcaption>\(escaped described)</figcaption></figure>"
   where
   solid : Bool
   solid = List.length d.across == 2
   width : Int
-  width = if solid then 620 else 520
+  width = if solid then 372 else 350
   height : Int
-  height = if solid then 300 else 210
+  height = if solid then 260 else 190
   described : String
   described =
     String.join
       ", "
       (List.zipWith
-         (\x way -> "\(x) \(way)")
-         (d.across ++ [d.along])
+         (\x way -> String.trim "\(x) \(way)")
+         (d.across ++ [if w.upward then d.along else ""])
          (if solid then ["→", "↗", "↑"] else ["→", "↑"]))
   bits : List String
   bits =
@@ -39,10 +43,10 @@ drawnBox escaped tip d =
   placed : String -> Point
   placed name =
     if solid
-    then { x = 110 + 250 * bit 1 name + 140 * bit 2 name
-         , y = 265 - 150 * bit 0 name - 75 * bit 2 name
+    then { x = 64 + 150 * bit 1 name + 85 * bit 2 name
+         , y = 228 - 130 * bit 0 name - 65 * bit 2 name
          }
-    else { x = 160 + 200 * bit 1 name, y = 170 - 130 * bit 0 name }
+    else { x = 95 + 170 * bit 1 name, y = 150 - 110 * bit 0 name }
   cellAt : String -> Maybe Cell
   cellAt name = List.head (List.keepIf (\(c : Cell) -> c.name == name) d.cells)
   valueAt : String -> Maybe String
@@ -84,6 +88,30 @@ drawnBox escaped tip d =
       if bit n a == 0 then Just (String.slice 0 n a ^ "*" ^ String.slice (n + 1) count a)
       else Nothing
     _ -> Nothing
+  sheet : Int -> String -> Maybe String
+  sheet n pattern =
+    let sides : List (String, String) = case (String.slice 0 1 pattern, String.slice 1 2 pattern) of
+      ("*", "*") -> []
+      ("*", y) -> [("0", y), ("1", y)]
+      (x, "*") -> [(x, "0"), (x, "1")]
+      _ -> []
+    in
+    case sides of
+    [(a, b), (c, e)] ->
+      let corners = List.map placed ["0\(a)\(b)", "0\(c)\(e)", "1\(c)\(e)", "1\(a)\(b)"] in
+      Just
+        "<polygon class=\"cute-sheet ct-wall-\(n % 6)\" points=\"\(String.join " " (List.map (\(p : Point) -> "\(p.x),\(p.y)") corners))\"/>"
+    _ -> Nothing
+  sheets : (Int, Wall) -> List String
+  sheets (n, on) = if solid then List.mapMaybe (sheet n) on.faces else []
+  wallOn : String -> Maybe Int
+  wallOn name =
+    if String.startsWith "*" name
+    then let around = String.slice 1 (String.length name) name in
+         maybeMap
+           fst
+           (List.head (List.keepIf (\(_, on) -> List.elem around on.faces) (List.indexed d.walls)))
+    else Nothing
   edges : List (String, Vertex, Vertex)
   edges =
     List.concatMap
@@ -97,11 +125,15 @@ drawnBox escaped tip d =
     let up : Int = if dy == 0 then 1000 else 13000 / size dy in
     let share : Int = if across < up then across else up in
     (dx * share / 1000, dy * share / 1000)
-  line : (String, Vertex, Vertex) -> Maybe String
+  line : (String, Vertex, Vertex) -> Maybe (String, String)
   line (name, a, b) = case cellAt name of
     Nothing -> Nothing
     Just c ->
-      let v = c.shown in
+      let v : String =
+        if String.startsWith "*" name && not w.upward
+        then String.trimSuffix " \(d.along)" c.shown
+        else c.shown
+      in
       let dx = b.at.x - a.at.x in
       let dy = b.at.y - a.at.y in
       let (ax, ay) = away a.half dx dy in
@@ -112,19 +144,51 @@ drawnBox escaped tip d =
       let path = moved 0 0 in
       let sx : Int = if dy == 0 then 0 else if dx == 0 then 2 else 1 in
       let sy : Int = if dx == 0 then 0 else 2 in
+      let hue : String = maybe "" (\n -> " ct-wall-\(n % 6)") (wallOn name) in
       let kind : String = if String.startsWith "1" name then " cute-lid" else "" in
+      let said : String =
+        if composite v && not solid && String.startsWith "1" name then w.closing else v
+      in
       let drawn : String =
         if c.still
-        then "<path d=\"\(moved (-sx) (-sy))\(moved sx sy)\"/>"
-        else "<path class=\"cute-edge\(kind)\" d=\"\(path)\" marker-end=\"url(#\(tip))\"><title>\(escaped v)</title></path>"
+        then "<path class=\"cute-still\(hue)\" d=\"\(moved (-sx) (-sy))\(moved sx sy)\"/>"
+        else "<path class=\"cute-edge\(kind)\(hue)\" d=\"\(path)\" marker-end=\"url(#\(w.tip))\"><title>\(escaped said)</title></path>"
       in
       let mx = (a.at.x + b.at.x) / 2 in
       let my = (a.at.y + b.at.y) / 2 in
+      let left = bit 1 a.name == 0 in
+      let floor = String.startsWith "0" name in
+      let front = not solid || bit 2 a.name == 0 in
+      let most : Int = if solid then 9 else 11 in
       let label : String =
-        if solid || c.still || composite v then ""
+        if c.still || composite said || said == "" then ""
         else if dx == 0
-        then if mx < 200 then text "cute-label" { x = mx - 10, y = my + 4 } "end" 18 v
-          else text "cute-label" { x = mx + 10, y = my + 4 } "start" 18 v
-        else text "cute-label" { x = mx, y = if my > 100 then my + 20 else my - 10 } "middle" 18 v
+        then if left && front
+          then text "cute-label\(hue)" { x = mx - 7, y = my + 4 } "end" most said
+          else text
+              "cute-label\(hue)"
+              { x = mx + 7
+              , y =
+                  if not solid then my + 4
+                  else if left then my - 10
+                  else if front then my - 28
+                  else my + 4
+              }
+              "start"
+              most
+              said
+        else if dy == 0
+        then text
+            "cute-label"
+            { x = if solid && front && not floor then mx - 32 else mx
+            , y = if floor || solid && front then my + 16 else my - 7
+            }
+            "middle"
+            (if solid && front && not floor then 11 else 18)
+            said
+        else if floor then text "cute-label" { x = mx + 6, y = my + 12 } "start" 9 said
+        else text "cute-label" { x = mx - 5, y = my - 3 } "end" 11 said
       in
-      Just (drawn ^ label)
+      Just (drawn, label)
+  lines : List (String, String)
+  lines = List.mapMaybe line edges

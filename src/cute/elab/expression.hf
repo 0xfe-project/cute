@@ -974,8 +974,22 @@ mutual
     base <- evaluate s t
     pieces <- sidesUnder s (side s x ty base) (sidePairs sides)
     let whole : Term = HComp x a pieces t
-    sketched s whole
+    st <- look
+    walls <- if st.watching then traverse (wallAt st.place) sides else pure []
+    sketched s whole walls
     pure whole
+    where
+    placeOf : Position -> Expression -> Position
+    placeOf otherwise e = case e of
+      At place _ -> place
+      Negated a -> placeOf otherwise a
+      Meet a _ -> placeOf otherwise a
+      Join a _ -> placeOf otherwise a
+      _ -> otherwise
+    wallAt : Position -> Side -> Elab (Position, Term)
+    wallAt otherwise (MkSide r _) = do
+      t <- dimensionOf s r
+      pure (placeOf otherwise r, t)
 
   filling : Scope
           -> String

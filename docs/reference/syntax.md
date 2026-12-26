@@ -183,5 +183,6 @@ c \arrow[r, "s"']                & d
 ```
 
 Boxes need no drawing by hand: each one with walls in one or two
-directions is drawn below its definition, its corners computed. A double
-line is an edge that stands still, and a dashed one is of the lid.
+directions is drawn beside its definition, its corners and edges
+computed. A wall has the colour of its line in the code. A double line
+is an edge that stands still, and a dashed one is of the lid.

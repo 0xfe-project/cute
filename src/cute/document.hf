@@ -21,7 +21,14 @@ type Entry =
   , members : List String
   }
 
-type Block = { place : String, row : Int, margin : Int, text : String, own : List String }
+type Block =
+  { place : String
+  , row : Int
+  , margin : Int
+  , text : String
+  , own : List String
+  , walls : OrdMap.OrdMap (Int, Int) Int
+  }
 
 type Reader =
   { source : Source
@@ -631,8 +638,29 @@ rendered r block known from to =
   in
   let gaps = gapsOf (String.slice 0 (if from == 0 then to else 0) block.text) in
   let pieces = List.keepIf (\p -> p.at >= from && p.at < to) (piecesIn block.text) in
-  "<pre class=\"cute-code\"\(contexts)>\(String.join "" (go gaps places from (-1) pieces []))</pre>"
+  let (opens, closes) = marked pieces in
+  "<pre class=\"cute-code\"\(contexts)>\(String.join "" (go opens closes gaps places from (-1) pieces []))</pre>"
   where
+  wallAt : Piece -> Maybe Int
+  wallAt p =
+    let row = block.row + String.occurrences "\n" (String.slice 0 p.at block.text) in
+    OrdMap.lookup (row, block.margin + columnAt block.text p.at) block.walls
+  coveredBy : List Piece -> List (Int, Int, Int)
+  coveredBy [] = []
+  coveredBy (p :: ps) = case wallAt p of
+    Nothing -> coveredBy ps
+    Just n ->
+      let (condition, rest) = List.span (\q -> q.word /= "↦") (p :: ps) in
+      (n, p.at, maybe p.at (\(q : Piece) -> q.at + String.length q.word) (List.last condition))
+      :: coveredBy rest
+  marked : List Piece -> (OrdMap.OrdMap Int String, OrdMap.OrdMap Int String)
+  marked pieces =
+    if OrdMap.null block.walls then (OrdMap.empty, OrdMap.empty)
+    else let found = coveredBy pieces in
+         ( OrdMap.fromList
+           (List.map (\(n, from, _) -> (from, "<span class=\"ct-wall ct-wall-\(n)\">")) found)
+         , OrdMap.fromList (List.map (\(_, _, to) -> (to, "</span>")) found)
+         )
   meant : Piece -> String -> String -> Meaning -> String
   meant p scope kind m =
     "<span class=\"\(kind)\" data-key=\"\(escaped m.key)\" data-sig=\"\(escaped m.says)\"\(scope)>\(escaped p.word)</span>"
@@ -658,26 +686,32 @@ rendered r block known from to =
           "<a class=\"ct-ref ct-built\(coloured p.word)\" data-key=\"\(escaped p.word)\" data-sig=\"\(escaped says)\"\(scope) href=\"\(pathFrom r.source.name builtinsNamed)#\(escaped p.word)\">\(escaped p.word)</a>"
         Nothing -> linked r False p.word scope
   go : OrdMap.OrdMap Int String
+     -> OrdMap.OrdMap Int String
+     -> OrdMap.OrdMap Int String
      -> OrdMap.OrdMap Int Int
      -> Int
      -> Int
      -> List Piece
      -> List String
      -> List String
-  go _ _ i _ [] done = List.reverse (escaped (String.slice i to block.text) :: done)
-  go gaps places i heading (p :: ps) done =
+  go _ _ _ _ i _ [] done = List.reverse (escaped (String.slice i to block.text) :: done)
+  go opens closes gaps places i heading (p :: ps) done =
     let leads = p.opens || heading == p.at || p.at == 0 in
     let defines = leads && List.elem p.word block.own in
     let after = p.at + String.length p.word in
     let following : Int = if defines then maybe -1 (\(q : Piece) -> q.at) (List.head ps) else -1 in
     let scope : String = maybe "" (\n -> " data-context=\"\(n)\"") (OrdMap.lookup p.at places) in
     go
+      opens
+      closes
       gaps
       places
       after
       following
       ps
-      (shown p scope defines
+      (fromMaybe "" (OrdMap.lookup p.at opens)
+       ^ shown p scope defines
+       ^ fromMaybe "" (OrdMap.lookup after closes)
        :: fromMaybe (escaped (String.slice i p.at block.text)) (OrdMap.lookup i gaps)
        :: done)
 
@@ -741,13 +775,17 @@ pageOf r =
   imports =
     named (\(i : Importing) -> not i.public) "Imports"
     ^ named (\(i : Importing) -> i.public) "Hands on all of"
+  plain : Written
+  plain = { tip = "", closing = "", upward = True }
   distinct : List Elab.Drawing -> List Elab.Drawing
   distinct ds = case ds of
     [] -> []
     d :: rest ->
       d
       :: distinct
-        (List.dropIf (\(o : Elab.Drawing) -> drawnBox escaped "" o == drawnBox escaped "" d) rest)
+        (List.dropIf
+           (\(o : Elab.Drawing) -> drawnBox escaped plain o == drawnBox escaped plain d)
+           rest)
   section : List String -> Entry -> String
   section ls e =
     let signed = String.join "\n" (blockAt ls e.row) in
@@ -755,12 +793,43 @@ pageOf r =
     let text : String =
       if List.null clauses then signed else signed ^ "\n" ^ String.join "\n" clauses
     in
+    let rows = String.occurrences "\n" text in
+    let within =
+      distinct
+        (List.keepIf
+           (\(d : Elab.Drawing) -> d.place.row >= e.row && d.place.row <= e.row + rows)
+           r.drawings)
+    in
+    let closing : String = case (within, List.keepIf (String.contains "<= box") clauses) of
+      ([_], [l]) -> String.trim (fromMaybe "" (List.head (String.split "<= box" l)))
+      _ -> ""
+    in
+    let pictures =
+      List.map
+        (\(n, d) ->
+           drawnBox
+             escaped
+             { tip = "box-\(e.row)-\(n)"
+             , closing = closing
+             , upward = String.contains "box \(d.along)" text || String.contains "} \(d.along)" text
+             }
+             d)
+        (List.indexed within)
+    in
     let block : Block =
       { place = e.name
       , row = e.row
       , margin = maybe 0 indentOf (List.head (List.drop (e.row - 1) ls))
       , text = text
       , own = e.members
+      , walls =
+          OrdMap.fromList
+            (List.concatMap
+               (\(d : Elab.Drawing) ->
+                  List.map
+                    (\(n, w) -> ((w.place.row, w.place.column), n % 6))
+                    (List.indexed d.walls))
+               within)
       }
     in
     let known = knownIn r block in
@@ -768,15 +837,6 @@ pageOf r =
     let body : String =
       if List.null clauses then ""
       else rendered r block known (cut + 1) (String.length text) ^ "\n\n"
-    in
-    let rows = String.occurrences "\n" text in
-    let within =
-      List.keepIf
-        (\(d : Elab.Drawing) -> d.place.row >= e.row && d.place.row <= e.row + rows)
-        r.drawings
-    in
-    let pictures =
-      List.map (\(n, d) -> drawnBox escaped "box-\(e.row)-\(n)" d) (List.indexed (distinct within))
     in
     let boxes : String =
       if List.null pictures then ""
