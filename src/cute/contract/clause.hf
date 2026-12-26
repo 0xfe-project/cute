@@ -31,8 +31,7 @@ imports =
     , "Cute.Data.Bool"
     , "Cute.Data.Sum"
     , "Cute.Data.Integer"
-    , "Cute.Verify.Language"
-    , "Cute.Verify.Semantics"
+    , "Cute.Data.Scalar"
     , "Cute.Contract"
     ]
 
@@ -400,7 +399,7 @@ partsOf e xs = case xs of
 
 fits : Held -> Expression -> List Expression
 fits h e = case h of
-  Whole (Just t) -> [apply "Cute.Verify.Semantics.Within" [Name t, e]]
+  Whole (Just t) -> [apply "Cute.Data.Scalar.Fits" [Name t, e]]
   Whole Nothing -> []
   Pointing _ -> []
   Spanning (Just t) -> [apply (contract "Holding") [Name t, e]]

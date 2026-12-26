@@ -56,7 +56,6 @@ type Loaded =
 
 type Reading =
   { imports : List Importing
-  , trusted : List String
   , finish :
         List (Importing, Fixity.Fixities)
         -> Result.Result (List Located, Fixity.Fixities, Fixity.Fixities)
@@ -89,7 +88,6 @@ readingOf place text =
     Right ls ->
       Right
         { imports = importsOf ls
-        , trusted = []
         , finish = \_ -> Right (ls, Fixity.builtin, Fixity.builtin)
         }
   else if isForeign place.path
@@ -101,17 +99,15 @@ readingOf place text =
       in
       Right
         { imports = Clause.imports
-        , trusted = []
         , finish = \_ -> Right (brought ++ ls, Fixity.builtin, Fixity.builtin)
         }
   else case Surface.outlineOf text of
     Left why -> Left why
     Right o -> case Surface.modulesIn o of
       Left why -> Left why
-      Right modules ->
+      Right imports ->
         Right
-          { imports = modules.imports
-          , trusted = modules.trusted
+          { imports = imports
           , finish = \fs -> Surface.read place.name fs o
           }
 
@@ -178,12 +174,11 @@ visit given from project done open (place :: rest) =
                 from
                 project
                 place.package
-                (List.map (\(i : Importing) -> i.from) reading.imports
-                 ++ reading.trusted)
+                (List.map (\(i : Importing) -> i.from) reading.imports)
             case found of
               Left why -> pure (Left "\(p): \(why)")
               Right places -> do
-                let imported = List.map snd (List.take (List.length reading.imports) places)
+                let imported = List.map snd places
                 result <- visit given from project done (p :: open) imported
                 case result of
                   Left why -> pure (Left why)

@@ -1,6 +1,5 @@
 module cute.syntax.surface (Outline, outlineOf, modulesIn, read, expressionIn)
 
-import cute.emit.target
 import cute.kernel.syntax
 import cute.syntax.fixity
 import cute.syntax.fixity as Fixity
@@ -9,15 +8,11 @@ import cute.syntax.presyntax
 import cute.syntax.rule
 import cute.syntax.sexp as Sexp
 import cute.syntax.tree
-import cute.program.generate
-import cute.program.generate as Program
 import cute.syntax.word
 import cute.util.result
 import string as String
 
 type Outline = List (List Tree)
-
-type Modules = { imports : List Importing, trusted : List String }
 
 all : {a b : Type} -> (a -> Result b) -> List a -> Result (List b)
 all _ [] = pure []
@@ -963,9 +958,6 @@ keywords =
   [ "import"
   , "open"
   , "namespace"
-  , "trust"
-  , "program"
-  , "emit"
   , "data"
   , "opaque"
   , "postulate"
@@ -1013,31 +1005,6 @@ namespaceIn line = case line of
       pure (space, lines)
     _ -> bad p.row "namespace N where is wanted"
   _ -> Nothing
-
-destination : List Tree -> Result Destination
-destination line = case line of
-  Leaf p language :: rest -> case List.reverse rest of
-    Quoted _ directory :: Leaf _ "to" :: contracts -> case targetOf
-        language
-        (List.concatMap wordsIn (List.reverse contracts)) of
-      Just target -> pure { target = target, directory = directory }
-      Nothing ->
-        bad
-          p.row
-          "heff with full contracts, heff with boundary contracts, c with acsl contracts, c with cbmc contracts up to N, or either without contracts is wanted"
-    _ -> bad p.row "an output ends in to \"DIRECTORY\""
-  _ -> bad (rowIn 0 line) "heff or c is wanted"
-  where
-  targetOf : String -> List String -> Maybe Target
-  targetOf language contracts = case (language, contracts) of
-    ("heff", ["without", "contracts"]) -> Just (ToHeff Bare)
-    ("heff", ["with", "boundary", "contracts"]) -> Just (ToHeff Boundary)
-    ("heff", ["with", "full", "contracts"]) -> Just (ToHeff Full)
-    ("c", ["without", "contracts"]) -> Just (ToC Unchecked)
-    ("c", ["with", "acsl", "contracts"]) -> Just (ToC Acsl)
-    ("c", ["with", "cbmc", "contracts", "up", "to", n]) ->
-      maybeMap (\longest -> ToC (Cbmc longest)) (parseInt n)
-    _ -> Nothing
 
 moduleNamed : Tree -> Result String
 moduleNamed t = case t of
@@ -1116,18 +1083,6 @@ importing line = case line of
     name <- moduleNamed m
     clauses { plainly name | opened = opened } rest
 
-emission : Int -> List Tree -> Result Emission
-emission row ts = do
-  let (header, block) = List.span (\t -> not (placeOf t).first) ts
-  let provenOnly = List.null (List.takeWhile (isLeaf "unproven") header)
-  let functions = List.dropWhile (isLeaf "unproven") header
-  names <- all nameIn functions
-  require (not (List.null names)) "line \(row): emit names the functions to write"
-  lines <- blockOf block
-  require (not (List.null lines)) "line \(row): emit says below where to write them"
-  destinations <- all destination lines
-  pure { names = names, provenOnly = provenOnly, destinations = destinations }
-
 unplaced : Position -> String -> (Position, String)
 unplaced place why = case String.cut ": " why of
   Just (before, rest)
@@ -1169,17 +1124,6 @@ mutual
                name
                (List.map (\(l : Located) -> (l.position, l.statement)) ls))
       Nothing -> bad row "namespace N where is wanted"
-    Leaf _ "program" :: ts -> case ts of
-      [Quoted _ why] -> bad row why
-      _ -> bad row "program NAME runs FUNCTION is wanted"
-    Leaf _ "trust" :: ts -> case ts of
-      [x] -> do
-        name <- moduleNamed x
-        alone (Trust name)
-      _ -> bad row "trust MODULE is wanted"
-    Leaf _ "emit" :: ts -> do
-      e <- emission row ts
-      alone (Emit e)
     Leaf _ "postulate" :: ts -> do
       (x, ps, typ) <- signature f row ts
       require (List.null ps) "line \(row): a postulate takes no parameters"
@@ -1373,128 +1317,10 @@ namesDefined space =
 outlineOf : String -> Result Outline
 outlineOf text = do
   ts <- trees text
-  lines <- blockOf ts
-  pure (List.concatMap brought (List.take 1 (List.keepIf isProgram lines)) ++ lines)
-  where
-  isProgram : List Tree -> Bool
-  isProgram line = case line of
-    t :: _ -> isLeaf "program" t
-    [] -> False
-  brought : List Tree -> Outline
-  brought line =
-    List.map
-      (\name ->
-         let p : Place = { row = rowIn 0 line, column = 1, first = True } in
-         [Leaf p "import", Leaf { p | first = False } name])
-      wanted
+  blockOf ts
 
-modulesIn : Outline -> Result Modules
-modulesIn outline = do
-  imports <- all (\r -> r) (List.mapMaybe importing outline)
-  trusted <-
-    all
-      moduleNamed
-      (List.mapMaybe
-         (\line -> case line of
-          [Leaf _ "trust", x] -> Just x
-          _ -> Nothing)
-         outline)
-  pure { imports = imports, trusted = trusted }
-
-onRow : Int -> Tree -> Tree
-onRow row t = case t of
-  Leaf p w -> Leaf { p | row = row } w
-  Quoted p w -> Quoted { p | row = row } w
-  Group p b us -> Group { p | row = row } b (List.map (onRow row) us)
-
-declaring : Fixities -> Program.Outline -> List Tree -> Result Program.Outline
-declaring f o line = case line of
-  Leaf _ "requires" :: ts -> do
-    e <- expression f row ts
-    pure { o | requires = Just e }
-  Leaf _ "ensures" :: ts -> do
-    e <- expression f row ts
-    pure { o | ensures = Just e }
-  Leaf _ "invariant" :: ts -> do
-    e <- expression f row ts
-    pure { o | invariant = Just e }
-  Leaf _ "decreases" :: ts -> do
-    e <- expression f row ts
-    pure { o | decreases = Just e }
-  [Leaf _ "returns", x, Leaf _ ":", Leaf _ scalar] -> do
-    name <- nameIn x
-    sized scalar
-    pure { o | returns = Just (name, scalar) }
-  [x, Leaf _ ":", Leaf _ scalar] -> entry x scalar Number Nothing
-  [x, Leaf _ ":", Leaf _ scalar, Leaf _ "array"] -> entry x scalar Cells Nothing
-  x :: Leaf _ ":" :: Leaf _ scalar :: Leaf _ "from" :: ts -> do
-    e <- expression f row ts
-    entry x scalar Number (Just e)
-  _ ->
-    bad
-      row
-      "NAME : SCALAR, NAME : SCALAR array, NAME : SCALAR from VALUE, returns, requires, ensures, invariant or decreases is wanted"
-  where
-  row : Int
-  row = rowIn 0 line
-  sized : String -> Result Unit
-  sized scalar =
-    require
-      (List.elem scalar ["int32", "int64", "uint32", "uint64"])
-      "line \(row): \(scalar) is not int32, int64, uint32 or uint64"
-  entry : Tree -> String -> Kind -> Maybe Expression -> Result Program.Outline
-  entry x scalar kind starts = do
-    name <- nameIn x
-    sized scalar
-    pure
-        { o
-        | entries = o.entries ++ [{ name = name, kind = kind, scalar = scalar, starts = starts }]
-        }
-
-programIn : Fixities -> Outline -> List Tree -> Result (List Tree)
-programIn f outline line = case line of
-  Leaf _ "program" :: x :: Leaf _ "runs" :: Leaf _ function :: block -> do
-    name <- nameIn x
-    lines <- blockOf block
-    o <- folded (declaring f) (Program.named name) lines
-    ls <- case List.dropWhile (\l -> not (heads function l)) outline of
-      l :: rest -> statements "" f (l :: List.takeWhile isClause rest)
-      [] -> refuse "line \(row): \(function) is not defined in this file"
-    text <-
-      at row (case ls of
-        [l] -> case l.statement of
-          Define _ _ ps _ body -> do
-            loop <- Program.loopIn function ps body
-            Program.generated o loop
-          _ -> refuse "\(function) is no function"
-        _ -> refuse "\(function) is no function")
-    ts <- trees text
-    pure (List.map (onRow row) ts)
-  _ -> refuse "line \(row): program NAME runs FUNCTION is wanted"
-  where
-  row : Int
-  row = rowIn 0 line
-  heads : String -> List Tree -> Bool
-  heads function l = case l of
-    Leaf _ w :: _ -> w == function
-    _ -> False
-
-withProgram : Fixities -> Outline -> List Tree -> List Tree
-withProgram f outline line = case line of
-  Leaf p "program" :: _ -> case programIn f outline line of
-    Right ts -> ts
-    Left why ->
-      let (_, message) = unplaced (placeIn 0 line) why in
-      [Leaf p "program", Quoted p message]
-  _ -> line
-
-expanded : Outline -> Fixities -> List (List Tree) -> Outline
-expanded _ _ [] = []
-expanded outline f (line :: rest) = case line of
-  [Leaf _ "open", x] -> case nameIn x of
-    Right name -> line :: expanded outline (opening name f) rest
-    Left _ -> line :: expanded outline f rest
-  _ -> withProgram f outline line :: expanded outline f rest
+modulesIn : Outline -> Result (List Importing)
+modulesIn outline = all (\r -> r) (List.mapMaybe importing outline)
 
 read : String
      -> List (Importing, Fixities)
@@ -1509,7 +1335,7 @@ read home imported outline = do
       imported
   known <- folded joined { builtin | home = home } views
   f <- placed "" (topmost known) outline
-  ls <- statements "" (topmost f) (expanded outline (topmost f) outline)
+  ls <- statements "" (topmost f) outline
   let public : List Fixities =
     List.mapMaybe
       (\(i, g) ->

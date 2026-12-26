@@ -5,7 +5,7 @@ title: What is trusted
 | Part                                 | If it is wrong                                                         |
 | ------------------------------------ | ---------------------------------------------------------------------- |
 | `src/cute/kernel/`                   | a false proof may be accepted                                          |
-| `src/cute/emit/`                     | the program written may not be the one proven                          |
+| `Cute.Program.C`                     | the program written may not be the one proven                          |
 | `src/cute/contract/`                 | the contract proven about may not be the one the C or heff file states |
 | `src/cute/elab/`, `src/cute/syntax/` | something right is refused, or an error is hard to read                |
 
@@ -29,6 +29,6 @@ in `test/Programs/Refusals.ct` or `test/soundness.hf`.
 
 ## What is written out
 
-The writers of heff and C are not proven either. CBMC and Frama-C check
-the contracts of the C, the heff checks its own as it runs, and the C is
-tested under ASan and UBSan.
+`Cute.Program.C` is a cute function, yet nothing is proven of the C it
+gives: cute has no semantics of C. Frama-C proves the contracts of that
+C again, and it is tested under ASan and UBSan.

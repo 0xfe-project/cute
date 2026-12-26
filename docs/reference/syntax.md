@@ -22,6 +22,8 @@ repeat them. A recursive call still gives them.
 - A numeral is of the type wanted where it stands: `0` in ℕ or ℤ, `-1`
   in ℤ, and `# 3` in a type with a constructor `#◌`. `∧` and `∨` join
   dimensions, and truths where a truth is wanted.
+- A string, `"a\n"`, is a `List ℕ` of its bytes in UTF-8. `\n`, `\t`,
+  `\"` and `\\` stand for a line feed, a tab, a quote and a backslash.
 - A clause, a `let` and a `λ` take tuples apart:
   `let (a , b , c) = e in`, `λ (x , y) → e`. In a `let` and a `λ` the
   names stand for the parts themselves.
@@ -35,6 +37,7 @@ Other statements:
 | `postulate x : A`        | takes `x` as given                                                                 |
 | `opaque f`               | a definition that unfolds only where asked to                                      |
 | `#normal e`              | prints what `e` computes to                                                        |
+| `#write e to "FILE"`     | writes the text `e` computes to, beside the file it stands in                      |
 | `#refuse`                | holds when the block under it does not check, and prints why                       |
 | `accelerate f operation` | ties a function of numbers to a built-in operation, once its equations are checked |
 

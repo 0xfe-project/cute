@@ -2,87 +2,101 @@
 title: Verified programs
 ---
 
-`lib/Cute/Verify/` holds a small imperative
-[language](../api/Cute/Verify/Language.md), its
-[semantics](../api/Cute/Verify/Semantics.md), its weakest preconditions,
-and the [proofs](../api/Cute/Verify/Soundness.md) that a `Verified`
-program does not fault, meets its contract and ends. Such a program can
-be written out as heff or C.
-
-- A contract must mean something: each array read in range, each divisor
-  not zero. `Meaningful` asks for it.
-- A caller sees only the contract of what it calls. `lent a` leaves an
-  array as it is; `given a` may write to it. Arrays passed together must
-  differ.
-- `Recursive` programs give a variant that falls at each call. Running
-  out of C stack is not covered.
-
-## From a function
-
-`program NAME runs FUNCTION` makes such a program out of an ordinary
-function, with a proof that both compute the same. From
-[`examples/Fill.ct`](https://github.com/0xfe-project/cute/blob/main/examples/Fill.ct):
+[`Cute.Program`](../api/Cute/Program.md) is a library for imperative
+programs: variables that change, arrays written in place, loops, and a
+`return` from anywhere. Its syntax is ordinary cute operators; cute
+itself knows nothing of it. From
+[`examples/Search.ct`](https://github.com/0xfe-project/cute/blob/main/examples/Search.ct):
 
 ```cute fragment
-fill-from (what count : ℤ) : ℕ → ℤ → Array → ℤ × Array
-fill-from zero at cells = (at , cells)
-fill-from (suc n) at cells =
-  if at <? count
-  then fill-from what count n (at + 1) (written cells at what)
-  else (at , cells)
-
-program filling runs fill-from
-  what : int64
-  count : uint64
-  cells : int64 array
-  at : uint64 from 0
-  returns filled : uint64
-  requires count ≡ Size cells
-  ensures (k : ℤ) → 0 ≤ k → k < Size cells → read cells k ≡ what
-  invariant 0 ≤ at × at ≤ Size cells × ((k : ℤ) → 0 ≤ k → k < at → read cells k ≡ what)
-  decreases count - at
+searching (V : Kind → Type 0) (xs : V (array int64)) (key : Term V int64) : Method V int64
+searching =
+  requires sorted V xs
+  ensures answer V xs key
+  do
+    var 0 as λ lo →
+    var size xs as λ hi →
+    while lo < hi
+      invariant 0 ≤ lo and lo ≤ hi and hi ≤ size xs
+        and (every λ k → 0 ≤ k and k < lo ⇒ xs ! k < key)
+        and (every λ k → hi ≤ k and k < size xs ⇒ key < xs ! k)
+      decreases hi - lo
+    do
+      var lo + (hi - lo) / 2 as λ mid →
+      if xs ! mid < key then lo ≔ mid + 1
+      else if key < xs ! mid then hi ≔ mid
+      else return mid end end
+    done ⨟
+    return -1
 ```
 
-- The function counts down a natural number, tests one condition, and
-  calls itself until the condition fails. It may choose between several
-  such calls, but not return from the middle.
-- An array changes in place: `written cells i n` becomes a store. The
-  old value cannot be read afterwards.
-- `x : T from e` is a variable that starts at `e`. The others are
-  arguments.
-- The statement defines, in the namespace `filling`, the program `code`,
-  the function `compute` it is to agree with, and the proof `agrees`.
-  The translation is not trusted: were it wrong, `agrees` would not
-  check.
-- That `code` meets its contract is still to be proven, as a `Verified`.
+- `requires` and `ensures` are the contract. `ensures` takes the result.
+- `var e as λ x → …` is a variable that starts at `e`. `x ≔ e` changes
+  it, and `xs ! i ≔ e` changes an array.
+- `return` may stand anywhere, also inside a loop.
+- `every λ k → …` in a contract is about all integers.
+- A loop states its `invariant` and what it `decreases`.
 
-## Writing them out
+## What is proven
 
-A `.ct` file says what to write, and `cute check FILE` writes it once
-the file holds. Files that are only imported write nothing.
+`Verified ks r` is a method, its arguments `ks` and its result `r`, with
+proofs of two things:
+
+- `Meaningful`: the contract itself reads no array out of range and
+  divides by no zero.
+- `Correct`: started where `requires` holds, the method reads and writes
+  in range, divides by no zero, keeps each number in its type, ends, and
+  returns what `ensures` says.
+
+The conditions are computed from the method, and `linear` settles most
+of them. [`returns`](../api/Cute/Program/Verified.md) is the theorem
+that they are enough: running the method gives a result, and `ensures`
+holds of it.
+
+A method cannot call another one yet, and `ensures` cannot speak of what
+an array held before.
+
+## Writing C
+
+[`Cute.Program.C`](../api/Cute/Program/C.md) turns a verified method
+into the text of C, with its contract and invariants as ACSL. It is a
+cute function like any other; `#write TEXT to "FILE"` writes what it
+computes to a file, beside the one that says so. From
+[`examples/C.ct`](https://github.com/0xfe-project/cute/blob/main/examples/C.ct):
 
 ```cute fragment
-trust Cute.Verify.Soundness
+searched : List Text
+searched = "xs" ∷ "key" ∷ "lo" ∷ "hi" ∷ "mid" ∷ nil
 
-emit lowest-remainder
-  heff with full contracts to "heff"
-  c with cbmc contracts up to 6 to "c/cbmc"
-  c with acsl contracts to "c/acsl"
+#write to-header "search" searched search to "c/search.h"
+#write to-source "search" searched search to "c/search.c"
 ```
 
-- heff takes `full`, `boundary` or `without contracts`; C takes `acsl`,
-  `cbmc … up to N` or `without contracts`. `N` is the longest array CBMC
-  tries.
-- `without contracts` leaves the preconditions out of the output: the
-  caller has to read them in the source.
-- All a program calls must be emitted by the same file to the same
-  directory, and a directory belongs to one file: a later one overwrites
-  it.
-- `emit unproven f` is the only way to write a program that is not
-  proven. The first line of each file says which it is, and names the
-  postulates used.
-- A program whose contract speaks of the old elements of an array cannot
-  be called by one emitted for CBMC.
+The list names the arguments and then the variables, outermost first; a
+variable without a name gets one. The names are used as given: they have
+to be names in C, and to differ.
 
-[`test/Emission/`](https://github.com/0xfe-project/cute/tree/main/test/Emission)
-has programs that are written out and tested.
+```c
+int64_t search(const int64_t *xs, int64_t xs_length, int64_t key)
+{
+  int64_t lo = INT64_C(0);
+  int64_t hi = (int64_t)xs_length;
+  /*@
+    loop invariant (0 <= lo);
+    …
+    loop variant (hi - lo);
+  */
+  while (lo < hi) {
+    int64_t mid = (lo + ((hi - lo) / INT64_C(2)));
+    if (xs[mid] < key) {
+      lo = (mid + INT64_C(1));
+    } else {
+      …
+```
+
+- An array comes with its length, as `xs` and `xs_length`. It is `const`
+  where the method does not write to it. The caller sees to it that the
+  length is right and that arrays do not overlap.
+- That the C does what the method does is not proven. Frama-C proves the
+  contract of the C again in CI, and the C is run under ASan and UBSan.
+- Only files named to `cute check` write; those they import do not.

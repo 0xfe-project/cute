@@ -7,6 +7,7 @@ open import Cute.Data.Sum
 open import Cute.Data.List
 open import Cute.Data.Order
 open import Cute.Data.Integer renaming (◌<◌ to ◌<ᶻ◌; ◌≤◌ to ◌≤ᶻ◌)
+open import Cute.Data.Scalar public
 open import Cute.Program.Language
 
 Array : Type 0
@@ -20,21 +21,6 @@ Size = pos (fst xs)
 
 Inside (xs : Array) (i : ℤ) : Type 0
 Inside = 0 ≤ᶻ i × i <ᶻ Size xs
-
-smallest : Scalar → ℤ
-smallest int32 = -2147483648
-smallest int64 = -9223372036854775808
-smallest uint32 = 0
-smallest uint64 = 0
-
-largest : Scalar → ℤ
-largest int32 = 2147483647
-largest int64 = 9223372036854775807
-largest uint32 = 4294967295
-largest uint64 = 18446744073709551615
-
-Fits (t : Scalar) (n : ℤ) : Type 0
-Fits = smallest t ≤ᶻ n × n ≤ᶻ largest t
 
 -- a length is an index, and each element fits
 Holding (t : Scalar) (xs : Array) : Type 0

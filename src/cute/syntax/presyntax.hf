@@ -1,7 +1,6 @@
 module cute.syntax.presyntax
 
 import cute.syntax.namespace
-import cute.emit.target
 import cute.kernel.syntax
 
 type Position = { row : Int, column : Int }
@@ -89,21 +88,11 @@ type ConstructorSyntax =
 
 data Body = Direct Expression | Clauses (List Clause) | Unreadable String
 
-type Destination = { target : Target, directory : String }
-
-type Emission =
-  { names : List String
-  , provenOnly : Bool
-  , destinations : List Destination
-  }
-
 data Statement
   = Define Bool String (List Parameter) Expression Body
   | Assume String Expression
   | Inductively String (List Parameter) LevelSyntax (List ConstructorSyntax)
   | Import Importing
-  | Trust String
-  | Emit Emission
   | Write Expression String
   | Open String
   | Namespace String (List (Position, Statement))

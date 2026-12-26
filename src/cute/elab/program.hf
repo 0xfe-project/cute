@@ -528,7 +528,8 @@ lettersIn t = go [] t
   go : List String -> Term -> Maybe String
   go done u = case u of
     Con _ _ "nil" _ [] _ -> Just (String.join "" (List.reverse done))
-    Con _ _ "◌∷◌" _ [Numeral _ n, rest] _ | n < 256 -> go (String.fromByte (UInt8.fromInt n) :: done) rest
+    Con _ _ "◌∷◌" _ [Numeral _ n, rest] _
+      | n < 256 -> go (String.fromByte (UInt8.fromInt n) :: done) rest
     _ -> Nothing
 
 statement : Statement -> Elab Unit
@@ -549,13 +550,6 @@ statement st = case st of
     x <- declaredName short
     inductive x ps level cs
   Import i -> importing i
-  Trust _ -> pure ()
-  Emit e ->
-    each
-      (\x -> do
-       _ <- defined x
-       pure ())
-      e.names
   Open space -> do
     frame <- framed (Opening space)
     modify (\s -> revealing space { s | frames = frame :: s.frames })
@@ -591,7 +585,8 @@ statement st = case st of
     modify
         (\r -> { r | reports = { place = r.place, message = print (styleOf r) [] n } :: r.reports })
   Write e path -> do
-    n <- normalised (\scope -> do
+    n <-
+      normalised (\scope -> do
         t <- check scope e lettersType
         pure (t, lettersType))
     case lettersIn n of

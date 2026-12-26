@@ -3,9 +3,6 @@ module app.cute.main
 import co
 import cute.agda
 import cute.document
-import cute.emit.configuration
-import cute.emit.output
-import cute.emit.plan
 import cute.kernel.value
 import cute.project
 import cute.server
@@ -22,6 +19,8 @@ import std.path as Path
 import std.port as Port
 import std.process
 import string as String
+
+type Written = { path : String, contents : String }
 
 data Asked
   = Check (List String)
@@ -144,19 +143,16 @@ checked paths = do
   let named = List.map whole paths
   elaborated paths (\sources report -> do
     let asked = List.keepIf (\s -> List.elem (whole s.path) named) sources
-    case emitted asked report of
-      Left why -> failed why
-      Right files -> do
-        for line in List.concatMap (trusted sources report) asked do
-          print line
-        let everything = files ++ List.concatMap (textsOf report) asked
-        result <- handle (attempted FileError e) (written everything)
-        case result of
-          Left _ -> failed "the outputs cannot be written"
-          Right _ -> do
-            for f in everything do
-              print "wrote \(f.path)"
-            print "\(List.length sources) files hold")
+    let files = List.concatMap (textsOf report) asked
+    for line in List.concatMap (trusted sources report) asked do
+      print line
+    result <- handle (attempted FileError e) (written files)
+    case result of
+      Left _ -> failed "the texts cannot be written"
+      Right _ -> do
+        for f in files do
+          print "wrote \(f.path)"
+        print "\(List.length sources) files hold")
 
 agdaFrom : {e : HFunctor}
          -> {{disk : filesystem <: e}}
