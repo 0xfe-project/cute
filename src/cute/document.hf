@@ -2,6 +2,7 @@ module cute.document (Page, documented)
 
 import cute.drawing
 import cute.elab.monad as Elab
+import cute.markdown
 import cute.project
 import cute.syntax.fixity
 import cute.syntax.namespace
@@ -28,6 +29,7 @@ type Block =
   , text : String
   , own : List String
   , walls : OrdMap.OrdMap (Int, Int) (String, Int)
+  , laid : Bool
   }
 
 type Reader =
@@ -236,11 +238,20 @@ linked r defines word scope =
          , "of"
          , "elim"
          , "box"
+         , "open"
+         , "import"
+         , "namespace"
+         , "order"
+         , "#normal"
+         , "#refuse"
+         , "#write"
          ]
        || String.startsWith "ℓ" w
     then "<span class=\"ct-kw\">\(escaped w)</span>"
     else if List.elem w [":", "→", "λ", "=", "|", "↦"]
     then "<span class=\"ct-sym\">\(escaped w)</span>"
+    else if List.any (\(s : Source) -> s.name == w && List.elem s.path r.documented) r.sources
+    then "<a class=\"ct-ref\" data-key=\"\(escaped w)\" href=\"\(pathFrom r.source.name w)\">\(escaped w)</a>"
     else escaped w
 
 isBoundary : Int -> Bool
@@ -749,8 +760,8 @@ gapsOf signed =
     in
     (c.from, fst step) :: placed (snd step) cs
 
-rendered : Reader -> Block -> Known -> Int -> Int -> String
-rendered r block known from to =
+inlined : Reader -> Block -> Known -> Int -> Int -> (String, String)
+inlined r block known from to =
   let told =
     List.mapMaybe
       (\(at, names) ->
@@ -769,10 +780,10 @@ rendered r block known from to =
     if List.null scopes then ""
     else " data-contexts=\"\(escaped (String.join "\n\n" scopes))\""
   in
-  let gaps = gapsOf (String.slice 0 (if from == 0 then to else 0) block.text) in
+  let gaps = gapsOf (String.slice 0 (if block.laid && from == 0 then to else 0) block.text) in
   let pieces = List.keepIf (\p -> p.at >= from && p.at < to) (piecesIn block.text) in
   let (opens, closes) = marked pieces in
-  "<pre class=\"cute-code\"\(contexts)>\(String.join "" (go opens closes gaps places from (-1) pieces []))</pre>"
+  (contexts, String.join "" (go opens closes gaps places from (-1) pieces []))
   where
   wallAt : Piece -> Maybe (String, Int)
   wallAt p =
@@ -898,6 +909,11 @@ rendered r block known from to =
        :: fromMaybe (escaped (String.slice i p.at block.text)) (OrdMap.lookup i gaps)
        :: done)
 
+rendered : Reader -> Block -> Known -> Int -> Int -> String
+rendered r block known from to =
+  let (contexts, inner) = inlined r block known from to in
+  "<pre class=\"cute-code\"\(contexts)>\(inner)</pre>"
+
 paragraph : Reader -> List String -> String
 paragraph _ [] = ""
 paragraph r ls = String.join "\n" (told False ls) ^ "\n\n"
@@ -916,6 +932,137 @@ paragraph r ls = String.join "\n" (told False ls) ^ "\n\n"
   told fenced (l :: rest) =
     if String.startsWith "```" (String.trim l) then l :: told (not fenced) rest
     else (if fenced then l else String.join "" (quoted (String.split "`" l))) :: told fenced rest
+
+plain : Written
+plain = { tip = "", closing = "", upward = True }
+
+distinct : List Elab.Drawing -> List Elab.Drawing
+distinct ds = case ds of
+  [] -> []
+  d :: rest ->
+    d
+    :: distinct
+      (List.dropIf
+         (\(o : Elab.Drawing) -> drawnBox escaped plain o == drawnBox escaped plain d)
+         rest)
+type Shown = { block : Block, cut : Int, clauses : Bool, pictures : String }
+
+shownAs : Reader -> List String -> Entry -> Shown
+shownAs r ls e =
+  let signed = String.join "\n" (blockAt ls e.row) in
+  let clauses = clausesAfter ls e in
+  let text : String = if List.null clauses then signed else signed ^ "\n" ^ String.join "\n" clauses
+  in
+  let rows = String.occurrences "\n" text in
+  let within =
+    distinct
+      (List.keepIf
+         (\(d : Elab.Drawing) -> d.place.row >= e.row && d.place.row <= e.row + rows)
+         r.drawings)
+  in
+  let closing : String = case (within, List.keepIf (String.contains "<= box") clauses) of
+    ([_], [l]) -> String.trim (fromMaybe "" (List.head (String.split "<= box" l)))
+    _ -> ""
+  in
+  let pictures =
+    List.map
+      (\(n, d) ->
+         drawnBox
+           escaped
+           { tip = "box-\(e.row)-\(n)"
+           , closing = closing
+           , upward = String.contains "box \(d.along)" text || String.contains "} \(d.along)" text
+           }
+           d)
+      (List.indexed within)
+  in
+  let block : Block =
+    { place = e.name
+    , row = e.row
+    , margin = maybe 0 indentOf (List.head (List.drop (e.row - 1) ls))
+    , text = text
+    , own = e.members
+    , walls =
+        OrdMap.fromList
+          (List.concatMap
+             (\(k, d) ->
+                List.map
+                  (\(n, w) -> ((w.place.row, w.place.column), ("box-\(e.row)-\(k)", n)))
+                  (List.indexed (d : Elab.Drawing).walls))
+             (List.indexed within))
+    , laid = True
+    }
+  in
+  { block = block
+  , cut = String.length signed
+  , clauses = not (List.null clauses)
+  , pictures =
+      if List.null pictures then ""
+      else "<div class=\"cute-boxes\">\(String.join "" pictures)</div>\n\n"
+  }
+
+example : Reader -> Int -> List String -> String
+example r from inside =
+  let to = from + List.length inside - 1 in
+  let ls = List.take to (String.split "\n" r.source.text) in
+  let entries =
+    List.keepIf
+      (\(e : Entry) -> e.row >= from && e.row <= to)
+      (entriesIn r.source.statements)
+  in
+  let (code, pictures) = go ls from to entries in
+  "<div class=\"cute-body cute-example\">\n\n<pre class=\"cute-code\">\(String.join "\n" code)</pre>\n\n\(String.join "" pictures)</div>"
+  where
+  spanned : String -> Block -> Known -> Int -> Int -> String
+  spanned named block known start end =
+    let (contexts, inner) = inlined r block known start end in
+    let indented = String.replace "\n" ("\n" ^ String.repeat block.margin " ") inner in
+    "<span\(named)\(contexts)>\(String.repeat block.margin " ")\(indented)</span>"
+  between : List String -> Int -> Int -> List String
+  between ls start end =
+    if end < start then []
+    else let text = String.join "\n" (List.drop (start - 1) (List.take end ls)) in
+         let block : Block =
+           { place = "line \(start)"
+           , row = start
+           , margin = 0
+           , text = text
+           , own = []
+           , walls = OrdMap.empty
+           , laid = False
+           }
+         in
+         let known = knownIn r block in
+         let typed =
+           OrdMap.fromList
+             (List.keepIf
+                (\(_, m) -> String.contains " : " (m : Meaning).says)
+                (OrdMap.toList known.locals))
+         in
+         [spanned "" block { known | locals = typed } 0 (String.length text)]
+  go : List String -> Int -> Int -> List Entry -> (List String, List String)
+  go ls start to [] = (between ls start to, [])
+  go ls start to (e :: es) =
+    let s = shownAs r ls e in
+    let known = knownIn r s.block in
+    let size = String.length s.block.text in
+    let own : List String =
+      spanned " id=\"\(escaped e.name)\"" s.block known 0 s.cut
+      :: (if s.clauses then [spanned "" s.block known (s.cut + 1) size] else [])
+    in
+    let next = e.row + 1 + String.occurrences "\n" s.block.text in
+    let (code, pictures) = go ls next to es in
+    (between ls start (e.row - 1) ++ own ++ code, s.pictures :: pictures)
+
+woven : Reader -> Page
+woven r =
+  { path = pathOf r.source.name
+  , contents = String.join "\n" (List.map part (partsIn r.source.written))
+  }
+  where
+  part : Part -> String
+  part (Prose l) = l
+  part (Example row inside) = "\n" ^ example r row inside ^ "\n"
 
 pageOf : Reader -> Page
 pageOf r =
@@ -958,86 +1105,28 @@ pageOf r =
   imports =
     named (\(i : Importing) -> not i.public) "Imports"
     ^ named (\(i : Importing) -> i.public) "Hands on all of"
-  plain : Written
-  plain = { tip = "", closing = "", upward = True }
-  distinct : List Elab.Drawing -> List Elab.Drawing
-  distinct ds = case ds of
-    [] -> []
-    d :: rest ->
-      d
-      :: distinct
-        (List.dropIf
-           (\(o : Elab.Drawing) -> drawnBox escaped plain o == drawnBox escaped plain d)
-           rest)
   section : List String -> Entry -> String
   section ls e =
-    let signed = String.join "\n" (blockAt ls e.row) in
-    let clauses = clausesAfter ls e in
-    let text : String =
-      if List.null clauses then signed else signed ^ "\n" ^ String.join "\n" clauses
-    in
-    let rows = String.occurrences "\n" text in
-    let within =
-      distinct
-        (List.keepIf
-           (\(d : Elab.Drawing) -> d.place.row >= e.row && d.place.row <= e.row + rows)
-           r.drawings)
-    in
-    let closing : String = case (within, List.keepIf (String.contains "<= box") clauses) of
-      ([_], [l]) -> String.trim (fromMaybe "" (List.head (String.split "<= box" l)))
-      _ -> ""
-    in
-    let pictures =
-      List.map
-        (\(n, d) ->
-           drawnBox
-             escaped
-             { tip = "box-\(e.row)-\(n)"
-             , closing = closing
-             , upward = String.contains "box \(d.along)" text || String.contains "} \(d.along)" text
-             }
-             d)
-        (List.indexed within)
-    in
-    let block : Block =
-      { place = e.name
-      , row = e.row
-      , margin = maybe 0 indentOf (List.head (List.drop (e.row - 1) ls))
-      , text = text
-      , own = e.members
-      , walls =
-          OrdMap.fromList
-            (List.concatMap
-               (\(k, d) ->
-                  List.map
-                    (\(n, w) -> ((w.place.row, w.place.column), ("box-\(e.row)-\(k)", n)))
-                    (List.indexed (d : Elab.Drawing).walls))
-               (List.indexed within))
-      }
-    in
-    let known = knownIn r block in
-    let cut = String.length signed in
+    let s = shownAs r ls e in
+    let known = knownIn r s.block in
     let body : String =
-      if List.null clauses then ""
-      else rendered r block known (cut + 1) (String.length text) ^ "\n\n"
-    in
-    let boxes : String =
-      if List.null pictures then ""
-      else "<div class=\"cute-boxes\">\(String.join "" pictures)</div>\n\n"
+      if s.clauses
+      then rendered r s.block known (s.cut + 1) (String.length s.block.text) ^ "\n\n"
+      else ""
     in
     "## `\(e.name)` {.\(e.kind)}\n\n"
     ^ paragraph r (remarksAbove ls e.row)
-    ^ "<details class=\"cute-definition\">\n<summary>\n\n\(rendered r block known 0 cut)\n\n</summary>\n\n"
+    ^ "<details class=\"cute-definition\">\n<summary>\n\n\(rendered r s.block known 0 s.cut)\n\n</summary>\n\n"
     ^ "<div class=\"cute-body\">\n\n"
     ^ body
-    ^ boxes
+    ^ s.pictures
     ^ "[Source](\(r.source.path)#L\(e.row))\n\n</div>\n</details>\n"
 
 documented : List String -> List Source -> Report -> List Page
 documented paths sources report =
   builtinsPage
   :: List.map
-    (\s -> pageOf (readerFor s))
+    (\s -> if isMarkdown s.path then woven (readerFor s) else pageOf (readerFor s))
     (List.keepIf (\(s : Source) -> List.elem s.path paths) sources)
   where
   signatures : OrdMap.OrdMap String String

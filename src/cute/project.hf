@@ -24,6 +24,7 @@ import cute.contract.heff as Heff
 import cute.elab.monad as Elab
 import cute.elab.program
 import cute.modules as Modules
+import cute.markdown
 import cute.syntax.fixity as Fixity
 import cute.syntax.interchange as Interchange
 import cute.syntax.namespace
@@ -43,6 +44,7 @@ type Source =
   { name : String
   , path : String
   , text : String
+  , written : String
   , statements : List Located
   , fixities : Fixity.Fixities
   , modules : List (String, String)
@@ -167,7 +169,9 @@ visit given from project done open (place :: rest) =
       text <- textOf given place.path p
       case text of
         Left _ -> pure (Left "\(p): cannot be read")
-        Right contents -> case readingOf place contents of
+        Right original ->
+          let contents : String = if isMarkdown p then codeIn original else original in
+          case readingOf place contents of
           Left why -> pure (Left "\(p): \(why)")
           Right reading -> do
             found <-
@@ -200,6 +204,7 @@ visit given from project done open (place :: rest) =
                             { name = place.name
                             , path = p
                             , text = contents
+                            , written = original
                             , statements = statements
                             , fixities = inside
                             , modules = List.map (\(x, q) -> (x, shown q)) places

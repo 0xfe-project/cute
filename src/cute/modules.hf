@@ -220,7 +220,11 @@ projectAt path = do
 
 nameOf : String -> String
 nameOf path =
-  let written = String.split "/" (String.trimSuffix ".ct" (String.trimSuffix ".sexp" path)) in
+  let written =
+    String.split
+      "/"
+      (String.trimSuffix ".ct" (String.trimSuffix ".md" (String.trimSuffix ".sexp" path)))
+  in
   String.join "." (List.dropIf (\part -> List.elem part ["", ".", ".."]) written)
 
 placeAt : Path.Path -> Project -> String -> Place

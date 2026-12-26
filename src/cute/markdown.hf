@@ -1,0 +1,30 @@
+module cute.markdown (Part(..), partsIn, codeIn, isMarkdown)
+
+import string as String
+
+data Part
+  = Prose String
+  | Example Int (List String)
+
+isMarkdown : String -> Bool
+isMarkdown path = String.endsWith ".md" path
+
+partsIn : String -> List Part
+partsIn text = go 1 (String.split "\n" text)
+  where
+  closes : String -> Bool
+  closes l = String.startsWith "```" l
+  go : Int -> List String -> List Part
+  go _ [] = []
+  go row (l :: ls) =
+    if l /= "```cute" then Prose l :: go (row + 1) ls
+    else let (inside, after) = List.span (\x -> not (closes x)) ls in
+         Example (row + 1) inside
+         :: go (row + 2 + List.length inside) (List.drop 1 after)
+
+codeIn : String -> String
+codeIn text = String.join "\n" (List.concatMap kept (partsIn text))
+  where
+  kept : Part -> List String
+  kept (Prose _) = [""]
+  kept (Example _ ls) = "" :: ls ++ [""]

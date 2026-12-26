@@ -58,7 +58,8 @@ A proposition is a type, and a proof of it is a term of that type.
 ```cute
 double-is-sum : (n : ℕ) → double n ≡ n + n
 double-is-sum zero = refl
-double-is-sum (suc n) = ap suc (ap suc (double-is-sum n) ∙ add-suc n n ⁻¹)
+double-is-sum (suc n) =
+  ap suc (ap suc (double-is-sum n) ∙ add-suc n n ⁻¹)
 ```
 
 - `refl` proves that a thing is equal to itself. Both sides compute to
@@ -80,7 +81,7 @@ double-is-sum (suc n) = ap suc (ap suc (double-is-sum n) ∙ add-suc n n ⁻¹)
 and why. Without it the same definition is an error.
 
 ```text
-Double.ct:18:19: refused: 0
+Double.ct:19:19: refused: 0
   is not
   1
 ```

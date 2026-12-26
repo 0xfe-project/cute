@@ -19,7 +19,7 @@ function pageUrl(dir, url) {
   if (source) return `${repository}/blob/main/${source[1]}${source[2] ?? ''}`;
   const page = /^([^#]+?)(\/?index)?\.md(#.*)?$/.exec(url);
   if (!page) return url;
-  const to = path.posix.normalize(path.posix.join(dir, page[1])).toLowerCase();
+  const to = path.posix.normalize(path.posix.join(dir, page[1])).replace(/^api\/docs\//, '').toLowerCase();
   return `${base}/${to === '.' ? '' : `${to}/`}${page[3] ?? ''}`;
 }
 
@@ -34,9 +34,10 @@ function heading(node) {
 function pages() {
   return (tree, file) => {
     const dir = path.posix.dirname(path.relative(root, file.path).split(path.sep).join('/'));
+    const written = dir.replace(/^api\/docs\//, '');
     const walk = (node) => {
       if (node.type === 'heading') heading(node);
-      if (node.type === 'link') node.url = pageUrl(dir, node.url);
+      if (node.type === 'link') node.url = pageUrl(written, node.url);
       if (node.type === 'html') node.value = node.value.replace(/ href="([^"]*)"/g, (_, url) => ` href="${pageUrl(dir, url)}"`);
       node.children?.forEach(walk);
     };

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `cute check` and `cute doc` read Markdown: the examples in it are
+  checked, and shown with links, types and drawings.
+- `append-empty`: a vector followed by nothing is itself.
+
 ## 0.1.0
 
 The first release: a proof assistant for cubical type theory, with its

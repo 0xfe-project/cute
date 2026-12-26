@@ -16,6 +16,14 @@ title: Commands
 mistake or a hole. A message starts with where it is,
 `FILE:LINE:COLUMN:`.
 
+## Examples in Markdown
+
+A file may be Markdown, as in `cute check docs/tutorial/paths.md`. What
+stands in its fences marked `cute` is checked, as one file from top to
+bottom, and a message names the line of the Markdown. `cute doc` copies
+the page with each example shown as in the pages of a library: names
+link to their definitions, and a box can be drawn.
+
 ## Pages of a library
 
 `cute doc docs/api $(find lib -name '*.ct')` makes the API pages of this
