@@ -49,14 +49,14 @@ plan name = integration "plan-\(name)" $ do
   lined ls = String.join "" (List.map (\l -> l ^ "\n") ls)
   planOf : List Source -> List String
   planOf sources = case maybeMap configurationOf (List.last sources) of
-    Just (Right asked) ->
+    Just (Right (Just asked)) ->
       let report = elaborate sources in
       if not (List.null report.problems) then report.problems
       else case planned asked report of
         Left why -> [why]
         Right files -> List.map (\(f : Written) -> f.path) files
     Just (Left why) -> [why]
-    Nothing -> ["nothing to emit"]
+    _ -> ["nothing to emit"]
 
 outputs : Test
 outputs =

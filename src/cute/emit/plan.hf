@@ -1,4 +1,4 @@
-module cute.emit.plan (planned)
+module cute.emit.plan (planned, emitted)
 
 import cute.emit.configuration
 import cute.emit.output
@@ -45,3 +45,18 @@ planned asked report = do
         r.target
     others <- outputsOf rest
     pure (List.map (placed r) files ++ others)
+
+emitted : List Source -> Report -> Result (List Written)
+emitted sources report = do
+  files <- plansOf sources
+  together files
+  where
+  plansOf : List Source -> Result (List Written)
+  plansOf [] = pure []
+  plansOf (s :: rest) = do
+    asked <- configurationOf s
+    files <- case asked of
+      Nothing -> pure []
+      Just c -> planned c report
+    others <- plansOf rest
+    pure (files ++ others)

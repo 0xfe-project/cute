@@ -14,18 +14,18 @@ type Request =
 
 type Configuration = { from : String, trusted : String, requests : List Request }
 
-configurationOf : Source -> Result Configuration
+configurationOf : Source -> Result (Maybe Configuration)
 configurationOf s = do
   let statements : List Statement = List.map (\(l : Located) -> l.statement) s.statements
-  trusted <- case List.concatMap trustedIn statements of
-    [name] -> pure name
-    [] ->
+  let requests = List.concatMap requestsIn statements
+  case (List.concatMap trustedIn statements, requests) of
+    ([], []) -> pure Nothing
+    (_, []) -> refuse "\(s.path): no emit"
+    ([name], _) -> pure (Just { from = s.path, trusted = name, requests = requests })
+    ([], _) ->
       refuse
         "\(s.path): trust Cute.Verify.Soundness is wanted, the module whose Verified is believed"
     _ -> refuse "\(s.path): one trust is wanted"
-  let requests = List.concatMap requestsIn statements
-  require (not (List.null requests)) "\(s.path): no emit"
-  pure { from = s.path, trusted = trusted, requests = requests }
   where
   trustedIn : Statement -> List String
   trustedIn st = case st of
