@@ -1,0 +1,66 @@
+module cute.kernel.reach (Reached, namesIn, reachedFrom)
+
+import cute.kernel.syntax
+import cute.kernel.value
+import std.ordmap as OrdMap
+
+namesIn : Term -> List String
+namesIn t = case t of
+  Const x _ -> [x]
+  Pi _ a b -> namesIn a ++ namesIn b
+  Lam _ b -> namesIn b
+  App _ a b -> namesIn a ++ namesIn b
+  Sigma _ a b -> namesIn a ++ namesIn b
+  Tuple a b -> namesIn a ++ namesIn b
+  Fst a -> namesIn a
+  Snd a -> namesIn a
+  PathP _ a u v -> namesIn a ++ namesIn u ++ namesIn v
+  PLam _ b -> namesIn b
+  PApp p u v _ -> namesIn p ++ namesIn u ++ namesIn v
+  Transp _ a _ u -> namesIn a ++ namesIn u
+  HComp _ a bs u -> namesIn a ++ sides bs ++ namesIn u
+  Glue _ a bs -> namesIn a ++ sides bs
+  GlueElement a bs u -> namesIn a ++ sides bs ++ namesIn u
+  Unglue a u -> namesIn a ++ namesIn u
+  Data x _ ps -> x :: List.concatMap namesIn ps
+  Con x _ _ ps args _ -> x :: List.concatMap namesIn (ps ++ args)
+  Elim x _ ps _ m bs u ->
+    x
+    :: List.concatMap namesIn ps
+       ++ namesIn m
+       ++ List.concatMap (\(_, _, b) -> namesIn b) bs
+       ++ namesIn u
+  Let _ a u b -> namesIn a ++ namesIn u ++ namesIn b
+  _ -> []
+  where
+  sides : List (Term, Term) -> List String
+  sides bs = List.concatMap (\(_, u) -> namesIn u) bs
+
+namesOf : Inductive -> List String
+namesOf d =
+  List.concatMap (\(_, a) -> namesIn a) d.parameters
+  ++ List.concatMap
+    (\(c : Constructor) ->
+       List.concatMap (\(a : Argument) -> namesIn a.typ) c.arguments
+       ++ List.concatMap (\(_, u) -> namesIn u) c.boundary)
+    d.constructors
+
+type Reached = { seen : OrdMap.OrdMap String Unit, assumed : List String }
+
+reachedFrom : OrdMap.OrdMap String Global -> List String -> Reached
+reachedFrom globals names =
+  visit { seen = (OrdMap.empty : OrdMap.OrdMap String Unit), assumed = [] } names
+  where
+  visit : Reached -> List String -> Reached
+  visit r [] = r
+  visit r (x :: rest) =
+    if OrdMap.member x r.seen then visit r rest
+    else let now = { r | seen = OrdMap.insert x () r.seen } in
+         case OrdMap.lookup x globals of
+         Just (Defined _ _ a u _) -> visit now (List.unique (namesIn a ++ namesIn u) ++ rest)
+         Just (Assumed _ a) ->
+           visit
+             { now | assumed = x :: now.assumed }
+             (List.unique (namesIn a) ++ rest)
+         Just (Family d) -> visit now (List.unique (namesOf d) ++ rest)
+         _ -> visit now rest

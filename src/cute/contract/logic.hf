@@ -1,0 +1,215 @@
+module cute.contract.logic (Node(..), placeOf, node, named)
+
+import cute.contract.token
+import cute.util.result
+import string as String
+
+data Node
+  = Number Int Int
+  | Variable Int String
+  | Part Int Int
+  | Before Int Node
+  | Element Int Node Node
+  | Opposed Int Node
+  | Denied Int Node
+  | Operated Int String Node Node
+  | Compared Int Node (List (String, Node))
+  | Applied Int String (List Node)
+  | Quantified Int String (List String) Node
+  | Naming Int String Node Node
+  | Between Int Node Node
+
+placeOf : Node -> Int
+placeOf n = case n of
+  Number r _ -> r
+  Variable r _ -> r
+  Part r _ -> r
+  Before r _ -> r
+  Element r _ _ -> r
+  Opposed r _ -> r
+  Denied r _ -> r
+  Operated r _ _ _ -> r
+  Compared r _ _ -> r
+  Applied r _ _ -> r
+  Quantified r _ _ _ -> r
+  Naming r _ _ _ -> r
+  Between r _ _ -> r
+
+type Parsed a = Result (a, List Token)
+
+unexpected : {a : Type} -> Int -> String -> List Token -> Result a
+unexpected row wanted ts = case ts of
+  [] -> refuse "line \(row): \(wanted) is wanted at the end"
+  t :: _ -> refuse "line \(rowOf t): \(wanted) is wanted, not \(showing t)"
+
+expect : Int -> String -> List Token -> Result (List Token)
+expect row m ts = case ts of
+  Mark _ n :: rest -> if m == n then pure rest else unexpected row m ts
+  _ -> unexpected row m ts
+
+named : Int -> List Token -> Parsed String
+named row ts = case ts of
+  Word _ x :: rest ->
+    if String.startsWith "\\" x then unexpected row "a name" ts else pure (x, rest)
+  _ -> unexpected row "a name" ts
+
+levels : List (List String)
+levels = [["||"], ["&&"], [], ["+", "-"], ["*", "/", "%"]]
+
+comparisons : List String
+comparisons = ["==", "!=", "<=", ">=", "<", ">"]
+
+mutual
+  node : Int -> List Token -> Parsed Node
+  node row ts = do
+    (a, rest) <- implied row ts
+    equivalent a rest
+
+  equivalent : Node -> List Token -> Parsed Node
+  equivalent a ts = case ts of
+    Mark r "<==>" :: rest -> do
+      (b, after) <- implied r rest
+      equivalent (Operated r "<==>" a b) after
+    _ -> pure (a, ts)
+
+  implied : Int -> List Token -> Parsed Node
+  implied row ts = do
+    (a, rest) <- leveled levels row ts
+    case rest of
+      Mark r "==>" :: more -> do
+        (b, after) <- implied r more
+        pure (Operated r "==>" a b, after)
+      _ -> pure (a, rest)
+
+  leveled : List (List String) -> Int -> List Token -> Parsed Node
+  leveled ls row ts = case ls of
+    [] -> prefixed row ts
+    [] :: tighter -> do
+      (a, rest) <- leveled tighter row ts
+      (others, after) <- compared tighter rest
+      pure (if List.null others then a else Compared (placeOf a) a others, after)
+    marks :: tighter -> do
+      (a, rest) <- leveled tighter row ts
+      chained marks tighter a rest
+
+  chained : List String -> List (List String) -> Node -> List Token -> Parsed Node
+  chained marks tighter a ts = case ts of
+    Mark r m :: rest ->
+      if List.elem m marks
+      then do
+        (b, after) <- leveled tighter r rest
+        chained marks tighter (Operated r m a b) after
+      else pure (a, ts)
+    _ -> pure (a, ts)
+
+  compared : List (List String) -> List Token -> Parsed (List (String, Node))
+  compared tighter ts = case ts of
+    Mark r m :: rest ->
+      if List.elem m comparisons
+      then do
+        (b, after) <- leveled tighter r rest
+        (others, end) <- compared tighter after
+        pure ((m, b) :: others, end)
+      else pure ([], ts)
+    _ -> pure ([], ts)
+
+  prefixed : Int -> List Token -> Parsed Node
+  prefixed row ts = case ts of
+    Mark r "-" :: rest -> do
+      (a, after) <- prefixed r rest
+      pure (Opposed r a, after)
+    Mark r "!" :: rest -> do
+      (a, after) <- prefixed r rest
+      pure (Denied r a, after)
+    Mark r "*" :: rest -> do
+      (a, after) <- prefixed r rest
+      pure (Element r a (Number r 0), after)
+    Word r "\\forall" :: rest -> quantified r "\\forall" rest
+    Word r "\\exists" :: rest -> quantified r "\\exists" rest
+    Word r "\\let" :: rest -> do
+      (x, more) <- named r rest
+      equals <- expect r "=" more
+      (a, after) <- node r equals
+      semicolon <- expect r ";" after
+      (b, end) <- node r semicolon
+      pure (Naming r x a b, end)
+    _ -> do
+      (a, rest) <- closed row ts
+      indexed a rest
+
+  quantified : Int -> String -> List Token -> Parsed Node
+  quantified r which ts = case ts of
+    Word _ "integer" :: rest -> do
+      (xs, after) <- names r rest
+      (body, end) <- node r after
+      pure (Quantified r which xs body, end)
+    _ -> unexpected r "integer" ts
+
+  names : Int -> List Token -> Parsed (List String)
+  names r ts = do
+    (x, rest) <- named r ts
+    case rest of
+      Mark _ "," :: more -> do
+        (xs, after) <- names r more
+        pure (x :: xs, after)
+      _ -> do
+        after <- expect r ";" rest
+        pure ([x], after)
+
+  indexed : Node -> List Token -> Parsed Node
+  indexed a ts = case ts of
+    Mark r "[" :: rest -> do
+      (i, after) <- ranged r rest
+      end <- expect r "]" after
+      indexed (Element r a i) end
+    _ -> pure (a, ts)
+
+  ranged : Int -> List Token -> Parsed Node
+  ranged row ts = do
+    (a, rest) <- node row ts
+    case rest of
+      Mark r ".." :: more -> do
+        (b, after) <- node r more
+        pure (Between r a b, after)
+      _ -> pure (a, rest)
+
+  closed : Int -> List Token -> Parsed Node
+  closed row ts = case ts of
+    Numeral r n :: rest -> pure (Number r n, rest)
+    Mark r "(" :: rest -> do
+      (a, after) <- ranged r rest
+      end <- expect r ")" after
+      pure (a, end)
+    Word r "\\result" :: Mark _ "." :: Numeral _ k :: rest -> pure (Part r k, rest)
+    Word r "\\old" :: rest -> do
+      (args, after) <- arguments r rest
+      case args of
+        [a] -> pure (Before r a, after)
+        _ -> refuse "line \(r): \\old of one term is wanted"
+    Word r "\\at" :: rest -> do
+      (args, after) <- arguments r rest
+      case args of
+        [a, Variable _ "Pre"] -> pure (Before r a, after)
+        [a, Variable _ "Old"] -> pure (Before r a, after)
+        _ -> refuse "line \(r): of the labels of \\at only Pre and Old are read"
+    Word r x :: Mark q "(" :: rest -> do
+      (args, after) <- arguments r (Mark q "(" :: rest)
+      pure (Applied r x args, after)
+    Word r x :: rest -> pure (Variable r x, rest)
+    _ -> unexpected row "a term" ts
+
+  arguments : Int -> List Token -> Parsed (List Node)
+  arguments r ts = do
+    rest <- expect r "(" ts
+    go rest
+    where
+    go : List Token -> Parsed (List Node)
+    go us = do
+      (a, rest) <- ranged r us
+      case rest of
+        Mark _ "," :: more -> do
+          (others, after) <- go more
+          pure (a :: others, after)
+        _ -> do
+          after <- expect r ")" rest
+          pure ([a], after)

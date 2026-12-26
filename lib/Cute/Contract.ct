@@ -1,0 +1,179 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Data.Int
+open import Cute.Data.Bool
+open import Cute.Data.Logic
+open import Cute.Data.Integer
+open import Cute.Verify.Language using (Scalar)
+open import Cute.Verify.Semantics using (Within)
+
+open ℤ
+
+Pointer : Type 0
+Pointer = ℕ × ℤ
+
+Layout : Type 0
+Layout = ℕ → Scalar × ℤ × Bool
+
+Memory : Type 0
+Memory = ℕ → ℤ → ℤ
+
+at (m : Memory) (p : Pointer) (i : ℤ) : ℤ
+at = m (fst p) (snd p + i)
+
+shifted (p : Pointer) (i : ℤ) : Pointer
+shifted = (fst p , snd p + i)
+
+InBlock (block : Scalar × ℤ × Bool) (t : Scalar) (i : ℤ) : Type 0
+InBlock = (fst block ≡ t) × 0 ≤ i × i < fst (snd block)
+
+Readable (l : Layout) (t : Scalar) (p : Pointer) (from to : ℤ) : Type 0
+Readable = (i : ℤ) → from ≤ i → i ≤ to → InBlock (l (fst p)) t (snd p + i)
+
+Writable (l : Layout) (t : Scalar) (p : Pointer) (from to : ℤ) : Type 0
+Writable =
+  (i : ℤ) → from ≤ i → i ≤ to → InBlock (l (fst p)) t (snd p + i) × So (snd (snd (l (fst p))))
+
+Fitting (l : Layout) (m : Memory) : Type 0
+Fitting = (b : ℕ) (i : ℤ) → InBlock (l b) (fst (l b)) i → Within (fst (l b)) (m b i)
+
+Places : Type 1
+Places = ℕ → ℤ → Type 0
+
+nowhere : Places
+nowhere b i = Empty
+
+range (p : Pointer) (from to : ℤ) : Places
+range b i = (b ≡ fst p) × snd p + from ≤ i × i ≤ snd p + to
+
+either-place (p q : Places) : Places
+either-place b i = p b i ⊎ q b i
+
+Separated (p q : Places) : Type 0
+Separated = (b : ℕ) (i : ℤ) → p b i → q b i → Empty
+
+Kept (written : Places) (before after : Memory) : Type 0
+Kept = (b : ℕ) (i : ℤ) → (written b i → Empty) → after b i ≡ before b i
+
+Values : Type 0
+Values = ℤ × (ℤ → ℤ)
+
+Counted (xs : Values) : Type 0
+Counted = 0 ≤ fst xs
+
+Holding (t : Scalar) (xs : Values) : Type 0
+Holding = 0 ≤ fst xs × ((i : ℤ) → 0 ≤ i → i < fst xs → Within t (snd xs i))
+
+data Contract : Type 1 where
+  reading : (Arguments Returned : Type 0)
+              (requires : Arguments → Layout → Memory → Type 0)
+              (ensures : Arguments → Layout → Memory → Returned → Type 0)
+            → Contract
+  writing : (Arguments Returned : Type 0)
+              (requires : Arguments → Layout → Memory → Type 0)
+              (assigns : Arguments → Places)
+              (ensures : Arguments → Layout → Memory → Returned → Memory → Type 0)
+            → Contract
+
+Arguments : Contract → Type 0
+Arguments (reading A R requires ensures) = A
+Arguments (writing A R requires assigns ensures) = A
+
+Returned : Contract → Type 0
+Returned (reading A R requires ensures) = R
+Returned (writing A R requires assigns ensures) = R
+
+Requires : (c : Contract) → Arguments c → Layout → Memory → Type 0
+Requires (reading A R requires ensures) = requires
+Requires (writing A R requires assigns ensures) = requires
+
+Ensures : (c : Contract) → Arguments c → Layout → Memory → Returned c → Memory → Type 0
+Ensures (reading A R requires ensures) = λ a l before r after →
+  Kept nowhere before after × ensures a l before r
+Ensures (writing A R requires assigns ensures) = λ a l before r after →
+  Kept (assigns a) before after × ensures a l before r after
+
+After (R : Type 0) : Type 1
+After = R → Memory → Type 0
+
+Returning : (c : Contract) → Arguments c → Layout → Memory → After (Returned c) → Type 0
+Returning (reading A R requires ensures) = λ a l before then →
+  (r : R) → ensures a l before r → then r before
+Returning (writing A R requires assigns ensures) = λ a l before then →
+  (r : R) (after : Memory)
+  → Fitting l after
+  → Kept (assigns a) before after
+  → ensures a l before r after
+  → then r after
+
+data Steps (R : Type 0) : Type 1 where
+  give : (r : R) → Steps R
+  call : (c : Contract) (a : Arguments c) (next : Returned c → Steps R) → Steps R
+
+Meets {R : Type 0} : Steps R → Layout → Memory → After R → Type 0
+Meets (give r) l m post = post r m
+Meets (call c a next) l m post =
+  Requires c a l m × Returning c a l m (λ r after → Meets (next r) l after post)
+
+Fits (c : Contract) (body : Arguments c → Steps (Returned c)) : Type 0
+Fits =
+  (a : Arguments c) (l : Layout) (m : Memory)
+  → Fitting l m
+  → Requires c a l m
+  → Meets (body a) l m (Ensures c a l m)
+
+Behaviour : Type 1
+Behaviour = (c : Contract) → Arguments c → Layout → Memory → Returned c → Memory → Type 0
+
+Honest (behaves : Behaviour) : Type 1
+Honest =
+  (c : Contract) (a : Arguments c) (l : Layout) (m : Memory) (r : Returned c) (after : Memory)
+  → Requires c a l m
+  → behaves c a l m r after
+  → Fitting l after × Ensures c a l m r after
+
+Comes-of {R : Type 0} (behaves : Behaviour) : Steps R → Layout → Memory → R → Memory → Type 0
+Comes-of (give s) l m r after = (s ≡ r) × (m ≡ after)
+Comes-of (call c a next) l m r after =
+  (s : Returned c) × (between : Memory)
+  × behaves c a l m s between × Comes-of behaves (next s) l between r after
+
+returned-from : (c : Contract) (a : Arguments c) (l : Layout) (m : Memory) (then : After (Returned c)) (r : Returned c)
+  (after : Memory)
+  → Returning c a l m then
+  → Fitting l after
+  → Ensures c a l m r after
+  → then r after
+returned-from (reading A R requires ensures) a l m then r after go typed (kept , ensured) =
+  subst (then r) (funExt (λ b → funExt (λ i → kept b i (λ none → none))) ⁻¹) (go r ensured)
+returned-from (writing A R requires assigns ensures) a l m then r after go typed
+  (kept , ensured) =
+  go r after typed kept ensured
+
+meets-is-met {R : Type 0} (behaves : Behaviour) (honest : Honest behaves)
+  : (body : Steps R) (l : Layout) (m : Memory) (post : After R) (r : R) (after : Memory)
+    → Meets body l m post
+    → Comes-of behaves body l m r after
+    → post r after
+meets-is-met (give s) l m post r after now (same-result , same-memory) =
+  transp (λ i → post (same-result i) (same-memory i)) 0 now
+meets-is-met (call c a next) l m post r after (may , then) (s , between , behaved , rest) =
+  let (typed , ensured) = honest c a l m s between may behaved in
+  meets-is-met behaves honest (next s) l between post r after
+    (returned-from c a l m (λ x n → Meets (next x) l n post) s between then typed ensured)
+    rest
+
+fits-is-honest (behaves : Behaviour) (honest : Honest behaves) (c : Contract)
+  (body : Arguments c → Steps (Returned c))
+  (fits : Fits c body)
+  (a : Arguments c)
+  (l : Layout)
+  (m : Memory)
+  (typed : Fitting l m)
+  (may : Requires c a l m)
+  (r : Returned c)
+  (after : Memory)
+  (ran : Comes-of behaves (body a) l m r after)
+  : Ensures c a l m r after
+fits-is-honest =
+  meets-is-met behaves honest (body a) l m (Ensures c a l m) r after (fits a l m typed may) ran

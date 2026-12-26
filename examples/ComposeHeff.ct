@@ -1,0 +1,40 @@
+open import Cute.Path
+open import Cute.Data.Int
+open import Cute.Data.Bool
+open import Cute.Data.Logic
+open import Cute.Data.Integer
+open import Cute.Data.Linear
+open import Cute.Contract
+open import Contracts.Bounds using (clamp)
+open import Contracts.Ranges
+
+open ℤ
+
+spread-steps : Arguments spread → Steps (Returned spread)
+spread-steps xs = call extremes xs (λ (low , high) → give (high - low))
+
+spread-fits : Fits spread spread-steps
+spread-fits xs l m typed (held , some) =
+  ((held , some)
+   , λ (low , high) (low-fits , high-fits , between , ordered) →
+       ((λ b i untouched → refl)
+        , λ i j ((i-from , i-to) , j-from , j-to) →
+            let of-i = between i (i-from , i-to) in
+            let of-j = between j (j-from , j-to) in
+            linear of-i of-j))
+
+twice-within : Arguments clamp → Steps (Returned clamp)
+twice-within (x , low , high) =
+  call within (low , high , x) (λ once →
+    call within (low , high , once) (λ twice → give twice))
+
+twice-within-fits : Fits clamp twice-within
+twice-within-fits (x , low , high) l m typed (x-fits , low-fits , high-fits , ordered) =
+  ((low-fits , high-fits , x-fits , ordered)
+   , λ once (once-fits , once-between , once-same) →
+       ((low-fits , high-fits , once-fits , ordered)
+        , λ twice (twice-fits , between , same) →
+            ((λ b i untouched → refl)
+             , twice-fits
+             , between
+             , λ within-already → same once-between ∙ once-same within-already)))

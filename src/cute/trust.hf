@@ -1,0 +1,49 @@
+module cute.trust (trusted)
+
+import cute.elab.monad as Elab
+import cute.kernel.reach
+import cute.project
+import cute.syntax.namespace
+import cute.syntax.presyntax
+import std.ordmap as OrdMap
+import string as String
+
+type Contracted = { name : String, place : String, shown : String }
+
+trusted : List Source -> Report -> Source -> List String
+trusted sources report s = case List.concatMap contractsIn sources of
+  [] -> []
+  contracts ->
+    let globals = (stateOf report s.path).globals in
+    let own =
+      List.keepIf
+        (\x -> maybe False (\(o : Source) -> o.path == s.path) (ownerOf x))
+        (List.map (\(x, _) -> x) (OrdMap.toList globals))
+    in
+    let seen = (reachedFrom globals own).seen in
+    case List.keepIf (\(c : Contracted) -> OrdMap.member c.name seen) contracts of
+    [] -> []
+    used ->
+      "\(s.path) rests on these contracts, whose bodies are not read:"
+      :: List.map (\(c : Contracted) -> "  \(c.shown), \(c.place)") used
+  where
+  contractsIn : Source -> List Contracted
+  contractsIn c =
+    if isForeign c.path
+    then List.mapMaybe
+        (\(l : Located) -> case l.statement of
+         Define _ x _ _ _ ->
+           Just
+             { name = qualified c.name x
+             , place = "\(c.path):\(l.position.row)"
+             , shown = x
+             }
+         _ -> Nothing)
+        c.statements
+    else []
+  longer : Maybe Source -> Source -> Maybe Source
+  longer found c = case found of
+    Just o -> if String.length c.name > String.length o.name then Just c else found
+    Nothing -> Just c
+  ownerOf : String -> Maybe Source
+  ownerOf x = List.foldl longer Nothing (List.keepIf (\(c : Source) -> covers c.name x) sources)

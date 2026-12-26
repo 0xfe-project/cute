@@ -1,0 +1,142 @@
+module test.contracts
+
+import check
+import co
+import cute.contract.c as C
+import cute.contract.heff as Heff
+import cute.project
+import cute.syntax.presyntax
+import cute.trust
+import std.path as Path
+import std.process
+import string as String
+
+outcome : Either String (List Located) -> String
+outcome read = case read of
+  Left why -> why
+  Right ls -> String.join ", " (List.mapMaybe defined ls)
+  where
+  defined : Located -> Maybe String
+  defined l = case l.statement of
+    Define _ x _ _ _ -> Just "\(x) at \(l.position.row)"
+    _ -> Nothing
+
+saying : String -> String
+saying clauses = "/*@ assigns \\nothing; \(clauses) */\nint f(int x, const int *p);"
+
+cases : List (String, String)
+cases =
+  [ ("a function without a contract", "int f(int x);")
+  , ( "a body"
+    , "/*@ assigns \\nothing; */\nint f(int x) { /* } */ return \"}\"[0]; }\n//@ assigns \\nothing;\nint g(void);"
+    )
+  , ( "a loop invariant in a body"
+    , "/*@ assigns \\nothing; */ int f(void) { /*@ loop invariant 0 <= i; */ for (;;) {} }"
+    )
+  , ("nothing assigned said", "/*@ requires 0 < x; */\nint f(int x);")
+  , ("a variable of the file assigned", "/*@ assigns count; */\nint f(int x);")
+  , ("a type outside the subset", "/*@ assigns \\nothing; */\nlong f(int x);")
+  , ("a pointer to a pointer", "/*@ assigns \\nothing; */\nint f(int **x);")
+  , ("a pointer returned", "/*@ assigns \\nothing; */\nint *f(int x);")
+  , ("an argument without a name", "/*@ assigns \\nothing; */\nint f(int);")
+  , ("two arguments of one name", "/*@ assigns \\nothing; */\nint f(int x, int x);")
+  , ("a contract of no function", "/*@ assigns \\nothing; */\nint x;")
+  , ("a contract at the end", "/*@ assigns \\nothing; */")
+  , ("a behaviour", "/*@ behavior a: assumes 0 < x; */\nint f(int x);")
+  , ("a predicate", "/*@ predicate small(integer n) = n < 9; */")
+  , ("a macro with a body", "#define int32_t short")
+  , ("a condition", "#if 0\n#endif")
+  , ("a type renamed", "typedef short int32_t;")
+  , ("another type", "typedef int count;")
+  , ("a comment never closed", "\n/* int f(int x);")
+  , ("chained", saying "ensures 0 <= \\result < x;")
+  , ("quantified", saying "ensures \\forall integer i, j; 0 <= i < j ==> p[i] <= p[j];")
+  , ("let", saying "ensures \\let y = x + 1; \\result == y;")
+  , ("before", saying "ensures \\old(p[0]) == \\at(*(p + 1), Pre);")
+  , ("separated", saying "requires \\separated(p + (0 .. x), p + (x + 1 .. 9));")
+  , ("labelled", saying "requires small: x < 9;")
+  , ("a name not known", saying "ensures \\result == y;")
+  , ("a name bound twice", saying "ensures \\forall integer x; 0 <= x;")
+  , ("a name of cute", "/*@ assigns \\nothing; */\nint int32(int x);")
+  , ("result too soon", saying "requires \\result == 0;")
+  , ("old too soon", saying "requires \\old(x) == 0;")
+  , ("another label", saying "ensures \\at(x, LoopEntry) == 0;")
+  , ("divided by nothing", saying "ensures \\result == x / 0;")
+  , ("divided by an argument", saying "ensures \\result == 9 / x;")
+  , ("a number for a statement", saying "ensures x;")
+  , ("a statement for a number", saying "ensures \\result == (x < 9);")
+  , ("a pointer for a number", saying "ensures \\result == p;")
+  , ("a number for a pointer", saying "requires \\valid_read(x + (0 .. 9));")
+  , ("a function called", saying "ensures \\result == g(x);")
+  , ("bounded by a type", saying "ensures \\forall int i; 0 <= i;")
+  , ("octal", saying "ensures \\result == 017;")
+  , ("hexadecimal", saying "ensures \\result == 0x1FuLL;")
+  ]
+
+restsOn : String -> String -> Test
+restsOn name path = integration name $ do
+  root <- getEnv "HEFF_TEST_ROOT"
+  setWorkingDir (Path.parse (fromMaybe "." root))
+  loaded <- load [path]
+  case loaded of
+    Left why -> failure why
+    Right sources -> do
+      let report = elaborate sources
+      golden
+          "\(name).txt"
+          (String.unlines
+             (List.map line (report.notes ++ report.problems)
+              ++ List.concatMap (trusted sources report) sources))
+
+about : String -> String
+about clauses =
+  "{-@ \(clauses) -}\nf : Int32 -> Array Int64 -> (Int32, Array Int64)\nf x xs = (x, xs)"
+
+heffCases : List (String, String)
+heffCases =
+  [ ("no contract", "f : Int32 -> Int32\nf x = x")
+  , ("named in the clause", about "requires 0 <= x < \\length(xs);")
+  , ("named in the type", "{-@ requires 0 < x + y; -}\nf : (x y : Int32) -> Int32")
+  , ("a type of many lines", "{-@ requires 0 < x; -}\nf : Int32\n  -> Int\n  -> Int\nf x _ = 1")
+  , ("a constant", "{-@ ensures 0 < \\result; -}\nf : Int\nf = 1")
+  , ("within mutual", "mutual\n  {-@ requires 0 < x; -}\n  f : Int -> Int\n  f x = x\n\n  g : Int")
+  , ("one of the results", about "ensures \\result.2[0] == xs[0] && \\result.1 == x;")
+  , ("no such result", about "ensures \\result.3 == 0;")
+  , ("the results at once", about "ensures \\result == 0;")
+  , ("an array for a number", about "ensures xs == 0;")
+  , ("a length of a number", about "ensures \\length(x) == 0;")
+  , ("assigned", about "assigns \\nothing;")
+  , ("a pointer", about "requires \\valid(xs + (0 .. 1));")
+  , ("before", about "ensures \\old(x) == x;")
+  , ("a contract in a string", "s = \"{-@ requires x; -} \\(g \"{-@\")\"\nc = '\"'\nx' = 1 -- {-@")
+  , ("a comment around", "{- {-@ requires x; -} -}\nf : Int -> Int")
+  , ( "a comment in the type"
+    , "{-@ requires 0 < x; -}\n-- | said\nf : Int -> {- one -} Int\nf x = x"
+    )
+  , ("a pattern", "{-@ requires 0 < x; -}\nf : (Int, Int) -> Int\nf (x, y) = x")
+  , ("a pattern of a list", "{-@ requires 0 < 1; -}\nf : Array Int -> Int\nf (x) = 1")
+  , ("a function without its clause", "{-@ requires 0 < x; -}\nf : Int -> Int\ng x = x")
+  , ("too few names", "{-@ requires 0 < x; -}\nf : Int -> Int -> Int\nf x = g x")
+  , ("two arguments of one name", "{-@ requires 0 < x; -}\nf : Int -> Int -> Int\nf x x = x")
+  , ("an effect", "{-@ requires 0 < x; -}\nf : Int -> Co stdio Int\nf x = pure x")
+  , ("a hidden argument", "{-@ requires 0 < x; -}\nf : {a : Type} -> Int -> Int\nf x = x")
+  , ("a function taken", "{-@ requires 0 < x; -}\nf : (Int -> Int) -> Int\nf x = 0")
+  , ("two contracts", "{-@ requires 0 < 1; -}\n{-@ ensures 0 < 1; -}\nf : Int")
+  , ("at the end", "f : Int\n{-@ ensures 0 < 1; -}")
+  , ("never closed", "\n{-@ ensures 0 < 1;")
+  ]
+
+contracts : Test
+contracts =
+  group
+    "contracts"
+    [ integration "contracts" $ do
+        golden "contracts.txt" (listed C.statementsIn cases)
+        golden "heff.txt" (listed Heff.statementsIn heffCases)
+    , restsOn "rests-on" "examples/Compose.ct"
+    , restsOn "rests-on-heff" "examples/ComposeHeff.ct"
+    ]
+  where
+  listed : (String -> Either String (List Located)) -> List (String, String) -> String
+  listed read these =
+    String.unlines (List.map (\(what, text) -> "\(what): \(outcome (read text))") these)

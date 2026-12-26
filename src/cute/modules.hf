@@ -2,6 +2,7 @@ module cute.modules (Place, Project, projectAt, placeAt, find, shownFrom)
 
 import co
 import cute.manifest as Package
+import rune as Rune
 import std.filesystem
 import std.ordmap as OrdMap
 import std.path as Path
@@ -196,7 +197,7 @@ projectAt path = do
                 { root = Just root
                 , searched =
                     OrdMap.fromList
-                      (searchedBy root ["lib", "examples", "test"] project
+                      (searchedBy root ["lib", "examples", "test", "src"] project
                        :: List.map
                          (\(_, p) -> searchedBy p.dir ["lib"] p.package)
                          (OrdMap.toList packages))
@@ -228,6 +229,17 @@ placeAt from project path =
   , package = package
   }
 
+lowered : String -> String
+lowered name = case List.reverse (String.split "." name) of
+  [] -> name
+  last :: above -> String.join "/" (List.reverse (inWords last :: above))
+  where
+  spaced : (Int, Rune) -> List Rune
+  spaced (i, r) = if i > 0 && Rune.isUpper r then ['_', r] else [r]
+  inWords : String -> String
+  inWords x =
+    String.toLower (String.fromRunes (List.concatMap spaced (List.indexed (String.runes x))))
+
 find : {e : HFunctor}
      -> {{disk : filesystem <: e}}
      -> Path.Path
@@ -236,13 +248,16 @@ find : {e : HFunctor}
      -> String
      -> Co e (Either String Place)
 find from project package name = do
-  let file = "\(String.replace "." "/" name).ct"
   let dirs = fromMaybe [] (OrdMap.lookup package project.searched)
-  let places : List Place =
-    List.map
-      (\(dir, owner) -> { name = name, path = under dir file, package = owner })
-      dirs
-  there <- present places
+  let placesOf : String -> List Place = \file ->
+      List.map
+        (\(dir, owner) -> { name = name, path = under dir file, package = owner })
+        dirs
+  proven <- present (placesOf "\(String.replace "." "/" name).ct")
+  headers <- present (placesOf "\(lowered name).h")
+  bodies <- present (placesOf "\(lowered name).c")
+  programs <- present (placesOf "\(lowered name).hf")
+  let there = proven ++ programs ++ (if List.null headers then bodies else headers)
   pure (case there of
     [place] -> Right place
     [] ->

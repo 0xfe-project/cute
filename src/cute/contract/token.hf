@@ -1,0 +1,124 @@
+module cute.contract.token (Token(..), rowOf, tokens, tokensFrom, showing)
+
+import cute.util.result
+import string as String
+
+data Token
+  = Word Int String
+  | Numeral Int Int
+  | Mark Int String
+  | Quoted Int
+  | Annotation Int String
+
+rowOf : Token -> Int
+rowOf t = case t of
+  Word r _ -> r
+  Numeral r _ -> r
+  Mark r _ -> r
+  Quoted r -> r
+  Annotation r _ -> r
+
+showing : Token -> String
+showing t = case t of
+  Word _ w -> w
+  Numeral _ n -> "\(n)"
+  Mark _ m -> m
+  Quoted _ -> "a quotation"
+  Annotation _ _ -> "an annotation"
+
+marks : List String
+marks =
+  String.split
+    " "
+    "<==> ==> ... <<= >>= .. && || ^^ <= >= == != -> ++ -- << >> += -= *= /= %= &= |= ^="
+
+isLetter, isDigit : Int -> Bool
+isLetter b = b == 95 || (b >= 65 && b <= 90) || (b >= 97 && b <= 122)
+isDigit b = b >= 48 && b <= 57
+
+endOf : (Int -> Bool) -> String -> Int -> Int
+endOf inside s i =
+  if i < String.length s && inside (String.byteAt i s) then endOf inside s (i + 1)
+  else i
+
+rowsIn : String -> Int
+rowsIn = String.occurrences "\n"
+
+numeral : Int -> String -> Result Int
+numeral row written =
+  let plain =
+    List.foldl
+      (\w end -> String.trimSuffix end w)
+      (String.toLower written)
+      ["ll", "l", "u", "ll", "l"]
+  in
+  let value : Maybe Int =
+    if String.startsWith "0x" plain then String.parseIntBase (String.trimPrefix "0x" plain) 16
+    else if String.startsWith "0" plain && plain /= "0" then Nothing
+    else parseInt plain
+  in
+  case value of
+  Just n -> pure n
+  Nothing -> refuse "line \(row): \(written) is no whole number read here"
+
+plainDirective : List String -> Bool
+plainDirective ws = case ws of
+  "#include" :: _ -> True
+  ["#pragma", "once"] -> True
+  ["#ifndef", _] -> True
+  ["#define", x] -> not (String.contains "(" x)
+  "#endif" :: _ -> True
+  _ -> False
+
+tokensFrom : Int -> String -> Result (List Token)
+tokensFrom first s = go 0 first True []
+  where
+  at : Int -> String -> Bool
+  at i w = String.slice i (i + String.length w) s == w
+  lineEnd : Int -> Int
+  lineEnd = endOf (\c -> c /= 10) s
+  quoteEnd : Int -> Int -> Maybe Int
+  quoteEnd q i =
+    if i >= String.length s || String.byteAt i s == 10 then Nothing
+    else if String.byteAt i s == 92 then quoteEnd q (i + 2)
+    else if String.byteAt i s == q then Just (i + 1)
+    else quoteEnd q (i + 1)
+  go : Int -> Int -> Bool -> List Token -> Result (List Token)
+  go i row fresh done =
+    if i >= String.length s then pure (List.reverse done)
+    else let b = String.byteAt i s in
+         if b == 10 then go (i + 1) (row + 1) True done
+         else if b <= 32 || b == 64 then go (i + 1) row fresh done
+         else if at i "//@"
+         then go (lineEnd i) row False (Annotation row (String.slice (i + 3) (lineEnd i) s) :: done)
+         else if at i "//" then go (lineEnd i) row fresh done
+         else if at i "/*"
+         then case String.indexOf "*/" (i + 2) s of
+           Nothing -> refuse "line \(row): a comment never closed"
+           Just end ->
+             if at i "/*@"
+             then let text = String.slice (i + 3) end s in
+                  go (end + 2) (row + rowsIn text) False (Annotation row text :: done)
+             else go (end + 2) (row + rowsIn (String.slice i end s)) fresh done
+         else if b == 35
+         then let line = String.slice i (lineEnd i) s in
+              if fresh && not (String.endsWith "\\" line) && plainDirective (String.words line)
+              then go (lineEnd i) row fresh done
+              else refuse "line \(row): \(line): only #include and an include guard are read"
+         else if b == 34 || b == 39
+         then case quoteEnd b (i + 1) of
+           Nothing -> refuse "line \(row): a quotation never closed"
+           Just end -> go end row False (Quoted row :: done)
+         else if isLetter b || b == 92
+         then let end = endOf (\c -> isLetter c || isDigit c) s (i + 1) in
+              go end row False (Word row (String.slice i end s) :: done)
+         else if isDigit b
+         then do
+           let end = endOf (\c -> isLetter c || isDigit c) s i
+           n <- numeral row (String.slice i end s)
+           go end row False (Numeral row n :: done)
+         else let m = fromMaybe (String.slice i (i + 1) s) (List.find (at i) marks) in
+              go (i + String.length m) row False (Mark row m :: done)
+
+tokens : String -> Result (List Token)
+tokens = tokensFrom 1

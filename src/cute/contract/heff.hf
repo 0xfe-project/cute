@@ -1,0 +1,283 @@
+module cute.contract.heff (statementsIn)
+
+import cute.contract.clause
+import cute.contract.token
+import cute.syntax.presyntax as Syntax
+import cute.util.result
+import string as String
+
+type Row = { number : Int, text : String }
+
+type Noted = { row : Int, says : String }
+
+type Outline = { rows : List Row, notes : List Noted }
+
+at : String -> Int -> String -> Bool
+at s i w = String.slice i (i + String.length w) s == w
+
+mutual
+  quoteEnd : String -> Int -> Maybe Int
+  quoteEnd s i =
+    if i >= String.length s || at s i "\n" then Nothing
+    else if at s i "\\("
+    then case bracketEnd s (i + 2) of
+      Just end -> quoteEnd s end
+      Nothing -> Nothing
+    else if at s i "\\" then quoteEnd s (i + 2)
+    else if at s i "\"" then Just (i + 1)
+    else quoteEnd s (i + 1)
+
+  bracketEnd : String -> Int -> Maybe Int
+  bracketEnd s i =
+    if i >= String.length s then Nothing
+    else if at s i ")" then Just (i + 1)
+    else if at s i "(" then afterThat (bracketEnd s (i + 1))
+    else if at s i "\"" then afterThat (quoteEnd s (i + 1))
+    else bracketEnd s (i + 1)
+    where
+    afterThat : Maybe Int -> Maybe Int
+    afterThat end = case end of
+      Just j -> bracketEnd s j
+      Nothing -> Nothing
+
+commentEnd : String -> Int -> Int -> Maybe Int
+commentEnd s depth i =
+  if i >= String.length s then Nothing
+  else if at s i "{-" then commentEnd s (depth + 1) (i + 2)
+  else if at s i "-}" then if depth == 1 then Just (i + 2) else commentEnd s (depth - 1) (i + 2)
+  else commentEnd s depth (i + 1)
+
+isWordByte : Int -> Bool
+isWordByte b =
+  b >= 48 && b <= 57 || b >= 65 && b <= 90 || b >= 97 && b <= 122 || b == 95 || b == 39 || b > 127
+
+isSymbolByte : Int -> Bool
+isSymbolByte b =
+  List.elem b [33, 35, 36, 37, 38, 42, 43, 46, 47, 58, 60, 61, 62, 63, 64, 92, 94, 124, 126]
+
+blanked : String -> String
+blanked = String.mapBytes (\b -> if b == 10 then 10 else 32)
+
+outlineOf : String -> Result Outline
+outlineOf s = go 0 1 [] []
+  where
+  lineEnd : Int -> Int
+  lineEnd i = if i >= String.length s || at s i "\n" then i else lineEnd (i + 1)
+  dashesEnd : Int -> Int
+  dashesEnd i = if at s i "-" then dashesEnd (i + 1) else i
+  runeEnd : Int -> Maybe Int
+  runeEnd i = String.indexOf "'" (if at s i "\\" then i + 2 else i + 1) s
+  wordEnd : Int -> Int
+  wordEnd i = if isWordByte (String.byteAt i s) then wordEnd (i + 1) else i
+  finished : List String -> List Noted -> Outline
+  finished kept notes =
+    let lines = String.split "\n" (String.join "" (List.reverse kept)) in
+    { rows = List.map (\(k, l) -> { number = k + 1, text = l }) (List.indexed lines)
+    , notes = List.reverse notes
+    }
+  go : Int -> Int -> List String -> List Noted -> Result Outline
+  go i row kept notes =
+    if i >= String.length s then pure (finished kept notes)
+    else if at s i "{-"
+    then case commentEnd s 1 (i + 2) of
+      Nothing -> bad row "a comment never closed"
+      Just end ->
+        let text = String.slice i end s in
+        let after = row + String.occurrences "\n" text in
+        let found : List Noted =
+          if at s i "{-@"
+          then { row = row, says = String.slice (i + 3) (end - 2) s } :: notes
+          else notes
+        in
+        go end after (blanked text :: kept) found
+    else if at s i "--" && not (isSymbolByte (String.byteAt (dashesEnd i) s))
+    then go (lineEnd i) row kept notes
+    else if at s i "\""
+    then case quoteEnd s (i + 1) of
+      Just end ->
+        let text = String.slice i end s in
+        go end (row + String.occurrences "\n" text) (blanked text :: kept) notes
+      Nothing -> bad row "a string never closed"
+    else if at s i "'"
+    then case runeEnd (i + 1) of
+      Just end -> go (end + 1) row (blanked (String.slice i (end + 1) s) :: kept) notes
+      Nothing -> bad row "a character never closed"
+    else if at s i "\n" then go (i + 1) (row + 1) ("\n" :: kept) notes
+    else if isWordByte (String.byteAt i s)
+    then let end = wordEnd i in
+         go end row (String.slice i end s :: kept) notes
+    else go (i + 1) row (String.slice i (i + 1) s :: kept) notes
+
+isBlank : Row -> Bool
+isBlank r = String.trim r.text == ""
+
+indentOf : Row -> Int
+indentOf r = String.length r.text - String.length (String.trimStart r.text)
+
+declarationFrom : List Row -> Maybe (Row, List Row, List Row)
+declarationFrom rows = case List.dropWhile isBlank rows of
+  [] -> Nothing
+  first :: rest ->
+    let inside : Row -> Bool = \r -> isBlank r || indentOf r > indentOf first in
+    Just (first, List.takeWhile inside rest, List.dropWhile inside rest)
+
+tokensIn : List Row -> Result (List Token)
+tokensIn rows = do
+  ts <- all (\(r : Row) -> tokensFrom r.number r.text) rows
+  pure (List.concat ts)
+
+piecesAt : String -> List Token -> List (List Token)
+piecesAt mark = go 0 []
+  where
+  go : Int -> List Token -> List Token -> List (List Token)
+  go depth done ts = case ts of
+    [] -> [List.reverse done]
+    Mark r m :: rest ->
+      if m == mark && depth == 0 then List.reverse done :: go 0 [] rest
+      else if List.elem m ["(", "[", "{"] then go (depth + 1) (Mark r m :: done) rest
+      else if List.elem m [")", "]", "}"] then go (depth - 1) (Mark r m :: done) rest
+      else go depth (Mark r m :: done) rest
+    t :: rest -> go depth (t :: done) rest
+
+unwrapped : List Token -> Maybe (List Token)
+unwrapped ts = case (ts, List.reverse ts) of
+  (Mark _ "(" :: rest, Mark _ ")" :: _) -> Just (List.take (List.length rest - 1) rest)
+  _ -> Nothing
+
+scalars : List (String, Maybe String)
+scalars =
+  [ ("Int32", Just "int32")
+  , ("Int64", Just "int64")
+  , ("UInt32", Just "uint32")
+  , ("UInt64", Just "uint64")
+  , ("Int", Nothing)
+  ]
+
+heldOf : Int -> List Token -> Result Held
+heldOf r ts = case ts of
+  [Word _ x] -> case List.lookup x scalars of
+    Just t -> pure (Whole t)
+    Nothing -> strange
+  Word _ "Array" :: rest -> do
+    inside <- heldOf r rest
+    case inside of
+      Whole t -> pure (Spanning t)
+      _ -> strange
+  _ -> case unwrapped ts of
+    Just inside -> heldOf r inside
+    Nothing -> strange
+  where
+  strange : {a : Type} -> Result a
+  strange =
+    bad
+      r
+      "\(String.unwords (List.map showing ts)) is no type read here: \(String.join ", " (List.map (\(x, _) -> x) scalars)), and Array of these, are"
+
+type Argument = { called : Maybe String, holds : Held }
+
+argumentsOf : Int -> List Token -> Result (List Argument)
+argumentsOf r ts = case unwrapped ts of
+  Just inside -> case piecesAt ":" inside of
+    [names, typ] -> do
+      h <- heldOf r typ
+      all
+          (\t -> case t of
+           Word _ x -> pure { called = Just x, holds = h }
+           _ -> bad r "a name is wanted, not \(showing t)")
+          names
+    _ -> plain
+  Nothing -> plain
+  where
+  plain : Result (List Argument)
+  plain = do
+    h <- heldOf r ts
+    pure [{ called = Nothing, holds = h }]
+
+resultsOf : Int -> List Token -> Result (List Held)
+resultsOf r ts = case unwrapped ts of
+  Just inside -> all (heldOf r) (piecesAt "," inside)
+  Nothing -> do
+    h <- heldOf r ts
+    pure [h]
+
+patternsOf : Row -> String -> List Row -> Result (List String)
+patternsOf signature name rows = case declarationFrom rows of
+  Nothing -> strange
+  Just (first, rest, _) -> do
+    ts <- tokensIn (headed (first :: rest))
+    case piecesAt "=" ts of
+      (Word _ x :: patterns) :: _ :: _ -> do
+        require (x == name) (said strangeText)
+        all
+            (\t -> case t of
+             Word _ y -> pure y
+             _ -> strange)
+            patterns
+      _ -> strange
+  where
+  strangeText : String
+  strangeText = "the arguments of \(name) are named in its type, or by names in the clause below it"
+  said : String -> String
+  said why = "line \(signature.number): \(why)"
+  strange : {a : Type} -> Result a
+  strange = refuse (said strangeText)
+  headed : List Row -> List Row
+  headed rs = case rs of
+    [] -> []
+    r :: more -> case String.cut "=" r.text of
+      Just (before, _) -> [{ r | text = before ^ "= 0" }]
+      Nothing -> r :: headed more
+
+prototypeOf : Row -> List Row -> List Row -> Result Prototype
+prototypeOf first rest after = do
+  let r = first.number
+  ts <- tokensIn (first :: rest)
+  case ts of
+    Word _ name :: Mark _ ":" :: typ -> do
+      readable r name
+      let pieces = List.reverse (piecesAt "->" typ)
+      (result, taken) <- case pieces of
+        last :: before -> pure (last, List.reverse before)
+        [] -> bad r "a type is wanted"
+      returns <- resultsOf r result
+      groups <- all (argumentsOf r) taken
+      let arguments = List.concat groups
+      names <-
+        if List.all (\(a : Argument) -> maybe False (\_ -> True) a.called) arguments
+        then pure (List.mapMaybe (\(a : Argument) -> a.called) arguments)
+        else patternsOf first name after
+      require
+          (List.length names == List.length arguments)
+          "line \(r): \(name) names \(List.length names) arguments of \(List.length arguments)"
+      let parameters : List Parameter =
+        List.map
+          (\(k, (x, h)) ->
+             { name = if x == "_" then "argument \(k + 1)" else x, holds = h, row = r })
+          (List.indexed (List.zip names (List.map (\(a : Argument) -> a.holds) arguments)))
+      each (\(p : Parameter) -> readable r p.name) parameters
+      distinct r parameters
+      pure { name = name, row = r, returns = returns, parameters = parameters }
+    _ -> bad r "the type of a function is wanted after its contract"
+
+statementsIn : String -> Result (List Syntax.Located)
+statementsIn text = do
+  outline <- outlineOf text
+  found <- all (contracted outline.rows) outline.notes
+  let rows = List.map (\(l : Syntax.Located) -> l.position.row) found
+  require
+      (List.length (List.unique rows) == List.length rows)
+      "two contracts of one function"
+  pure found
+  where
+  contracted : List Row -> Noted -> Result Syntax.Located
+  contracted rows note = do
+    clauses <- clausesOf ["requires", "ensures"] note.row note.says
+    let below =
+      List.dropWhile
+        (\(r : Row) -> r.number < note.row + String.occurrences "\n" note.says)
+        rows
+    case declarationFrom below of
+      Nothing -> bad note.row "a function is wanted after its contract"
+      Just (first, rest, after) -> do
+        f <- prototypeOf first rest after
+        contractOf f False [] clauses

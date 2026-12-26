@@ -1,0 +1,37 @@
+module examples.Contracts.ranges (within, extremes, spread, raised)
+
+import array as Array
+import int32 as Int32
+
+{-@ requires low <= high;
+    ensures low <= \result <= high;
+    ensures low <= x <= high ==> \result == x;
+-}
+within : Int32 -> Int32 -> Int32 -> Int32
+within low high x = max low (min high x)
+
+{-@ requires 0 < \length(xs);
+    ensures \forall integer i; 0 <= i < \length(xs) ==> \result.1 <= xs[i] <= \result.2;
+    ensures \result.1 <= \result.2;
+-}
+extremes : (xs : Array Int32) -> (Int32, Int32)
+extremes xs =
+  Array.foldl
+    (\(low, high) x -> (min low x, max high x))
+    (2147483647, -2147483648)
+    xs
+
+{-@ requires 0 < \length(xs);
+    ensures \forall integer i, j; 0 <= i < \length(xs) && 0 <= j < \length(xs) ==>
+      xs[i] - xs[j] <= \result;
+-}
+spread : Array Int32 -> Int
+spread xs = case extremes xs of
+  (low, high) -> Int32.toInt high - Int32.toInt low
+
+{-@ requires \forall integer i; 0 <= i < \length(xs) ==> xs[i] < 2147483647;
+    ensures \length(\result) == \length(xs);
+    ensures \forall integer i; 0 <= i < \length(xs) ==> \result[i] == xs[i] + 1;
+-}
+raised : Array Int32 -> Array Int32
+raised xs = Array.map (\x -> x + 1) xs

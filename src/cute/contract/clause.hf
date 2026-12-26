@@ -1,0 +1,473 @@
+module cute.contract.clause
+  ( Held(..)
+  , Parameter
+  , Prototype
+  , Clause
+  , Scope
+  , imports
+  , all
+  , bad
+  , readable
+  , distinct
+  , clausesOf
+  , entry
+  , assigned
+  , contractOf
+  )
+
+import cute.contract.logic
+import cute.contract.token
+import cute.kernel.syntax
+import cute.syntax.namespace
+import cute.syntax.presyntax
+import cute.util.result
+import string as String
+
+imports : List Importing
+imports =
+  List.map
+    plainly
+    [ "Cute.Data.Int"
+    , "Cute.Data.Bool"
+    , "Cute.Data.Logic"
+    , "Cute.Data.Integer"
+    , "Cute.Verify.Language"
+    , "Cute.Verify.Semantics"
+    , "Cute.Contract"
+    ]
+
+data Held = Whole (Maybe String) | Pointing String | Spanning (Maybe String)
+
+type Parameter = { name : String, holds : Held, row : Int }
+
+type Prototype =
+  { name : String
+  , row : Int
+  , returns : List Held
+  , parameters : List Parameter
+  }
+
+type Clause = { row : Int, about : String, says : List Token }
+
+type Scope =
+  { parameters : List Parameter
+  , numbers : List String
+  , now : String
+  , before : Maybe String
+  , results : List (Held, Expression)
+  }
+
+all : {a b : Type} -> (a -> Result b) -> List a -> Result (List b)
+all _ [] = pure []
+all f (x :: xs) = do
+  y <- f x
+  ys <- all f xs
+  pure (y :: ys)
+
+bad : {a : Type} -> Int -> String -> Result a
+bad row why = refuse "line \(row): \(why)"
+
+apply : String -> List Expression -> Expression
+apply f args = List.foldl (\g a -> Application Explicit g a) (Name f) args
+
+contract, integer, logic : String -> String
+contract x = "Cute.Contract.\(x)"
+integer x = "Cute.Data.Integer.\(x)"
+logic x = "Cute.Data.Logic.\(x)"
+
+given, layout, start, end_, result_ : String
+given = "what is given"
+layout = "the layout"
+start = "memory before"
+end_ = "memory after"
+result_ = "the result"
+
+truth, falsity, whole : Expression
+truth = Name "Cute.Data.Bool.Unit"
+falsity = Name "Cute.Data.Bool.Empty"
+whole = Name "Cute.Data.Int.ℤ"
+
+conjunction : List Expression -> Expression
+conjunction es = case es of
+  [] -> truth
+  [e] -> e
+  e :: rest -> Pairs "_" e (conjunction rest)
+
+arrow : Expression -> Expression -> Expression
+arrow a b = Function Explicit "_" a b
+
+denial : Expression -> Expression
+denial a = arrow a falsity
+
+same : Expression -> Expression -> Expression
+same a b = Annotated (Path a b) (Universe (LevelFixed 0))
+
+data Meaning = Integral Expression | Address String Expression | Listed Expression
+
+readable : Int -> String -> Result Unit
+readable r x =
+  require
+    (not (List.elem x ["int32", "int64", "uint32", "uint64", "reading", "writing"]))
+    "line \(r): \(x) is a name that means something else in cute"
+
+fresh : Scope -> Int -> String -> Result Unit
+fresh s r x = do
+  readable r x
+  require
+      (not (List.elem x s.numbers || List.any (\(p : Parameter) -> p.name == x) s.parameters))
+      "line \(r): \(x) is bound already"
+
+distinct : Int -> List Parameter -> Result Unit
+distinct r ps =
+  require
+    (List.length (List.unique (List.map (\(p : Parameter) -> p.name) ps)) == List.length ps)
+    "line \(r): two arguments of one name"
+
+meant : Held -> Expression -> Meaning
+meant h e = case h of
+  Whole _ -> Integral e
+  Pointing t -> Address t e
+  Spanning _ -> Listed e
+
+mutual
+  meaning : Scope -> Node -> Result Meaning
+  meaning s n = case n of
+    Number _ k -> pure (Integral (Annotated (Digits k) whole))
+    Variable r "\\result" -> case s.results of
+      [(h, e)] -> pure (meant h e)
+      [] -> bad r "\\result where nothing is returned"
+      _ -> bad r "one of the results is wanted, as \\result.1"
+    Part r k -> case List.index (k - 1) s.results of
+      Just (h, e) -> pure (meant h e)
+      Nothing -> bad r "there is no \\result.\(k)"
+    Variable r x ->
+      if List.elem x s.numbers then pure (Integral (Name x))
+      else case List.find (\(p : Parameter) -> p.name == x) s.parameters of
+        Just p -> pure (meant p.holds (Name x))
+        Nothing -> bad r "\(x) is not an argument, nor bound here"
+    Before r a -> case s.before of
+      Just earlier -> meaning { s | now = earlier } a
+      Nothing -> bad r "\\old and \\at only where there is a before"
+    Element _ p i -> do
+      from <- meaning s p
+      k <- number s i
+      case from of
+        Address _ e -> pure (Integral (apply (contract "at") [Name s.now, e, k]))
+        Listed e -> pure (Integral (Application Explicit (SecondOf e) k))
+        Integral _ -> bad (placeOf p) "a number has no elements"
+    Applied _ "\\length" [a] -> do
+      m <- meaning s a
+      case m of
+        Listed e -> pure (Integral (FirstOf e))
+        _ -> bad (placeOf a) "only an array that is a value has a length"
+    Opposed _ a -> do
+      e <- number s a
+      pure (Integral (apply (integer "ℤ.-◌") [e]))
+    Operated r m a b ->
+      if List.elem m ["+", "-", "*"]
+      then do
+        x <- meaning s a
+        k <- number s b
+        case (x, m) of
+          (Integral e, _) -> pure (Integral (apply (integer "ℤ.◌\(m)◌") [e, k]))
+          (Address t p, "+") -> pure (Address t (apply (contract "shifted") [p, k]))
+          (Address t p, "-") ->
+            pure (Address t (apply (contract "shifted") [p, apply (integer "ℤ.-◌") [k]]))
+          (Address _ _, _) -> bad r "a product of a pointer"
+          (Listed _, _) -> bad r "a number is wanted, not an array"
+      else if List.elem m ["/", "%"]
+      then case b of
+        Number _ 0 -> bad r "a division by 0"
+        Number _ k -> do
+          e <- number s a
+          pure (Integral (apply (integer "ℤ.◌\(m)◌") [e, Annotated (Digits k) whole]))
+        _ -> bad r "only division by a numeral is read"
+      else bad r "a number is wanted, not \(m)"
+    Naming r x a b -> do
+      e <- number s a
+      fresh s r x
+      body <- number { s | numbers = x :: s.numbers } b
+      pure (Integral (Local x (Just whole) e body))
+    Applied r f _ -> bad r "\(f) is not known here"
+    _ -> bad (placeOf n) "a number is wanted, not something that holds or not"
+
+  number : Scope -> Node -> Result Expression
+  number s n = do
+    m <- meaning s n
+    case m of
+      Integral e -> pure e
+      Address _ _ -> bad (placeOf n) "a number is wanted, not a pointer"
+      Listed _ -> bad (placeOf n) "a number is wanted, not an array"
+
+  pointer : Scope -> Node -> Result (String, Expression)
+  pointer s n = do
+    m <- meaning s n
+    case m of
+      Address t e -> pure (t, e)
+      Integral _ -> bad (placeOf n) "a pointer is wanted, not a number"
+      Listed _ -> bad (placeOf n) "a pointer is wanted, not an array"
+
+extentOf : Scope -> Node -> Result (String, List Expression)
+extentOf s n = case n of
+  Operated _ "+" p (Between _ a b) -> stretch p a b
+  Element _ p (Between _ a b) -> stretch p a b
+  Element _ p i -> stretch p i i
+  _ -> stretch n (Number (placeOf n) 0) (Number (placeOf n) 0)
+  where
+  stretch : Node -> Node -> Node -> Result (String, List Expression)
+  stretch p a b = do
+    (t, e) <- pointer s p
+    from <- number s a
+    to <- number s b
+    pure (t, [e, from, to])
+
+addressed : Node -> Result Node
+addressed n = case n of
+  Element r _ _ -> bad r "a pointer is wanted, not an element"
+  _ -> pure n
+
+comparison : Int -> String -> Expression -> Expression -> Result Expression
+comparison r m a b = case m of
+  "==" -> pure (same a b)
+  "!=" -> pure (denial (same a b))
+  "<=" -> pure (apply (integer "◌≤◌") [a, b])
+  "<" -> pure (apply (integer "◌<◌") [a, b])
+  ">=" -> pure (apply (integer "◌≤◌") [b, a])
+  ">" -> pure (apply (integer "◌<◌") [b, a])
+  _ -> bad r "\(m) is no comparison"
+
+pairsOf : {a : Type} -> List a -> List (a, a)
+pairsOf xs = case xs of
+  [] -> []
+  x :: rest -> List.map (\y -> (x, y)) rest ++ pairsOf rest
+
+holding : Scope -> Node -> Result Expression
+holding s n = case n of
+  Variable _ "\\true" -> pure truth
+  Variable _ "\\false" -> pure falsity
+  Denied _ a -> do
+    p <- holding s a
+    pure (denial p)
+  Compared r a others -> do
+    x <- number s a
+    ps <- chain r x others
+    pure (conjunction ps)
+  Operated _ "&&" a b -> both (\p q -> conjunction [p, q]) a b
+  Operated _ "||" a b -> both (\p q -> apply (logic "◌⊎◌") [p, q]) a b
+  Operated _ "==>" a b -> both arrow a b
+  Operated _ "<==>" a b -> both (\p q -> conjunction [arrow p q, arrow q p]) a b
+  Quantified r which xs body -> do
+    inner <- entering r xs s
+    p <- holding inner body
+    pure
+        (List.foldr
+           (\x q -> if which == "\\forall" then Function Explicit x whole q else Pairs x whole q)
+           p
+           xs)
+  Naming r x a body -> do
+    e <- number s a
+    inner <- entering r [x] s
+    p <- holding inner body
+    pure (Local x (Just whole) e p)
+  Before r a -> case s.before of
+    Just earlier -> holding { s | now = earlier } a
+    Nothing -> bad r "\\old and \\at only where there is a before"
+  Applied r "\\valid" args -> valid r "Writable" args
+  Applied r "\\valid_read" args -> valid r "Readable" args
+  Applied _ "\\separated" args -> do
+    places <- all placesOf args
+    pure
+        (conjunction (List.map (\(p, q) -> apply (contract "Separated") [p, q]) (pairsOf places)))
+  _ -> bad (placeOf n) "something that holds or not is wanted"
+  where
+  both : (Expression -> Expression -> Expression) -> Node -> Node -> Result Expression
+  both f a b = do
+    p <- holding s a
+    q <- holding s b
+    pure (f p q)
+  chain : Int -> Expression -> List (String, Node) -> Result (List Expression)
+  chain _ _ [] = pure []
+  chain r x ((m, b) :: rest) = do
+    y <- number s b
+    p <- comparison r m x y
+    ps <- chain r y rest
+    pure (p :: ps)
+  entering : Int -> List String -> Scope -> Result Scope
+  entering _ [] t = pure t
+  entering r (x :: xs) t = do
+    fresh t r x
+    entering r xs { t | numbers = x :: t.numbers }
+  placesOf : Node -> Result Expression
+  placesOf a = do
+    p <- addressed a
+    (_, es) <- extentOf s p
+    pure (apply (contract "range") es)
+  valid : Int -> String -> List Node -> Result Expression
+  valid r which args = case args of
+    [a] -> do
+      p <- addressed a
+      (t, es) <- extentOf s p
+      pure (apply (contract which) (Name layout :: Name t :: es))
+    _ -> bad r "one pointer is wanted"
+
+clausesOf : List String -> Int -> String -> Result (List Clause)
+clausesOf known row text = do
+  ts <- tokensFrom row text
+  go ts
+  where
+  isMark : String -> Token -> Bool
+  isMark m t = case t of
+    Mark _ n -> m == n
+    _ -> False
+  opened : List Token -> Int
+  opened =
+    List.count (\t -> case t of
+      Word _ x -> List.elem x ["\\forall", "\\exists", "\\let"]
+      _ -> False)
+  letting : List Token -> Bool
+  letting done = opened done > List.count (\t -> isMark ";" t) done
+  upTo : Int -> List Token -> List Token -> Result (List Token, List Token)
+  upTo r done ts = case ts of
+    [] -> bad r "a clause ends with ;"
+    Mark _ ";" :: rest ->
+      if letting done then upTo r (Mark r ";" :: done) rest
+      else pure (List.reverse done, rest)
+    t :: rest -> upTo r (t :: done) rest
+  unlabelled : List Token -> List Token
+  unlabelled ts = case ts of
+    Word _ _ :: Mark _ ":" :: rest -> rest
+    _ -> ts
+  go : List Token -> Result (List Clause)
+  go ts = case ts of
+    [] -> pure []
+    Word r about :: rest ->
+      if List.elem about known
+      then do
+        (says, after) <- upTo r [] rest
+        others <- go after
+        pure ({ row = r, about = about, says = unlabelled says } :: others)
+      else if about == "decreases"
+      then do
+        (_, after) <- upTo r [] rest
+        go after
+      else bad r "only \(String.join ", " known) are read, not \(about)"
+    t :: _ -> bad (rowOf t) "one of \(String.join ", " known) is wanted, not \(showing t)"
+
+saying : {a : Type} -> (Scope -> Node -> Result a) -> Scope -> Clause -> Result a
+saying read s c = do
+  (n, rest) <- node c.row c.says
+  case rest of
+    [] -> read s n
+    t :: _ -> bad (rowOf t) "; is wanted, not \(showing t)"
+
+assigned : Scope -> Clause -> Result (List Expression)
+assigned s c = case c.says of
+  [Word _ "\\nothing"] -> pure []
+  _ -> go c.says
+  where
+  go : List Token -> Result (List Expression)
+  go ts = do
+    (n, rest) <- node c.row ts
+    p <- case n of
+      Element _ _ _ -> do
+        (_, es) <- extentOf s n
+        pure (apply (contract "range") es)
+      _ -> bad (placeOf n) "elements of an argument are wanted, as p[0 .. n - 1]"
+    case rest of
+      [] -> pure [p]
+      Mark _ "," :: more -> do
+        ps <- go more
+        pure (p :: ps)
+      t :: _ -> bad (rowOf t) ", or ; is wanted, not \(showing t)"
+
+lambdas : List String -> Expression -> Expression
+lambdas xs body = List.foldr (\x b -> Abstraction Explicit x Nothing b) body xs
+
+entry : Prototype -> Scope
+entry f =
+  { parameters = f.parameters
+  , numbers = []
+  , now = start
+  , before = Nothing
+  , results = []
+  }
+
+partsOf : {a : Type} -> Expression -> List a -> List (a, Expression)
+partsOf e xs = case xs of
+  [] -> []
+  [x] -> [(x, e)]
+  x :: rest -> (x, FirstOf e) :: partsOf (SecondOf e) rest
+
+fits : Held -> Expression -> List Expression
+fits h e = case h of
+  Whole (Just t) -> [apply "Cute.Verify.Semantics.Within" [Name t, e]]
+  Whole Nothing -> []
+  Pointing _ -> []
+  Spanning (Just t) -> [apply (contract "Holding") [Name t, e]]
+  Spanning Nothing -> [apply (contract "Counted") [e]]
+
+typeOf : Held -> Expression
+typeOf h = case h of
+  Whole _ -> whole
+  Pointing _ -> Name (contract "Pointer")
+  Spanning _ -> Name (contract "Values")
+
+contractOf : Prototype -> Bool -> List Expression -> List Clause -> Result Located
+contractOf f remembers places clauses = do
+  required <- all (saying holding (entry f)) (about "requires")
+  ensured <- all (saying holding leaving) (about "ensures")
+  let results = partsOf (Name result_) f.returns
+  let gives = conjunction (List.concatMap (\(h, e) -> fits h e) results ++ ensured)
+  let fitting = List.concatMap (\(p : Parameter) -> fits p.holds (Name p.name)) f.parameters
+  let requires = over [layout, start] (conjunction (fitting ++ required))
+  let arguments = conjunction (List.map (\(p : Parameter) -> typeOf p.holds) f.parameters)
+  let returned = conjunction (List.map typeOf f.returns)
+  pure
+      { position = { row = f.row, column = 1 }
+      , statement =
+          Define
+            False
+            f.name
+            []
+            (Name (contract "Contract"))
+            (Direct
+               (if reads
+                then apply
+                    "reading"
+                    [arguments, returned, requires, over [layout, start, result_] gives]
+                else apply
+                    "writing"
+                    [ arguments
+                    , returned
+                    , requires
+                    , over [] (union places)
+                    , over [layout, start, result_, end_] gives
+                    ]))
+      }
+  where
+  reads : Bool
+  reads = List.null places
+  about : String -> List Clause
+  about x = List.keepIf (\(c : Clause) -> c.about == x) clauses
+  before : Scope
+  before = entry f
+  leaving : Scope
+  leaving =
+    { before
+    | now = if reads then start else end_
+    , before = if remembers then Just start else Nothing
+    , results = partsOf (Name result_) f.returns
+    }
+  union : List Expression -> Expression
+  union ps = case ps of
+    [] -> Name (contract "nowhere")
+    [p] -> p
+    p :: rest -> apply (contract "either-place") [p, union rest]
+  over : List String -> Expression -> Expression
+  over xs body =
+    lambdas
+      (given :: xs)
+      (List.foldr
+         (\(x, e) b -> Local x Nothing e b)
+         body
+         (partsOf (Name given) (List.map (\(p : Parameter) -> p.name) f.parameters)))

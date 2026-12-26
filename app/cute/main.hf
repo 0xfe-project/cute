@@ -8,6 +8,7 @@ import cute.emit.plan
 import cute.kernel.value
 import cute.project
 import cute.syntax.rule
+import cute.trust
 import custodian
 import exception
 import std.cli
@@ -124,6 +125,8 @@ checked paths = do
     case emitted asked report of
       Left why -> failed why
       Right files -> do
+        for line in List.concatMap (trusted sources report) asked do
+          print line
         result <- handle (attempted FileError e) (written files)
         case result of
           Left _ -> failed "the outputs cannot be written"

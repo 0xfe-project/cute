@@ -1,0 +1,174 @@
+module cute.contract.c (statementsIn)
+
+import cute.contract.clause
+import cute.contract.token
+import cute.syntax.presyntax as Syntax
+import cute.util.result
+import string as String
+
+scalars : List (String, String)
+scalars =
+  [ ("int32_t", "int32")
+  , ("int64_t", "int64")
+  , ("uint32_t", "uint32")
+  , ("uint64_t", "uint64")
+  , ("int", "int32")
+  , ("unsigned int", "uint32")
+  , ("unsigned", "uint32")
+  , ("size_t", "uint64")
+  ]
+
+typeNamed : Int -> List String -> Result (Maybe String)
+typeNamed r ws = case ws of
+  ["void"] -> pure Nothing
+  _ -> case List.lookup (String.unwords ws) scalars of
+    Just t -> pure (Just t)
+    Nothing ->
+      bad
+        r
+        "\(String.unwords ws) is no type read here: \(String.join ", " (List.map (\(x, _) -> x) scalars)) are"
+
+wordsOf : List Token -> Maybe (List String)
+wordsOf ts = case ts of
+  [] -> Just []
+  Word _ x :: rest -> maybeMap (\xs -> x :: xs) (wordsOf rest)
+  _ -> Nothing
+
+parameterOf : Int -> List Token -> Result Parameter
+parameterOf r ts = case split [] ts of
+  (before, Mark _ "*" :: after) -> case (wordsOf before, wordsOf after) of
+    (Just ws, Just xs) -> case List.dropIf (\x -> List.elem x ["const", "restrict"]) xs of
+      [x] -> pointing x ws
+      _ -> strange
+    _ -> strange
+  (before, Mark _ "[" :: Mark _ "]" :: []) -> case wordsOf before of
+    Just ws -> case List.reverse ws of
+      x :: us -> pointing x (List.reverse us)
+      [] -> strange
+    Nothing -> strange
+  (before, []) -> case maybeMap List.reverse (wordsOf before) of
+    Just (x :: u :: us) -> do
+      t <- typeNamed r (plain (List.reverse (u :: us)))
+      case t of
+        Just scalar -> do
+          readable r x
+          pure { name = x, holds = Whole (Just scalar), row = r }
+        Nothing -> strange
+    _ -> strange
+  _ -> strange
+  where
+  strange : {a : Type} -> Result a
+  strange = bad r "an argument is wanted as int32_t x or const int32_t *xs"
+  plain : List String -> List String
+  plain = List.dropIf (\x -> x == "const")
+  split : List Token -> List Token -> (List Token, List Token)
+  split done us = case us of
+    Mark q m :: rest -> (List.reverse done, Mark q m :: rest)
+    u :: rest -> split (u :: done) rest
+    [] -> (List.reverse done, [])
+  pointing : String -> List String -> Result Parameter
+  pointing x ws = do
+    t <- typeNamed r (plain ws)
+    case t of
+      Just scalar -> do
+        readable r x
+        pure { name = x, holds = Pointing scalar, row = r }
+      Nothing -> strange
+
+prototypeOf : Int -> List Token -> List Token -> Result Prototype
+prototypeOf r heading inside = case maybeMap List.reverse (wordsOf heading) of
+  Just (x :: us) -> do
+    readable r x
+    returns <- typeNamed r (List.dropIf qualifying (List.reverse us))
+    parameters <- case inside of
+      [] -> bad r "\(x)(void) is wanted where there are no arguments"
+      [Word _ "void"] -> pure []
+      _ -> all (parameterOf r) (pieces [] inside)
+    distinct r parameters
+    pure
+        { name = x
+        , row = r
+        , returns = maybe [] (\t -> [Whole (Just t)]) returns
+        , parameters = parameters
+        }
+  _ -> bad r "a function that returns a number, or nothing, is wanted after its contract"
+  where
+  qualifying : String -> Bool
+  qualifying w = List.elem w ["static", "extern", "inline", "const"]
+  pieces : List Token -> List Token -> List (List Token)
+  pieces done ts = case ts of
+    [] -> [List.reverse done]
+    Mark _ "," :: rest -> List.reverse done :: pieces [] rest
+    t :: rest -> pieces (t :: done) rest
+
+skipped : Int -> Int -> List Token -> Result (List Token)
+skipped r depth ts = case ts of
+  [] -> bad r "a declaration never ended"
+  Mark _ m :: rest ->
+    if List.elem m ["(", "[", "{"] then skipped r (depth + 1) rest
+    else if m == "}" && depth == 1 then pure rest
+    else if List.elem m [")", "]", "}"] then skipped r (depth - 1) rest
+    else if m == ";" && depth == 0 then pure rest
+    else skipped r depth rest
+  _ :: rest -> skipped r depth rest
+
+renamesType : List Token -> Bool
+renamesType ts = case ts of
+  Word _ "typedef" :: rest -> go rest
+  _ -> False
+  where
+  go : List Token -> Bool
+  go us = case us of
+    Word _ x :: Mark _ ";" :: _ -> List.any (\(t, _) -> t == x) scalars
+    Mark _ ";" :: _ -> False
+    _ :: rest -> go rest
+    [] -> False
+
+functionAfter : Int -> List Token -> Result (Prototype, List Token)
+functionAfter row ts = do
+  (heading, after) <- until "(" [] ts
+  (inside, rest) <- until ")" [] after
+  let r : Int = case heading of
+    t :: _ -> rowOf t
+    [] -> row
+  f <- prototypeOf r heading inside
+  case rest of
+    Mark _ ";" :: more -> pure (f, more)
+    Mark q "{" :: more -> do
+      end <- skipped q 1 more
+      pure (f, end)
+    _ -> bad r "; or a body is wanted after \(f.name)"
+  where
+  until : String -> List Token -> List Token -> Result (List Token, List Token)
+  until m done us = case us of
+    Mark q n :: rest ->
+      if n == m then pure (List.reverse done, rest)
+      else if List.elem n [";", "{", "}"]
+      then bad q "a function is wanted after its contract"
+      else until m (Mark q n :: done) rest
+    u :: rest -> until m (u :: done) rest
+    [] -> bad row "a function is wanted after its contract"
+
+declarations : List Token -> Result (List Syntax.Located)
+declarations ts = case ts of
+  [] -> pure []
+  Annotation r text :: rest -> do
+    clauses <- clausesOf ["requires", "assigns", "ensures"] r text
+    (f, after) <- functionAfter r rest
+    let assigning = List.keepIf (\(c : Clause) -> c.about == "assigns") clauses
+    require
+        (not (List.null assigning))
+        "line \(f.row): \(f.name) does not say what it assigns, as assigns \\nothing;"
+    places <- all (assigned (entry f)) assigning
+    first <- contractOf f True (List.concat places) clauses
+    others <- declarations after
+    pure (first :: others)
+  t :: _ -> do
+    require (not (renamesType ts)) "line \(rowOf t): a type of whole numbers given another meaning"
+    after <- skipped (rowOf t) 0 ts
+    declarations after
+
+statementsIn : String -> Result (List Syntax.Located)
+statementsIn text = do
+  ts <- tokens text
+  declarations ts

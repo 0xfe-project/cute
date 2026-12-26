@@ -3,6 +3,7 @@ module cute.project
   , beside
   , moduleIn
   , contentsOf
+  , isForeign
   , load
   , Said
   , line
@@ -13,6 +14,9 @@ module cute.project
   )
 
 import co
+import cute.contract.c as C
+import cute.contract.clause as Clause
+import cute.contract.heff as Heff
 import cute.elab.monad as Elab
 import cute.elab.program
 import cute.modules as Modules
@@ -64,6 +68,13 @@ importsOf =
 moduleIn : Source -> String -> Maybe String
 moduleIn s name = List.lookup name s.modules
 
+isForeign : String -> Bool
+isForeign path = List.any (\end -> String.endsWith end path) [".h", ".c", ".hf"]
+
+contractsIn : String -> String -> Result.Result (List Located)
+contractsIn path text =
+  if String.endsWith ".hf" path then Heff.statementsIn text else C.statementsIn text
+
 readingOf : Modules.Place -> String -> Result.Result Reading
 readingOf place text =
   if String.endsWith ".sexp" place.path
@@ -74,6 +85,18 @@ readingOf place text =
         { imports = importsOf ls
         , trusted = []
         , finish = \_ -> Right (ls, Fixity.builtin, Fixity.builtin)
+        }
+  else if isForeign place.path
+  then case contractsIn place.path text of
+    Left why -> Left why
+    Right ls ->
+      let brought : List Located =
+        List.map (\i -> { position = { row = 1, column = 1 }, statement = Import i }) Clause.imports
+      in
+      Right
+        { imports = Clause.imports
+        , trusted = []
+        , finish = \_ -> Right (brought ++ ls, Fixity.builtin, Fixity.builtin)
         }
   else case Surface.outlineOf text of
     Left why -> Left why
