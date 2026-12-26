@@ -17,6 +17,45 @@ be written out as heff or C.
 - `Recursive` programs give a variant that falls at each call. Running
   out of C stack is not covered.
 
+## From a function
+
+`program NAME runs FUNCTION` makes such a program out of an ordinary
+function, with a proof that both compute the same. From
+[`examples/Fill.ct`](https://github.com/0xfe-project/cute/blob/main/examples/Fill.ct):
+
+```cute fragment
+fill-from (what count : ℤ) : ℕ → ℤ → Array → ℤ × Array
+fill-from zero at cells = (at , cells)
+fill-from (suc n) at cells =
+  if at <? count
+  then fill-from what count n (at + 1) (written cells at what)
+  else (at , cells)
+
+program filling runs fill-from
+  what : int64
+  count : uint64
+  cells : int64 array
+  at : uint64 from 0
+  returns filled : uint64
+  requires count ≡ Size cells
+  ensures (k : ℤ) → 0 ≤ k → k < Size cells → read cells k ≡ what
+  invariant 0 ≤ at × at ≤ Size cells × ((k : ℤ) → 0 ≤ k → k < at → read cells k ≡ what)
+  decreases count - at
+```
+
+- The function counts down a natural number, tests one condition, and
+  calls itself until the condition fails. It may choose between several
+  such calls, but not return from the middle.
+- An array changes in place: `written cells i n` becomes a store. The
+  old value cannot be read afterwards.
+- `x : T from e` is a variable that starts at `e`. The others are
+  arguments.
+- The statement defines, in the namespace `filling`, the program `code`,
+  the function `compute` it is to agree with, and the proof `agrees`.
+  The translation is not trusted: were it wrong, `agrees` would not
+  check.
+- That `code` meets its contract is still to be proven, as a `Verified`.
+
 ## Writing them out
 
 A `.ct` file says what to write, and `cute check FILE` writes it once

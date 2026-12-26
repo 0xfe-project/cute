@@ -1,0 +1,89 @@
+==== cute_contract.h
+#ifndef CUTE_CONTRACT_H
+#define CUTE_CONTRACT_H
+
+#include <limits.h>
+#include <stddef.h>
+#include <stdint.h>
+
+_Static_assert(CHAR_BIT == 8, "a byte of 8 bits");
+_Static_assert(sizeof(int) == 4, "an int of 32 bits");
+_Static_assert(sizeof(size_t) == 8, "a size_t of 64 bits");
+
+#ifdef CUTE_CBMC
+#define CUTE_GHOST(p) , p
+#define CUTE_REQUIRES(p) __CPROVER_requires(p)
+#define CUTE_ENSURES(p) __CPROVER_ensures(p)
+#define CUTE_ASSIGNS(...) __CPROVER_assigns(__VA_ARGS__)
+#define CUTE_INVARIANT(p) __CPROVER_loop_invariant(p)
+#define CUTE_DECREASES(e) __CPROVER_decreases(e)
+#else
+#define CUTE_GHOST(p)
+#define CUTE_REQUIRES(p)
+#define CUTE_ENSURES(p)
+#define CUTE_ASSIGNS(...)
+#define CUTE_INVARIANT(p)
+#define CUTE_DECREASES(e)
+#endif
+
+#endif
+
+==== fill.h
+/* fill: proven in cute */
+#ifndef CUTE_fill_H
+#define CUTE_fill_H
+
+#ifndef CUTE_LONGEST
+#define CUTE_LONGEST 6
+#endif
+
+#include "cute_contract.h"
+
+uint64_t fill(int64_t what, uint64_t count, int64_t *cells, uint64_t cells__length)
+CUTE_REQUIRES(cells__length <= CUTE_LONGEST)
+CUTE_REQUIRES(__CPROVER_is_fresh(cells, cells__length * sizeof(*cells)))
+CUTE_REQUIRES((__int128)count == (__int128)cells__length)
+CUTE_ASSIGNS(__CPROVER_object_whole(cells))
+CUTE_ENSURES((((__int128)INT64_C(0) >= (__int128)cells__length || (0 <= (__int128)INT64_C(0) && (__int128)cells__length <= CUTE_LONGEST)) && __CPROVER_forall { int64_t k__0; (0 <= k__0 && k__0 < CUTE_LONGEST) ==> (((__int128)INT64_C(0) <= k__0 && k__0 < (__int128)cells__length) ==> ((__int128)cells[(__int128)k__0] == (__int128)what)) }))
+;
+
+#endif
+
+==== fill.c
+/* fill: proven in cute */
+#include "fill.h"
+
+uint64_t fill(int64_t what, uint64_t count, int64_t *cells, uint64_t cells__length)
+{
+  (void)cells;
+  (void)cells__length;
+  (void)what;
+  (void)count;
+  uint64_t at = 0;
+  (void)at;
+  uint64_t filled = 0;
+  (void)filled;
+  at = UINT64_C(0);
+  while (at < count)
+  CUTE_ASSIGNS(at, __CPROVER_object_whole(cells))
+  CUTE_INVARIANT(((__int128)INT64_C(0) <= (__int128)at) && ((__int128)at <= (__int128)cells__length) && ((((__int128)INT64_C(0) >= (__int128)at || (0 <= (__int128)INT64_C(0) && (__int128)at <= CUTE_LONGEST)) && __CPROVER_forall { int64_t k__2; (0 <= k__2 && k__2 < CUTE_LONGEST) ==> (((__int128)INT64_C(0) <= k__2 && k__2 < (__int128)at) ==> ((__int128)cells[(__int128)k__2] == (__int128)what)) })))
+  CUTE_DECREASES(((__int128)count - (__int128)at))
+  {
+    cells[at] = what;
+    at = (at + UINT64_C(1));
+  }
+  filled = at;
+  return filled;
+}
+
+==== fill__harness.c
+#include "fill.h"
+
+void fill__harness(void)
+{
+  int64_t what;
+  uint64_t count;
+  int64_t *cells;
+  uint64_t cells__length;
+  fill(what, count, cells, cells__length);
+}

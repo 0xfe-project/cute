@@ -1,0 +1,91 @@
+open import Cute.Verify
+open import Cute.Verify.Agreement
+open import Cute.Path
+open import Cute.Data.If
+open import Cute.Data.Order
+open import Cute.Data.Linear
+
+open ℤ
+
+fill-from (what count : ℤ) : ℕ → ℤ → Array → ℤ × Array
+fill-from zero at cells = (at , cells)
+fill-from (suc n) at cells =
+  if at <? count
+  then fill-from what count n (at + 1) (written cells at what)
+  else (at , cells)
+
+program filling runs fill-from
+  what : int64
+  count : uint64
+  cells : int64 array
+  at : uint64 from 0
+  returns filled : uint64
+  requires count ≡ Size cells
+  ensures (k : ℤ) → 0 ≤ k → k < Size cells → read cells k ≡ what
+  invariant 0 ≤ at × at ≤ Size cells × ((k : ℤ) → 0 ≤ k → k < at → read cells k ≡ what)
+  decreases count - at
+
+open filling
+
+Filled (xs : Array) (n end : ℤ) : Type 0
+Filled = (k : ℤ) → 0 ≤ k → k < end → isTrue (read xs k ≟ n)
+
+either-is (b : Bool) (n x : ℤ) : (isTrue (not b) → isTrue (x ≟ n)) → isTrue (choose b n x ≟ n)
+either-is other <= elim b
+  true = eq-refl n
+  false = other star
+
+fills-one-more (xs : Array) (n i : ℤ) (below : Filled xs n i)
+  : Filled (written xs i n) n (i + 1)
+fills-one-more k p q =
+  either-is (magnitude k ℕ.≟ magnitude i) n (read xs k)
+    (λ apart →
+       match decide (k <? i) of
+         left early → below k p early
+         right late →
+           let here : k ≡ i = linear q late in
+           absurd
+             (contradiction (magnitude k ℕ.≟ magnitude i)
+                (subst (λ z → isTrue (magnitude k ℕ.≟ magnitude z)) here (eqNat-refl (magnitude k)))
+                apart))
+
+fill-meaningful : Meaningful filling.names filling.code
+fill-meaningful =
+  ((λ s typed arrays → (star , star))
+   , λ s t typed arrays before same → (star , star , λ k p q → ((star , linear p q) , star)))
+
+fill : Verified standalone filling.names
+fill =
+  (filling.code
+   , star
+   , fill-meaningful
+   , λ s typed arrays before →
+       (star
+        , (linear , linear , λ k p q → linear p q)
+        , λ t same (start , within , filled) →
+            let whole : pos (fst (snd t cells)) ≡ pos (fst (snd s cells)) =
+              ap pos (fst (snd same cells)) in
+            let counted : fst t count ≡ fst s count = fst same count star in
+            let short = fst arrays in
+            ((star , star)
+             , (λ more →
+                  let within-cells : fst t at < pos (fst (snd t cells)) =
+                    linear more whole counted before in
+                  (linear more
+                   , star
+                   , star
+                   , linear start within-cells
+                   , (star , star , star , linear start within-cells whole short)
+                   , (linear start
+                      , linear within-cells
+                      , fills-one-more (snd t cells) (fst t what) (fst t at) filled)
+                   , linear))
+             , λ stop →
+                 let done : fst t at ≡ pos (fst (snd t cells)) =
+                   linear stop whole counted before within in
+                 (star , λ k p q → filled k p (linear q done)))))
+
+fill-agreed : Agreed (fst (link standalone filling.names fill))
+fill-agreed =
+  agreed-link standalone filling.names fill filling.compute agreed-none
+    (filling.agrees (fst agreed-none))

@@ -1,3 +1,4 @@
+open import Cute.Path
 open import Cute.Data.Bool
 
 if◌then◌else◌ {A : Type ℓ} : Bool → A → A → A
@@ -10,3 +11,13 @@ by-cases {A : Type ℓ} (P : A → Type ℓ') (b : Bool) {x y : A}
 by-cases yes no <= elim b
   true = yes star
   false = no star
+
+if-true {A : Type ℓ} (b : Bool) {x y : A} (yes : isTrue b) : (if b then x else y) ≡ x
+if-true <= elim b
+  true = refl
+  false = absurd yes
+
+if-false {A : Type ℓ} (b : Bool) {x y : A} (no : isTrue (not b)) : (if b then x else y) ≡ y
+if-false <= elim b
+  true = absurd no
+  false = refl

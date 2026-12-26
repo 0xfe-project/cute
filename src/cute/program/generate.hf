@@ -1,0 +1,570 @@
+module cute.program.generate
+  ( Kind(..)
+  , wanted
+  , Entry
+  , Outline
+  , named
+  , Loop
+  , loopIn
+  , generated
+  )
+
+import cute.syntax.presyntax
+import cute.util.result
+import string as String
+
+wanted : List String
+wanted =
+  [ "Cute.Path"
+  , "Cute.Data.Nat"
+  , "Cute.Data.Int"
+  , "Cute.Data.Bool"
+  , "Cute.Data.If"
+  , "Cute.Data.List"
+  , "Cute.Data.Integer"
+  , "Cute.Data.Linear"
+  , "Cute.Verify.Language"
+  , "Cute.Verify.Semantics"
+  , "Cute.Verify.Logic"
+  , "Cute.Verify.Agreement"
+  ]
+
+data Kind = Number | Cells
+
+type Entry =
+  { name : String
+  , kind : Kind
+  , scalar : String
+  , starts : Maybe Expression
+  }
+
+type Outline =
+  { name : String
+  , entries : List Entry
+  , returns : Maybe (String, String)
+  , requires : Maybe Expression
+  , ensures : Maybe Expression
+  , invariant : Maybe Expression
+  , decreases : Maybe Expression
+  }
+
+named : String -> Outline
+named name =
+  { name = name
+  , entries = []
+  , returns = Nothing
+  , requires = Nothing
+  , ensures = Nothing
+  , invariant = Nothing
+  , decreases = Nothing
+  }
+
+data Step = Again (List Expression) | Choice Expression Step Step
+
+type Loop =
+  { function : String
+  , fixed : List String
+  , varying : List String
+  , condition : Expression
+  , step : Step
+  , leaves : List Expression
+  }
+
+all : {a b : Type} -> (a -> Result b) -> List a -> Result (List b)
+all _ [] = pure []
+all f (x :: xs) = do
+  y <- f x
+  ys <- all f xs
+  pure (y :: ys)
+
+unwound : Expression -> List Expression -> (Expression, List Expression)
+unwound e args = case e of
+  At _ x -> unwound x args
+  Application Explicit f a -> unwound f (a :: args)
+  Meet a b -> (Name "◌∧◌", a :: b :: args)
+  Join a b -> (Name "◌∨◌", a :: b :: args)
+  _ -> (e, args)
+
+plainOf : String -> String
+plainOf x = List.foldl (\_ y -> y) x (List.dropIf (\w -> w == "") (String.split "." x))
+
+headOf : Expression -> Maybe (String, List Expression)
+headOf e = case unwound e [] of
+  (Name x, args) -> Just (plainOf x, args)
+  _ -> Nothing
+
+replaced : List (String, Expression) -> Expression -> Expression
+replaced env e = case e of
+  At p x -> At p (replaced env x)
+  Name x -> fromMaybe e (List.lookup x env)
+  Application i f a -> Application i (replaced env f) (replaced env a)
+  PairOf a b -> PairOf (replaced env a) (replaced env b)
+  Pairs x a b -> Pairs x (replaced env a) (replaced env b)
+  Function i x a b -> Function i x (replaced env a) (replaced env b)
+  Path a b -> Path (replaced env a) (replaced env b)
+  Annotated a t -> Annotated (replaced env a) t
+  _ -> e
+
+components : Expression -> List Expression
+components e = case e of
+  At _ x -> components x
+  PairOf a b -> a :: components b
+  _ -> [e]
+
+loopIn : String -> List Parameter -> Body -> Result Loop
+loopIn function ps body = case body of
+  Clauses [_, MkClause _ (Constructed "suc" [Variable _] :: patterns) (Gives e)] -> do
+    varying <- all variableIn patterns
+    (condition, step, leaves) <- outer [] e
+    pure
+        { function = function
+        , fixed = List.map (\(p : Parameter) -> p.name) ps
+        , varying = varying
+        , condition = condition
+        , step = step
+        , leaves = components leaves
+        }
+  Unreadable _ -> refuse "\(function) cannot be read"
+  _ -> refuse "\(function) is wanted in two clauses, for zero and for suc n"
+  where
+  variableIn : Pattern -> Result String
+  variableIn p = case p of
+    Variable x -> pure x
+    _ -> refuse "\(function) takes a name for each argument after suc n"
+  inner : List (String, Expression) -> Expression -> Result Step
+  inner env e = case e of
+    At _ x -> inner env x
+    Local x _ a b -> inner ((x, replaced env a) :: env) b
+    _ -> case headOf e of
+      Just ("if◌then◌else◌", [c, a, b]) -> do
+        s <- inner env a
+        t <- inner env b
+        pure (Choice (replaced env c) s t)
+      Just (f, args)
+        | f == function ->
+          pure (Again (List.map (replaced env) (List.drop (List.length ps + 1) args)))
+      _ -> refuse "after then, \(function) must go on by calling itself"
+  outer : List (String, Expression) -> Expression -> Result (Expression, Step, Expression)
+  outer env e = case e of
+    At _ x -> outer env x
+    Local x _ a b -> outer ((x, replaced env a) :: env) b
+    _ -> case headOf e of
+      Just ("if◌then◌else◌", [c, a, b]) -> do
+        s <- inner env a
+        pure (replaced env c, s, replaced env b)
+      _ -> refuse "\(function) (suc n) is wanted as if … then … else …"
+
+language : String -> String
+language x = "Cute.Verify.Language." ^ x
+
+form : String -> List String -> String
+form f args = "(" ^ String.join " " (f :: args) ^ ")"
+
+entryNamed : Outline -> String -> Maybe Entry
+entryNamed o x = List.find (\(e : Entry) -> e.name == x) o.entries
+
+scalarNamed : Outline -> String -> Maybe String
+scalarNamed o x = case entryNamed o x of
+  Just e -> Just e.scalar
+  Nothing -> Nothing
+
+isDeclared, returnsAs : Outline -> String -> Bool
+isDeclared o x = List.any (\(e : Entry) -> e.name == x) o.entries
+returnsAs o x = case o.returns of
+  Just (y, _) -> x == y
+  Nothing -> False
+
+operators, comparisons : List (String, String)
+operators =
+  [ ("◌+◌", "adding")
+  , ("◌-◌", "subtracting")
+  , ("◌*◌", "multiplying")
+  , ("◌/◌", "dividing")
+  , ("◌%◌", "taking-remainder")
+  ]
+comparisons = [("◌≟◌", "equal"), ("◌<?◌", "less"), ("◌≤?◌", "at-most")]
+
+scalarOf : Outline -> Expression -> Maybe String
+scalarOf o e = case headOf e of
+  Just ("read", a :: _) -> scalarOf o a
+  Just (x, []) -> scalarNamed o x
+  Just (_, args) -> case List.mapMaybe (scalarOf o) args of
+    s :: _ -> Just s
+    [] -> Nothing
+  Nothing -> Nothing
+
+digitsIn : Expression -> Maybe Int
+digitsIn e = case e of
+  At _ x -> digitsIn x
+  Annotated x _ -> digitsIn x
+  Digits n -> Just n
+  _ -> Nothing
+
+arrayIn : Outline -> Expression -> Result String
+arrayIn o e = case headOf e of
+  Just (x, []) -> case entryNamed o x of
+    Just { kind = Cells } -> pure x
+    _ -> refuse "\(x) is no array of the program"
+  _ -> refuse "an array of the program is wanted"
+
+expressionOf : Outline -> String -> Expression -> Result String
+expressionOf o scalar e = case digitsIn e of
+  Just n -> pure (form "literal" [scalar, show n])
+  Nothing -> case headOf e of
+    Just ("-◌", [a]) -> case digitsIn a of
+      Just n -> pure (form "literal" [scalar, "-" ^ show n])
+      Nothing -> refuse "a minus sign is only for a number written out"
+    Just ("read", [a, i]) -> do
+      x <- arrayIn o a
+      fits (scalarOf o a)
+      k <- expressionOf o (fromMaybe "uint64" (scalarOf o i)) i
+      pure (form "element" [scalar, x, k])
+    Just (x, []) -> case entryNamed o x of
+      Just n -> do
+        fits (Just n.scalar)
+        pure (form "variable" [x])
+      Nothing -> refuse "\(x) is not declared in the program"
+    Just (f, [a, b]) -> case List.lookup f operators of
+      Just name -> do
+        x <- expressionOf o scalar a
+        y <- expressionOf o scalar b
+        pure (form "binary" [name, scalar, x, y])
+      Nothing -> refuse "\(f) cannot be written out"
+    Just (f, _) -> refuse "\(f) cannot be written out"
+    Nothing -> refuse "this expression cannot be written out"
+  where
+  fits : Maybe String -> Result Unit
+  fits found =
+    require
+      (found == Just scalar)
+      "\(fromMaybe "?" found) stands where \(scalar) is wanted"
+
+conditionOf : Outline -> Expression -> Result String
+conditionOf o e = case headOf e of
+  Just ("not", [a]) -> do
+    x <- conditionOf o a
+    pure (form "negation" [x])
+  Just ("◌∧◌", [a, b]) -> two "both" a b
+  Just ("◌∨◌", [a, b]) -> two "either" a b
+  Just (f, [a, b]) -> case List.lookup f comparisons of
+    Just name -> do
+      let scalar = fromMaybe "int64" (scalarOf o e)
+      x <- expressionOf o scalar a
+      y <- expressionOf o scalar b
+      pure (form "compare" [name, scalar, x, y])
+    Nothing -> refuse "\(f) is no condition a program can test"
+  _ -> refuse "a comparison is wanted"
+  where
+  two : String -> Expression -> Expression -> Result String
+  two name a b = do
+    x <- conditionOf o a
+    y <- conditionOf o b
+    pure (form name [x, y])
+
+type Speaking = { outline : Outline, bound : List String }
+
+quantityOf : Speaking -> Expression -> Result String
+quantityOf s e = case digitsIn e of
+  Just n -> pure (form "number" [show n])
+  Nothing -> case headOf e of
+    Just ("-◌", [a]) -> case digitsIn a of
+      Just n -> pure (form "number" ["-" ^ show n])
+      Nothing -> refuse "a minus sign is only for a number written out"
+    Just ("read", [a, i]) -> do
+      x <- arrayIn s.outline a
+      k <- quantityOf s i
+      pure (form "current-element" [x, k])
+    Just ("Size", [a]) -> do
+      x <- arrayIn s.outline a
+      pure (form "size" [x])
+    Just (x, []) -> case List.indexWhere (\y -> y == x) s.bound of
+      Just k -> pure (form "bound" [show k])
+      Nothing ->
+        if isDeclared s.outline x || returnsAs s.outline x
+        then pure (form "current" [x])
+        else refuse "\(x) is not declared in the program"
+    Just (f, [a, b]) -> case List.lookup f operators of
+      Just name -> do
+        x <- quantityOf s a
+        y <- quantityOf s b
+        pure (form "arithmetic" [name, x, y])
+      Nothing -> refuse "\(f) cannot stand in a contract"
+    _ -> refuse "this cannot stand in a contract"
+
+assertionOf : Speaking -> Expression -> Result String
+assertionOf s e = case e of
+  At _ x -> assertionOf s x
+  Pairs "_" a b -> two "conjunction" a b
+  Path a b -> relation "equal" a b
+  Function Explicit "_" a b -> two "implication" a b
+  Function Explicit k _ (rest) -> case bounded rest of
+    Just (low, high, p) -> do
+      from <- quantityOf s low
+      to <- quantityOf s high
+      q <- assertionOf { s | bound = k :: s.bound } p
+      pure (form "every" [from, to, q])
+    Nothing -> refuse "(\(k) : ℤ) → a ≤ \(k) → \(k) < b → … is wanted"
+  _ -> case headOf e of
+    Just ("isTrue", [c]) -> case headOf c of
+      Just (f, [a, b]) -> case List.lookup f comparisons of
+        Just name -> relation name a b
+        Nothing -> refuse "isTrue (\(f)) cannot stand in a contract"
+      _ -> refuse "this cannot stand in a contract"
+    Just ("◌≤◌", [a, b]) -> relation "at-most" a b
+    Just ("◌<◌", [a, b]) -> relation "less" a b
+    Just ("◌⊎◌", [a, b]) -> two "disjunction" a b
+    _ -> refuse "this cannot stand in a contract"
+  where
+  bare : Expression -> Expression
+  bare x = case x of
+    At _ y -> bare y
+    _ -> x
+  bounded : Expression -> Maybe (Expression, Expression, Expression)
+  bounded x = case bare x of
+    Function _ _ a more -> case (headOf a, bare more) of
+      (Just ("◌≤◌", [low, _]), Function _ _ b p) -> case headOf b of
+        Just ("◌<◌", [_, high]) -> Just (low, high, p)
+        _ -> Nothing
+      _ -> Nothing
+    _ -> Nothing
+  two : String -> Expression -> Expression -> Result String
+  two name a b = do
+    x <- assertionOf s a
+    y <- assertionOf s b
+    pure (form name [x, y])
+  relation : String -> Expression -> Expression -> Result String
+  relation name a b = do
+    x <- quantityOf s a
+    y <- quantityOf s b
+    pure (form "relation" [name, x, y])
+
+namesIn : Expression -> List String
+namesIn e = case unwound e [] of
+  (Name x, args) -> x :: List.concatMap namesIn args
+  (_, args) -> List.concatMap namesIn args
+
+sequenced : List String -> String
+sequenced cs = case cs of
+  [] -> "skip"
+  [c] -> c
+  c :: rest -> form "sequence" [c, sequenced rest]
+
+updates : Outline -> Loop -> List Expression -> Result (List String)
+updates o l args = do
+  require
+      (List.length args == List.length l.varying)
+      "\(l.function) must be given all its arguments"
+  (stores, changed) <- each_ storing [] (List.keepIf (isCells True) pairs)
+  (sets, _) <- each_ setting changed (List.keepIf (isCells False) pairs)
+  pure (stores ++ sets)
+  where
+  pairs : List (String, Expression)
+  pairs = List.zip l.varying args
+  isCells : Bool -> (String, Expression) -> Bool
+  isCells wanted (x, _) = case entryNamed o x of
+    Just { kind = Cells } -> wanted
+    _ -> not wanted
+  each_ : (List String -> (String, Expression) -> Result (List String))
+        -> List String
+        -> List (String, Expression)
+        -> Result (List String, List String)
+  each_ _ changed [] = pure ([], changed)
+  each_ f changed ((x, e) :: rest) =
+    if namesIn e == [x] then each_ f changed rest
+    else do
+      cs <- f changed (x, e)
+      (more, after) <- each_ f (x :: changed) rest
+      pure (cs ++ more, after)
+  steady : List String -> Expression -> Result Unit
+  steady changed e = case List.find (\x -> List.elem x changed) (namesIn e) of
+    Just x -> refuse "\(x) is read after it has been changed; give its old value a name first"
+    Nothing -> pure ()
+  setting : List String -> (String, Expression) -> Result (List String)
+  setting changed (x, e) = do
+    steady changed e
+    case entryNamed o x of
+      Just n -> do
+        v <- expressionOf o n.scalar e
+        pure [form "assign" [x, v]]
+      Nothing -> refuse "\(x) is not declared in the program"
+  storing : List String -> (String, Expression) -> Result (List String)
+  storing changed (x, e) = case headOf e of
+    Just (y, []) | y == x -> pure []
+    Just ("written", [a, i, v]) -> do
+      before <- storing changed (x, a)
+      let now : List String = if List.null before then changed else x :: changed
+      steady now i
+      steady now v
+      let scalar = fromMaybe "int64" (scalarNamed o x)
+      k <- expressionOf o (fromMaybe "uint64" (scalarOf o i)) i
+      w <- expressionOf o scalar v
+      pure (before ++ [form "store" [scalar, x, k, w]])
+    _ -> refuse "\(x) can only go on as itself or as written \(x) i n"
+
+listed : List String -> String
+listed = List.foldr (\x rest -> "◌∷◌ \(x) (\(rest))") "nil"
+
+declared : List Entry -> String
+declared es =
+  listed
+    (List.map
+       (\(e : Entry) -> "(" ^ form "declare" [e.name, e.scalar] ^ ")")
+       es)
+
+numbered : String -> List String -> List String
+numbered f xs = List.zipWith (\x n -> "  \(f) \(x) = \(show n)") xs (List.range 0 (List.length xs))
+
+written : Outline -> (String, String) -> Expression -> Loop -> Result String
+written o returned falling l = do
+  condition <- conditionOf o l.condition
+  (step, proof) <- stepOf ["Cute.Data.If.if-true _ yes"] 0 l.step
+  (leaf, kept) <- case l.leaves of
+    e :: arrays -> do
+      xs <- all (arrayIn o) arrays
+      pure (e, xs)
+    [] -> refuse "\(l.function) returns nothing"
+  answer <- expressionOf o returning.scalar leaf
+  invariant <- assertion o.invariant
+  requires <- assertion o.requires
+  ensures <- assertion o.ensures
+  variant <- quantityOf { outline = o, bound = [] } falling
+  starts <- all starting locals
+  fixed <- all atState l.fixed
+  varying <- all atState l.varying
+  finals <- all finalOf l.leaves
+  let shape : String =
+    String.join " × " ("Cute.Data.Int.ℤ" :: List.map (\_ -> semantics "Array") kept)
+  let run : String = "\(l.function) \(String.join " " fixed) n \(String.join " " varying)"
+  let begun : String =
+    List.foldl (\s c -> "(\(semantics "assigned") names \(c) \(s))") "s" (List.map fst starts)
+  let after : String = listed (List.map (contentOf kept) blocks)
+  let loops : String = form "while" ["condition", "invariant", "variant", step]
+  let ending : String = form "assign" [returning.name, answer]
+  let whole : String = sequenced (List.map snd starts ++ [loops, ending])
+  pure
+      (String.join
+         "\n"
+         ([ "namespace \(o.name) where"
+          , "  data Variable : Type 0 where"
+          , "    \(String.join " " variables) : Variable"
+          , "  data Block : Type 0 where"
+          , "    \(String.join " " blocks) : Block"
+          , "  numbering : Variable → Cute.Data.Nat.ℕ"
+          ]
+          ++ numbered "numbering" variables
+          ++ ["  placing : Block → Cute.Data.Nat.ℕ"]
+          ++ (if List.null blocks then ["  placing ()"] else numbered "placing" blocks)
+          ++ [ "  names : \(semantics "Names") Variable Block"
+             , "  names = (numbering , placing)"
+             , "  condition : \(language "Condition") Variable Block"
+             , "  condition = \(condition)"
+             , "  variant : \(language "Quantity") Variable Block"
+             , "  variant = \(variant)"
+             , "  invariant : \(language "Assertion") Variable Block"
+             , "  invariant = \(invariant)"
+             , "  inputs : Cute.Data.List.List (\(language "Declared") Variable)"
+             , "  inputs = \(declared (List.keepIf isInput numbers))"
+             , "  arrays : Cute.Data.List.List (\(language "Declared") Block)"
+             , "  arrays = \(declared cells)"
+             , "  code : \(language "Function") Variable Block"
+             , "  code ="
+             , "    function inputs arrays (\(declared (locals ++ [returning])))"
+             , "      \(returning.name) \(requires) \(ensures)"
+             , "      " ^ whole
+             , "  result (s : \(state)) (r : \(shape)) : \(semantics "Result")"
+             , "  result = (\(if List.null kept then "r" else "fst r") , \(after))"
+             , "  loop : Cute.Data.Nat.ℕ → \(state) → \(semantics "Result")"
+             , "  loop n s = result s (\(run))"
+             , "  begun (s : \(state)) : \(state)"
+             , "  begun = \(begun)"
+             , "  start : Cute.Data.List.List Cute.Data.Int.ℤ → Cute.Data.List.List \(semantics "Array") → \(state)"
+             , "  start ks xss = begun (\(semantics "entered") names inputs arrays ks xss)"
+             , "  left (s : \(state)) : Cute.Data.Int.ℤ"
+             , "  left = \(logic "measure") s s variant"
+             , "  steps (s : \(state)) : Cute.Data.Nat.ℕ"
+             , "  steps = suc (Cute.Data.Integer.magnitude (left s))"
+             , "  compute : Cute.Data.List.List Cute.Data.Int.ℤ → Cute.Data.List.List \(semantics "Array") → \(semantics "Result")"
+             , "  compute ks xss = loop (steps (start ks xss)) (start ks xss)"
+             , "  last : (n : Cute.Data.Nat.ℕ) (s : \(state)) → Cute.Data.Bool.isTrue (Cute.Data.Bool.not (\(semantics "test") s condition)) → loop n s ≡ result s (\(String.join " , " finals))"
+             , "  last zero s no = Cute.Path.refl"
+             , "  last (suc n) s no = Cute.Path.ap (result s) (Cute.Data.If.if-false _ no)"
+             , "  agrees (functions : \(agreement "Functions")) : \(agreement "Following") functions names compute code"
+             , "  agrees ks xss fit ="
+             , "    (loop , steps (start ks xss) , Cute.Data.Linear.below-magnitude (left (start ks xss))"
+             , "     , (λ n s yes → \(proof))"
+             , "     , λ n s same no e → Cute.Path.◌∙◌ (Cute.Path.◌⁻¹ (last n s no)) e)"
+             ])
+       ^ "\n")
+  where
+  semantics, logic, agreement : String -> String
+  semantics x = "Cute.Verify.Semantics." ^ x
+  logic x = "Cute.Verify.Logic." ^ x
+  agreement x = "Cute.Verify.Agreement." ^ x
+  state : String
+  state = "Cute.Verify.Semantics.State Variable Block"
+  returning : Entry
+  returning = { name = fst returned, kind = Number, scalar = snd returned, starts = Nothing }
+  isCells, isInput : Entry -> Bool
+  isCells e = case e.kind of
+    Cells -> True
+    Number -> False
+  isInput e = case e.starts of
+    Nothing -> True
+    Just _ -> False
+  numbers, cells, locals : List Entry
+  numbers = List.dropIf isCells o.entries
+  cells = List.keepIf isCells o.entries
+  locals = List.dropIf isInput numbers
+  variables, blocks : List String
+  variables = List.map (\(e : Entry) -> e.name) (numbers ++ [returning])
+  blocks = List.map (\(e : Entry) -> e.name) cells
+  assertion : Maybe Expression -> Result String
+  assertion stated = case stated of
+    Just e -> assertionOf { outline = o, bound = [] } e
+    Nothing -> pure ("always")
+  starting : Entry -> Result (String, String)
+  starting e = case e.starts of
+    Just value_ -> do
+      v <- expressionOf o e.scalar value_
+      pure ("\(e.name) (\(semantics "value") s \(v))", form "assign" [e.name, v])
+    Nothing -> refuse "\(e.name) has no value to start from"
+  atState : String -> Result String
+  atState x = case entryNamed o x of
+    Just e -> pure (if isCells e then "(snd s \(x))" else "(fst s \(x))")
+    Nothing -> refuse "\(l.function) takes \(x), which the program does not declare"
+  finalOf : Expression -> Result String
+  finalOf e = case headOf e of
+    Just (x, []) | isDeclared o x -> atState x
+    _ -> do
+      v <- expressionOf o returning.scalar e
+      pure "\(semantics "value") s \(v)"
+  contentOf : List String -> String -> String
+  contentOf kept x = case List.indexOf x kept of
+    Nothing -> "(snd s \(x))"
+    Just k ->
+      let later = List.foldl (\r _ -> "snd (\(r))") "r" (List.take (k + 1) kept) in
+      if k + 1 == List.length kept then "(\(later))" else "(fst (\(later)))"
+  chained : List String -> String
+  chained ps = case ps of
+    [] -> "Cute.Path.refl"
+    [p] -> p
+    p :: rest -> "Cute.Path.◌∙◌ (\(p)) (\(chained rest))"
+  stepOf : List String -> Int -> Step -> Result (String, String)
+  stepOf known depth step = case step of
+    Again args -> do
+      cs <- updates o l args
+      pure (sequenced cs, "Cute.Path.◌⁻¹ (Cute.Path.ap (result s) (\(chained known)))")
+    Choice c a b -> do
+      p <- conditionOf o c
+      (x, px) <- stepOf (known ++ ["Cute.Data.If.if-true _ yes\(show depth)"]) (depth + 1) a
+      (y, py) <- stepOf (known ++ ["Cute.Data.If.if-false _ no\(show depth)"]) (depth + 1) b
+      pure
+          ( form "branch" [p, x, y]
+          , "((λ yes\(show depth) → \(px)) , λ no\(show depth) → \(py))"
+          )
+
+generated : Outline -> Loop -> Result String
+generated o l = case (o.returns, o.decreases) of
+  (Just returned, Just falling) -> written o returned falling l
+  (Nothing, _) -> refuse "returns NAME : SCALAR is wanted"
+  _ -> refuse "decreases QUANTITY is wanted"
