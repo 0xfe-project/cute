@@ -1,12 +1,25 @@
 # cute
 
-A proof assistant for cubical type theory, written in [heff](https://github.com/0xfe-project/heff). Programs proved correct in it can be written out as heff or C.
+A proof assistant for cubical type theory, written in [heff](https://github.com/0xfe-project/heff). Programs proved correct in it can be written out as C.
 
 Documentation: <https://0xfe-project.github.io/cute/>
 
 ## Install
 
-With heff 0.8.3:
+Archives for macOS (arm64) and Linux (x64, arm64) are with each
+[release](https://github.com/0xfe-project/cute/releases). Put `macos-arm64`,
+`linux-x64` or `linux-arm64` for the platform:
+
+```sh
+mkdir -p ~/.cute
+curl -fsSL https://github.com/0xfe-project/cute/releases/download/v0.1.0/cute-0.1.0-macos-arm64.tar.gz |
+  tar -xz -C ~/.cute --strip-components 1
+export PATH="$HOME/.cute/bin:$PATH"
+```
+
+The library comes with it, so `cute check FILE.ct` works in any directory.
+
+From source, with heff 0.8.3:
 
 ```sh
 git clone https://github.com/0xfe-project/cute
@@ -38,7 +51,7 @@ double-is-sum (suc n) = ap suc (ap suc (double-is-sum n) ∙ add-suc n n ⁻¹)
 ```
 
 ```sh
-$ .heff/bin/cute check Double.ct
+$ cute check Double.ct
 Double.ct:14:1: 42
 3 files hold
 ```

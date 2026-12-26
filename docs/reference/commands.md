@@ -8,6 +8,7 @@ title: Commands
 | `cute fmt FILE...`           | draws the line above the floor of each box as wide as the box                                          |
 | `cute serve`                 | answers requests, one s-expression for each: see [Talking to cute](server.md)                          |
 | `cute doc DIRECTORY FILE...` | writes a page of Markdown for each file: its definitions and their types                               |
+| `cute version`               | prints which cute it is                                                                                |
 | `cute help [COMMAND]`        | says how a command is used                                                                             |
 | `cute completions SHELL`     | prints a completion script for fish, bash or zsh                                                       |
 

@@ -4,20 +4,23 @@ title: A first proof
 
 ## Installing
 
-With heff 0.8.3:
+Archives for macOS (arm64) and Linux (x64, arm64) are with each
+[release](https://github.com/0xfe-project/cute/releases). Put
+`macos-arm64`, `linux-x64` or `linux-arm64` for the platform:
 
 ```sh
-git clone https://github.com/0xfe-project/cute
-cd cute
-heff build
+mkdir -p ~/.cute
+curl -fsSL https://github.com/0xfe-project/cute/releases/download/v0.1.0/cute-0.1.0-macos-arm64.tar.gz |
+  tar -xz -C ~/.cute --strip-components 1
+export PATH="$HOME/.cute/bin:$PATH"
 ```
 
-This makes `.heff/bin/cute`. The commands below are run in the directory
-`cute`, so that the library in `lib/` is found.
+The library comes with it, so `cute check FILE.ct` works in any
+directory.
 
 ## A function
 
-Write `examples/Double.ct`:
+Write `Double.ct`:
 
 ```cute
 open import Cute.Path
@@ -40,8 +43,8 @@ operators of [`ℕ`](../api/Cute/Data/Nat.md), such as `+`.
 ```
 
 ```sh
-$ .heff/bin/cute check examples/Double.ct
-examples/Double.ct:10:1: 42
+$ cute check Double.ct
+Double.ct:10:1: 42
 3 files hold
 ```
 
@@ -77,7 +80,7 @@ double-is-sum (suc n) = ap suc (ap suc (double-is-sum n) ∙ add-suc n n ⁻¹)
 and why. Without it the same definition is an error.
 
 ```text
-examples/Double.ct:18:19: refused: 0
+Double.ct:18:19: refused: 0
   is not
   1
 ```

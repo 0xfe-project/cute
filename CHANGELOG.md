@@ -1,0 +1,44 @@
+# Changelog
+
+## 0.1.0
+
+The first release: a proof assistant for cubical type theory, with its
+library.
+
+### The language
+
+- Paths, `transp`, boxes and `Glue`, so univalence and function
+  extensionality are proved and compute.
+- Data types with paths among their constructors, indexed families, and
+  functions by pattern matching with `where`.
+- Universe levels, implicit arguments, namespaces, and operators placed
+  by `order`.
+- `linear` settles linear arithmetic over ℕ and ℤ, and the kernel checks
+  the proof it finds.
+
+### The library
+
+- The loops of the circle are ℤ, the Hopf fibration, Eckmann–Hilton,
+  Freudenthal's suspension theorem, Diaconescu, Cantor, and the
+  irrationality of √2.
+- Integers, division, lists, vectors and truncations.
+
+### Programs
+
+- Methods with `requires`, `ensures` and loop invariants, proved in cute
+  and written as C with ACSL contracts, which Frama-C proves again.
+- Contracts read from C headers and from heff, to prove that calls fit
+  together.
+
+### Tools
+
+- `cute check` goes on past a mistake, and shows the goal and what is in
+  scope at each `?hole`.
+- `cute serve` answers editors: goals, tries, types and names.
+- `cute doc` writes a library's pages, with each box drawn.
+
+### Known limits
+
+- The kernel has no formal proof of soundness.
+- There is no archive for Windows.
+- A bracket left open stops the reading of its file.

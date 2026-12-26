@@ -9,10 +9,20 @@ runs:
     - shell: bash
       env:
         VERSION: 0.8.3
-        SHA256: 926e078c52461b25b0233ddb98234ba855613ada3b1c51e01f5db3cc5b1cf511
       run: |
+        case "$RUNNER_OS-$RUNNER_ARCH" in
+          Linux-X64)
+            platform=linux-x64
+            sum=926e078c52461b25b0233ddb98234ba855613ada3b1c51e01f5db3cc5b1cf511 ;;
+          Linux-ARM64)
+            platform=linux-arm64
+            sum=6c89a4deec8d72f63e2cfe3402966cc878a19927fca5a5b43ae665d5777483d2 ;;
+          macOS-ARM64)
+            platform=macos-arm64
+            sum=6c840b6a2ffaa83490004d700f296511922ac04be89e2728b3f50019565d68e6 ;;
+        esac
         cd "$RUNNER_TEMP"
-        curl -fsSLo heff.tar.gz "https://github.com/0xfe-project/heff/releases/download/v$VERSION/heff-$VERSION-linux-x64.tar.gz"
-        echo "$SHA256  heff.tar.gz" | sha256sum -c
+        curl -fsSLo heff.tar.gz "https://github.com/0xfe-project/heff/releases/download/v$VERSION/heff-$VERSION-$platform.tar.gz"
+        echo "$sum  heff.tar.gz" | shasum -a 256 -c
         mkdir -p heff && tar -xzf heff.tar.gz -C heff --strip-components=1
         echo "$RUNNER_TEMP/heff/bin" >> "$GITHUB_PATH"
