@@ -68,6 +68,10 @@ type Scope =
   , recursive : Maybe Recursing
   }
 
+type Occurrence = { place : Position, scope : Scope }
+
+type Sighting = { place : Position, around : List (String, String) }
+
 mutual
   type Problem =
     { place : Position
@@ -110,6 +114,9 @@ mutual
     , place : Position
     , reports : List Note
     , files : List (String, String)
+    , watching : Bool
+    , occurrences : List Occurrence
+    , sightings : List Sighting
     , holes : List Hole
     , failures : List Problem
     , owners : OrdMap.OrdMap String (List String)

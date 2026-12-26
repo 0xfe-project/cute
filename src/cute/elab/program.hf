@@ -60,6 +60,9 @@ start =
   , place = { row = 0, column = 0 }
   , reports = []
   , files = []
+  , watching = False
+  , occurrences = []
+  , sightings = []
   , holes = []
   , failures = []
   , owners = (OrdMap.empty : OrdMap.OrdMap String (List String))
@@ -130,7 +133,9 @@ solved t = do
           c.place
           (fail
              "\(printValue s c.ctx c.left)\n  is not known to be\n  \(printValue s c.ctx c.right)")
-      [] -> pure done
+      [] -> do
+        sighted
+        pure done
 
 forgetting : Elab Unit
 forgetting =
@@ -147,6 +152,7 @@ forgetting =
        , levels = (OrdMap.empty : OrdMap.OrdMap Int Level)
        , reached = []
        , holes = []
+       , occurrences = []
        })
 
 bindingLevels : {a : Type} -> Elab a -> Elab (a, Int)

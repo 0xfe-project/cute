@@ -12,6 +12,7 @@ module cute.project
   , Report
   , elaborate
   , elaborateAfter
+  , elaborateWatching
   , stateOf
   )
 
@@ -290,8 +291,8 @@ stateOf : Report -> String -> Elab.State
 stateOf r path =
   maybe start (\(c : Checked) -> c.state) (OrdMap.lookup (Path.render (Path.parse path)) r.modules)
 
-elaborateAfter : OrdMap.OrdMap String Checked -> List Source -> Report
-elaborateAfter before sources =
+elaborateFrom : Elab.State -> OrdMap.OrdMap String Checked -> List Source -> Report
+elaborateFrom first before sources =
   go
     { modules = (OrdMap.empty : OrdMap.OrdMap String Checked)
     , problems = []
@@ -326,7 +327,7 @@ elaborateAfter before sources =
            (\(i : Importing) -> moduleIn s i.from)
            (importsOf s.statements))
     in
-    let begun = List.foldl joined { start | self = s.name, fixities = s.fixities } imported in
+    let begun = List.foldl joined { first | self = s.name, fixities = s.fixities } imported in
     let o = run begun s.statements in
     let said : List Elab.Note -> List Said =
       List.map (\(n : Elab.Note) -> { path = s.path, place = n.place, message = n.message })
@@ -347,6 +348,13 @@ elaborateAfter before sources =
       _ -> checkedAfter r key s
     in
     go (including c r) rest
+
+elaborateAfter : OrdMap.OrdMap String Checked -> List Source -> Report
+elaborateAfter = elaborateFrom start
+
+elaborateWatching : List Source -> Report
+elaborateWatching =
+  elaborateFrom { start | watching = True } (OrdMap.empty : OrdMap.OrdMap String Checked)
 
 elaborate : List Source -> Report
 elaborate = elaborateAfter (OrdMap.empty : OrdMap.OrdMap String Checked)

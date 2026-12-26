@@ -157,20 +157,45 @@ display s v = do
   t <- look
   pure (printValue t ctx v)
 
+entryShown : Scope -> (String, Held) -> Elab (String, String)
+entryShown s (x, held_) = case held_.entry of
+  Dimension -> pure (x, "dimension")
+  Element a -> do
+    shown <- display s a
+    pure (x, shown)
+
+noticed : Scope -> Elab Unit
+noticed s =
+  modify
+    (\st ->
+       if st.watching
+       then { st | occurrences = { place = st.place, scope = s } :: st.occurrences }
+       else st)
+
+sighted : Elab Unit
+sighted = do
+  st <- look
+  found <- traverse sighting st.occurrences
+  modify (\t -> { t | occurrences = [], sightings = found ++ t.sightings })
+  where
+  innermost : List (String, Held) -> List (String, Held)
+  innermost names = case names of
+    [] -> []
+    (x, h) :: rest -> (x, h) :: innermost (List.dropIf (\(y, _) -> y == x) rest)
+  written : List (String, Held) -> List (String, Held)
+  written = List.dropIf (\(x, _) -> String.contains " " x)
+  sighting : Occurrence -> Elab Sighting
+  sighting o = do
+    around <- traverse (entryShown o.scope) (List.reverse (written (innermost o.scope.names)))
+    pure { place = o.place, around = around }
+
 type Seen = { given : List (String, String), goal : String }
 
 seenFrom : Hole -> Elab Seen
 seenFrom (MkHole h) = do
   goal <- display h.scope h.goal
-  given <- traverse entry (List.reverse h.scope.names)
+  given <- traverse (entryShown h.scope) (List.reverse h.scope.names)
   pure { given = given, goal = goal }
-  where
-  entry : (String, Held) -> Elab (String, String)
-  entry (x, held_) = case held_.entry of
-    Dimension -> pure (x, "dimension")
-    Element a -> do
-      shown <- display h.scope a
-      pure (x, shown)
 
 noteOf : Hole -> Elab Note
 noteOf (MkHole h) = do

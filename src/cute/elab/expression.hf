@@ -76,11 +76,13 @@ dimensionOf s e = case e of
   At place f -> located place (dimensionOf s f)
   Digits 0 -> pure DimZero
   Digits 1 -> pure DimOne
-  Name x -> case List.lookup x s.names of
-    Just h -> case h.entry of
-      Dimension -> pure (here s h)
-      Element _ -> fail "\(x) is an element, where a dimension is wanted"
-    Nothing -> fail "no dimension \(x)"
+  Name x -> do
+    noticed s
+    case List.lookup x s.names of
+      Just h -> case h.entry of
+        Dimension -> pure (here s h)
+        Element _ -> fail "\(x) is an element, where a dimension is wanted"
+      Nothing -> fail "no dimension \(x)"
   Meet a b -> do
     r <- dimensionOf s a
     t <- dimensionOf s b
@@ -818,27 +820,29 @@ mutual
         fail "projecting from an element of\n  \(shown)"
 
   named : Scope -> Maybe Value -> String -> Elab (Term, Value)
-  named s expected x = case List.lookup x s.names of
-    Just h -> case h.entry of
-      Element a -> pure (here s h, a)
-      Dimension -> fail "\(x) is a dimension, where an element is wanted"
-    Nothing -> do
-      st <- look
-      case meaningsIn st x of
-        [] -> do
-          settledGoal <- case expected of
-            Just goal -> do
-              ty <- settled s goal
-              pure (Just ty)
-            Nothing -> pure Nothing
-          constructed s settledGoal x
-        [y] -> case s.recursive of
-          Just r ->
-            if r.name == y
-            then pure (Const y (identity (List.length st.universes)), r.typ)
-            else global s x y
-          Nothing -> global s x y
-        several -> ambiguous x several
+  named s expected x = do
+    noticed s
+    case List.lookup x s.names of
+      Just h -> case h.entry of
+        Element a -> pure (here s h, a)
+        Dimension -> fail "\(x) is a dimension, where an element is wanted"
+      Nothing -> do
+        st <- look
+        case meaningsIn st x of
+          [] -> do
+            settledGoal <- case expected of
+              Just goal -> do
+                ty <- settled s goal
+                pure (Just ty)
+              Nothing -> pure Nothing
+            constructed s settledGoal x
+          [y] -> case s.recursive of
+            Just r ->
+              if r.name == y
+              then pure (Const y (identity (List.length st.universes)), r.typ)
+              else global s x y
+            Nothing -> global s x y
+          several -> ambiguous x several
 
   closed : Context -> List Level -> Term -> Value
   closed ctx ls a = Eval.eval ctx { values = [], levels = ls } a
