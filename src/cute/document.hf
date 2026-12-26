@@ -108,8 +108,12 @@ pathOf name = String.replace "." "/" name ^ ".md"
 pathFrom : String -> String -> String
 pathFrom from to = String.repeat (List.length (String.split "." from) - 1) "../" ^ pathOf to
 
+shortOf : String -> String
+shortOf x = fromMaybe x (List.last (String.split "." x))
+
 visibleIn : List Source -> List String -> Elab.State -> OrdMap.OrdMap String String
-visibleIn sources spaces state = OrdMap.fromList (constructors ++ pieces ++ whole)
+visibleIn sources spaces state =
+  OrdMap.fromList (constructors ++ List.concatMap piecesFor whole ++ whole)
   where
   constructors : List (String, String)
   constructors =
@@ -121,29 +125,30 @@ visibleIn sources spaces state = OrdMap.fromList (constructors ++ pieces ++ whol
            (ownerOf sources d)
        _ -> Nothing)
       (OrdMap.toList state.owners)
+  scoped : List (String, String)
+  scoped =
+    List.mapMaybe
+      (\(x, globals) -> maybeMap (\global -> (x, global)) (List.head globals))
+      (OrdMap.toList state.scope)
+  inside : String -> (String, String) -> Maybe (String, String)
+  inside space (x, global) = maybeMap (\member -> (member, global)) (memberOf space x)
   whole : List (String, String)
-  whole =
-    List.concatMap
-      (\space ->
-         List.mapMaybe
-           (\(x, globals) -> case (memberOf space x, globals) of
-            (Just member, global :: _) -> Just (member, global)
-            _ -> Nothing)
-           (OrdMap.toList state.scope))
-      spaces
-  pieces : List (String, String)
-  pieces =
-    List.concatMap
-      (\(x, global) ->
-         if isOperatorName x
-         then List.map (\part -> (part, global)) (List.dropIf (\part -> part == "◌") (piecesOf x))
-         else [])
-      whole
+  whole = scoped ++ List.concatMap (\space -> List.mapMaybe (inside space) scoped) spaces
+  piecesFor : (String, String) -> List (String, String)
+  piecesFor (x, global) =
+    let member = shortOf x in
+    let space = String.slice 0 (String.length x - String.length member) x in
+    if isOperatorName member
+    then List.map
+        (\part -> (space ^ part, global))
+        (List.dropIf (\part -> part == "◌") (piecesOf member))
+    else []
 
 linked : Reader -> Bool -> String -> String
 linked r defines word =
   if defines
-  then "<span class=\"ct-def\" id=\"\(escaped word)\">\(escaped word)</span>"
+  then let global = qualified r.source.name word in
+       "<span class=\"ct-def ct-ref\" id=\"\(escaped word)\" data-key=\"\(escaped global)\" data-sig=\"\(escaped (fromMaybe "" (OrdMap.lookup global r.signatures)))\">\(escaped word)</span>"
   else case OrdMap.lookup word r.visible of
     Nothing -> classed word
     Just global -> case ownerOf r.sources global of
@@ -165,56 +170,160 @@ linked r defines word =
     then "<span class=\"ct-sym\">\(escaped w)</span>"
     else escaped w
 
-boundIn : (String -> Bool) -> List Tree -> List String
-boundIn known =
-  List.concatMap (\t -> case t of
-    Group _ _ ts -> case cutAt (isLeaf ":") ts of
-      Just (before, _, after) ->
-        let words =
-          List.mapMaybe
-            (\u -> case u of
-             Leaf _ x -> Just x
-             _ -> Nothing)
-            before
-        in
-        (if isTerm words then [] else words) ++ boundIn known after
-      Nothing -> boundIn known ts
-    _ -> [])
-  where
-  isTerm : List String -> Bool
-  isTerm words = case words of
-    f :: _ :: _ -> known f
-    _ -> False
-
 isBoundary : Int -> Bool
 isBoundary b = b <= 32 || List.elem b [40, 41, 91, 93, 123, 125, 34, 44, 59]
 
-rendered : Reader -> List String -> String -> String
-rendered r own text = go 0 ""
+type Piece = { at : Int, word : String, opens : Bool }
+
+type Meaning = { key : String, says : String }
+
+type Locals = List (String, Meaning)
+
+piecesIn : String -> List Piece
+piecesIn text = go 0 True []
   where
-  bound : List String
-  bound = case trees text of
-    Right ts -> boundIn (\x -> OrdMap.member x r.visible) ts
-    Left _ -> []
-  shown : String -> String -> String
-  shown w before =
-    if List.elem w own
-       && List.all
-         (\x -> List.elem x own)
-         (String.words (fromMaybe "" (List.last (String.split "\n" before))))
-    then linked r True w
-    else if List.elem w bound then escaped w
-    else linked r False w
   end : Int -> Int
   end i =
     if i >= String.length text || isBoundary (String.byteAt i text) then i
     else end (i + 1)
-  go : Int -> String -> String
-  go i done =
-    if i >= String.length text then done
-    else let j = end i in
-         if j == i then go (i + 1) (done ^ escaped (String.slice i (i + 1) text))
-         else go j (done ^ shown (String.slice i j text) (String.slice 0 i text))
+  go : Int -> Bool -> List Piece -> List Piece
+  go i first done =
+    if i >= String.length text then List.reverse done
+    else if String.byteAt i text == 10 then go (i + 1) True done
+    else if String.byteAt i text <= 32 then go (i + 1) first done
+    else let j = max (i + 1) (end i) in
+         go j False ({ at = i, word = String.slice i j text, opens = first } :: done)
+
+isOpening, isClosing : String -> Bool
+isOpening w = List.elem w ["(", "{", "["]
+isClosing w = List.elem w [")", "}", "]"]
+
+closingAt : Int -> List Piece -> Int -> Int
+closingAt _ [] otherwise = otherwise
+closingAt depth (p :: ps) otherwise =
+  if isOpening p.word then closingAt (depth + 1) ps otherwise
+  else if not (isClosing p.word) then closingAt depth ps otherwise
+  else if depth == 0 then p.at
+  else closingAt (depth - 1) ps otherwise
+
+localsIn : Reader -> List String -> String -> String -> List (Int, Meaning)
+localsIn r own place text = go [] [] [] (piecesIn text) []
+  where
+  keyed : Piece -> String -> (String, Meaning)
+  keyed p says = (p.word, { key = "\(place):\(p.at)", says = says })
+  isName : Piece -> Bool
+  isName p = not (List.elem p.word [":", ",", "_"] || isOpening p.word || isClosing p.word)
+  isTerm : Locals -> List Piece -> Bool
+  isTerm locals names = case names of
+    f :: _ :: _ ->
+      OrdMap.member f.word r.visible
+      && not (List.any (\(x, _) -> x == f.word) locals)
+    _ -> False
+  binders : Locals -> List Piece -> Maybe (List Piece, List Piece, String)
+  binders locals ps =
+    let (names, rest) = List.span isName ps in
+    case rest of
+    colon :: after ->
+      if colon.word == ":" && not (List.null names) && not (isTerm locals names)
+      then let close = closingAt 0 after (String.length text) in
+           Just
+             ( names
+             , after
+             , String.join " " (String.words (String.slice (colon.at + 1) close text))
+             )
+      else Nothing
+    [] -> Nothing
+  marks : List Piece -> Locals -> List (Int, Meaning)
+  marks names found = List.map (\(n, (_, m)) -> (n.at, m)) (List.zip names found)
+  go : Locals
+     -> Locals
+     -> List Locals
+     -> List Piece
+     -> List (Int, Meaning)
+     -> List (Int, Meaning)
+  go _ _ _ [] done = done
+  go shared locals outer (p :: ps) done =
+    if p.opens && List.elem p.word own then go shared shared [] ps done
+    else if p.word == "where" then go locals locals outer ps done
+    else if isOpening p.word
+    then case binders locals ps of
+      Just (names, after, typ) ->
+        let found = List.map (\n -> keyed n "\(n.word) : \(typ)") names in
+        go shared locals ((found ++ locals) :: outer) after (marks names found ++ done)
+      Nothing -> go shared locals (locals :: outer) ps done
+    else if isClosing p.word
+    then case outer of
+      before :: rest -> go shared before rest ps done
+      [] -> go shared locals [] ps done
+    else if p.word == "λ"
+    then let (heads, after) = List.span (\q -> q.word /= "→") ps in
+         let names = List.keepIf isName heads in
+         let found = List.map (\n -> keyed n "λ \(n.word)") names in
+         go shared (found ++ locals) outer after (marks names found ++ done)
+    else case List.lookup p.word locals of
+      Just m -> go shared locals outer ps ((p.at, m) :: done)
+      Nothing -> go shared locals outer ps done
+
+builtins : List (String, String)
+builtins =
+  [ ("Type", "Type ℓ : the universe of types at level ℓ")
+  , ("→", "(x : A) → B : functions, whose result may depend on x")
+  , ("×", "(x : A) × B : pairs, whose second part may depend on x")
+  , ("≡", "a ≡ b : the paths from a to b")
+  , ("Path", "Path A a b : the paths from a to b in A")
+  , ("PathP", "PathP A a b : the paths from a in A 0 to b in A 1, over the line A")
+  , ("𝕀", "𝕀 : the interval, from 0 to 1")
+  , ("∧", "i ∧ j : the lesser of two places on the interval")
+  , ("∨", "i ∨ j : the greater of two places on the interval")
+  , ("~", "~ i : the place opposite to i on the interval")
+  , ("⊔", "ℓ ⊔ ℓ' : the higher of two levels")
+  , ("↦", "i = 0 ↦ a : it is a where i is 0")
+  , ("◌", "f ◌ b : the function that takes x to f x b")
+  , ("+", "ℓ + 1 : the level above ℓ")
+  , ("λ", "λ x → b : the function that takes x to b")
+  , ("fst", "fst p : the first part of a pair")
+  , ("snd", "snd p : the second part of a pair")
+  , ("transp", "transp A r a : a carried along the line of types A, staying as it is where r is 1")
+  , ("hcomp", "hcomp : the lid of a box")
+  , ("Glue", "Glue A [ … ] : A with other types glued on along equivalences")
+  ]
+
+rendered : Reader -> List String -> String -> String -> String
+rendered r own place text = go 0 0 (piecesIn text) ""
+  where
+  locals : OrdMap.OrdMap Int Meaning
+  locals = OrdMap.fromList (localsIn r own place text)
+  meant : String -> String -> Meaning -> String
+  meant kind w m =
+    "<span class=\"\(kind)\" data-key=\"\(escaped m.key)\" data-sig=\"\(escaped m.says)\">\(escaped w)</span>"
+  coloured : String -> String
+  coloured w =
+    if List.elem w ["Type", "Path", "PathP"] then " ct-level"
+    else if List.elem w ["→", "λ", "↦"] then " ct-sym"
+    else ""
+  shown : Piece -> Bool -> String
+  shown p defines = case OrdMap.lookup p.at locals of
+    Just m -> meant "ct-ref ct-local" p.word m
+    Nothing ->
+      if defines then linked r True p.word
+      else if String.startsWith "ℓ" p.word
+      then meant "ct-ref ct-level" p.word { key = "\(place):\(p.word)", says = "\(p.word) : Level" }
+      else if OrdMap.member p.word r.visible then linked r False p.word
+      else case List.lookup p.word builtins of
+        Just says -> meant "ct-ref ct-built\(coloured p.word)" p.word { key = p.word, says = says }
+        Nothing -> linked r False p.word
+  go : Int -> Int -> List Piece -> String -> String
+  go i _ [] done = done ^ escaped (String.slice i (String.length text) text)
+  go i heading (p :: ps) done =
+    let leads = p.opens || heading == p.at in
+    let defines = leads && List.elem p.word own in
+    let after = p.at + String.length p.word in
+    let following : Int = if defines then maybe -1 (\(q : Piece) -> q.at) (List.head ps) else -1 in
+    go
+      after
+      following
+      ps
+      (done ^ escaped (String.slice i p.at text) ^ shown p defines)
 
 paragraph : List String -> String
 paragraph [] = ""
@@ -256,7 +365,7 @@ pageOf r =
     let block = String.join "\n" (blockAt ls e.row) in
     "## `\(e.name)` {.\(e.kind)}\n\n"
     ^ paragraph (remarksAbove ls e.row)
-    ^ "<pre class=\"cute-code\">\(rendered r e.members block)</pre>\n\n"
+    ^ "<pre class=\"cute-code\">\(rendered r e.members e.name block)</pre>\n\n"
     ^ "[Source](\(r.source.path)#L\(e.row))\n"
 
 documented : List String -> List Source -> Report -> List Page
