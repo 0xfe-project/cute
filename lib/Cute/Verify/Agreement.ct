@@ -1,0 +1,227 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Data.Int
+open import Cute.Data.Bool
+open import Cute.Data.Logic
+open import Cute.Data.Integer
+open import Cute.Data.Linear
+open import Cute.Verify.Language
+open import Cute.Verify.Semantics
+open import Cute.Verify.Logic
+open import Cute.Verify.Soundness
+
+open ℤ
+
+Functions : Type 0
+Functions = ℕ → List ℤ → List Array → Result
+
+following {V A : Type 0} (functions : Functions) (names : Names V A) (o : State V A)
+  : Statement V A → (State V A → Type 0) → State V A → Type 0
+following skip post s = post s
+following (assign x e) post s = post (assigned names x (value s e) s)
+following (call x f es ps) post s =
+  post (returned names x ps (functions f (values s es) (passed s ps)) s)
+following (store t a i e) post s = post (stored names a (value s i) (value s e) s)
+following (sequence c d) post s =
+  following functions names o c (following functions names o d post) s
+following (branch p c d) post s =
+  (So (test s p) → following functions names o c post s)
+  × (So (not (test s p)) → following functions names o d post s)
+following (while p invariant variant c) post s =
+  (loop : ℕ → State V A → Result)
+  × (steps : ℕ)
+    × measure o s variant < pos steps
+    × ((k : ℕ) (t : State V A)
+       → So (test t p)
+       → following functions names o c (λ u → loop k u ≡ loop (suc k) t) t)
+    × ((k : ℕ) (t : State V A)
+       → Kept names c s t
+       → So (not (test t p))
+       → loop k t ≡ loop steps s
+       → post t)
+
+Agreeing (contracts : Contracts) (functions : Functions) (calls : Calls) : Type 0
+Agreeing =
+  (f n : ℕ) (ks : List ℤ) (xss : List Array)
+  → fst (contracts f) ks xss
+  → Safe (λ r → r ≡ functions f ks xss) (calls f n ks xss)
+
+safe-both {S : Type 0} {p q : S → Type 0} {o : Outcome S}
+  : Safe p o → Safe q o → Safe (λ s → p s × q s) o
+safe-both a b <= elim o
+  finished s = (a , b)
+  fault = a
+  exhausted = star
+
+loops-agree {S : Type 0} (ok go : S → Bool) (step : ℕ → S → Outcome S)
+  (invariant : S → Type 0)
+  (size : S → ℤ)
+  (loop : ℕ → S → Result)
+  (goal : Result)
+  (post : S → Type 0)
+  (fine : (s : S) → invariant s → So (ok s))
+  (positive : (s : S) → invariant s → So (go s) → 0 ≤ size s)
+  (body : (n k : ℕ) (s : S)
+          → invariant s
+          → So (go s)
+          → Safe (λ u → (invariant u × size u < size s) × loop k u ≡ loop (suc k) s) (step n s))
+  (end : (k : ℕ) (s : S) → invariant s → So (not (go s)) → loop k s ≡ goal → post s)
+  : (n k : ℕ) (s : S)
+    → invariant s
+    → size s < pos k
+    → loop k s ≡ goal
+    → Safe post (iterate ok go step n s)
+loops-agree zero k s i few same = star
+loops-agree (suc n) zero s i few same =
+  safe-guarded (fine s i)
+    (safe-choice (λ yes → absurd (linear few (positive s i yes))) (λ no → end 0 s i no same))
+loops-agree (suc n) (suc k) s i few same =
+  safe-guarded (fine s i)
+    (safe-choice
+       (λ yes →
+          safe-continue (body n k s i yes)
+            (λ u ((j , fewer) , one) →
+               let more : pos (suc k) ≡ 1 + pos k = refl in
+               loops-agree ok go step invariant size loop goal post fine positive body end
+                 n k u j
+                 (linear fewer few more)
+                 (one ∙ same)))
+       (λ no → end (suc k) s i no same))
+
+follows {V A : Type 0} (contracts : Contracts) (functions : Functions) (calls : Calls)
+  (honest : Honest contracts calls)
+  (agreeing : Agreeing contracts functions calls)
+  (names : Names V A)
+  (o : State V A)
+  : (c : Statement V A) (sure post : Predicate V A) (n : ℕ) (s : State V A)
+    → weakest contracts names o c sure s
+    → following functions names o c post s
+    → Safe (λ t → sure t × post t) (run calls names c n s)
+follows skip sure post n s w f = (w , f)
+follows (assign x e) sure post n s (fine , holds) f = safe-guarded (so-defined s e fine) (holds , f)
+follows (call x g es ps) sure post n s (fine , distinct , asked , after) f =
+  safe-guarded
+    (so-and (so-all-defined s es fine) distinct)
+    (safe-continue
+       (safe-both (honest g n (values s es) (passed s ps) asked)
+          (agreeing g n (values s es) (passed s ps) asked))
+       (λ r (given , same) →
+          (after r given , subst (λ q → post (returned names x ps q s)) (same ⁻¹) f)))
+follows (store t a i e) sure post n s (index-fine , fine , within , holds) f =
+  safe-guarded
+    (so-and (so-defined s i index-fine)
+       (so-and (so-defined s e fine) (so-inside (snd s a) (value s i) within)))
+    (holds , f)
+follows (sequence c d) sure post n s w f =
+  safe-continue
+    (follows contracts functions calls honest agreeing names o c
+       (weakest contracts names o d sure)
+       (following functions names o d post)
+       n s w f)
+    (λ t (v , g) →
+       follows contracts functions calls honest agreeing names o d sure post n t v g)
+follows (branch p c d) sure post n s (fine , when , otherwise) (f , g) =
+  safe-guarded (so-testable s p fine)
+    (safe-choice
+       (λ yes →
+          follows contracts functions calls honest agreeing names o c sure post n s (when yes) (f yes))
+       (λ no →
+          follows contracts functions calls honest agreeing names o d sure post n s (otherwise no) (g no)))
+follows (while p invariant variant c) sure post n s (at-first , each-time)
+  (loop , steps , enough , next , last) =
+  loops-agree (testable ◌ p) (test ◌ p) (run calls names c)
+    (λ t → Kept names c s t × Holds o t invariant)
+    (λ t → measure o t variant)
+    loop
+    (loop steps s)
+    (λ t → sure t × post t)
+    (λ t (same , now) → so-testable t p (fst (each-time t same now)))
+    (λ t (same , now) yes → fst (fst (snd (each-time t same now)) yes))
+    (λ m k t (same , now) yes →
+       safe-weaker
+         (safe-and-perhaps
+            (follows contracts functions calls honest agreeing names o c
+               (λ u → Holds o u invariant × measure o u variant < measure o t variant)
+               (λ u → loop k u ≡ loop (suc k) t)
+               m t
+               (snd (fst (snd (each-time t same now)) yes))
+               (next k t yes))
+            (kept calls names c m t))
+         (λ u (((holds , fewer) , one) , still) →
+            (((same-trans same still , holds) , fewer) , one)))
+    (λ k t (same , now) no same-end →
+       (snd (snd (each-time t same now)) no , last k t same no same-end))
+    n steps s
+    (same-self , at-first)
+    enough refl
+
+Following {V A : Type 0} (functions : Functions) (names : Names V A)
+  (compute : List ℤ → List Array → Result)
+  : Function V A → Type 0
+Following (function inputs arrays locals output requires ensures body) =
+  (ks : List ℤ) (xss : List Array)
+  → fst (promised names (function inputs arrays locals output requires ensures body)) ks xss
+  → following functions names (entered names inputs arrays ks xss) body
+      (λ t → leaving output arrays t ≡ compute ks xss)
+      (entered names inputs arrays ks xss)
+
+performed-follows {V A : Type 0} (contracts : Contracts) (functions : Functions)
+  (calls : Calls)
+  (honest : Honest contracts calls)
+  (agreeing : Agreeing contracts functions calls)
+  (names : Names V A)
+  (compute : List ℤ → List Array → Result)
+  : (f : Function V A)
+    → Valid contracts names f
+    → Following functions names compute f
+    → (n : ℕ) (ks : List ℤ) (xss : List Array)
+    → fst (promised names f) ks xss
+    → Safe (λ r → r ≡ compute ks xss) (performed calls names f n ks xss)
+performed-follows (function inputs arrays locals output requires ensures body) valid follow n ks xss fit =
+  let s = entered names inputs arrays ks xss in
+  safe-continue
+    (follows contracts functions calls honest agreeing names s body (Holds s ◌ ensures)
+       (λ t → leaving output arrays t ≡ compute ks xss)
+       n s
+       (valid s (fst fit) (fst (snd fit)) (snd (snd fit)))
+       (follow ks xss fit))
+    (λ t w → snd w)
+
+Agreed (l : Library) : Type 0
+Agreed = (functions : Functions) × Agreeing (contracts-of l) functions (meaning l)
+
+agreed-none : Agreed none
+agreed-none = ((λ _ _ _ → (0 , nil)) , λ f n ks xss no → absurd no)
+
+beside-function (own : List ℤ → List Array → Result) (functions : Functions) : Functions
+beside-function zero = own
+beside-function (suc i) = functions i
+
+agreeing-linked (earlier : Library) (V A : Type 0) (names : Names V A) (f : Function V A)
+  (compute : List ℤ → List Array → Result)
+  (functions : Functions)
+  (once : (n : ℕ) (ks : List ℤ) (xss : List Array)
+          → fst (promised names f) ks xss
+          → Safe (λ r → r ≡ compute ks xss) (performed (meaning earlier) names f n ks xss))
+  (agreeing : Agreeing (contracts-of earlier) functions (meaning earlier))
+  : Agreeing (contracts-of (linked earlier V A names f)) (beside-function compute functions)
+      (meaning (linked earlier V A names f))
+agreeing-linked zero n ks xss fit = once n ks xss fit
+agreeing-linked (suc i) n ks xss fit = agreeing i n ks xss fit
+
+agreed-link {V A : Type 0} (library : Checked) (names : Names V A)
+  (f : Verified library names)
+  (compute : List ℤ → List Array → Result)
+  (agreed : Agreed (fst library))
+  (follow : Following (fst agreed) names compute (fst f))
+  : Agreed (fst (link library names f))
+agreed-link =
+  (beside-function compute (fst agreed)
+   , agreeing-linked (fst library) V A names (fst f) compute (fst agreed)
+       (performed-follows (contracts-of (fst library)) (fst agreed) (meaning (fst library))
+          (library-honest (fst library) (snd library))
+          (snd agreed)
+          names compute (fst f)
+          (snd (snd (snd f)))
+          follow)
+       (snd agreed))
