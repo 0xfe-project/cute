@@ -14,6 +14,7 @@ type Place = { name : String, path : String, package : String }
 type Project =
   { root : Maybe String
   , searched : OrdMap.OrdMap String (List (String, String))
+  , bundled : List (String, String)
   }
 
 type Reached = { dir : String, version : String, package : Package.Package }
@@ -150,12 +151,24 @@ reach root project done (need :: rest) = do
                    done)
                 (rest ++ needs package)
 
+besideProgram : {e : HFunctor}
+              -> {{disk : filesystem <: e}}
+              -> {{sys : process <: e}}
+              -> Co e (List (String, String))
+besideProgram = do
+  program <- programPath
+  let home = Path.dirname (Path.dirname program)
+  let library = Path.join home "lib"
+  here <- exists (Path.join library "Cute")
+  pure (if here then [(Path.render library, Path.render home)] else [])
+
 projectAt : {e : HFunctor}
           -> {{disk : filesystem <: e}}
           -> {{sys : process <: e}}
           -> String
           -> Co e (Either String Project)
 projectAt path = do
+  bundled <- besideProgram
   above <- packageAbove (Path.dirname (Path.parse path))
   case above of
     Nothing ->
@@ -163,6 +176,7 @@ projectAt path = do
         (Right
            { root = Nothing
            , searched = (OrdMap.empty : OrdMap.OrdMap String (List (String, String)))
+           , bundled = bundled
            })
     Just root -> do
       read <- packageIn root
@@ -201,6 +215,7 @@ projectAt path = do
                        :: List.map
                          (\(_, p) -> searchedBy p.dir ["lib"] p.package)
                          (OrdMap.toList packages))
+                , bundled = bundled
                 })
 
 nameOf : String -> String
@@ -249,15 +264,17 @@ find : {e : HFunctor}
      -> Co e (Either String Place)
 find from project package name = do
   let dirs = fromMaybe [] (OrdMap.lookup package project.searched)
-  let placesOf : String -> List Place = \file ->
+  let placesOf : List (String, String) -> String -> List Place = \within file ->
       List.map
         (\(dir, owner) -> { name = name, path = under dir file, package = owner })
-        dirs
-  proven <- present (placesOf "\(String.replace "." "/" name).ct")
-  headers <- present (placesOf "\(lowered name).h")
-  bodies <- present (placesOf "\(lowered name).c")
-  programs <- present (placesOf "\(lowered name).hf")
-  let there = proven ++ programs ++ (if List.null headers then bodies else headers)
+        within
+  let proof = "\(String.replace "." "/" name).ct"
+  proven <- present (placesOf dirs proof)
+  headers <- present (placesOf dirs "\(lowered name).h")
+  bodies <- present (placesOf dirs "\(lowered name).c")
+  programs <- present (placesOf dirs "\(lowered name).hf")
+  let own = proven ++ programs ++ (if List.null headers then bodies else headers)
+  there <- if List.null own then present (placesOf project.bundled proof) else pure own
   pure (case there of
     [place] -> Right place
     [] ->

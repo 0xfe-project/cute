@@ -7,6 +7,7 @@ import cute.server
 import cute.syntax.rule
 import cute.syntax.sexp
 import cute.trust
+import cute.version
 import custodian
 import exception
 import std.cli
@@ -25,6 +26,7 @@ data Asked
   | Draw (List String)
   | Document String (List String)
   | Serve
+  | Version
 
 commands : List (Command Asked)
 commands =
@@ -46,6 +48,7 @@ commands =
     "serve"
     "answer requests read from the input, one s-expression for each"
     (give (Serve : Asked))
+  , command "version" "print which cute this is" (give (Version : Asked))
   ]
 
 failed : {e : HFunctor}
@@ -221,6 +224,7 @@ main = do
     Run (Draw paths) -> drawnIn paths
     Run (Document out paths) -> documentedIn out paths
     Run Serve -> served
+    Run Version -> print "cute \(version)"
     Out text -> write text
     Fail text -> do
       writeErr text
