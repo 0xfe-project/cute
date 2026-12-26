@@ -77,7 +77,9 @@ drawing f = case f.term of
   cellsOf : Int -> List (List Spot)
   cellsOf n =
     List.keepIf
-      (\ps -> List.length (List.keepIf isAlong ps) <= 1)
+      (\ps ->
+         let count = List.length (List.keepIf isAlong ps) in
+         count <= 1 || n == 3 && count == 2 && List.any isAlong (List.take 1 (List.drop 1 ps)))
       (positions n)
   letter : Spot -> String
   letter p = case p of
@@ -93,8 +95,8 @@ drawing f = case f.term of
     ctx <- context s
     let moving =
       List.mapMaybe (\(l, p) -> if isAlong p then Just l else Nothing) (List.zip levels around)
-    still <- case moving of
-      [l] -> case underFace s [2 * l] of
+    still <- case List.last moving of
+      Just l -> case underFace s [2 * l] of
         Nothing -> pure False
         Just begun -> do
           w <- evaluate begun t

@@ -141,6 +141,20 @@
     },
     true,
   );
+  document.addEventListener("input", (event) => {
+    if (!event.target.matches(".cute-slide input")) return;
+    const figure = event.target.closest(".cute-box");
+    const share = event.target.valueAsNumber / 100;
+    const axis = event.target.previousSibling.textContent;
+    const at = share === 0 ? "0" : share === 1 ? "1" : "*";
+    const slab = figure.querySelector(".cute-slab");
+    slab.style.setProperty("--slab", `${share * slab.dataset.span}px`);
+    figure.querySelectorAll("[data-at]").forEach((el) => {
+      el.hidden = el.dataset.at !== at;
+    });
+    figure.querySelector("output").textContent =
+      at === "*" ? `0 < ${axis} < 1` : `${axis} = ${at}`;
+  });
   addEventListener("resize", () => drawAll(document));
   document.addEventListener("DOMContentLoaded", () => {
     restore();

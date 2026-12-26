@@ -10,29 +10,55 @@ type Vertex = { name : String, at : Point, half : Int }
 
 type Written = { tip : String, closing : String, upward : Bool }
 
-drawnBox : (String -> String) -> Written -> Drawing -> String
-drawnBox escaped w d =
-  "<figure class=\"cute-box\(if solid then " cute-solid" else "")\" data-box=\"\(w.tip)\"><svg viewBox=\"0 0 \(width) \(height)\" width=\"\(width)\" role=\"img\" aria-label=\"\(escaped described)\">"
+isSolid : Drawing -> Bool
+isSolid d = List.length d.across == 2
+
+directions : Written -> Drawing -> String
+directions w d =
+  String.join
+    ", "
+    (List.zipWith
+       (\x way -> String.trim "\(x) \(way)")
+       (d.across ++ [if w.upward then d.along else ""])
+       (if isSolid d then ["→", "↗", "↑"] else ["→", "↑"]))
+
+sliced : String -> Drawing -> Drawing
+sliced at d =
+  { d
+  | across = List.drop 1 d.across
+  , cells =
+      List.mapMaybe
+        (\(c : Cell) ->
+           if String.slice 1 2 c.name == at
+           then Just { c | name = String.slice 0 1 c.name ^ String.slice 2 3 c.name }
+           else Nothing)
+        d.cells
+  , walls = List.map (\(on : Wall) -> { on | faces = List.mapMaybe within on.faces }) d.walls
+  }
+  where
+  within : String -> Maybe String
+  within pattern =
+    let first = String.slice 0 1 pattern in
+    if first == "*" || first == at then Just (String.slice 1 2 pattern) else Nothing
+
+plate : (String -> String) -> Written -> Drawing -> String
+plate escaped w d =
+  "<svg\(if solid then " class=\"cute-cube\"" else "") viewBox=\"0 0 \(width) \(height)\" width=\"\(width)\" role=\"img\" aria-label=\"\(escaped described)\">"
   ^ "<defs><marker id=\"\(w.tip)\" viewBox=\"0 0 8 8\" refX=\"7\" refY=\"4\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto\"><path d=\"M1 1 7 4 1 7\"/></marker></defs>"
   ^ String.join "" sheets
   ^ String.join "" lines
   ^ String.join "" (List.map corner vertices)
-  ^ "</svg><figcaption>\(escaped described)</figcaption></figure>"
+  ^ slab
+  ^ "</svg>"
   where
   solid : Bool
-  solid = List.length d.across == 2
+  solid = isSolid d
   width : Int
   width = if solid then 372 else 350
   height : Int
   height = if solid then 260 else 190
   described : String
-  described =
-    String.join
-      ", "
-      (List.zipWith
-         (\x way -> String.trim "\(x) \(way)")
-         (d.across ++ [if w.upward then d.along else ""])
-         (if solid then ["→", "↗", "↑"] else ["→", "↑"]))
+  described = directions w d
   bits : List String
   bits =
     if solid then ["000", "010", "001", "011", "100", "110", "101", "111"]
@@ -96,6 +122,11 @@ drawnBox escaped w d =
     ("*", y) -> [sheet (show n) "" ["00\(y)", "01\(y)", "11\(y)", "10\(y)"]]
     (x, "*") -> [sheet (show n) "" ["0\(x)0", "0\(x)1", "1\(x)1", "1\(x)0"]]
     _ -> []
+  slab : String
+  slab =
+    if solid
+    then "<polygon class=\"cute-slab\" data-span=\"\((placed "010").x - (placed "000").x)\" points=\"\(String.join " " (List.map (\n -> let p = placed n in "\(p.x),\(p.y)") ["000", "001", "101", "100"]))\"/>"
+    else ""
   resting : Bool
   resting = List.all (\(c : Cell) -> c.still || not (String.startsWith "0" c.name)) d.cells
   floorNote : String
@@ -229,3 +260,21 @@ drawnBox escaped w d =
         "<g class=\"cute-line\" data-walls=\"\(bounds name)\" data-note=\"\(escaped note)\"><path class=\"cute-near\" d=\"\(path)\"/>\(drawn)\(label)</g>"
   lines : List String
   lines = List.mapMaybe line edges
+
+drawnBox : (String -> String) -> Written -> Drawing -> String
+drawnBox escaped w d =
+  "<figure class=\"cute-box\(if isSolid d then " cute-solid" else "")\" data-box=\"\(w.tip)\">"
+  ^ plate escaped w d
+  ^ "<figcaption>\(escaped (directions w d))</figcaption>"
+  ^ (if isSolid d then slices else "")
+  ^ "</figure>"
+  where
+  axis : String
+  axis = escaped (fromMaybe "" (List.head d.across))
+  slice : (String, String) -> String
+  slice (at, name) =
+    "<div data-at=\"\(at)\"\(if at == "*" then "" else " hidden")>\(plate escaped { w | tip = "\(w.tip)-\(name)", closing = "" } (sliced at d))</div>"
+  slices : String
+  slices =
+    "<label class=\"cute-slide\">\(axis)<input type=\"range\" min=\"0\" max=\"100\" value=\"50\"><output>0 &lt; \(axis) &lt; 1</output></label>"
+    ^ String.join "" (List.map slice [("0", "start"), ("*", "middle"), ("1", "end")])

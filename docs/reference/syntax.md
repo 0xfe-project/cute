@@ -185,6 +185,6 @@ c \arrow[r, "s"']                & d
 Boxes need no drawing by hand: each one with walls in one or two
 directions has a checkbox beside it on its page, which opens a drawing
 with the corners and edges computed. Point at a line of the box to light
-its wall and name the edges, or at the drawing to light the line. A
-double line is an edge that stands still, and a dashed one is of the
-lid.
+its wall and name the edges, or at the drawing to light the line. A cube
+has a slider that cuts it across, with the slice drawn below. A double
+line is an edge that stands still, and a dashed one is of the lid.
