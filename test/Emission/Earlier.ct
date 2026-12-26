@@ -26,7 +26,7 @@ keeps : Verified standalone earlier-names
 keeps =
   (function (declare x int32 ∷ nil) nil (declare r int32 ∷ nil) r always
      (relation equal (current r) (before x))
-     (sequence (assign r (variable x)) (assign x (literal int32 (pos 5))))
+     (sequence (assign r (variable x)) (assign x (literal int32 5)))
    , star
    , ((λ s typed arrays → star) , λ s t typed arrays before same → (star , star))
    , λ s i arr q → (star , star , eq-refl (fst s x)))
@@ -34,7 +34,7 @@ keeps =
 requires-before : Verified standalone earlier-names
 requires-before =
   (function (declare x int32 ∷ nil) nil (declare r int32 ∷ nil) r
-     (relation less (before x) (number (pos 9)))
+     (relation less (before x) (number 9))
      always
      (assign r (variable x))
    , star
@@ -52,12 +52,12 @@ outside =
 index-now : Verified standalone na
 index-now =
   (function nil (declare a int32 ∷ nil) (declare r uint64 ∷ nil) r
-     (relation less (number (pos 1)) (size a))
+     (relation less (number 1) (size a))
      always
-     (sequence (assign r (literal uint64 (pos 0)))
-        (while (compare less uint64 (literal uint64 (pos 1)) (literal uint64 (pos 0)))
+     (sequence (assign r (literal uint64 0))
+        (while (compare less uint64 (literal uint64 1) (literal uint64 0))
            (relation equal (current-element a (current r)) (element-before a (current r)))
-           (number (pos 0))
+           (number 0)
            skip))
    , star
    , ((λ s typed arrays → (star , star)) , λ s t typed arrays before same → star)
@@ -69,11 +69,11 @@ index-now =
 count-program : Function Earlier-variable Empty
 count-program =
   function (declare x int32 ∷ nil) nil (declare r int32 ∷ nil) r
-    (relation at-most (number (pos 0)) (current x))
+    (relation at-most (number 0) (current x))
     (relation equal (current r) (before x))
-    (while (compare less int32 (literal int32 (pos 0)) (variable x))
-       (conjunction (relation at-most (number (pos 0)) (current x))
+    (while (compare less int32 (literal int32 0) (variable x))
+       (conjunction (relation at-most (number 0) (current x))
           (relation equal (arithmetic adding (current r) (current x)) (before x)))
        (current x)
-       (sequence (assign x (binary subtracting int32 (variable x) (literal int32 (pos 1))))
-          (assign r (binary adding int32 (variable r) (literal int32 (pos 1))))))
+       (sequence (assign x (binary subtracting int32 (variable x) (literal int32 1)))
+          (assign r (binary adding int32 (variable r) (literal int32 1)))))

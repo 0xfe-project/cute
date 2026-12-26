@@ -83,7 +83,7 @@ propositionOf ctx given = go (folded ctx given)
       Just ("Cute.Data.Integer.◌≤?◌", [x, y]) -> Just (Related (AtMost x y))
       Just ("Cute.Data.Integer.◌<?◌", [x, y]) -> Just (Related (Below x y))
       Just ("Cute.Data.Integer.◌≟◌", [x, y]) -> Just (Related (Equals x y))
-      Just ("Cute.Data.Bool.and", [c, d]) -> Just (Both c d)
+      Just ("Cute.Data.Bool.◌∧◌", [c, d]) -> Just (Both c d)
       Just ("Cute.Data.Bool.not", [c]) -> case truth (folded ctx c) of
         Just (Related (AtMost x y)) -> Just (Related (Below y x))
         Just (Related (Below x y)) -> Just (Related (NotBelow x y))
@@ -188,7 +188,7 @@ shapeIn ctx atoms given = go atoms (folded ctx given)
       Just ("Cute.Data.Integer.ℤ.◌*◌", [x, y]) -> case multiplied known x y of
         Just found -> found
         Nothing -> onward (go known) known v
-      Just ("Cute.Data.Integer.neg", [x]) ->
+      Just ("Cute.Data.Integer.ℤ.-◌", [x]) ->
         let (a, more) = shapeIn ctx known x in
         (Opposite a, more)
       _ -> onward (go known) known v
@@ -200,8 +200,8 @@ shapeIn ctx atoms given = go atoms (folded ctx given)
 divisionIn : Context -> Value -> Maybe (Value, Int)
 divisionIn ctx v = case folded ctx v of
   VNeutral n _ -> case spine n [] of
-    Just ("Cute.Data.Integer.quotient", [x, y]) -> byPositive x y
-    Just ("Cute.Data.Integer.remainder", [x, y]) -> byPositive x y
+    Just ("Cute.Data.Integer.ℤ.◌/◌", [x, y]) -> byPositive x y
+    Just ("Cute.Data.Integer.ℤ.◌%◌", [x, y]) -> byPositive x y
     _ -> Nothing
   _ -> Nothing
   where

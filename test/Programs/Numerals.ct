@@ -2,18 +2,19 @@ open import Cute.Path
 open import Cute.Data.Nat
 open import Cute.Data.Int
 open import Cute.Data.Integer
+open import Cute.Data.Bool
 
 open ℕ
 
 normal 1000000007 + 65536 * 65536
-normal divNat 1000000007 1000
-normal remNat 1000000007 1000
-normal monus 5 1000000
-normal leNat 2147483647 2147483648
-normal eqNat 18446744073709551615 18446744073709551615
-normal quotient (negsuc 6) (pos 2)
-normal remainder (negsuc 6) (pos 2)
-normal pos 5 ℤ.+ neg (pos 2147483648)
+normal 1000000007 ℕ./ 1000
+normal 1000000007 ℕ.% 1000
+normal 5 ℕ.∸ 1000000
+normal 2147483647 ℕ.≤? 2147483648
+normal 18446744073709551615 ℕ.≟ 18446744073709551615
+normal -7 ℤ./ 2
+normal -7 ℤ.% 2
+normal 5 ℤ.+ ℤ.- 2147483648
 
 fast : 1000000 + 1 ≡ 1000001
 fast = refl
@@ -32,8 +33,28 @@ refuse
   accelerate ◌+◌ multiplication
 
 refuse
-  accelerate leNat sameness
+  accelerate ℕ.◌≤?◌ sameness
 
 refuse
   off : 1000000 + 1 ≡ 1000002
   off = refl
+
+-- a numeral is of the type wanted where it stands, and ℤ has those below 0
+below-zero : ℤ
+below-zero = -3
+
+normal below-zero
+normal ℤ.- below-zero ℤ.* 2
+normal (-3 ≤? -1) ∧ (0 ≤? -1)
+
+refuse
+  no-less-than-zero : ℕ
+  no-less-than-zero = -1
+
+-- ∧ joins dimensions, and truths where a truth is wanted
+normal λ (b : Bool) → true ∧ b
+connection {A : Type ℓ} {a b : A} (p : a ≡ b) : PathP (λ i → a ≡ p i) refl p
+connection = λ i j → p (i ∧ j)
+refuse
+  mixed : (i : ℕ) → Bool
+  mixed i = i ∧ true

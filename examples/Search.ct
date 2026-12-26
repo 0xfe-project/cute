@@ -28,32 +28,32 @@ search-program =
     (declare lo int32 ∷ declare hi int32 ∷ declare mid int32 ∷ declare found int32 ∷ nil)
     found
     (conjunction (relation equal (current n) (size xs))
-       (every (number (pos 0)) (size xs)
+       (every (number 0) (size xs)
           (every (bound 0) (size xs)
              (relation at-most (current-element xs (bound 1)) (current-element xs (bound 0))))))
     (conjunction (relation less (current found) (size xs))
        (conjunction
-          (implication (relation at-most (number (pos 0)) (current found))
+          (implication (relation at-most (number 0) (current found))
              (relation equal (current-element xs (current found)) (current key)))
-          (implication (relation less (current found) (number (pos 0)))
-             (every (number (pos 0)) (size xs)
+          (implication (relation less (current found) (number 0))
+             (every (number 0) (size xs)
                 (relation unequal (current-element xs (bound 0)) (current key))))))
-    (sequence (assign found (literal int32 (negsuc 0)))
-       (sequence (assign lo (literal int32 (pos 0)))
+    (sequence (assign found (literal int32 -1))
+       (sequence (assign lo (literal int32 0))
           (sequence (assign hi (variable n))
              (while (compare less int32 (variable lo) (variable hi))
-                (conjunction (relation at-most (number (pos 0)) (current lo))
+                (conjunction (relation at-most (number 0) (current lo))
                    (conjunction (relation at-most (current lo) (current hi))
                       (conjunction (relation at-most (current hi) (size xs))
                          (conjunction (relation less (current found) (size xs))
                             (conjunction
                                (implication
-                                  (relation at-most (number (pos 0)) (current found))
+                                  (relation at-most (number 0) (current found))
                                   (relation equal (current-element xs (current found))
                                      (current key)))
-                               (implication (relation less (current found) (number (pos 0)))
+                               (implication (relation less (current found) (number 0))
                                   (conjunction
-                                     (every (number (pos 0)) (current lo)
+                                     (every (number 0) (current lo)
                                         (relation less (current-element xs (bound 0))
                                            (current key)))
                                      (every (current hi) (size xs)
@@ -65,10 +65,10 @@ search-program =
                       (binary adding int32 (variable lo)
                          (binary dividing int32
                             (binary subtracting int32 (variable hi) (variable lo))
-                            (literal int32 (pos 2)))))
+                            (literal int32 2))))
                    (branch
                       (compare less int32 (element int32 xs (variable mid)) (variable key))
-                      (assign lo (binary adding int32 (variable mid) (literal int32 (pos 1))))
+                      (assign lo (binary adding int32 (variable mid) (literal int32 1)))
                       (branch
                          (compare less int32 (variable key) (element int32 xs (variable mid)))
                          (assign hi (variable mid))
@@ -78,37 +78,36 @@ Size (xs : Array) : ℤ
 Size = pos (fst xs)
 
 Sorted (xs : Array) : Type 0
-Sorted =
-  (i : ℤ) → pos 0 ≤ i → i < Size xs → (j : ℤ) → i ≤ j → j < Size xs → read xs i ≤ read xs j
+Sorted = (i : ℤ) → 0 ≤ i → i < Size xs → (j : ℤ) → i ≤ j → j < Size xs → read xs i ≤ read xs j
 
 Searching (xs : Array) (key lo hi found : ℤ) : Type 0
 Searching =
-  pos 0 ≤ lo
+  0 ≤ lo
   × lo ≤ hi
   × hi ≤ Size xs
   × found < Size xs
-  × (pos 0 ≤ found → So (read xs found ≟ key))
-  × (found < pos 0
-     → ((k : ℤ) → pos 0 ≤ k → k < lo → read xs k < key)
+  × (0 ≤ found → So (read xs found ≟ key))
+  × (found < 0
+     → ((k : ℤ) → 0 ≤ k → k < lo → read xs k < key)
        × ((k : ℤ) → hi ≤ k → k < Size xs → key < read xs k))
 
 Answer (xs : Array) (key found : ℤ) : Type 0
 Answer =
   found < Size xs
-  × (pos 0 ≤ found → So (read xs found ≟ key))
-  × (found < pos 0 → (k : ℤ) → pos 0 ≤ k → k < Size xs → So (not (read xs k ≟ key)))
+  × (0 ≤ found → So (read xs found ≟ key))
+  × (found < 0 → (k : ℤ) → 0 ≤ k → k < Size xs → So (not (read xs k ≟ key)))
 
 Shrinks (lo hi low high : ℤ) : Type 0
 Shrinks = high - low < hi - lo
 
 middle (lo hi : ℤ) : ℤ
-middle = lo + quotient (hi - lo) (pos 2)
+middle = lo + (hi - lo) / 2
 
 middle-between (lo hi : ℤ) (more : lo < hi) : lo ≤ middle lo hi × middle lo hi < hi
 middle-between = linear more
 
 starts (xs : Array) (key n : ℤ) (size : So (n ≟ Size xs))
-  : Searching xs key (pos 0) n (negsuc 0)
+  : Searching xs key 0 n -1
 starts =
   (linear
    , linear size
@@ -121,7 +120,7 @@ goes-right (xs : Array) (key lo hi found m : ℤ) (sorted : Sorted xs)
   (now : Searching xs key lo hi found)
   (between : lo ≤ m × m < hi)
   (below : read xs m < key)
-  : Searching xs key (m + pos 1) hi found × Shrinks lo hi (m + pos 1) hi
+  : Searching xs key (m + 1) hi found × Shrinks lo hi (m + 1) hi
 goes-right =
   let (low , _ , high , from , to , outside) = now in
   ((linear low between
@@ -193,11 +192,11 @@ inside-middle =
 
 middle-fits (xs : Array) (key lo hi found : ℤ) (now : Searching xs key lo hi found)
   (more : lo < hi)
-  (top : Size xs ≤ pos 2147483647)
+  (top : Size xs ≤ 2147483647)
   : Within int32 (hi - lo)
-    × Within int32 (quotient (hi - lo) (pos 2))
+    × Within int32 ((hi - lo) / 2)
     × Within int32 (middle lo hi)
-    × Within int32 (middle lo hi + pos 1)
+    × Within int32 (middle lo hi + 1)
 middle-fits =
   let (low , _ , high , _) = now in
   linear (middle-between lo hi more) low high more top
@@ -237,7 +236,7 @@ binary-search =
             let best = fst t found in
             let sorted : Sorted list = subst Sorted (snd (snd same xs) star ⁻¹) sorted-before in
             let sizes : Size list ≡ Size (snd s xs) = ap Size (snd (snd same xs) star) in
-            let top : Size list ≤ pos 2147483647 = linear sizes size (fst typed) in
+            let top : Size list ≤ 2147483647 = linear sizes size (fst typed) in
             ((star , star)
              , (λ more →
                   let (width , half , middle-fit , next-fit) =

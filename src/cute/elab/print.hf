@@ -21,6 +21,17 @@ numeral (Numeral _ k) n = Just (n + k)
 numeral (Con _ _ "suc" [] [t] []) n = numeral t (n + 1)
 numeral _ _ = Nothing
 
+integer : Term -> Maybe Int
+integer (Con "Cute.Data.Int.ℤ" _ "pos" [] [n] []) = numeral n 0
+integer (Con "Cute.Data.Int.ℤ" _ "negsuc" [] [n] []) = case numeral n 0 of
+  Just k -> Just (-k - 1)
+  Nothing -> Nothing
+integer _ = Nothing
+
+firstOf : {a : Type} -> Maybe a -> Maybe a -> Maybe a
+firstOf (Just x) _ = Just x
+firstOf Nothing y = y
+
 nameAt : Int -> List String -> String
 nameAt _ [] = "<free>"
 nameAt i (x :: xs) = if i == 0 then x else nameAt (i - 1) xs
@@ -159,7 +170,7 @@ mutual
     GlueElement _ bs u -> applying (spaced ["glue", system names bs, argument (here u)])
     Unglue _ u -> applying ("unglue " ^ argument (here u))
     Data x _ ps -> headed f (f.called x) (List.map here ps)
-    Con _ _ c _ args dims -> case numeral t 0 of
+    Con _ _ c _ args dims -> case firstOf (integer t) (numeral t 0) of
       Just n -> closed (show n)
       Nothing -> headed f c (List.map here (args ++ dims))
     Elim _ _ _ _ _ bs u ->

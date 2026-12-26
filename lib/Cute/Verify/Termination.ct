@@ -150,7 +150,7 @@ much-more (suc k) r = more (k + n) s t (much-more more k r)
 Ends {S : Type 0} (post : S → Type 0) (go : ℕ → Outcome S) : Type 0
 Ends = (n : ℕ) × (t : S) × Reaches (go n) t × post t
 
-below-next : (n : ℕ) → So (not (leNat (suc n) n))
+below-next : (n : ℕ) → So (not (suc n ℕ.≤? n))
 below-next zero = star
 below-next (suc n) = below-next n
 
@@ -162,7 +162,7 @@ loop-ends {S : Type 0} (ok go : S → Bool) (step : ℕ → S → Outcome S) (si
   (invariant post : S → Type 0)
   (more : (n : ℕ) (s t : S) → Reaches (step n s) t → Reaches (step (suc n) s) t)
   (fine : (s : S) → invariant s → So (ok s))
-  (positive : (s : S) → invariant s → So (go s) → pos 0 ≤ size s)
+  (positive : (s : S) → invariant s → So (go s) → 0 ≤ size s)
   (body : (s : S)
           → invariant s
           → So (go s)
@@ -181,7 +181,7 @@ loop-ends (suc b) s i small =
   match decide (go s) of
     left yes →
       let (n , u , reached , held , smaller) = body s i yes in
-      let next : pos (suc b) ≡ pos 1 ℤ.+ pos b = refl in
+      let next : pos (suc b) ≡ 1 ℤ.+ pos b = refl in
       let (m , t , went , after) =
         loop-ends ok go step size invariant post more fine positive body end b u
           held
@@ -406,7 +406,7 @@ variant-decreases {V A : Type 0} (names : Names V A) (variant : Quantity V A)
   (s : State V A)
   : (f : Function V A) (ks : List ℤ) (xss : List Array)
     → Variant-decreases names variant s f ks xss
-    → pos 0 ≤ measure s s variant
+    → 0 ≤ measure s s variant
       × Variant-of names f variant ks xss < measure s s variant
 variant-decreases (function inputs arrays locals output requires ensures body) ks xss smaller =
   smaller
@@ -435,7 +435,7 @@ again-ends zero ks xss fit small =
        ending)
 again-ends (suc b) ks xss fit small =
   let s = begun names f ks xss in
-  let next : pos (suc b) ≡ pos 1 ℤ.+ pos b = refl in
+  let next : pos (suc b) ≡ 1 ℤ.+ pos b = refl in
   performed-ends (repeating contracts names f variant) (again calls names f (suc b))
     (again-more calls more names f (suc b))
     names f valid ks xss fit

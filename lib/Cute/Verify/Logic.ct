@@ -92,25 +92,25 @@ Same =
 
 unassigned {V A : Type 0} (names : Names V A) : Statement V A → V → Bool
 unassigned skip y = true
-unassigned (assign x e) y = not (eqNat (fst names y) (fst names x))
-unassigned (call x f es ps) y = not (eqNat (fst names y) (fst names x))
+unassigned (assign x e) y = not (fst names y ℕ.≟ fst names x)
+unassigned (call x f es ps) y = not (fst names y ℕ.≟ fst names x)
 unassigned (store t a i e) y = true
-unassigned (sequence c d) y = and (unassigned names c y) (unassigned names d y)
-unassigned (branch p c d) y = and (unassigned names c y) (unassigned names d y)
+unassigned (sequence c d) y = unassigned names c y ∧ unassigned names d y
+unassigned (branch p c d) y = unassigned names c y ∧ unassigned names d y
 unassigned (while p invariant variant c) y = unassigned names c y
 
 spared {V A : Type 0} (names : Names V A) (b : A) : List (Passing A) → Bool
 spared nil = true
 spared (lent a ∷ ps) = spared names b ps
-spared (given a ∷ ps) = and (not (eqNat (snd names b) (snd names a))) (spared names b ps)
+spared (given a ∷ ps) = not (snd names b ℕ.≟ snd names a) ∧ spared names b ps
 
 unstored {V A : Type 0} (names : Names V A) : Statement V A → A → Bool
 unstored skip b = true
 unstored (assign x e) b = true
 unstored (call x f es ps) b = spared names b ps
-unstored (store t a i e) b = not (eqNat (snd names b) (snd names a))
-unstored (sequence c d) b = and (unstored names c b) (unstored names d b)
-unstored (branch p c d) b = and (unstored names c b) (unstored names d b)
+unstored (store t a i e) b = not (snd names b ℕ.≟ snd names a)
+unstored (sequence c d) b = unstored names c b ∧ unstored names d b
+unstored (branch p c d) b = unstored names c b ∧ unstored names d b
 unstored (while p invariant variant c) b = unstored names c b
 
 Kept {V A : Type 0} (names : Names V A) (c : Statement V A) (s t : State V A) : Type 0
@@ -185,7 +185,7 @@ weakest (while p invariant variant c) post s =
      → Holds o t invariant
      → Testable t p
        × (So (test t p)
-          → pos 0 ≤ measure o t variant
+          → 0 ≤ measure o t variant
             × weakest contracts names o c
                 (λ u → Holds o u invariant × measure o u variant < measure o t variant)
                 t)
@@ -214,7 +214,7 @@ Variant-decreases {V A : Type 0} (names : Names V A) (variant : Quantity V A)
   : Function V A → List ℤ → List Array → Type 0
 Variant-decreases (function inputs arrays locals output requires ensures body) ks xss =
   let t = entered names inputs arrays ks xss in
-  pos 0 ≤ measure s s variant × measure t t variant < measure s s variant
+  0 ≤ measure s s variant × measure t t variant < measure s s variant
 
 repeating {V A : Type 0} (contracts : Contracts) (names : Names V A) (f : Function V A)
   (variant : Quantity V A)

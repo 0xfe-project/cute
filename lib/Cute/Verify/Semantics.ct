@@ -17,19 +17,19 @@ Names (V A : Type 0) : Type 0
 Names = (V → ℕ) × (A → ℕ)
 
 smallest : Scalar → ℤ
-smallest int32 = neg (pos 2147483648)
-smallest int64 = neg (pos 9223372036854775808)
-smallest uint32 = pos 0
-smallest uint64 = pos 0
+smallest int32 = -2147483648
+smallest int64 = -9223372036854775808
+smallest uint32 = 0
+smallest uint64 = 0
 
 largest : Scalar → ℤ
-largest int32 = pos 2147483647
-largest int64 = pos 9223372036854775807
-largest uint32 = pos 4294967295
-largest uint64 = pos 18446744073709551615
+largest int32 = 2147483647
+largest int64 = 9223372036854775807
+largest uint32 = 4294967295
+largest uint64 = 18446744073709551615
 
 within (t : Scalar) (n : ℤ) : Bool
-within = and (smallest t ≤? n) (n ≤? largest t)
+within = smallest t ≤? n ∧ n ≤? largest t
 
 Within (t : Scalar) (n : ℤ) : Type 0
 Within = smallest t ≤ n × n ≤ largest t
@@ -38,15 +38,15 @@ calculate : Operator → ℤ → ℤ → ℤ
 calculate adding a b = a + b
 calculate subtracting a b = a - b
 calculate multiplying a b = a * b
-calculate dividing a b = quotient a b
-calculate taking-remainder a b = remainder a b
+calculate dividing a b = a / b
+calculate taking-remainder a b = a % b
 
 divisible : Operator → ℤ → Bool
 divisible adding _ = true
 divisible subtracting _ = true
 divisible multiplying _ = true
-divisible dividing b = not (b ≟ pos 0)
-divisible taking-remainder b = not (b ≟ pos 0)
+divisible dividing b = not (b ≟ 0)
+divisible taking-remainder b = not (b ≟ 0)
 
 related : Comparison → ℤ → ℤ → Bool
 related equal a b = a ≟ b
@@ -58,27 +58,27 @@ read (xs : Array) (i : ℤ) : ℤ
 read = snd xs (magnitude i)
 
 inside (xs : Array) (i : ℤ) : Bool
-inside = and (pos 0 ≤? i) (i <? pos (fst xs))
+inside = 0 ≤? i ∧ i <? pos (fst xs)
 
 Inside (xs : Array) (i : ℤ) : Type 0
-Inside = pos 0 ≤ i × i < pos (fst xs)
+Inside = 0 ≤ i × i < pos (fst xs)
 
 assigned {V A : Type 0} (names : Names V A) (x : V) (n : ℤ) (s : State V A) : State V A
-assigned = ((λ y → choose (eqNat (fst names y) (fst names x)) n (fst s y)) , snd s)
+assigned = ((λ y → choose (fst names y ℕ.≟ fst names x) n (fst s y)) , snd s)
 
 written (xs : Array) (i n : ℤ) : Array
-written = (fst xs , λ k → choose (eqNat k (magnitude i)) n (snd xs k))
+written = (fst xs , λ k → choose (k ℕ.≟ magnitude i) n (snd xs k))
 
 stored {V A : Type 0} (names : Names V A) (a : A) (i n : ℤ) (s : State V A) : State V A
 stored =
   (fst s
    , λ b →
-       match eqNat (snd names b) (snd names a) of
+       match snd names b ℕ.≟ snd names a of
          true → written (snd s b) i n
          false → snd s b)
 
 head-array : List Array → Array
-head-array nil = (0 , λ _ → pos 0)
+head-array nil = (0 , λ _ → 0)
 head-array (xs ∷ xss) = xs
 
 rest-arrays : List Array → List Array
@@ -100,11 +100,11 @@ numbers-passed (given a ∷ ps) = snd names a ∷ numbers-passed names ps
 
 absent : ℕ → List ℕ → Bool
 absent n nil = true
-absent n (m ∷ ms) = and (not (eqNat n m)) (absent n ms)
+absent n (m ∷ ms) = not (n ℕ.≟ m) ∧ absent n ms
 
 distinct : List ℕ → Bool
 distinct nil = true
-distinct (n ∷ ns) = and (absent n ns) (distinct ns)
+distinct (n ∷ ns) = absent n ns ∧ distinct ns
 
 apart {V A : Type 0} (names : Names V A) (ps : List (Passing A)) : Bool
 apart = distinct (numbers-passed names ps)
@@ -119,7 +119,7 @@ given-back {V A : Type 0} (names : Names V A) (b : A) (xs : Array)
 given-back nil yss = xs
 given-back (lent a ∷ ps) yss = given-back names b xs ps (rest-arrays yss)
 given-back (given a ∷ ps) yss =
-  refilled (eqNat (snd names b) (snd names a)) xs (head-array yss)
+  refilled (snd names b ℕ.≟ snd names a) xs (head-array yss)
     (given-back names b xs ps (rest-arrays yss))
 
 returned {V A : Type 0} (names : Names V A) (x : V) (ps : List (Passing A)) (r : Result)
@@ -138,11 +138,12 @@ defined {V A : Type 0} (s : State V A) : Expression V A → Bool
 defined (variable x) = true
 defined (literal t n) = within t n
 defined (binary o t a b) =
-  and (defined s a)
-    (and (defined s b)
-       (and (divisible o (value s b)) (within t (calculate o (value s a) (value s b)))))
-defined (element t a i) = and (defined s i) (inside (snd s a) (value s i))
-defined (convert t e) = and (defined s e) (within t (value s e))
+  defined s a
+  ∧ defined s b
+  ∧ divisible o (value s b)
+  ∧ within t (calculate o (value s a) (value s b))
+defined (element t a i) = defined s i ∧ inside (snd s a) (value s i)
+defined (convert t e) = defined s e ∧ within t (value s e)
 
 values {V A : Type 0} (s : State V A) : List (Expression V A) → List ℤ
 values nil = nil
@@ -150,18 +151,18 @@ values (e ∷ es) = value s e ∷ values s es
 
 all-defined {V A : Type 0} (s : State V A) : List (Expression V A) → Bool
 all-defined nil = true
-all-defined (e ∷ es) = and (defined s e) (all-defined s es)
+all-defined (e ∷ es) = defined s e ∧ all-defined s es
 
 test {V A : Type 0} (s : State V A) : Condition V A → Bool
 test (compare c t a b) = related c (value s a) (value s b)
-test (both p q) = and (test s p) (test s q)
-test (either p q) = or (test s p) (test s q)
+test (both p q) = test s p ∧ test s q
+test (either p q) = test s p ∨ test s q
 test (negation p) = not (test s p)
 
 testable {V A : Type 0} (s : State V A) : Condition V A → Bool
-testable (compare c t a b) = and (defined s a) (defined s b)
-testable (both p q) = and (testable s p) (testable s q)
-testable (either p q) = and (testable s p) (testable s q)
+testable (compare c t a b) = defined s a ∧ defined s b
+testable (both p q) = testable s p ∧ testable s q
+testable (either p q) = testable s p ∧ testable s q
 testable (negation p) = testable s p
 
 data Outcome (S : Type 0) : Type 0 where
@@ -189,11 +190,11 @@ run {V A : Type 0} (calls : Calls) (names : Names V A)
 run skip n s = finished s
 run (assign x e) n s = guarded (defined s e) (finished (assigned names x (value s e) s))
 run (call x f es ps) n s =
-  guarded (and (all-defined s es) (apart names ps))
+  guarded (all-defined s es ∧ apart names ps)
     (continue (calls f n (values s es) (passed s ps))
        (λ r → finished (returned names x ps r s)))
 run (store t a i e) n s =
-  guarded (and (defined s i) (and (defined s e) (inside (snd s a) (value s i))))
+  guarded (defined s i ∧ defined s e ∧ inside (snd s a) (value s i))
     (finished (stored names a (value s i) (value s e) s))
 run (sequence c d) n s = continue (run calls names c n s) (run calls names d n)
 run (branch p c d) n s =
@@ -202,10 +203,10 @@ run (while p invariant variant c) n s =
   iterate (testable ◌ p) (test ◌ p) (run calls names c) n s
 
 argument {V : Type 0} (number : V → ℕ) (x : V) : List (Declared V) → List ℤ → ℤ
-argument nil ks = pos 0
-argument (d ∷ ds) nil = pos 0
+argument nil ks = 0
+argument (d ∷ ds) nil = 0
 argument (declare y t ∷ ds) (k ∷ ks) =
-  choose (eqNat (number x) (number y)) k (argument number x ds ks)
+  choose (number x ℕ.≟ number y) k (argument number x ds ks)
 
 choose-array (b : Bool) (xs ys : Array) : Array
 choose-array <= elim b
@@ -216,7 +217,7 @@ array-argument {A : Type 0} (number : A → ℕ) (a : A)
   : List (Declared A) → List Array → Array
 array-argument nil xss = head-array nil
 array-argument (declare b t ∷ ds) xss =
-  choose-array (eqNat (number a) (number b)) (head-array xss)
+  choose-array (number a ℕ.≟ number b) (head-array xss)
     (array-argument number a ds (rest-arrays xss))
 
 contents {A : Type 0} (arrays : A → Array) : List (Declared A) → List Array

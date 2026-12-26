@@ -19,17 +19,17 @@ fill-program =
     at
     (relation equal (current count) (size cells))
     (conjunction (relation equal (current at) (size cells))
-       (every (number (pos 0)) (size cells)
+       (every (number 0) (size cells)
           (relation equal (current-element cells (bound 0)) (current what))))
-    (sequence (assign at (literal uint64 (pos 0)))
+    (sequence (assign at (literal uint64 0))
        (while (compare less uint64 (variable at) (variable count))
-          (conjunction (relation at-most (number (pos 0)) (current at))
+          (conjunction (relation at-most (number 0) (current at))
              (conjunction (relation at-most (current at) (size cells))
-                (every (number (pos 0)) (current at)
+                (every (number 0) (current at)
                    (relation equal (current-element cells (bound 0)) (current what)))))
           (arithmetic subtracting (size cells) (current at))
           (sequence (store int64 cells (variable at) (variable what))
-             (assign at (binary adding uint64 (variable at) (literal uint64 (pos 1)))))))
+             (assign at (binary adding uint64 (variable at) (literal uint64 1))))))
 
 fill-number : FillVariable → ℕ
 fill-number what = 0
@@ -40,7 +40,7 @@ fill-names : Names FillVariable FillArray
 fill-names = (fill-number , λ a → 0)
 
 Filled (xs : Array) (n end : ℤ) : Type 0
-Filled = (k : ℤ) → pos 0 ≤ k → k < end → So (read xs k ≟ n)
+Filled = (k : ℤ) → 0 ≤ k → k < end → So (read xs k ≟ n)
 
 either-is (b : Bool) (n x : ℤ) : (So (not b) → So (x ≟ n)) → So (choose b n x ≟ n)
 either-is other <= elim b
@@ -48,18 +48,17 @@ either-is other <= elim b
   false = other star
 
 fills-one-more (xs : Array) (n i : ℤ) (below : Filled xs n i)
-  : Filled (written xs i n) n (i + pos 1)
+  : Filled (written xs i n) n (i + 1)
 fills-one-more k p q =
-  either-is (eqNat (magnitude k) (magnitude i)) n (read xs k)
+  either-is (magnitude k ℕ.≟ magnitude i) n (read xs k)
     (λ apart →
        match decide (k <? i) of
          left early → below k p early
          right late →
            let here : k ≡ i = linear q late in
            absurd
-             (contradiction (eqNat (magnitude k) (magnitude i))
-                (subst (λ z → So (eqNat (magnitude k) (magnitude z))) here
-                   (eqNat-refl (magnitude k)))
+             (contradiction (magnitude k ℕ.≟ magnitude i)
+                (subst (λ z → So (magnitude k ℕ.≟ magnitude z)) here (eqNat-refl (magnitude k)))
                 apart))
 
 fill-meaningful : Meaningful fill-names fill-program

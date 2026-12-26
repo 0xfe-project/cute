@@ -10,32 +10,37 @@ open import Cute.Theorem.RootTwo
 open ℕ
 
 -- order and divisibility, by what is missing
-Below (m n : ℕ) : Type 0
-Below = (d : ℕ) × suc m + d ≡ n
+namespace ℕ where
+  none ◌<◌ ◌≤◌ stronger than ◌⊎◌, weaker than ◌+◌ ◌*◌
 
-Within (m n : ℕ) : Type 0
-Within = (d : ℕ) × m + d ≡ n
+  ◌<◌ (m n : ℕ) : Type 0
+  ◌<◌ = (d : ℕ) × suc m + d ≡ n
 
-Divides (d n : ℕ) : Type 0
-Divides = (k : ℕ) × k * d ≡ n
+  ◌≤◌ (m n : ℕ) : Type 0
+  ◌≤◌ = (d : ℕ) × m + d ≡ n
+
+none ◌∣◌ stronger than ◌⊎◌, weaker than ℕ.◌+◌ ℕ.◌*◌
+
+◌∣◌ (d n : ℕ) : Type 0
+◌∣◌ = (k : ℕ) × k * d ≡ n
 
 zero-is-no-successor {n : ℕ} (p : 0 ≡ suc n) : Empty
 zero-is-no-successor = true-is-not-false (ap leading p)
 
-not-below-zero {m : ℕ} (b : Below m 0) : Empty
+not-below-zero {m : ℕ} (b : m ℕ.< 0) : Empty
 not-below-zero = zero-is-no-successor (snd b ⁻¹)
 
-below-suc {m n : ℕ} (b : Below m (suc n)) : Within m n
+below-suc {m n : ℕ} (b : m ℕ.< suc n) : m ℕ.≤ n
 below-suc = (fst b , ap pred (snd b))
 
-within-suc {m n : ℕ} (b : Within m n) : Below m (suc n)
+within-suc {m n : ℕ} (b : m ℕ.≤ n) : m ℕ.< suc n
 within-suc = (fst b , ap suc (snd b))
 
-within-trans {a b c : ℕ} (p : Within a b) (q : Within b c) : Within a c
+within-trans {a b c : ℕ} (p : a ℕ.≤ b) (q : b ℕ.≤ c) : a ℕ.≤ c
 within-trans = (fst p + fst q , add-assoc a (fst p) (fst q) ⁻¹ ∙ ap (◌ + fst q) (snd p) ∙ snd q)
 
 -- m ≤ n, or n < m
-compare : (m n : ℕ) → Within m n ⊎ Below n m
+compare : (m n : ℕ) → m ℕ.≤ n ⊎ n ℕ.< m
 compare zero n = left (n , refl)
 compare (suc m) zero = right (m , refl)
 compare (suc m) (suc n) <= elim compare m n
@@ -50,7 +55,7 @@ add-is-zero : (a b : ℕ) → a + b ≡ 0 → a ≡ 0
 add-is-zero zero b p = refl
 add-is-zero (suc a) b p = absurd (zero-is-no-successor (p ⁻¹))
 
-irreflexive (n : ℕ) (b : Below n n) : Empty
+irreflexive (n : ℕ) (b : n ℕ.< n) : Empty
 irreflexive =
   zero-is-no-successor
     (add-cancel n 0 (suc (fst b)) (add-zero n ∙ snd b ⁻¹ ∙ add-suc n (fst b) ⁻¹))
@@ -59,13 +64,13 @@ mul-assoc : (a b c : ℕ) → a * b * c ≡ a * (b * c)
 mul-assoc zero b c = refl
 mul-assoc (suc a) b c = mul-plus b (a * b) c ∙ ap (b * c + ◌) (mul-assoc a b c)
 
-divides-itself (n : ℕ) : Divides n n
+divides-itself (n : ℕ) : n ∣ n
 divides-itself = (1 , add-zero n)
 
-divides-trans {a b c : ℕ} (p : Divides a b) (q : Divides b c) : Divides a c
+divides-trans {a b c : ℕ} (p : a ∣ b) (q : b ∣ c) : a ∣ c
 divides-trans = (fst q * fst p , mul-assoc (fst q) (fst p) a ∙ ap (fst q * ◌) (snd p) ∙ snd q)
 
-divides-times {d n : ℕ} (k : ℕ) (p : Divides d n) : Divides d (k * n)
+divides-times {d n : ℕ} (k : ℕ) (p : d ∣ n) : d ∣ k * n
 divides-times = (k * fst p , mul-assoc k (fst p) d ∙ ap (k * ◌) (snd p))
 
 one-of : (d b : ℕ) → d + b * d ≡ 1 → d ≡ 1
@@ -81,7 +86,7 @@ divides-both d (suc a) zero p = absurd (zero-is-no-successor (p ⁻¹))
 divides-both d (suc a) (suc b) p =
   divides-both d a b (add-cancel d (suc (a * d)) (b * d) (add-suc d (a * d) ∙ p))
 
-squeezed (a b : ℕ) (p : Within a b) (q : Within b a) : a ≡ b
+squeezed (a b : ℕ) (p : a ℕ.≤ b) (q : b ℕ.≤ a) : a ≡ b
 squeezed =
   let gap : fst p + fst q ≡ 0 =
     add-cancel a (fst p + fst q) 0
@@ -92,14 +97,14 @@ factorial : ℕ → ℕ
 factorial zero = 1
 factorial (suc n) = suc n * factorial n
 
-factorial-is-positive : (n : ℕ) → Below 0 (factorial n)
+factorial-is-positive : (n : ℕ) → 0 ℕ.< factorial n
 factorial-is-positive zero = (0 , refl)
 factorial-is-positive (suc n) =
-  let before : Below 0 (factorial n) = factorial-is-positive n in
+  let before : 0 ℕ.< factorial n = factorial-is-positive n in
   (fst before + n * factorial n , ap (◌ + n * factorial n) (snd before))
 
 -- each of 1 … n divides n!
-divides-factorial : (n d : ℕ) → Within (suc d) n → Divides (suc d) (factorial n)
+divides-factorial : (n d : ℕ) → suc d ℕ.≤ n → suc d ∣ factorial n
 divides-factorial zero d w = absurd (not-below-zero w)
 divides-factorial (suc n) d w <= elim compare (suc d) n
   left below = divides-times (suc n) (divides-factorial n d below)
@@ -108,10 +113,10 @@ divides-factorial (suc n) d w <= elim compare (suc d) n
     (factorial n , ap (factorial n * ◌) same ∙ mul-comm (factorial n) (suc n))
 
 Prime (p : ℕ) : Type 0
-Prime = Below 1 p × ((d : ℕ) → Divides d p → d ≡ 1 ⊎ d ≡ p)
+Prime = 1 ℕ.< p × ((d : ℕ) → d ∣ p → d ≡ 1 ⊎ d ≡ p)
 
 Decided (P : Type ℓ) : Type ℓ
-Decided = P ⊎ (P → Empty)
+Decided = P ⊎ ¬ P
 
 same-number : (m n : ℕ) → Decided (m ≡ n)
 same-number zero zero = left refl
@@ -123,15 +128,15 @@ same-number (suc m) (suc n) <= elim same-number m n
 
 -- none below n, and not n either
 one-more {P : ℕ → Type ℓ} {n : ℕ}
-  (none : (k : ℕ) → Below k n → P k → Empty) (not-here : P n → Empty)
-  : (k : ℕ) → Below k (suc n) → P k → Empty
+  (none : (k : ℕ) → k ℕ.< n → ¬ P k) (not-here : ¬ P n)
+  : (k : ℕ) → k ℕ.< suc n → ¬ P k
 one-more k b p <= elim compare n k
   left n-below = not-here (subst P (squeezed k n (below-suc b) n-below) p)
   right k-below = none k k-below p
 
 -- look through all numbers below n
 search {P : ℕ → Type ℓ} (decided : (k : ℕ) → Decided (P k))
-  : (n : ℕ) → (k : ℕ) × (Below k n × P k) ⊎ ((k : ℕ) → Below k n → P k → Empty)
+  : (n : ℕ) → (k : ℕ) × (k ℕ.< n × P k) ⊎ ((k : ℕ) → k ℕ.< n → ¬ P k)
 search zero = right (λ k b _ → not-below-zero b)
 search (suc n) <= elim search decided n
   left (k , below , p) =
@@ -140,11 +145,11 @@ search (suc n) <= elim search decided n
     left here = left (n , (0 , add-zero (suc n)) , here)
     right not-here = right (one-more none not-here)
 
-divisor-is-within : (d k n : ℕ) → k * d ≡ suc n → Within d (suc n)
+divisor-is-within : (d k n : ℕ) → k * d ≡ suc n → d ℕ.≤ suc n
 divisor-is-within d zero n p = absurd (zero-is-no-successor p)
 divisor-is-within d (suc k) n p = (k * d , p)
 
-divides-decided : (d n : ℕ) → Decided (Divides (suc d) n)
+divides-decided : (d n : ℕ) → Decided (suc d ∣ n)
 divides-decided d n <= elim search (λ k → same-number (k * suc d) n) (suc n)
   left (k , _ , p) = left (k , p)
   right none =
@@ -152,7 +157,7 @@ divides-decided d n <= elim search (λ k → same-number (k * suc d) n) (suc n)
       (λ p → none (fst p) (within-suc (fst p * d , mul-suc (fst p) d ⁻¹ ∙ snd p)) (snd p))
 
 Splits (n d : ℕ) : Type 0
-Splits = Below 1 d × Divides d n
+Splits = 1 ℕ.< d × d ∣ n
 
 splits-decided (n : ℕ) : (d : ℕ) → Decided (Splits n d)
 splits-decided zero = right (λ s → not-below-zero (fst s))
@@ -164,8 +169,8 @@ splits-decided (suc d) <= elim compare (suc d) 1
 
 -- a number above 1 that nothing splits is prime
 only-trivial (n : ℕ)
-  (none : (d : ℕ) → Below d (suc n) → Splits (suc n) d → Empty)
-  : (d : ℕ) → Divides d (suc n) → d ≡ 1 ⊎ d ≡ suc n
+  (none : (d : ℕ) → d ℕ.< suc n → ¬ Splits (suc n) d)
+  : (d : ℕ) → d ∣ suc n → d ≡ 1 ⊎ d ≡ suc n
 only-trivial zero p = absurd (zero-is-no-successor (mul-zero (fst p) ⁻¹ ∙ snd p))
 only-trivial (suc e) p <= elim compare (suc e) 1
   left small = left (squeezed (suc e) 1 small (e , refl))
@@ -176,7 +181,7 @@ only-trivial (suc e) p <= elim compare (suc e) 1
     right less = absurd (none (suc e) less (above , p))
 
 prime-divisor
-  : (fuel n : ℕ) → Within n fuel → Below 1 n → (p : ℕ) × (Prime p × Divides p n)
+  : (fuel n : ℕ) → n ℕ.≤ fuel → 1 ℕ.< n → (p : ℕ) × (Prime p × p ∣ n)
 prime-divisor fuel zero w large = absurd (not-below-zero large)
 prime-divisor zero (suc n) w large = absurd (not-below-zero w)
 prime-divisor (suc fuel) (suc n) w large <= elim search (splits-decided (suc n)) (suc n)
@@ -184,25 +189,25 @@ prime-divisor (suc fuel) (suc n) w large <= elim search (splits-decided (suc n))
   left (d , b , above , q) <= elim prime-divisor fuel d (below-suc (within-trans b w)) above
     (p , prime , r) = (p , prime , divides-trans r q)
 
-one-is-not-large {p : ℕ} (large : Below 1 p) (one : p ≡ 1) : Empty
-one-is-not-large = irreflexive 1 (subst (Below 1) one large)
+one-is-not-large {p : ℕ} (large : 1 ℕ.< p) (one : p ≡ 1) : Empty
+one-is-not-large = irreflexive 1 (subst (1 ℕ.< ◌) one large)
 
 divisor-of-next-is-larger
-  : (n p : ℕ) → Prime p → Divides p (suc (factorial n)) → Below n p
+  : (n p : ℕ) → Prime p → p ∣ suc (factorial n) → n ℕ.< p
 divisor-of-next-is-larger n zero prime q = absurd (not-below-zero (fst prime))
 divisor-of-next-is-larger n (suc p) prime q <= elim compare (suc p) n
   right above = above
   left within =
-    let r : Divides (suc p) (factorial n) = divides-factorial n p within in
+    let r : suc p ∣ factorial n = divides-factorial n p within in
     absurd
       (one-is-not-large (fst prime)
          (divides-both (suc p) (fst r) (fst q) (ap suc (snd r) ∙ snd q ⁻¹)))
 
 -- Euclid: beyond every number there is a prime
-primes-without-end (n : ℕ) : (p : ℕ) × (Below n p × Prime p)
+primes-without-end (n : ℕ) : (p : ℕ) × (n ℕ.< p × Prime p)
 primes-without-end =
   let next : ℕ = suc (factorial n) in
-  let found : (p : ℕ) × (Prime p × Divides p next) =
+  let found : (p : ℕ) × (Prime p × p ∣ next) =
     prime-divisor next next (0 , add-zero next)
       (within-suc (factorial-is-positive n)) in
   let prime : Prime (fst found) = fst (snd found) in

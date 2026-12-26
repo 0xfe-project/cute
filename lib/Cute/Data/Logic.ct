@@ -2,7 +2,7 @@ open import Cute.Path
 open import Cute.Data.Nat
 open import Cute.Data.Bool
 
-right ◌⊎◌ weaker than ◌×◌ ◌≡◌
+right ◌⊎◌ weaker than ◌×◌ ◌≡◌ ¬◌
 
 data ◌⊎◌ (A : Type ℓ) (B : Type ℓ') : Type (ℓ ⊔ ℓ') where
   left : (a : A) → A ⊎ B
@@ -18,21 +18,21 @@ So : Bool → Type 0
 So false = Empty
 So true = Unit
 
-or : Bool → Bool → Bool
-or false b = b
-or true _ = true
+◌∨◌ : Bool → Bool → Bool
+false ∨ b = b
+true ∨ _ = true
 
-so-and {a b : Bool} : So a → So b → So (and a b)
+so-and {a b : Bool} : So a → So b → So (a ∧ b)
 so-and p q <= elim a
   true = q
   false = absurd p
 
-and-left {a b : Bool} : So (and a b) → So a
+and-left {a b : Bool} : So (a ∧ b) → So a
 and-left p <= elim a
   true = star
   false = p
 
-and-right {a b : Bool} : So (and a b) → So b
+and-right {a b : Bool} : So (a ∧ b) → So b
 and-right p <= elim a
   true = p
   false = absurd p

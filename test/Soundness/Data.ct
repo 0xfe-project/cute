@@ -131,29 +131,28 @@ torus-surf = let t : Path (Path Torus _ _) _ _ = λ i j → square i j in star
 
 torus-hc : Unit
 torus-hc =
-  let t : Path (Path Torus _ _) _ _ =
-    λ i j → ((λ k → square k j) ∙ (λ k → square (~ k) j)) i in
+  let t : Path (Path Torus _ _) _ _ = λ i j → ((λ k → square k j) ∙ (λ k → square (~ k) j)) i in
   star
 
 S1-tr : Unit
 S1-tr =
   let t : PathP (λ j → helix ((loop ∙ loop) j)) _ _ =
-    λ j → transp (λ i → helix ((loop ∙ loop) (i ∧ j))) (~ j) (pos 2) in
+    λ j → transp (λ i → helix ((loop ∙ loop) (i ∧ j))) (~ j) 2 in
   star
 
 S1-tr-open (p : base ≡ base) : Unit
 S1-tr-open =
   let t : PathP (λ j → helix ((p ∙ loop) j)) _ _ =
-    λ j → transp (λ i → helix ((p ∙ loop) (i ∧ j))) (~ j) (pos 2) in
+    λ j → transp (λ i → helix ((p ∙ loop) (i ∧ j))) (~ j) 2 in
   star
 
-normal transp (λ i → List (sucPath i)) 0 (cons (pos 1) (cons (negsuc 0) nil))
+normal transp (λ i → List (sucPath i)) 0 (cons 1 (cons -1 nil))
 normal
   transp (λ i → List (List (sucPath i))) 0
-    (cons (cons (pos 1) nil) (cons (cons (negsuc 0) nil) nil))
+    (cons (cons 1 nil) (cons (cons -1 nil) nil))
 normal
   (transp (λ i → sucPath i → List (sucPath i)) 0 (λ x → cons x nil) : ℤ → List ℤ)
-    (pos 5)
+    5
 normal transp (λ i → (x : notPath i) × List (notPath i)) 0 (true , cons false nil)
 normal winding (loop ⁻¹ ∙ loop ⁻¹ ∙ loop ⁻¹)
 normal transp (λ i → (notPath ∙ notPath) i) 0 true

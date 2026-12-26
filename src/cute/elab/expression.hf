@@ -64,6 +64,9 @@ spineHead e = case e of
   Application _ f _ -> spineHead f
   _ -> e
 
+calling : Expression -> List Expression -> Expression
+calling = List.foldl (Application Explicit)
+
 binderOf : Icit -> String -> Binder
 binderOf i x = { name = x, icit = i }
 
@@ -444,8 +447,9 @@ mutual
     Digits n -> case ty of
       VData d _ _ -> do
         ctx <- context s
-        if isNumeric (Eval.familyNamed ctx d) then pure (Numeral d n)
-        else failAbout d (\y -> "no numerals in \(y)")
+        if d == "Cute.Data.Int.ℤ" then pure (integerTerm n)
+        else if n >= 0 && isNumeric (Eval.familyNamed ctx d) then pure (Numeral d n)
+        else failAbout d (\y -> "no \(n) in \(y)")
       _ -> wrong s "a numeral" ty
     Composition x Nothing sides u -> do
       a <- readIn s ty
@@ -630,6 +634,8 @@ mutual
       t <- check s e v
       pure (t, v)
     Digits _ -> fail "a numeral whose type is not known"
+    Meet a b -> infer s expected (calling (Name "◌∧◌") [a, b])
+    Join a b -> infer s expected (calling (Name "◌∨◌") [a, b])
     Universe written_ -> do
       l <- levelMeant written_
       pure (Univ l, VUniv (raised 1 l))

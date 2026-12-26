@@ -58,19 +58,19 @@ plus-assoc (negsuc m) (negsuc n) (pos k) =
 plus-assoc (negsuc m) (negsuc n) (negsuc k) =
   ap (λ x → negsuc (suc x)) (ap suc (add-assoc m n k) ∙ add-suc m (n ℕ.+ k) ⁻¹)
 
-plus-zero : (a : ℤ) → a + pos 0 ≡ a
+plus-zero : (a : ℤ) → a + 0 ≡ a
 plus-zero (pos n) = ap pos (add-zero n)
 plus-zero (negsuc n) = refl
 
-zero-plus : (a : ℤ) → pos 0 + a ≡ a
+zero-plus : (a : ℤ) → 0 + a ≡ a
 zero-plus (pos n) = refl
 zero-plus (negsuc n) = refl
 
-subNat-self : (n : ℕ) → subNat n n ≡ pos 0
+subNat-self : (n : ℕ) → subNat n n ≡ 0
 subNat-self zero = refl
 subNat-self (suc n) = subNat-self n
 
-neg-plus : (a : ℤ) → neg a + a ≡ pos 0
+neg-plus : (a : ℤ) → - a + a ≡ 0
 neg-plus (pos zero) = refl
 neg-plus (pos (suc n)) = subNat-self n
 neg-plus (negsuc n) = subNat-self n
@@ -84,14 +84,14 @@ plus-swap =
 
 plus-cancel (a b c : ℤ) (p : a + c ≡ b + c) : a ≡ b
 plus-cancel =
-  let undo : (x : ℤ) → x + c + neg c ≡ x =
+  let undo : (x : ℤ) → x + c + - c ≡ x =
     λ x →
-      plus-assoc x c (neg c)
-        ∙ ap (x + ◌) (plus-comm c (neg c) ∙ neg-plus c)
+      plus-assoc x c (- c)
+        ∙ ap (x + ◌) (plus-comm c (- c) ∙ neg-plus c)
         ∙ plus-zero x in
-  undo a ⁻¹ ∙ ap (◌ + neg c) p ∙ undo b
+  undo a ⁻¹ ∙ ap (◌ + - c) p ∙ undo b
 
-leNat-gap : (a b : ℕ) → So (leNat a b) → (k : ℕ) × a ℕ.+ k ≡ b
+leNat-gap : (a b : ℕ) → So (a ℕ.≤? b) → (k : ℕ) × a ℕ.+ k ≡ b
 leNat-gap zero b p = (b , refl)
 leNat-gap (suc a) zero p = absurd p
 leNat-gap (suc a) (suc b) p =

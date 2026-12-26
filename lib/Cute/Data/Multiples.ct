@@ -7,7 +7,7 @@ open import Cute.Data.IntegerLaws
 open ℕ
 
 many : ℕ → ℤ → ℤ
-many zero v = pos 0
+many zero v = 0
 many (suc n) v = v ℤ.+ many n v
 
 many-add : (p q : ℕ) (v : ℤ) → many p v ℤ.+ many q v ≡ many (p + q) v
@@ -19,9 +19,9 @@ many-plus zero a b = refl
 many-plus (suc n) a b =
   ap (a ℤ.+ b ℤ.+ ◌) (many-plus n a b) ∙ plus-swap a b (many n a) (many n b)
 
-many-nothing : (n : ℕ) → many n (pos 0) ≡ pos 0
+many-nothing : (n : ℕ) → many n 0 ≡ 0
 many-nothing zero = refl
-many-nothing (suc n) = zero-plus (many n (pos 0)) ∙ many-nothing n
+many-nothing (suc n) = zero-plus (many n 0) ∙ many-nothing n
 
 many-many : (n c : ℕ) (v : ℤ) → many n (many c v) ≡ many (n * c) v
 many-many zero c v = refl
@@ -43,9 +43,9 @@ times-pos : (n : ℕ) (x : ℤ) → pos n ℤ.* x ≡ many n x
 times-pos n (pos k) = many-pos n k ⁻¹
 times-pos n (negsuc k) = many-negsuc n k ⁻¹
 
-times-negsuc : (n : ℕ) (x : ℤ) → negsuc n ℤ.* x ≡ neg (many (suc n) x)
-times-negsuc n (pos k) = ap neg (many-pos (suc n) k ⁻¹)
-times-negsuc n (negsuc k) = ap neg (many-negsuc (suc n) k ⁻¹)
+times-negsuc : (n : ℕ) (x : ℤ) → negsuc n ℤ.* x ≡ ℤ.- many (suc n) x
+times-negsuc n (pos k) = ap ℤ.-◌ (many-pos (suc n) k ⁻¹)
+times-negsuc n (negsuc k) = ap ℤ.-◌ (many-negsuc (suc n) k ⁻¹)
 
 mul-zero : (n : ℕ) → n * 0 ≡ 0
 mul-zero zero = refl

@@ -14,8 +14,8 @@ named-names = (named-number , λ a → absurd a)
 abs : Verified standalone named-names
 abs =
   (function (declare x int32 ∷ nil) nil (declare r int32 ∷ nil) r always
-     (relation equal (current r) (number (pos 7)))
-     (assign r (literal int32 (pos 7)))
+     (relation equal (current r) (number 7))
+     (assign r (literal int32 7))
    , star
    , ((λ s i a → star) , λ s t i a b k → (star , star)) , λ s i a q → (star , star))
 
@@ -25,7 +25,7 @@ with-abs = link standalone named-names abs
 calls-abs : Verified with-abs named-names
 calls-abs =
   (function (declare x int32 ∷ nil) nil (declare r int32 ∷ nil) r always
-     (relation equal (current r) (number (pos 7)))
+     (relation equal (current r) (number 7))
      (call r 0 (variable x ∷ nil) nil)
    , star
    , ((λ s i a → star) , λ s t i a b k → (star , star))
@@ -40,34 +40,33 @@ calls-abs =
 
 small-every : Assertion Named-variable Empty
 small-every =
-  implication (every (number (pos 0)) (number (pos 10)) always)
-    (relation less (current x) (number (pos 5)))
+  implication (every (number 0) (number 10) always) (relation less (current x) (number 5))
 
 bounded-every : Verified standalone named-names
 bounded-every =
   (function (declare x int32 ∷ nil) nil (declare r int32 ∷ nil) r small-every
-     (relation less (current r) (number (pos 6)))
-     (assign r (binary adding int32 (variable x) (literal int32 (pos 1))))
+     (relation less (current r) (number 6))
+     (assign r (binary adding int32 (variable x) (literal int32 1)))
    , star
    , ((λ s i a → ((star , star , λ k p q → star) , λ _ → (star , star)))
       , λ s t i a b k → (star , star))
    , λ s i a q →
-       let small : fst s x < pos 5 = q (λ k l m → star) in
+       let small : fst s x < 5 = q (λ k l m → star) in
        ((star , star , star , linear small (fst (fst i))) , linear small))
 
 ensures-some : Verified standalone named-names
 ensures-some =
   (function (declare x int32 ∷ nil) nil (declare r int32 ∷ nil) r always
-     (some (number (pos 7)) (number (pos 8)) (relation equal (current r) (bound 0)))
-     (assign r (literal int32 (pos 7)))
+     (some (number 7) (number 8) (relation equal (current r) (bound 0)))
+     (assign r (literal int32 7))
    , star
    , ((λ s i a → star) , λ s t i a b k → (star , star , λ k l m → (star , star)))
-   , λ s i a q → (star , pos 7 , star , star , star))
+   , λ s i a q → (star , 7 , star , star , star))
 
 CUTE-larger-H : Verified standalone named-names
 CUTE-larger-H =
   (function (declare x int32 ∷ nil) nil (declare r int32 ∷ nil) r always
-     (relation equal (current r) (number (pos 7)))
-     (assign r (literal int32 (pos 7)))
+     (relation equal (current r) (number 7))
+     (assign r (literal int32 7))
    , star
    , ((λ s i a → star) , λ s t i a b k → (star , star)) , λ s i a q → (star , star))

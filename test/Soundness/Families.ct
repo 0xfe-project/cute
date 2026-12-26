@@ -43,13 +43,13 @@ set-hc =
           p j) in
   star
 
-u-hit {A B : Type 0} (e : Equiv A B) (t : Trunc A) (u : Trunc A) : Unit
+u-hit {A B : Type 0} (e : A ≃ B) (t : Trunc A) (u : Trunc A) : Unit
 u-hit =
   let x : Path (PathP (λ j → Trunc (ua e j)) _ _) _ _ =
     λ k j → transp (λ i → Trunc (ua e (i ∧ j))) (~ j) (squash t u k) in
   star
 
-glue-two {A B : Type 0} (e : Equiv A B) (P : A ≡ A) (a : A) : Unit
+glue-two {A B : Type 0} (e : A ≃ B) (P : A ≡ A) (a : A) : Unit
 glue-two =
   let x : Path (Path B _ _) _ _ =
     λ j k →
@@ -58,7 +58,7 @@ glue-two =
            (glue [ k = 0 ↦ a ] (fst e a))) in
   star
 
-glue-three {X : Type 0} (A B : X → Type 0) (e : (x : X) → Equiv (A x) (B x)) {x y : X}
+glue-three {X : Type 0} (A B : X → Type 0) (e : (x : X) → A x ≃ B x) {x y : X}
   (p : x ≡ y)
   (a : A x)
   (r : a ≡ a)

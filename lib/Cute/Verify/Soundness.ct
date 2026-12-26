@@ -166,13 +166,13 @@ written-choice <= elim b
 
 store-same {V A : Type 0} (names : Names V A) (a : A) (i n : ℤ) (s : State V A) (b : A)
   : fst (snd (stored names a i n s) b) ≡ fst (snd s b)
-    × (So (not (eqNat (snd names b) (snd names a))) → snd (stored names a i n s) b ≡ snd s b)
-store-same = written-choice (snd s b) i n (eqNat (snd names b) (snd names a))
+    × (So (not (snd names b ℕ.≟ snd names a)) → snd (stored names a i n s) b ≡ snd s b)
+store-same = written-choice (snd s b) i n (snd names b ℕ.≟ snd names a)
 
 refilled-same (chosen : Bool) (xs ys others : Array) (free : Bool)
   : fst others ≡ fst xs × (So free → others ≡ xs)
     → fst (refilled chosen xs ys others) ≡ fst xs
-      × (So (and (not chosen) free) → refilled chosen xs ys others ≡ xs)
+      × (So (not chosen ∧ free) → refilled chosen xs ys others ≡ xs)
 refilled-same same <= elim chosen
   true = (refl , λ no → absurd no)
   false = same
@@ -184,7 +184,7 @@ given-back-same {V A : Type 0} (names : Names V A) (b : A) (xs : Array)
 given-back-same nil yss = (refl , λ _ → refl)
 given-back-same (lent a ∷ ps) yss = given-back-same names b xs ps (rest-arrays yss)
 given-back-same (given a ∷ ps) yss =
-  refilled-same (eqNat (snd names b) (snd names a)) xs (head-array yss)
+  refilled-same (snd names b ℕ.≟ snd names a) xs (head-array yss)
     (given-back names b xs ps (rest-arrays yss))
     (spared names b ps)
     (given-back-same names b xs ps (rest-arrays yss))
@@ -305,8 +305,8 @@ numbered (declare x t ∷ ds) ns = number x ∷ numbered number ds ns
 
 told-apart {V A : Type 0} (names : Names V A) : Function V A → Bool
 told-apart (function inputs arrays locals output requires ensures body) =
-  and (distinct (numbered (fst names) inputs (numbered (fst names) locals nil)))
-    (distinct (numbered (snd names) arrays nil))
+  distinct (numbered (fst names) inputs (numbered (fst names) locals nil))
+  ∧ distinct (numbered (snd names) arrays nil)
 
 Linked : Library → Type 0
 Linked none = Unit

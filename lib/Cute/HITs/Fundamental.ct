@@ -32,7 +32,7 @@ turns-square (negsuc n) =
       turns (negsuc n) j
 
 encode (x : S1) (p : base ≡ x) : helix x
-encode = transp (λ i → helix (p i)) 0 (pos 0)
+encode = transp (λ i → helix (p i)) 0 0
 
 decode : (x : S1) → helix x → base ≡ x
 decode base n = turns n
@@ -50,8 +50,7 @@ decode-encode (x : S1) (p : base ≡ x) : decode x (encode x p) ≡ p
 decode-encode = J {S1} {base} (λ y q → decode y (encode y q) ≡ q) refl p
 
 winding-onward (p : LoopS1) : winding (p ∙ loop) ≡ sucInt (winding p)
-winding-onward =
-  subst-compPath helix p loop (pos 0) ∙ uaBeta sucEquiv (winding p)
+winding-onward = subst-compPath helix p loop 0 ∙ uaBeta sucEquiv (winding p)
 
 helix-back (n : ℤ) : subst helix (loop ⁻¹) n ≡ predInt n
 helix-back =
@@ -60,23 +59,21 @@ helix-back =
     ∙ subst-back helix loop (predInt n)
 
 winding-back (p : LoopS1) : winding (p ∙ loop ⁻¹) ≡ predInt (winding p)
-winding-back = subst-compPath helix p (loop ⁻¹) (pos 0) ∙ helix-back (winding p)
+winding-back = subst-compPath helix p (loop ⁻¹) 0 ∙ helix-back (winding p)
 
 winding-forward : (n : ℕ) → winding (forward n) ≡ pos n
 winding-forward zero = refl
-winding-forward (suc n) =
-  winding-onward (forward n) ∙ ap sucInt (winding-forward n)
+winding-forward (suc n) = winding-onward (forward n) ∙ ap sucInt (winding-forward n)
 
 winding-backward : (n : ℕ) → winding (backward n) ≡ negsuc n
 winding-backward zero = refl
-winding-backward (suc n) =
-  winding-back (backward n) ∙ ap predInt (winding-backward n)
+winding-backward (suc n) = winding-back (backward n) ∙ ap predInt (winding-backward n)
 
 winding-turns : (n : ℤ) → winding (turns n) ≡ n
 winding-turns (pos n) = winding-forward n
 winding-turns (negsuc n) = winding-backward n
 
-loops-are-integers : Equiv LoopS1 ℤ
+loops-are-integers : LoopS1 ≃ ℤ
 loops-are-integers = isoToEquiv winding turns winding-turns (decode-encode base)
 
 LoopS1-is-Int : LoopS1 ≡ ℤ

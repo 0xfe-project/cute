@@ -759,6 +759,8 @@ mutual
   unwound e args = case e of
     At _ u -> unwound u args
     Application Explicit g a -> unwound g (a :: args)
+    Meet a b -> (Name "◌∧◌", a :: b :: args)
+    Join a b -> (Name "◌∨◌", a :: b :: args)
     _ -> (e, args)
 
   unpacked : Int -> Pattern -> Expression -> Expression -> Result Expression

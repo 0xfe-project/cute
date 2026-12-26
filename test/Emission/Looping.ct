@@ -19,19 +19,18 @@ looping-program =
   function (declare depth uint64 ∷ nil) nil
     (declare turn uint64 ∷ declare result uint64 ∷ nil)
     result
-    (relation at-most (current depth) (number (pos 6)))
+    (relation at-most (current depth) (number 6))
     always
-    (branch (compare less uint64 (literal uint64 (pos 0)) (variable depth))
-       (sequence (assign turn (literal uint64 (pos 0)))
-          (while (compare less uint64 (variable turn) (literal uint64 (pos 2)))
-             (relation at-most (number (pos 0)) (current turn))
-             (arithmetic subtracting (number (pos 2)) (current turn))
+    (branch (compare less uint64 (literal uint64 0) (variable depth))
+       (sequence (assign turn (literal uint64 0))
+          (while (compare less uint64 (variable turn) (literal uint64 2))
+             (relation at-most (number 0) (current turn))
+             (arithmetic subtracting (number 2) (current turn))
              (sequence
                 (call result 0
-                   (binary subtracting uint64 (variable depth) (literal uint64 (pos 1)) ∷ nil)
+                   (binary subtracting uint64 (variable depth) (literal uint64 1) ∷ nil)
                    nil)
-                (assign turn
-                   (binary adding uint64 (variable turn) (literal uint64 (pos 1)))))))
+                (assign turn (binary adding uint64 (variable turn) (literal uint64 1))))))
        skip)
 
 looping : Recursive standalone looping-names
@@ -47,9 +46,8 @@ looping =
              (star
               , linear
               , λ t same now →
-                  let kept-depth : fst t depth ≡ fst s depth =
-                    fst same depth star in
-                  let smaller : Within uint64 (fst t depth - pos 1) =
+                  let kept-depth : fst t depth ≡ fst s depth = fst same depth star in
+                  let smaller : Within uint64 (fst t depth - 1) =
                     linear (fst typed) yes kept-depth in
                   ((star , star)
                    , (λ more →

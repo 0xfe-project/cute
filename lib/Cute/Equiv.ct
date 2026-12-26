@@ -6,16 +6,18 @@ fiber = (x : A) × f x ≡ y
 isEquiv {A : Type ℓ} {B : Type ℓ'} (f : A → B) : Type (ℓ ⊔ ℓ')
 isEquiv = (y : B) → isContr (fiber f y)
 
-Equiv (A : Type ℓ) (B : Type ℓ') : Type (ℓ ⊔ ℓ')
-Equiv = (f : A → B) × isEquiv f
+none ◌≃◌
 
-idEquiv (A : Type ℓ) : Equiv A A
+◌≃◌ (A : Type ℓ) (B : Type ℓ') : Type (ℓ ⊔ ℓ')
+◌≃◌ = (f : A → B) × isEquiv f
+
+idEquiv (A : Type ℓ) : A ≃ A
 idEquiv = ((◌) , λ y → ((y , refl) , λ z i → (snd z (~ i) , λ j → snd z (~ i ∨ j))))
 
-ua {A B : Type ℓ} (e : Equiv A B) : A ≡ B
+ua {A B : Type ℓ} (e : A ≃ B) : A ≡ B
 ua i = Glue B [ i = 0 ↦ A , e | i = 1 ↦ B , idEquiv B ]
 
-uaBeta {A B : Type ℓ} (e : Equiv A B) (a : A) : transport (ua e) a ≡ fst e a
+uaBeta {A B : Type ℓ} (e : A ≃ B) (a : A) : transport (ua e) a ≡ fst e a
 uaBeta i = unglue (transp (λ j → ua e (~ i ∧ j)) i a)
 
 isoFill {A : Type ℓ} {B : Type ℓ'} (f : A → B) (g : B → A) (t : (a : A) → g (f a) ≡ a) {y : B} (x : A)
@@ -62,7 +64,7 @@ isoToIsEquiv y =
 
 isoToEquiv {A : Type ℓ} {B : Type ℓ'} (f : A → B) (g : B → A) (s : (b : B) → f (g b) ≡ b)
   (t : (a : A) → g (f a) ≡ a)
-  : Equiv A B
+  : A ≃ B
 isoToEquiv = (f , isoToIsEquiv f g s t)
 
 isoToPath {A B : Type ℓ} (f : A → B) (g : B → A) (s : (b : B) → f (g b) ≡ b)

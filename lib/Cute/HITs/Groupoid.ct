@@ -110,14 +110,14 @@ isSet-retract x y p q i j =
     ─────────────────────────────────────────────────────
     g (h (f x) (f y) (λ n → f (p n)) (λ n → f (q n)) i j)
 
-isSet-Equiv {A : Type ℓ} {B : Type ℓ'} (h : isSet B) : isSet (Equiv A B)
+isSet-Equiv {A : Type ℓ} {B : Type ℓ'} (h : isSet B) : isSet (A ≃ B)
 isSet-Equiv = isSet-subtype (isSet-pi (λ _ → h)) isProp-isEquiv
 
 SetType : Type (ℓ + 1)
 SetType = (A : Type ℓ) × isSet A
 
 isSet-lines {A B : Type ℓ} (h : isSet B) : isSet (A ≡ B)
-isSet-lines = isSet-retract {A ≡ B} {Equiv A B} pathToEquiv ua ua-eta (isSet-Equiv h)
+isSet-lines = isSet-retract {A ≡ B} {A ≃ B} pathToEquiv ua ua-eta (isSet-Equiv h)
 
 isGroupoid-SetType : isGroupoid (SetType : Type (ℓ + 1))
 isGroupoid-SetType x y p q r s =
@@ -182,8 +182,7 @@ unwrap-rewrap {A : Type ℓ} {a b : A} : (s : SetTrunc (a ≡ b))
 unwrap-rewrap =
   set-prop {a ≡ b} {λ s → unwrap (point b) (rewrap (point b) s) ≡ s}
     (λ s → trunc (unwrap (point b) (rewrap (point b) s)) s)
-    (λ p →
-       J {A} {a} (λ c q → unwrap (point c) (ap point q) ≡ el q) (transportRefl (el refl)) p)
+    (λ p → J {A} {a} (λ c q → unwrap (point c) (ap point q) ≡ el q) (transportRefl (el refl)) p)
 
 paths-of-points {A : Type ℓ} (a b : A)
   : (point {A} a ≡ point b) ≡ SetTrunc (a ≡ b)

@@ -12,7 +12,7 @@ data IncrementArray : Type 0 where
   cells : IncrementArray
 
 largest-cell : Quantity IncrementVariable IncrementArray
-largest-cell = number (pos 9223372036854775807)
+largest-cell = number 9223372036854775807
 
 increment-program : Function IncrementVariable IncrementArray
 increment-program =
@@ -20,28 +20,27 @@ increment-program =
     (declare at uint64 ∷ nil)
     at
     (conjunction (relation equal (current count) (size cells))
-       (every (number (pos 0)) (size cells)
+       (every (number 0) (size cells)
           (relation less (current-element cells (bound 0)) largest-cell)))
-    (every (number (pos 0)) (size cells)
+    (every (number 0) (size cells)
        (relation equal (current-element cells (bound 0))
-          (arithmetic adding (element-before cells (bound 0)) (number (pos 1)))))
-    (sequence (assign at (literal uint64 (pos 0)))
+          (arithmetic adding (element-before cells (bound 0)) (number 1))))
+    (sequence (assign at (literal uint64 0))
        (while (compare less uint64 (variable at) (variable count))
-          (conjunction (relation at-most (number (pos 0)) (current at))
+          (conjunction (relation at-most (number 0) (current at))
              (conjunction (relation at-most (current at) (size cells))
                 (conjunction
-                   (every (number (pos 0)) (current at)
+                   (every (number 0) (current at)
                       (relation equal (current-element cells (bound 0))
-                         (arithmetic adding (element-before cells (bound 0)) (number (pos 1)))))
+                         (arithmetic adding (element-before cells (bound 0)) (number 1))))
                    (every (current at) (size cells)
                       (relation equal (current-element cells (bound 0))
                          (element-before cells (bound 0)))))))
           (arithmetic subtracting (size cells) (current at))
           (sequence
              (store int64 cells (variable at)
-                (binary adding int64 (element int64 cells (variable at))
-                   (literal int64 (pos 1))))
-             (assign at (binary adding uint64 (variable at) (literal uint64 (pos 1)))))))
+                (binary adding int64 (element int64 cells (variable at)) (literal int64 1)))
+             (assign at (binary adding uint64 (variable at) (literal uint64 1))))))
 
 increment-number : IncrementVariable → ℕ
 increment-number count = 0
@@ -51,15 +50,15 @@ increment-names : Names IncrementVariable IncrementArray
 increment-names = (increment-number , λ a → 0)
 
 Incremented (old now : Array) (end : ℤ) : Type 0
-Incremented = (k : ℤ) → pos 0 ≤ k → k < end → So (read now k ≟ read old k + pos 1)
+Incremented = (k : ℤ) → 0 ≤ k → k < end → So (read now k ≟ read old k + 1)
 
 Untouched (old now : Array) (from end : ℤ) : Type 0
 Untouched = (k : ℤ) → from ≤ k → k < end → So (read now k ≟ read old k)
 
 same-place : (k i : ℤ)
-             → pos 0 ≤ k
-             → pos 0 ≤ i
-             → So (eqNat (magnitude k) (magnitude i))
+             → 0 ≤ k
+             → 0 ≤ i
+             → So (magnitude k ℕ.≟ magnitude i)
              → k ≡ i
 same-place (pos k) (pos i) p q same = ap pos (eqNat-path k i same)
 same-place (pos k) (negsuc i) p q same = absurd q
@@ -70,18 +69,18 @@ chosen (P : ℤ → Type 0) (n x : ℤ)
 chosen true hit miss = hit star
 chosen false hit miss = miss star
 
-increments-one-more (old now : Array) (n i end : ℤ) (start : pos 0 ≤ i)
+increments-one-more (old now : Array) (n i end : ℤ) (start : 0 ≤ i)
   (inside-cells : i < end)
   (done : Incremented old now i)
   (rest : Untouched old now i end)
-  (here : n ≡ read now i + pos 1)
-  : Incremented old (written now i n) (i + pos 1)
-    × Untouched old (written now i n) (i + pos 1) end
+  (here : n ≡ read now i + 1)
+  : Incremented old (written now i n) (i + 1)
+    × Untouched old (written now i n) (i + 1) end
 increments-one-more =
   let old-here = rest i (le-refl i) inside-cells in
   ((λ k p q →
-      chosen (λ x → So (x ≟ read old k + pos 1)) n (read now k)
-        (eqNat (magnitude k) (magnitude i))
+      chosen (λ x → So (x ≟ read old k + 1)) n (read now k)
+        (magnitude k ℕ.≟ magnitude i)
         (λ same →
            let moved : read old k ≡ read old i = ap (read old) (same-place k i p start same) in
            linear)
@@ -91,13 +90,13 @@ increments-one-more =
              right late →
                let here-too : k ≡ i = linear in
                absurd
-                 (contradiction (eqNat (magnitude k) (magnitude i))
-                    (subst (λ z → So (eqNat (magnitude k) (magnitude z))) here-too
+                 (contradiction (magnitude k ℕ.≟ magnitude i)
+                    (subst (λ z → So (magnitude k ℕ.≟ magnitude z)) here-too
                        (eqNat-refl (magnitude k)))
                     apart)))
    , λ k p q →
        chosen (λ x → So (x ≟ read old k)) n (read now k)
-         (eqNat (magnitude k) (magnitude i))
+         (magnitude k ℕ.≟ magnitude i)
          (λ same → let together = same-place k i linear start same in absurd linear)
          (λ apart → rest k linear q))
 
@@ -138,7 +137,7 @@ increment =
                       , linear
                       , increments-one-more (snd s cells)
                           (snd t cells)
-                          (read (snd t cells) (fst t at) + pos 1)
+                          (read (snd t cells) (fst t at) + 1)
                           (fst t at)
                           (pos (fst (snd t cells)))
                           start within-cells done untouched refl)

@@ -47,17 +47,17 @@ differ-itself false = refl
 odd-double (n : ℕ) : odd (n + n) ≡ false
 odd-double = odd-plus n n ∙ differ-itself (odd n)
 
-and-not : (a b : Bool) → differ b (and a b) ≡ and (not a) b
+and-not : (a b : Bool) → differ b (a ∧ b) ≡ not a ∧ b
 and-not true b = differ-itself b
 and-not false true = refl
 and-not false false = refl
 
-odd-times : (m n : ℕ) → odd (m * n) ≡ and (odd m) (odd n)
+odd-times : (m n : ℕ) → odd (m * n) ≡ odd m ∧ odd n
 odd-times zero n = refl
 odd-times (suc m) n =
   odd-plus n (m * n) ∙ ap (differ (odd n)) (odd-times m n) ∙ and-not (odd m) (odd n)
 
-and-itself : (b : Bool) → and b b ≡ b
+and-itself : (b : Bool) → b ∧ b ≡ b
 and-itself true = refl
 and-itself false = refl
 

@@ -52,8 +52,7 @@ turned-is-times = uaBeta (times x , times-is-equivalence x) y
 turned-is-equivalence : (y : S1) → isEquiv (turned y)
 turned-is-equivalence =
   circle-prop {λ y → isEquiv (turned y)} (λ y → isProp-isEquiv (turned y))
-    (subst isEquiv (funExt (λ x → turned-is-times base x ∙ times-base x) ⁻¹)
-       (snd (idEquiv S1)))
+    (subst isEquiv (funExt (λ x → turned-is-times base x ∙ times-base x) ⁻¹) (snd (idEquiv S1)))
 
 -- (x , y) → (y , x · y) takes the pairs of circles to themselves
 shear : S1 × S1 → S1 × S1
@@ -72,7 +71,7 @@ unshear-shear : (s : S1 × S1) → unshear (shear s) ≡ s
 unshear-shear (x , y) = λ i →
   (fst (snd (turned-is-equivalence y (turned y x)) (x , refl) i) , y)
 
-shearing : Equiv (S1 × S1) (S1 × S1)
+shearing : (S1 × S1) ≃ (S1 × S1)
 shearing = isoToEquiv shear unshear shear-unshear unshear-shear
 
 glued-is-join : Glued Hopf ≡ Join S1 S1

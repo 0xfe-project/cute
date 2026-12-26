@@ -6,41 +6,41 @@ open import Cute.Data.If
 open ℤ
 
 middle (lo hi : ℤ) : ℤ
-middle = lo + quotient (hi - lo) (pos 2)
+middle = lo + (hi - lo) / 2
 
 -- where key is in xs from lo up to hi, or -1; n is at least how many steps are left
 search-between (xs : Array) (key : ℤ) : ℕ → ℤ → ℤ → ℤ
-search-between zero lo hi = negsuc 0
+search-between zero lo hi = -1
 search-between (suc n) lo hi =
   let mid = middle lo hi in
   if lo <? hi
-  then (if read xs mid <? key then search-between xs key n (mid + pos 1) hi
+  then (if read xs mid <? key then search-between xs key n (mid + 1) hi
         else if key <? read xs mid then search-between xs key n lo mid
         else mid)
-  else negsuc 0
+  else -1
 
 search (xs : Array) (key : ℤ) : ℤ
-search = search-between xs key (suc (fst xs)) (pos 0) (pos (fst xs))
+search = search-between xs key (suc (fst xs)) 0 (pos (fst xs))
 
 Size (xs : Array) : ℤ
 Size = pos (fst xs)
 
 Sorted (xs : Array) : Type 0
-Sorted = (i j : ℤ) → pos 0 ≤ i → i ≤ j → j < Size xs → read xs i ≤ read xs j
+Sorted = (i j : ℤ) → 0 ≤ i → i ≤ j → j < Size xs → read xs i ≤ read xs j
 
 -- i is a place of key in xs, or -1 when key is nowhere in xs
 Answer (xs : Array) (key i : ℤ) : Type 0
 Answer =
-  Inside xs i × So (read xs i ≟ key) ⊎
-    (i ≡ negsuc 0) × ((k : ℤ) → Inside xs k → So (not (read xs k ≟ key)))
+  Inside xs i × So (read xs i ≟ key)
+  ⊎ (i ≡ -1) × ((k : ℤ) → Inside xs k → So (not (read xs k ≟ key)))
 
 -- key can only be from lo up to hi
 Narrowed (xs : Array) (key lo hi : ℤ) : Type 0
 Narrowed =
-  pos 0 ≤ lo
+  0 ≤ lo
   × lo ≤ hi
   × hi ≤ Size xs
-  × ((k : ℤ) → pos 0 ≤ k → k < lo → read xs k < key)
+  × ((k : ℤ) → 0 ≤ k → k < lo → read xs k < key)
   × ((k : ℤ) → hi ≤ k → k < Size xs → key < read xs k)
 
 middle-between (lo hi : ℤ) (more : lo < hi) : lo ≤ middle lo hi × middle lo hi < hi
@@ -48,7 +48,7 @@ middle-between = linear more
 
 nowhere (xs : Array) (key lo hi : ℤ) (now : Narrowed xs key lo hi)
   (stop : So (not (lo <? hi)))
-  : Answer xs key (negsuc 0)
+  : Answer xs key -1
 nowhere =
   let (_ , _ , _ , left-of , right-of) = now in
   right
@@ -61,7 +61,7 @@ nowhere =
 go-right (xs : Array) (key lo hi m : ℤ) (sorted : Sorted xs) (now : Narrowed xs key lo hi)
   (between : lo ≤ m × m < hi)
   (below : read xs m < key)
-  : Narrowed xs key (m + pos 1) hi
+  : Narrowed xs key (m + 1) hi
 go-right =
   let (low , _ , high , _ , right-of) = now in
   (linear low between
@@ -92,13 +92,13 @@ search-between-answers zero lo hi now few =
   let (_ , ordered , _) = now in absurd (linear few ordered)
 search-between-answers (suc n) lo hi now few =
   let mid = middle lo hi in
-  let one-less : pos (suc n) ≡ pos 1 + pos n = refl in
+  let one-less : pos (suc n) ≡ 1 + pos n = refl in
   by-cases (Answer xs key) (lo <? hi)
     (λ more →
        let between = middle-between lo hi more in
        by-cases (Answer xs key) (read xs mid <? key)
          (λ below →
-            search-between-answers xs key sorted n (mid + pos 1) hi
+            search-between-answers xs key sorted n (mid + 1) hi
               (go-right xs key lo hi mid sorted now between below)
               (linear between few one-less))
          (λ not-below →
@@ -114,10 +114,10 @@ search-between-answers (suc n) lo hi now few =
 
 search-answers (xs : Array) (key : ℤ) (sorted : Sorted xs) : Answer xs key (search xs key)
 search-answers =
-  let one-more : pos (suc (fst xs)) ≡ pos 1 + pos (fst xs) = refl in
-  search-between-answers xs key sorted (suc (fst xs)) (pos 0) (Size xs)
+  let one-more : pos (suc (fst xs)) ≡ 1 + pos (fst xs) = refl in
+  search-between-answers xs key sorted (suc (fst xs)) 0 (Size xs)
     (linear , linear , linear , (λ k from to → absurd (linear from to)) , λ k from to → absurd (linear from to))
     (linear one-more)
 
-normal search (5 , λ k → pos (k ℕ.* 2)) (pos 6)
-normal search (5 , λ k → pos (k ℕ.* 2)) (pos 7)
+normal search (5 , λ k → pos (k ℕ.* 2)) 6
+normal search (5 , λ k → pos (k ℕ.* 2)) 7

@@ -13,13 +13,13 @@ nested-names = (nested-number , λ a → absurd a)
 nested : Verified standalone nested-names
 nested =
   (function (declare x int32 ∷ nil) nil (declare y int32 ∷ nil) y
-     (relation equal (number (pos 0)) (number (pos 1)))
+     (relation equal (number 0) (number 1))
      always
-     (branch (compare less int32 (variable x) (literal int32 (pos 3)))
-        (branch (compare less int32 (variable x) (literal int32 (pos 2)))
-           (branch (compare less int32 (variable x) (literal int32 (pos 1)))
-              (sequence (assign y (variable x)) (assign x (literal int32 (pos 1))))
-              (assign y (literal int32 (pos 2))))
+     (branch (compare less int32 (variable x) (literal int32 3))
+        (branch (compare less int32 (variable x) (literal int32 2))
+           (branch (compare less int32 (variable x) (literal int32 1))
+              (sequence (assign y (variable x)) (assign x (literal int32 1)))
+              (assign y (literal int32 2)))
            skip)
         skip)
    , star

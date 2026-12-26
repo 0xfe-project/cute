@@ -11,14 +11,14 @@ open ℤ
 chain (a b c : ℤ) (p : a ≤ b) (q : b < c) : a < c
 chain = linear p q
 
-shift (a b : ℤ) (p : a < b) : a + pos 1 ≤ b
+shift (a b : ℤ) (p : a < b) : a + 1 ≤ b
 shift = linear p
 
 doubled (a b : ℤ) (p : a + a ≤ b + b) : a ≤ b
 doubled = linear p
 
-weighted (a b c : ℤ) (p : a + (a + b) ≤ c) (q : pos 3 ≤ b) (r : c ≤ pos 9)
-  : a ≤ pos 3
+weighted (a b c : ℤ) (p : a + (a + b) ≤ c) (q : 3 ≤ b) (r : c ≤ 9)
+  : a ≤ 3
 weighted = linear p q r
 
 antisymmetric (a b : ℤ) (p : a ≤ b) (q : b ≤ a) : a ≡ b
@@ -27,11 +27,11 @@ antisymmetric = linear p q
 rearranged (a b c : ℤ) : a + b - c ≡ b + (a - c)
 rearranged = linear
 
-sizes (n : ℕ) (i : ℤ) (p : i < pos 0) : i < pos n
+sizes (n : ℕ) (i : ℤ) (p : i < 0) : i < pos n
 sizes = linear p
 
-bounds (i n : ℤ) (p : pos 0 ≤ i × i < n) (q : n ≤ pos 100)
-  : pos 0 ≤ i + pos 1 × i + pos 1 ≤ pos 100
+bounds (i n : ℤ) (p : 0 ≤ i × i < n) (q : n ≤ 100)
+  : 0 ≤ i + 1 × i + 1 ≤ 100
 bounds = linear p q
 
 nonsense (A : Type 0) (a : ℤ) (p : a < a) : A
@@ -40,78 +40,78 @@ nonsense = linear p
 negated (a b : ℤ) (p : So (not (a <? b))) : b ≤ a
 negated = linear p
 
-big (a : ℤ) (p : a ≤ pos 9223372036854775806)
-  : a + pos 1 ≤ pos 9223372036854775807
+big (a : ℤ) (p : a ≤ 9223372036854775806)
+  : a + 1 ≤ 9223372036854775807
 big = linear p
 
 refuse
   wrong (a b : ℤ) (p : a ≤ b) : a < b
   wrong = linear p
 
-nothing-below-zero (a : ℤ) : (b : ℕ) → a < pos b → pos 0 ≤ a → So (eqNat b b)
+nothing-below-zero (a : ℤ) : (b : ℕ) → a < pos b → 0 ≤ a → So (b ℕ.≟ b)
 nothing-below-zero zero below above = absurd (linear below above)
 nothing-below-zero (suc b) below above = eqNat-refl b
 
-doubling (a b : ℤ) (p : pos 2 * a ≤ pos 2 * b) : a ≤ b
+doubling (a b : ℤ) (p : 2 * a ≤ 2 * b) : a ≤ b
 doubling = linear p
 
-tripled (a : ℤ) : pos 3 * a ≡ a + (a + a)
+tripled (a : ℤ) : 3 * a ≡ a + (a + a)
 tripled = linear
 
-negative (a b : ℤ) (p : a ≤ b) : negsuc 1 * b ≤ negsuc 1 * a
+negative (a b : ℤ) (p : a ≤ b) : -2 * b ≤ -2 * a
 negative = linear p
 
 from-the-right (a b : ℤ) (p : a < b)
-  : a * pos 4 + pos 4 ≤ b * pos 4
+  : a * 4 + 4 ≤ b * 4
 from-the-right = linear p
 
 nested (a b : ℤ)
-  : pos 2 * (a * negsuc 2 - b) ≡ negsuc 5 * a - (b + b)
+  : 2 * (a * -3 - b) ≡ -6 * a - (b + b)
 nested = linear
 
-wide (a : ℤ) (p : a ≤ pos 1000000)
-  : pos 1000000 * a ≤ pos 1000000 * a + pos 5
+wide (a : ℤ) (p : a ≤ 1000000)
+  : 1000000 * a ≤ 1000000 * a + 5
 wide = linear p
 
-product (a b : ℤ) (p : a * b ≤ pos 3) : a * b < pos 4
+product (a b : ℤ) (p : a * b ≤ 3) : a * b < 4
 product = linear p
 
 refuse
-  swapped (a b : ℤ) (p : a * b ≤ pos 3) : b * a ≤ pos 3
+  swapped (a b : ℤ) (p : a * b ≤ 3) : b * a ≤ 3
   swapped = linear p
 
 refuse
-  reversed (a b : ℤ) (p : a ≤ b) : negsuc 1 * a ≤ negsuc 1 * b
+  reversed (a b : ℤ) (p : a ≤ b) : -2 * a ≤ -2 * b
   reversed = linear p
 
-parity (a b : ℤ) (p : a + a ≡ b + b + pos 1) : Empty
+parity (a b : ℤ) (p : a + a ≡ b + b + 1) : Empty
 parity = linear p
 
-rounding-down (a : ℤ) (p : pos 2 * a ≤ pos 7) : a ≤ pos 3
+rounding-down (a : ℤ) (p : 2 * a ≤ 7) : a ≤ 3
 rounding-down = linear p
 
 refuse
-  rounding-further (a : ℤ) (p : pos 2 * a ≤ pos 7) : a ≤ pos 2
+  rounding-further (a : ℤ) (p : 2 * a ≤ 7) : a ≤ 2
   rounding-further = linear p
 
-rounding-up (a : ℤ) (p : negsuc 6 < pos 3 * a) : negsuc 2 < a
+rounding-up (a : ℤ) (p : -7 < 3 * a) : -3 < a
 rounding-up = linear p
 
-between (a : ℤ) (p : pos 4 < pos 5 * a) (q : pos 5 * a < pos 10)
-  : a ≡ pos 1
+between (a : ℤ) (p : 4 < 5 * a) (q : 5 * a < 10)
+  : a ≡ 1
 between = linear p q
 
-thirds (a b c : ℤ) (p : pos 3 * a ≡ pos 6 * b + pos 9 * c)
-  : a ≡ pos 2 * b + pos 3 * c
+thirds (a b c : ℤ) (p : 3 * a ≡ 6 * b + 9 * c)
+  : a ≡ 2 * b + 3 * c
 thirds = linear p
 
-twice-rounded (a b : ℤ) (p : pos 2 * a ≤ pos 2 * b + pos 1)
-  (q : pos 3 * b ≤ pos 5)
-  : a ≤ pos 1
+twice-rounded (a b : ℤ) (p : 2 * a ≤ 2 * b + 1)
+  (q : 3 * b ≤ 5)
+  : a ≤ 1
 twice-rounded = linear p q
 
 refuse
-  even-or-odd (a b : ℤ) (p : a + a ≡ b + b + pos 2) : Empty
+  even-or-odd (a b : ℤ) (p : a + a ≡ b + b + 2) : Empty
   even-or-odd = linear p
 
 from-scope (a b c : ℤ) (p : a ≤ b) (q : b < c) : a < c
@@ -120,10 +120,10 @@ from-scope = linear
 from-both (a b c : ℤ) (p : a ≤ b) (q : b < c) : a < c
 from-both = linear q
 
-from-inside (a b : ℤ) (p : Type 0 × a ≤ b) : a ≤ b + pos 1
+from-inside (a b : ℤ) (p : Type 0 × a ≤ b) : a ≤ b + 1
 from-inside = linear
 
-from-a-binder (a b : ℤ) : a ≤ b → So (not (b ≟ pos 0)) → a ≤ b + pos 1
+from-a-binder (a b : ℤ) : a ≤ b → So (not (b ≟ 0)) → a ≤ b + 1
 from-a-binder = λ p q → linear
 
 refuse
@@ -136,48 +136,48 @@ counting = linear
 counted (m n : ℕ) (p : pos (suc m) ≤ pos n) : pos m < pos n
 counted = linear p
 
-doubles (m n : ℕ) : pos (2 ℕ.* m ℕ.+ n) ≡ pos n + pos m * pos 2
+doubles (m n : ℕ) : pos (2 ℕ.* m ℕ.+ n) ≡ pos n + pos m * 2
 doubles = linear
 
-halves (a : ℤ) (p : pos 0 ≤ a)
-  : pos 2 * quotient a (pos 2) ≤ a
-    × a ≤ pos 2 * quotient a (pos 2) + pos 1
+halves (a : ℤ) (p : 0 ≤ a)
+  : 2 * (a / 2) ≤ a
+    × a ≤ 2 * (a / 2) + 1
 halves = linear p
 
 middle (lo hi : ℤ) (p : lo < hi)
-  : lo ≤ lo + quotient (hi - lo) (pos 2)
-    × lo + quotient (hi - lo) (pos 2) < hi
+  : lo ≤ lo + (hi - lo) / 2
+    × lo + (hi - lo) / 2 < hi
 middle = linear p
 
-whole (a : ℤ) : a ≡ pos 7 * quotient a (pos 7) + remainder a (pos 7)
+whole (a : ℤ) : a ≡ 7 * (a / 7) + a % 7
 whole = linear
 
-small-remainder (a : ℤ) : remainder a (pos 10) < pos 10
+small-remainder (a : ℤ) : a % 10 < 10
 small-remainder = linear
 
-natural-remainder (a : ℤ) (p : pos 0 ≤ a) : pos 0 ≤ remainder a (pos 10)
+natural-remainder (a : ℤ) (p : 0 ≤ a) : 0 ≤ a % 10
 natural-remainder = linear
 
 refuse
-  signed-remainder (a : ℤ) : pos 0 ≤ remainder a (pos 10)
+  signed-remainder (a : ℤ) : 0 ≤ a % 10
   signed-remainder = linear
 
-below-zero (a : ℤ) (p : a ≤ pos 0) : quotient a (pos 3) ≤ pos 0
+below-zero (a : ℤ) (p : a ≤ 0) : a / 3 ≤ 0
 below-zero = linear
 
-exactly (a : ℤ) (p : a ≡ pos 17) : quotient a (pos 5) ≡ pos 3
+exactly (a : ℤ) (p : a ≡ 17) : a / 5 ≡ 3
 exactly = linear
 
-multiple (a b : ℤ) (p : a ≡ pos 4 * b) (q : pos 0 ≤ b) : quotient a (pos 4) ≡ b
+multiple (a b : ℤ) (p : a ≡ 4 * b) (q : 0 ≤ b) : a / 4 ≡ b
 multiple = linear
 
-within-another (a : ℤ) (p : pos 0 ≤ a)
-  : quotient (quotient a (pos 2)) (pos 2) ≤ quotient a (pos 2)
+within-another (a : ℤ) (p : 0 ≤ a)
+  : (a / 2) / 2 ≤ a / 2
 within-another = linear
 
-of-naturals (n : ℕ) : quotient (pos n) (pos 2) ≤ pos n
+of-naturals (n : ℕ) : pos n / 2 ≤ pos n
 of-naturals = linear
 
 refuse
-  by-a-variable (a b : ℤ) (p : pos 0 ≤ a) (q : pos 0 < b) : quotient a b ≤ a
+  by-a-variable (a b : ℤ) (p : 0 ≤ a) (q : 0 < b) : a / b ≤ a
   by-a-variable = linear
