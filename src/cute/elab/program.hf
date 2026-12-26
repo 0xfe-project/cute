@@ -453,13 +453,33 @@ importing i = do
     Only names -> names
     Except names -> names
 
+revealing : String -> State -> State
+revealing space s = { s | owners = List.foldl (\os (c, d) -> adding c [d] os) s.owners inside }
+  where
+  constructorsOf : String -> List (String, String)
+  constructorsOf global = case OrdMap.lookup global s.globals of
+    Just (Family d) -> List.map (\(c : Constructor) -> (c.name, global)) d.constructors
+    _ -> []
+  inside : List (String, String)
+  inside =
+    List.concatMap
+      (\(x, globals) ->
+         if String.startsWith (space ^ ".") x then List.concatMap constructorsOf globals else [])
+      (OrdMap.toList s.scope)
+
 entering : String -> State -> State
 entering name s =
   let space = qualified s.home name in
-  { s | home = space, frames = Opening space :: s.frames }
+  revealing space { s | home = space, frames = Opening space :: s.frames }
 
 leaving : State -> State -> State
-leaving before s = { s | home = before.home, frames = before.frames }
+leaving before s =
+  { s
+  | home = before.home
+  , frames = before.frames
+  , owners = before.owners
+  , offered = { s.offered | constructors = before.offered.constructors }
+  }
 
 unreadIn : Statement -> Maybe String
 unreadIn st = case st of
@@ -513,7 +533,7 @@ statement st = case st of
       e.names
   Open space -> do
     frame <- framed (Opening space)
-    modify (\s -> { s | frames = frame :: s.frames })
+    modify (\s -> revealing space { s | frames = frame :: s.frames })
   Namespace name ls -> do
     before <- look
     modify (entering name)

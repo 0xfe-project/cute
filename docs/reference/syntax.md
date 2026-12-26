@@ -71,7 +71,8 @@ name two open modules share is an error only where it is used. More in
 
 `namespace N where` puts definitions under `N`. `open N` reaches the end
 of the file, `open N in e` only `e`, and `<= open N` the clauses below
-it.
+it. The constructors of a `data` in `N` can be used under the same
+conditions.
 
 ## Clauses
 
