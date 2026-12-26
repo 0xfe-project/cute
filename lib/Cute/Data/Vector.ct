@@ -35,6 +35,16 @@ append {A : Type ℓ} {k : ℕ} (w : Vector A k) : (n : ℕ) → Vector A n → 
 append n (empty-at p) = subst (λ x → Vector A (x + k)) (p ⁻¹) w
 append n (cons-at m p a v) = cons-at (m + k) (ap (◌ + k) p) a (append w m v)
 
+-- `v` followed by nothing is `v`. The two have lengths `n + 0` and `n`, so
+-- their equality goes along `add-zero n`.
+append-empty {A : Type ℓ}
+  : (n : ℕ) (v : Vector A n) → PathP (λ i → Vector A (add-zero n i)) (append empty n v) v
+append-empty n (empty-at p) = λ i →
+  transp (λ j → Vector A (add-zero (p (~ i ∧ ~ j)) i)) i
+    (empty-at (λ k → add-zero (p (~ i ∨ k)) i))
+append-empty n (cons-at m p a v) = λ i →
+  cons-at (add-zero m i) (λ j → add-zero (p j) i) a (append-empty m v i)
+
 map-subst {A : Type ℓ} {B : Type ℓ'} (f : A → B) {n m : ℕ} (q : n ≡ m) (v : Vector A n)
   : map f m (subst (Vector A) q v) ≡ subst (Vector B) q (map f n v)
 map-subst i =

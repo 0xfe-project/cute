@@ -52,6 +52,22 @@ same-entries {A : Type ℓ} {m n : ℕ} (e : m ≡ n) (v : Vector A m) (w : Vect
 same-entries = PathP (λ i → Vector A (e i)) v w
 ```
 
+Such a path is used like any other: at each `i` it is a vector, of
+length `e i`. So one entry more in front of both keeps them equal, and
+the length goes along with it:
+
+```cute
+longer {A : Type ℓ} {m n : ℕ} (e : m ≡ n) (a : A) {v : Vector A m} {w : Vector A n}
+  (same : same-entries e v w)
+  : same-entries (ap suc e) (a ∷ v) (a ∷ w)
+longer i = a ∷ same i
+```
+
+With this step for each entry,
+[`append-empty`](../api/Cute/Data/Vector.md#append-empty) proves that a
+vector followed by nothing is itself, though one has length `n + 0` and
+the other `n`.
+
 `A` has to be given for every `i`, not only at the ends. A path between
 two types is such a line, and any one will do:
 
