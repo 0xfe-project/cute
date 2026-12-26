@@ -1,44 +1,43 @@
-open import Cute.Verify
-open import Cute.Verify.Agreement
 open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Data.Int
+open import Cute.Data.Bool
 open import Cute.Data.If
+open import Cute.Data.List
+open import Cute.Data.Sum
 open import Cute.Data.Order
+open import Cute.Data.Integer renaming (◌<◌ to ◌<ᶻ◌; ◌≤◌ to ◌≤ᶻ◌)
 open import Cute.Data.Linear
+open import Cute.Program
 
-open ℤ
+filled (V : Kind → Type 0) (xs : V (array int64)) (what n : Term V int64) : Claim V
+filled = every λ k → 0 ≤ k and k < n ⇒ xs ! k == what
 
-fill-from (what count : ℤ) : ℕ → ℤ → Array → ℤ × Array
-fill-from zero at cells = (at , cells)
-fill-from (suc n) at cells =
-  if at <? count
-  then fill-from what count n (at + 1) (written cells at what)
-  else (at , cells)
+all-filled (V : Kind → Type 0) (xs : V (array int64)) (what n : Term V int64) : Claim V
+all-filled = n == size xs and filled V xs what n
 
-program filling runs fill-from
-  what : int64
-  count : uint64
-  cells : int64 array
-  at : uint64 from 0
-  returns filled : uint64
-  requires count ≡ Size cells
-  ensures (k : ℤ) → 0 ≤ k → k < Size cells → read cells k ≡ what
-  invariant 0 ≤ at × at ≤ Size cells × ((k : ℤ) → 0 ≤ k → k < at → read cells k ≡ what)
-  decreases count - at
+filling (V : Kind → Type 0) (xs : V (array int64)) (what : Term V int64) : Method V int64
+filling =
+  requires always
+  ensures all-filled V xs what
+  do
+    var 0 as λ i →
+    while i < size xs
+      invariant 0 ≤ i and i ≤ size xs and filled V xs what i
+      decreases size xs - i
+    do
+      xs ! i ≔ what ⨟
+      i ≔ i + 1
+    done ⨟
+    return i
 
-open filling
-
-Filled (xs : Array) (n end : ℤ) : Type 0
-Filled = (k : ℤ) → 0 ≤ k → k < end → isTrue (read xs k ≟ n)
-
-either-is (b : Bool) (n x : ℤ) : (isTrue (not b) → isTrue (x ≟ n)) → isTrue (choose b n x ≟ n)
-either-is other <= elim b
-  true = eq-refl n
-  false = other star
+Filled (xs : Array) (n below : ℤ) : Type 0
+Filled = (k : ℤ) → 0 ≤ᶻ k → k <ᶻ below → isTrue (read xs k ≟ n)
 
 fills-one-more (xs : Array) (n i : ℤ) (below : Filled xs n i)
-  : Filled (written xs i n) n (i + 1)
+  : Filled (fst xs , put (snd xs) (magnitude i) n) n (i ℤ.+ 1)
 fills-one-more k p q =
-  either-is (magnitude k ℕ.≟ magnitude i) n (read xs k)
+  by-cases (λ m → isTrue (m ≟ n)) (magnitude k ℕ.≟ magnitude i) (λ _ → eq-refl n)
     (λ apart →
        match decide (k <? i) of
          left early → below k p early
@@ -49,43 +48,39 @@ fills-one-more k p q =
                 (subst (λ z → isTrue (magnitude k ℕ.≟ magnitude z)) here (eqNat-refl (magnitude k)))
                 apart))
 
-fill-meaningful : Meaningful filling.names filling.code
-fill-meaningful =
-  ((λ s typed arrays → (star , star))
-   , λ s t typed arrays before same → (star , star , λ k p q → ((star , linear p q) , star)))
+arguments : List Kind
+arguments = array int64 ∷ one int64 ∷ nil
 
-fill : Verified standalone filling.names
-fill =
-  (filling.code
-   , star
-   , fill-meaningful
-   , λ s typed arrays before →
-       (star
-        , (linear , linear , λ k p q → linear p q)
-        , λ t same (start , within , filled) →
-            let whole : pos (fst (snd t cells)) ≡ pos (fst (snd s cells)) =
-              ap pos (fst (snd same cells)) in
-            let counted : fst t count ≡ fst s count = fst same count star in
-            let short = fst arrays in
-            ((star , star)
-             , (λ more →
-                  let within-cells : fst t at < pos (fst (snd t cells)) =
-                    linear more whole counted before in
-                  (linear more
-                   , star
-                   , star
-                   , linear start within-cells
-                   , (star , star , star , linear start within-cells whole short)
-                   , (linear start
-                      , linear within-cells
-                      , fills-one-more (snd t cells) (fst t what) (fst t at) filled)
-                   , linear))
-             , λ stop →
-                 let done : fst t at ≡ pos (fst (snd t cells)) =
-                   linear stop whole counted before within in
-                 (star , λ k p q → filled k p (linear q done)))))
+fill-meaningful : Meaningful arguments (filling Here 0 (variable 1))
+fill-meaningful s given =
+  (star
+   , λ now n t kept →
+       ((star , star)
+        , λ whole k →
+            (((star , star) , λ low → (star , star))
+             , λ (low , high) → ((star , low , linear high whole) , star))))
 
-fill-agreed : Agreed (fst (link standalone filling.names fill))
-fill-agreed =
-  agreed-link standalone filling.names fill filling.compute agreed-none
-    (filling.agrees (fst agreed-none))
+fill-correct : Correct arguments (filling Here 0 (variable 1))
+fill-correct s (holding , _) now =
+  ((linear , linear)
+   , (linear , linear , λ k (low , high) → absurd (linear low high))
+   , λ t (numbers , arrays) (start , upto , filled) →
+       let whole : Size (snd t 0) ≡ Size (snd s 0) = ap pos (fst (arrays 0)) in
+       let long = snd (fst holding) in
+       ((star , linear long whole , linear long whole)
+        , (λ more →
+             (linear more
+              , (star , star , (start , more)
+                 , (star , (linear , linear) , linear start , linear more long whole)
+                 , (linear start
+                    , linear more
+                    , λ k (low , high) →
+                        fills-one-more (snd t 0) (fst t 1) (fst t 2) (λ j a b → filled j (a , b)) k low high)
+                 , linear)))
+        , λ stop → (star
+           , linear stop upto
+           , λ k (low , high) →
+               subst (λ n → isTrue (read (snd t 0) k ≟ n)) (numbers 1 star) (filled k (low , high)))))
+
+fill : Verified arguments int64
+fill = (filling , fill-meaningful , fill-correct)

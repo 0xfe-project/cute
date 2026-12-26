@@ -1,0 +1,204 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Data.Int
+open import Cute.Data.Bool
+open import Cute.Data.If
+open import Cute.Data.Sum
+open import Cute.Data.List
+open import Cute.Data.Order
+open import Cute.Data.Integer renaming (◌<◌ to ◌<ᶻ◌; ◌≤◌ to ◌≤ᶻ◌)
+open import Cute.Program.Language
+
+Array : Type 0
+Array = ℕ × (ℕ → ℤ)
+
+read (xs : Array) (i : ℤ) : ℤ
+read = snd xs (magnitude i)
+
+Size (xs : Array) : ℤ
+Size = pos (fst xs)
+
+Inside (xs : Array) (i : ℤ) : Type 0
+Inside = 0 ≤ᶻ i × i <ᶻ Size xs
+
+smallest : Scalar → ℤ
+smallest int32 = -2147483648
+smallest int64 = -9223372036854775808
+smallest uint32 = 0
+smallest uint64 = 0
+
+largest : Scalar → ℤ
+largest int32 = 2147483647
+largest int64 = 9223372036854775807
+largest uint32 = 4294967295
+largest uint64 = 18446744073709551615
+
+Fits (t : Scalar) (n : ℤ) : Type 0
+Fits = smallest t ≤ᶻ n × n ≤ᶻ largest t
+
+-- a length is an index, and each element fits
+Holding (t : Scalar) (xs : Array) : Type 0
+Holding = Fits int64 (Size xs) × ((i : ℤ) → Inside xs i → Fits t (read xs i))
+
+-- numbers and arrays are named by where they are kept
+Here : Kind → Type 0
+Here k = ℕ
+
+State : Type 0
+State = (ℕ → ℤ) × (ℕ → Array)
+
+value {t : Scalar} (s : State) : Term Here t → ℤ
+value (variable x) = fst s x
+value (# n) = n
+value (a + b) = value s a ℤ.+ value s b
+value (a - b) = value s a ℤ.- value s b
+value (a * b) = value s a ℤ.* value s b
+value (a / b) = value s a ℤ./ value s b
+value (a % b) = value s a ℤ.% value s b
+value (size◌ u xs) = Size (snd s xs)
+value (◌!◌ u xs i) = read (snd s xs) (value s i)
+
+test (s : State) : Test Here → Bool
+test (◌<◌ t a b) = value s a <? value s b
+test (◌≤◌ t a b) = value s a ≤? value s b
+test (◌==◌ t a b) = value s a ≟ value s b
+test (◌≠◌ t a b) = not (value s a ≟ value s b)
+test (p and q) = test s p ∧ test s q
+test (p or q) = test s p ∨ test s q
+
+Divides (n : ℤ) : Type 0
+Divides = isTrue (not (n ≟ 0))
+
+-- a term reads only what is there
+Readable {t : Scalar} (s : State) : Term Here t → Type 0
+Readable (variable x) = Unit
+Readable (# n) = Unit
+Readable (a + b) = Readable s a × Readable s b
+Readable (a - b) = Readable s a × Readable s b
+Readable (a * b) = Readable s a × Readable s b
+Readable (a / b) = Readable s a × Readable s b × Divides (value s b)
+Readable (a % b) = Readable s a × Readable s b × Divides (value s b)
+Readable (size◌ u xs) = Unit
+Readable (◌!◌ u xs i) = Readable s i × Inside (snd s xs) (value s i)
+
+-- and besides, each result fits its type
+Defined {t : Scalar} (s : State) : Term Here t → Type 0
+Defined (variable x) = Unit
+Defined (# n) = Fits t n
+Defined (a + b) = Defined s a × Defined s b × Fits t (value s a ℤ.+ value s b)
+Defined (a - b) = Defined s a × Defined s b × Fits t (value s a ℤ.- value s b)
+Defined (a * b) = Defined s a × Defined s b × Fits t (value s a ℤ.* value s b)
+Defined (a / b) =
+  Defined s a × Defined s b × Divides (value s b) × Fits t (value s a ℤ./ value s b)
+Defined (a % b) =
+  Defined s a × Defined s b × Divides (value s b) × Fits t (value s a ℤ.% value s b)
+Defined (size◌ u xs) = Fits t (Size (snd s xs))
+Defined (◌!◌ u xs i) = Defined s i × Inside (snd s xs) (value s i)
+
+Testable (s : State) : Test Here → Type 0
+Testable (◌<◌ t a b) = Defined s a × Defined s b
+Testable (◌≤◌ t a b) = Defined s a × Defined s b
+Testable (◌==◌ t a b) = Defined s a × Defined s b
+Testable (◌≠◌ t a b) = Defined s a × Defined s b
+Testable (p and q) = Testable s p × (isTrue (test s p) → Testable s q)
+Testable (p or q) = Testable s p × (isTrue (not (test s p)) → Testable s q)
+
+Holds (s : State) : Claim Here → Type 0
+Holds (◌<◌ t a b) = value s a <ᶻ value s b
+Holds (◌≤◌ t a b) = value s a ≤ᶻ value s b
+Holds (◌==◌ t a b) = isTrue (value s a ≟ value s b)
+Holds (◌≠◌ t a b) = isTrue (not (value s a ≟ value s b))
+Holds (p and q) = Holds s p × Holds s q
+Holds (p or q) = Holds s p ⊎ Holds s q
+Holds (p ⇒ q) = Holds s p → Holds s q
+Holds always = Unit
+Holds (every p) = (k : ℤ) → Holds s (p (# k))
+
+-- a claim that a checker of C can read
+Meant (s : State) : Claim Here → Type 0
+Meant (◌<◌ t a b) = Readable s a × Readable s b
+Meant (◌≤◌ t a b) = Readable s a × Readable s b
+Meant (◌==◌ t a b) = Readable s a × Readable s b
+Meant (◌≠◌ t a b) = Readable s a × Readable s b
+Meant (p and q) = Meant s p × (Holds s p → Meant s q)
+Meant (p or q) = Meant s p × Meant s q
+Meant (p ⇒ q) = Meant s p × (Holds s p → Meant s q)
+Meant always = Unit
+Meant (every p) = (k : ℤ) → Meant s (p (# k))
+
+fits (t : Scalar) (n : ℤ) : Bool
+fits = smallest t ≤? n ∧ n ≤? largest t
+
+inside (xs : Array) (i : ℤ) : Bool
+inside = 0 ≤? i ∧ i <? Size xs
+
+defined {t : Scalar} (s : State) : Term Here t → Bool
+defined (variable x) = true
+defined (# n) = fits t n
+defined (a + b) = defined s a ∧ defined s b ∧ fits t (value s a ℤ.+ value s b)
+defined (a - b) = defined s a ∧ defined s b ∧ fits t (value s a ℤ.- value s b)
+defined (a * b) = defined s a ∧ defined s b ∧ fits t (value s a ℤ.* value s b)
+defined (a / b) =
+  defined s a ∧ defined s b ∧ not (value s b ≟ 0) ∧ fits t (value s a ℤ./ value s b)
+defined (a % b) =
+  defined s a ∧ defined s b ∧ not (value s b ≟ 0) ∧ fits t (value s a ℤ.% value s b)
+defined (size◌ u xs) = fits t (Size (snd s xs))
+defined (◌!◌ u xs i) = defined s i ∧ inside (snd s xs) (value s i)
+
+testable (s : State) : Test Here → Bool
+testable (◌<◌ t a b) = defined s a ∧ defined s b
+testable (◌≤◌ t a b) = defined s a ∧ defined s b
+testable (◌==◌ t a b) = defined s a ∧ defined s b
+testable (◌≠◌ t a b) = defined s a ∧ defined s b
+testable (p and q) = testable s p ∧ (if test s p then testable s q else true)
+testable (p or q) = testable s p ∧ (if test s p then true else testable s q)
+
+put {A : Type 0} (f : ℕ → A) (x : ℕ) (a : A) (y : ℕ) : A
+put = if y ℕ.≟ x then a else f y
+
+keep (s : State) (x : ℕ) (n : ℤ) : State
+keep = (put (fst s) x n , snd s)
+
+store (s : State) (xs : ℕ) (i n : ℤ) : State
+store =
+  let (long , cells) = snd s xs in
+  (fst s , put (snd s) xs (long , put cells (magnitude i) n))
+
+data Outcome : Type 0 where
+  finished : (s : State) → Outcome
+  returned : (n : ℤ) (s : State) → Outcome
+  fault exhausted : Outcome
+
+continue : Outcome → (State → Outcome) → Outcome
+continue (finished s) k = k s
+continue (returned n s) k = returned n s
+continue fault k = fault
+continue exhausted k = exhausted
+
+checked (b : Bool) (o : Outcome) : Outcome
+checked = if b then o else fault
+
+assign {t : Scalar} (s : State) (n : ℤ) : Term Here t → Outcome
+assign (variable x) = finished (keep s x n)
+assign (◌!◌ u xs i) =
+  checked (defined s i ∧ inside (snd s xs) (value s i)) (finished (store s xs (value s i) n))
+assign _ = fault
+
+-- looks at the test at most as often as the first number says
+loop (ok go : State → Bool) (step : State → Outcome) : ℕ → State → Outcome
+loop zero s = exhausted
+loop (suc k) s =
+  checked (ok s) (if go s then continue (step s) (loop ok go step k) else finished s)
+
+-- names from n on are free
+run {r : Scalar} : Code Here r → ℕ → State → Outcome
+run skip n s = finished s
+run (c ⨟ d) n s = continue (run c n s) (run d n)
+run (return a) n s = checked (defined s a) (returned (value s a) s)
+run (◌≔◌ t x a) n s = checked (defined s a) (assign s (value s a) x)
+run (var◌as◌ t a c) n s =
+  checked (defined s a) (run (c (variable n)) (suc n) (keep s n (value s a)))
+run (if p then c else d end) n s =
+  checked (testable s p) (Cute.Data.If.if◌then◌else◌ (test s p) (run c n s) (run d n s))
+run (while◌invariant◌decreases◌do◌done p i u v c) n s =
+  loop (λ t → testable t p) (λ t → test t p) (run c n) (suc (suc (magnitude (value s v)))) s

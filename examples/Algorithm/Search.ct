@@ -1,4 +1,10 @@
-open import Cute.Verify
+open import Cute.Data.Nat
+open import Cute.Data.Int
+open import Cute.Data.Bool
+open import Cute.Data.Sum
+open import Cute.Data.List
+open import Cute.Data.Integer
+open import Cute.Program.Meaning using (Array; read; Inside; Size)
 open import Cute.Path
 open import Cute.Data.Division
 open import Cute.Data.If
@@ -21,9 +27,6 @@ search-between (suc n) lo hi =
 
 search (xs : Array) (key : ℤ) : ℤ
 search = search-between xs key (suc (fst xs)) 0 (pos (fst xs))
-
-Size (xs : Array) : ℤ
-Size = pos (fst xs)
 
 Sorted (xs : Array) : Type 0
 Sorted = (i j : ℤ) → 0 ≤ i → i ≤ j → j < Size xs → read xs i ≤ read xs j

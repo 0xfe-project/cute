@@ -1,0 +1,104 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Data.Int
+open import Cute.Data.Bool
+open import Cute.Data.List
+open import Cute.Data.Sum
+open import Cute.Data.Integer renaming (◌<◌ to ◌<ᶻ◌; ◌≤◌ to ◌≤ᶻ◌)
+open import Cute.Data.Linear
+open import Cute.Program
+import Algorithm.Search as Algorithm
+
+sorted (V : Kind → Type 0) (xs : V (array int64)) : Claim V
+sorted = every λ i → every λ j → 0 ≤ i and i ≤ j and j < size xs ⇒ xs ! i ≤ xs ! j
+
+answer (V : Kind → Type 0) (xs : V (array int64)) (key r : Term V int64) : Claim V
+answer =
+  (0 ≤ r and r < size xs and xs ! r == key)
+  or (r == -1 and (every λ k → 0 ≤ k and k < size xs ⇒ xs ! k ≠ key))
+
+searching (V : Kind → Type 0) (xs : V (array int64)) (key : Term V int64) : Method V int64
+searching =
+  requires sorted V xs
+  ensures answer V xs key
+  do
+    var 0 as λ lo →
+    var size xs as λ hi →
+    while lo < hi
+      invariant 0 ≤ lo and lo ≤ hi and hi ≤ size xs
+        and (every λ k → 0 ≤ k and k < lo ⇒ xs ! k < key)
+        and (every λ k → hi ≤ k and k < size xs ⇒ key < xs ! k)
+      decreases hi - lo
+    do
+      var lo + (hi - lo) / 2 as λ mid →
+      if xs ! mid < key then lo ≔ mid + 1
+      else if key < xs ! mid then hi ≔ mid
+      else return mid end end
+    done ⨟
+    return -1
+
+sorted-means (s : State) (now : Holds s (sorted Here 0)) : Algorithm.Sorted (snd s 0)
+sorted-means = λ i j from up-to below → now i j (from , up-to , below)
+
+said (s : State) (r : ℤ)
+  : Algorithm.Answer (snd s 0) (fst s 1) r → Holds s (answer Here 0 (variable 1) (# r))
+said (left ((low , high) , found)) = left (low , high , found)
+said (right (none-there , nowhere-in)) = right (linear none-there , nowhere-in)
+
+search-meaningful : Meaningful (array int64 ∷ one int64 ∷ nil) (searching Here 0 (variable 1))
+search-meaningful s given =
+  ((λ i j →
+      (((star , star) , λ low → ((star , star) , λ ordered → (star , star)))
+       , λ (low , ordered , high) → ((star , linear low ordered high) , star , linear low ordered , high)))
+   , λ now n t kept →
+       (((star , star) , λ low → ((star , star) , λ high → ((star , low , high) , star)))
+        , (star , star)
+        , λ _ k → (((star , star) , λ low → (star , star)) , λ (low , high) → ((star , low , high) , star))))
+
+search-correct : Correct (array int64 ∷ one int64 ∷ nil) (searching Here 0 (variable 1))
+search-correct s (holding , key-fits , _) now =
+  let (_ , long) = fst holding in
+  ((linear , linear)
+   , fst holding
+   , (linear
+      , linear
+      , linear
+      , (λ k (low , high) → absurd (linear low high))
+      , λ k (low , high) → absurd (linear low high))
+   , λ t (numbers , arrays) (low , ordered , high , left-of , right-of) →
+       let same = snd (arrays 0) star in
+       let same-key = numbers 1 star in
+       let long : Size (snd t 0) ≤ᶻ largest int64 =
+         subst (λ xs → Size xs ≤ᶻ largest int64) (same ⁻¹) long in
+       let sorted-now = subst Algorithm.Sorted (same ⁻¹) (sorted-means s now) in
+       let narrowed : Algorithm.Narrowed (snd t 0) (fst t 1) (fst t 2) (fst t 3) =
+         (low , ordered , high , (λ k a b → left-of k (a , b)) , λ k a b → right-of k (a , b)) in
+       let answered =
+         λ (r : ℤ) (a : Algorithm.Answer (snd t 0) (fst t 1) r) →
+           said (Left s t) r (subst (λ k → Algorithm.Answer (snd t 0) k r) same-key a) in
+       ((star , star)
+        , (λ more →
+             let mid = Algorithm.middle (fst t 2) (fst t 3) in
+             let m = Algorithm.middle-between (fst t 2) (fst t 3) more in
+             (linear more
+              , (star , ((star , star , linear low ordered high long) , (linear , linear) , star , linear low more high long) , linear low m high long)
+              , ((star , linear low m high) , star)
+              , (λ below →
+                    let (low' , ordered' , high' , left' , right') =
+                      Algorithm.go-right (snd t 0) (fst t 1) (fst t 2) (fst t 3) mid sorted-now narrowed m below in
+                    ((star , (linear , linear) , linear low m high long)
+                     , (low' , ordered' , high' , (λ k (a , b) → left' k a b) , λ k (a , b) → right' k a b)
+                     , linear m))
+              , λ not-below →
+                  ((star , star , linear low m high)
+                   , (λ above →
+                         let (low' , ordered' , high' , left' , right') =
+                           Algorithm.go-left (snd t 0) (fst t 1) (fst t 2) (fst t 3) mid sorted-now narrowed m above in
+                         (star
+                          , (low' , ordered' , high' , (λ k (a , b) → left' k a b) , λ k (a , b) → right' k a b)
+                          , linear m))
+                   , λ not-above → (star , answered mid (left (linear low m high , linear not-below not-above))))))
+        , λ stop → ((linear , linear) , answered -1 (Algorithm.nowhere (snd t 0) (fst t 1) (fst t 2) (fst t 3) narrowed stop))))
+
+search : Verified (array int64 ∷ one int64 ∷ nil) int64
+search = (searching , search-meaningful , search-correct)
