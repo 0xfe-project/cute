@@ -53,7 +53,7 @@ export default defineConfig({
       title: 'cute',
       social: [{ icon: 'github', label: 'GitHub', href: repository }],
       customCss: ['@fontsource/juliamono/400.css', 'katex/dist/katex.min.css', 'node-tikzjax/css/fonts.css', './src/theme.css', './src/cute-code.css'],
-      head: ['cute-code', 'sidebar', 'kinds'].map((name) => ({ tag: 'script', content: local(`./src/${name}.js`) })),
+      head: ['cute-code', 'boxes', 'sidebar', 'kinds'].map((name) => ({ tag: 'script', content: local(`./src/${name}.js`) })),
       sidebar: [
         { label: 'Tutorial', items: ['tutorial/first-proof', 'tutorial/paths', 'tutorial/holes', 'tutorial/contracts'] },
         {

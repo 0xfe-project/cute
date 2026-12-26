@@ -27,7 +27,7 @@ type Block =
   , margin : Int
   , text : String
   , own : List String
-  , walls : OrdMap.OrdMap (Int, Int) Int
+  , walls : OrdMap.OrdMap (Int, Int) (String, Int)
   }
 
 type Reader =
@@ -641,25 +641,62 @@ rendered r block known from to =
   let (opens, closes) = marked pieces in
   "<pre class=\"cute-code\"\(contexts)>\(String.join "" (go opens closes gaps places from (-1) pieces []))</pre>"
   where
-  wallAt : Piece -> Maybe Int
+  wallAt : Piece -> Maybe (String, Int)
   wallAt p =
     let row = block.row + String.occurrences "\n" (String.slice 0 p.at block.text) in
     OrdMap.lookup (row, block.margin + columnAt block.text p.at) block.walls
-  coveredBy : List Piece -> List (Int, Int, Int)
-  coveredBy [] = []
-  coveredBy (p :: ps) = case wallAt p of
-    Nothing -> coveredBy ps
-    Just n ->
-      let (condition, rest) = List.span (\q -> q.word /= "↦") (p :: ps) in
-      (n, p.at, maybe p.at (\(q : Piece) -> q.at + String.length q.word) (List.last condition))
-      :: coveredBy rest
+  columnOf : Piece -> Int
+  columnOf p = columnAt block.text p.at
+  endOf : Piece -> Int
+  endOf p = p.at + String.length p.word
+  isDrawn : Piece -> Bool
+  isDrawn p = String.startsWith "─" p.word
+  floorFrom : Int -> Int -> Int -> List Piece -> Int
+  floorFrom _ _ end [] = end
+  floorFrom depth margin end (p :: ps) =
+    if depth == 0
+       && (p.word == "in" || isClosing p.word || isDrawn p || (p.opens && columnOf p < margin))
+    then end
+    else let next : Int =
+           if isOpening p.word then depth + 1 else if isClosing p.word then depth - 1 else depth
+         in
+         floorFrom next margin (endOf p) ps
+  covered : List Piece -> List (String, Int, Int)
+  covered [] = []
+  covered (p :: ps) = case wallAt p of
+    Nothing -> covered ps
+    Just (box, n) ->
+      let (condition, _) = List.span (\q -> q.word /= "↦") (p :: ps) in
+      let (rest, after) =
+        List.span (\q -> not (isDrawn q) && maybe True (\_ -> False) (wallAt q)) ps
+      in
+      let chip : String =
+        "<span class=\"ct-wall ct-wall-\(n % 6)\" data-for=\"\(box)\" data-wall=\"\(n)\"><span class=\"ct-chip\">"
+      in
+      let wall = (chip, p.at, maybe (endOf p) endOf (List.last rest)) in
+      let short = ("</span>", maybe (endOf p) endOf (List.last condition), -1) in
+      let floor : List (String, Int, Int) = case after of
+        rule :: f :: more ->
+          if isDrawn rule && maybe True (\_ -> False) (wallAt f)
+          then [ ( "<span class=\"ct-wall ct-wall-floor\" data-for=\"\(box)\" data-wall=\"floor\">"
+                 , f.at
+                 , floorFrom 0 (columnOf f) (endOf f) (f :: more)
+                 )
+               ]
+          else []
+        _ -> []
+      in
+      wall :: short :: floor ++ covered after
   marked : List Piece -> (OrdMap.OrdMap Int String, OrdMap.OrdMap Int String)
   marked pieces =
     if OrdMap.null block.walls then (OrdMap.empty, OrdMap.empty)
-    else let found = coveredBy pieces in
-         ( OrdMap.fromList
-           (List.map (\(n, from, _) -> (from, "<span class=\"ct-wall ct-wall-\(n)\">")) found)
-         , OrdMap.fromList (List.map (\(_, _, to) -> (to, "</span>")) found)
+    else let found = covered pieces in
+         let ends = List.keepIf (\(_, _, to) -> to >= 0) found in
+         let chips = List.keepIf (\(_, _, to) -> to < 0) found in
+         ( OrdMap.fromList (List.map (\(tag, from, _) -> (from, tag)) ends)
+         , OrdMap.fromList
+           (List.map (\(_, _, to) -> (to, "</span>")) ends
+            ++ List.map (\(tag, at, _) -> (at, tag)) chips)
          )
   meant : Piece -> String -> String -> Meaning -> String
   meant p scope kind m =
@@ -825,11 +862,11 @@ pageOf r =
       , walls =
           OrdMap.fromList
             (List.concatMap
-               (\(d : Elab.Drawing) ->
+               (\(k, d) ->
                   List.map
-                    (\(n, w) -> ((w.place.row, w.place.column), n % 6))
-                    (List.indexed d.walls))
-               within)
+                    (\(n, w) -> ((w.place.row, w.place.column), ("box-\(e.row)-\(k)", n)))
+                    (List.indexed (d : Elab.Drawing).walls))
+               (List.indexed within))
       }
     in
     let known = knownIn r block in

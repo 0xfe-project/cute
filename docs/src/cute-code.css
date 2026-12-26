@@ -367,6 +367,20 @@
   margin: 0;
 }
 
+.cute-afloat {
+  position: fixed;
+  right: 1.5rem;
+  bottom: 1.5rem;
+  z-index: 20;
+  margin: 0;
+  padding: 0.75rem;
+  background: var(--ct-bg);
+  border: 1px solid var(--ct-border);
+  border-radius: 0.5rem;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 18%);
+  pointer-events: none;
+}
+
 .cute-box svg {
   display: block;
   max-width: 100%;
@@ -410,11 +424,59 @@
 }
 
 .cute-box .cute-sheet {
+  fill: transparent;
+  pointer-events: all;
+}
+
+.cute-box path.cute-near {
+  stroke: transparent;
+  stroke-width: 14;
+  pointer-events: stroke;
+}
+
+.cute-box text {
+  pointer-events: none;
+}
+
+.cute-solid .cute-line > path:not(.cute-near) {
+  stroke: var(--ct-cmt);
+  stroke-width: 1;
+}
+
+.cute-solid .cute-label {
+  visibility: hidden;
+}
+
+.cute-box .cute-line,
+.cute-box .cute-corner {
+  transition: opacity 0.12s;
+}
+
+.cute-box.cute-lit .cute-line:not(.cute-on) {
+  opacity: 0.22;
+}
+
+.cute-box .cute-line.cute-on > path:not(.cute-near) {
+  stroke: var(--wall);
+  stroke-width: 2;
+}
+
+.cute-box .cute-line.cute-on .cute-label {
+  visibility: visible;
+  font-size: 13px;
+  font-weight: 600;
   fill: var(--wall);
-  fill-opacity: 0.14;
+}
+
+.cute-box .cute-sheet.cute-on {
+  fill: var(--wall);
+  fill-opacity: 0.2;
 }
 
 .cute-box figcaption {
+  width: 0;
+  min-width: 100%;
+  min-height: 3.2em;
   margin-top: 0.25rem;
   font-family: var(--sl-font-mono);
   font-size: var(--sl-text-xs);
@@ -423,10 +485,23 @@
 }
 
 .ct-wall {
-  padding: 0.1em 0.3em;
-  margin: 0 -0.3em;
-  background: color-mix(in srgb, var(--wall) 24%, transparent);
   border-radius: 0.25rem;
+  transition: background 0.12s;
+}
+
+.ct-chip {
+  border-bottom: 2px solid var(--wall);
+}
+
+.ct-wall.cute-on {
+  background: color-mix(in srgb, var(--wall) 24%, transparent);
+  box-shadow: 0 0 0 0.2rem
+    color-mix(in srgb, var(--wall) 24%, transparent);
+}
+
+.ct-wall-floor,
+.ct-wall-lid {
+  --wall: var(--ct-kw);
 }
 
 .ct-wall-0 {
