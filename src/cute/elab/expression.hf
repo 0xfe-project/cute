@@ -3,6 +3,7 @@ module cute.elab.expression
   , inferred
   , typeOf
   , levelMeant
+  , lettersType
   , sidesUnder
   , definedBy
   , dimensionOf
@@ -273,6 +274,20 @@ listTerm a ts =
     (\t rest -> Con "Cute.Data.List.List" [fixed 0] "◌∷◌" [a] [t, rest] [])
     (Con "Cute.Data.List.List" [fixed 0] "nil" [a] [] [])
     ts
+
+natural : Term
+natural = Data "Cute.Data.Nat.ℕ" [] []
+
+lettersTerm : String -> Term
+lettersTerm w =
+  listTerm
+    natural
+    (List.generate
+       (String.length w)
+       (\i -> Numeral "Cute.Data.Nat.ℕ" (String.byteAt i w)))
+
+lettersType : Value
+lettersType = VData "Cute.Data.List.List" [fixed 0] [VData "Cute.Data.Nat.ℕ" [] []]
 
 shapeTerm : Combination -> Term
 shapeTerm s = case s of
@@ -633,6 +648,7 @@ mutual
       t <- check s e v
       pure (t, v)
     Digits _ -> fail "a numeral whose type is not known"
+    Letters w -> pure (lettersTerm w, lettersType)
     Meet a b -> infer s expected (calling (Name "◌∧◌") [a, b])
     Join a b -> infer s expected (calling (Name "◌∨◌") [a, b])
     Universe written_ -> do

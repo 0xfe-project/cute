@@ -1,0 +1,39 @@
+open import Cute.Data.Nat
+open import Cute.Data.Int
+open import Cute.Data.List
+open import Cute.Data.Integer
+
+-- the bytes of a text
+Text : Type 0
+Text = List ℕ
+
+right ◌++◌ stronger than ◌∷◌
+
+◌++◌ {A : Type ℓ} : List A → List A → List A
+nil ++ ys = ys
+(x ∷ xs) ++ ys = x ∷ xs ++ ys
+
+joined (between : Text) : List Text → Text
+joined nil = nil
+joined (t ∷ ts) = match ts of
+  nil → t
+  _ ∷ _ → t ++ between ++ joined between ts
+
+spaces : ℕ → Text
+spaces zero = nil
+spaces (suc n) = " " ++ spaces n
+
+digits : ℕ → ℕ → Text → Text
+digits zero n done = done
+digits (suc more) n done =
+  let these = (48 ℕ.+ n ℕ.% 10) ∷ done in
+  match (n ℕ./ 10) of
+    zero → these
+    suc rest → digits more (suc rest) these
+
+decimal (n : ℕ) : Text
+decimal = digits (suc n) n nil
+
+signed : ℤ → Text
+signed (pos n) = decimal n
+signed (negsuc n) = "-" ++ decimal (suc n)

@@ -60,7 +60,7 @@ mutual
   expression : Sexp -> Result Expression
   expression s = case s of
     Atom r w -> pure (At (on r) (wordOf w))
-    Text _ _ -> bad s "a string is no expression"
+    Text _ w -> pure (Letters w)
     Nested r Round xs -> do
       e <- form s xs
       pure (At (on r) e)

@@ -123,6 +123,13 @@ drawnIn paths = do
             Left _ -> failed "\(path) cannot be written"
             Right _ -> print "drew \(path)"
 
+textsOf : Report -> Source -> List Written
+textsOf report s =
+  List.reverse
+    (List.map
+       (\(path, text) -> { path = beside s.path path, contents = text })
+       (stateOf report s.path).files)
+
 checked : {e : HFunctor}
         -> {{disk : filesystem <: e}}
         -> {{io : stdio <: e}}
@@ -142,11 +149,12 @@ checked paths = do
       Right files -> do
         for line in List.concatMap (trusted sources report) asked do
           print line
-        result <- handle (attempted FileError e) (written files)
+        let everything = files ++ List.concatMap (textsOf report) asked
+        result <- handle (attempted FileError e) (written everything)
         case result of
           Left _ -> failed "the outputs cannot be written"
           Right _ -> do
-            for f in files do
+            for f in everything do
               print "wrote \(f.path)"
             print "\(List.length sources) files hold")
 

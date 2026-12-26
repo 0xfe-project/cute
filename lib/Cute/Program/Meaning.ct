@@ -81,7 +81,7 @@ Readable (a % b) = Readable s a × Readable s b × Divides (value s b)
 Readable (size◌ u xs) = Unit
 Readable (◌!◌ u xs i) = Readable s i × Inside (snd s xs) (value s i)
 
--- and besides, each result fits its type
+-- and besides, each result fits its type; C has a remainder only where the quotient fits
 Defined {t : Scalar} (s : State) : Term Here t → Type 0
 Defined (variable x) = Unit
 Defined (# n) = Fits t n
@@ -91,7 +91,7 @@ Defined (a * b) = Defined s a × Defined s b × Fits t (value s a ℤ.* value s 
 Defined (a / b) =
   Defined s a × Defined s b × Divides (value s b) × Fits t (value s a ℤ./ value s b)
 Defined (a % b) =
-  Defined s a × Defined s b × Divides (value s b) × Fits t (value s a ℤ.% value s b)
+  Defined s a × Defined s b × Divides (value s b) × Fits t (value s a ℤ./ value s b)
 Defined (size◌ u xs) = Fits t (Size (snd s xs))
 Defined (◌!◌ u xs i) = Defined s i × Inside (snd s xs) (value s i)
 
@@ -141,7 +141,7 @@ defined (a * b) = defined s a ∧ defined s b ∧ fits t (value s a ℤ.* value 
 defined (a / b) =
   defined s a ∧ defined s b ∧ not (value s b ≟ 0) ∧ fits t (value s a ℤ./ value s b)
 defined (a % b) =
-  defined s a ∧ defined s b ∧ not (value s b ≟ 0) ∧ fits t (value s a ℤ.% value s b)
+  defined s a ∧ defined s b ∧ not (value s b ≟ 0) ∧ fits t (value s a ℤ./ value s b)
 defined (size◌ u xs) = fits t (Size (snd s xs))
 defined (◌!◌ u xs i) = defined s i ∧ inside (snd s xs) (value s i)
 

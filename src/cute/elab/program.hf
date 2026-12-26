@@ -28,6 +28,7 @@ import cute.syntax.namespace
 import cute.syntax.presyntax
 import std.ordmap as OrdMap
 import string as String
+import uint8 as UInt8
 
 type Outcome =
   { state : State
@@ -58,6 +59,7 @@ start =
   , current = Nothing
   , place = { row = 0, column = 0 }
   , reports = []
+  , files = []
   , holes = []
   , failures = []
   , owners = (OrdMap.empty : OrdMap.OrdMap String (List String))
@@ -506,6 +508,29 @@ asNotes why = case why.open_ of
     Right (n, _) -> n
     Left _ -> { place = h.place, message = "?\(h.name)" }
 
+normalised : (Scope -> Elab (Term, Value)) -> Elab Term
+normalised elaborate = do
+  modify (\t -> { t | universes = [] })
+  s <- look
+  (t, _) <- elaborate (top (elaborating s))
+  u <- solved t
+  forgetting
+  let ctx = plain s
+  lifted
+      (quote
+         { base = 0, indexOf = \_ -> Nothing, forbidden = -1, eager = True }
+         ctx
+         (Eval.eval ctx empty u))
+
+lettersIn : Term -> Maybe String
+lettersIn t = go [] t
+  where
+  go : List String -> Term -> Maybe String
+  go done u = case u of
+    Con _ _ "nil" _ [] _ -> Just (String.join "" (List.reverse done))
+    Con _ _ "◌∷◌" _ [Numeral _ n, rest] _ | n < 256 -> go (String.fromByte (UInt8.fromInt n) :: done) rest
+    _ -> Nothing
+
 statement : Statement -> Elab Unit
 statement st = case st of
   Define hidden short ps a body -> do
@@ -562,22 +587,16 @@ statement st = case st of
     x <- defined short
     admitting (Accelerated x p)
   Evaluate e -> do
-    modify (\t -> { t | universes = [] })
-    s <- look
-    let scope = top (elaborating s)
-    (t, _) <- inferred scope e
-    u <- solved t
-    forgetting
-    let ctx = plain s
-    let v = Eval.eval ctx empty u
-    n <-
-      lifted
-        (quote
-           { base = 0, indexOf = \_ -> Nothing, forbidden = -1, eager = True }
-           ctx
-           v)
+    n <- normalised (\scope -> inferred scope e)
     modify
         (\r -> { r | reports = { place = r.place, message = print (styleOf r) [] n } :: r.reports })
+  Write e path -> do
+    n <- normalised (\scope -> do
+        t <- check scope e lettersType
+        pure (t, lettersType))
+    case lettersIn n of
+      Just w -> modify (\r -> { r | files = (path, w) :: r.files })
+      Nothing -> fail "a text that does not compute to its letters"
 
 run : State -> List Located -> Outcome
 run s [] = { state = s, problems = [], notes = List.reverse s.reports, holes = [] }

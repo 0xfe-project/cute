@@ -80,6 +80,7 @@ lineEnd s i =
 quoteEnd : String -> Int -> Int
 quoteEnd s i =
   if i >= String.length s || List.elem (String.byteAt i s) [34, 10] then i
+  else if String.byteAt i s == 92 && String.byteAt (i + 1) s /= 10 then quoteEnd s (i + 2)
   else quoteEnd s (i + 1)
 
 isDelimiter : Int -> Bool

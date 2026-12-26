@@ -7,6 +7,7 @@ import cute.syntax.fixity as Fixity
 import cute.syntax.namespace
 import cute.syntax.presyntax
 import cute.syntax.rule
+import cute.syntax.sexp as Sexp
 import cute.syntax.tree
 import cute.program.generate
 import cute.program.generate as Program
@@ -587,7 +588,7 @@ mutual
     Leaf p w ->
       if List.elem w structural then bad p.row "\(w) is out of place"
       else pure (At (spot p) (wordOf w))
-    Quoted p _ -> bad p.row "a string is no expression"
+    Quoted p w -> pure (At (spot p) (Letters (Sexp.unescaped w)))
     Group p Round [] -> pure (At (spot p) (Name impossible))
     Group p Round ts -> case colonOf ts of
       Just (e, a) -> do
@@ -970,6 +971,7 @@ keywords =
   , "postulate"
   , "#refuse"
   , "#normal"
+  , "#write"
   , "accelerate"
   ]
 
@@ -1186,6 +1188,11 @@ mutual
     Leaf _ "#normal" :: ts -> do
       e <- expression f row ts
       alone (Evaluate e)
+    Leaf _ "#write" :: ts -> case List.reverse ts of
+      Quoted _ path :: Leaf _ "to" :: body -> do
+        e <- expression f row (List.reverse body)
+        alone (Write e path)
+      _ -> bad row "#write e to \"FILE\" is wanted"
     Leaf _ "accelerate" :: ts -> case ts of
       [x, Leaf _ p] -> do
         name <- nameIn x
