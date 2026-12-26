@@ -1,27 +1,42 @@
 # cute
 
-A proof assistant for cubical type theory, written in heff. Verified programs come out as heff or C.
+A proof assistant for cubical type theory, written in [heff](https://github.com/0xfe-project/heff). Programs proved correct in it can be written out as heff or C.
+
+## Install
+
+With heff 0.8.3:
 
 ```sh
-heff build                             # needs heff 0.8.3
-.heff/bin/cute check examples/Fill.ct  # check proofs
-.heff/bin/cute emit examples/Info.ct   # write heff and C
-heff test
+git clone https://github.com/0xfe-project/cute
+cd cute
+heff build
 ```
 
-A program is proved against its contract ([`examples/Fill.ct`](examples/Fill.ct)), and the contract goes with it into the C:
+This makes `.heff/bin/cute`.
 
-```c
-/*@
-    requires \valid(cells + (0 .. cells__length - 1)) && cells__length <= 9223372036854775807;
-    requires count == cells__length;
-    assigns cells[0 .. cells__length - 1];
-    ensures \result == cells__length;
-    ensures (\forall integer k__0; 0 <= k__0 < cells__length ==> (cells[k__0] == what));
-*/
-uint64_t fill(int64_t what, uint64_t count, int64_t *cells, uint64_t cells__length);
+## Example
+
+`Double.ct`:
+
+```agda
+open import Cute.Path
+open import Cute.Data.Nat
+
+open ℕ
+
+double : ℕ → ℕ
+double zero = zero
+double (suc n) = suc (suc (double n))
+
+double-is-sum : (n : ℕ) → double n ≡ n + n
+double-is-sum zero = refl
+double-is-sum (suc n) = ap suc (ap suc (double-is-sum n) ∙ add-suc n n ⁻¹)
+
+normal double 21
 ```
 
-Proved in [`lib/Cute`](lib/Cute): univalence, π₁(S¹) ≃ ℤ, π₂(S²) ≃ ℤ, the Brunerie number, the Hopf fibration with total space S³, and [more](lib/Cute/Theorem).
-
-The language, and what is trusted: [`docs/design.md`](docs/design.md).
+```sh
+$ .heff/bin/cute check Double.ct
+Double.ct:14: 42
+3 files hold
+```
