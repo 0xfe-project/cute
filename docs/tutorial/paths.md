@@ -34,6 +34,49 @@ pointwise {A : Type ℓ} {B : Type ℓ'} {f g : A → B} (h : (x : A) → f x �
 pointwise i x = h x i
 ```
 
+## Paths whose type changes
+
+`a ≡ b` asks that `a` and `b` have one type. Where the type changes
+along the way, say first how it changes. In `PathP (λ i → A i) x y`,
+`A i` is the type at `i`, so `x` is in `A 0` and `y` in `A 1`. `x ≡ y`
+is the case where `A i` stays the same.
+
+Two vectors whose lengths are only proved equal have different types,
+and `v ≡ w` cannot be written. `PathP` goes along the proof `e`:
+
+```cute
+open import Cute.Data.Nat
+open import Cute.Data.Vector
+
+same-entries {A : Type ℓ} {m n : ℕ} (e : m ≡ n) (v : Vector A m) (w : Vector A n) : Type ℓ
+same-entries = PathP (λ i → Vector A (e i)) v w
+```
+
+`A` has to be given for every `i`, not only at the ends. A path between
+two types is such a line, and any one will do:
+
+```cute
+over {C D : Type ℓ} (e : C ≡ D) (x : C) (y : D) : Type ℓ
+over = PathP (λ i → e i) x y
+```
+
+There may be many lines from `C` to `D`, and which one is taken decides
+which `x` and `y` are joined.
+
+Paths are things too, and their type changes when an end moves. Here the
+start slides along `p` to `b`, and `p` shrinks to nothing:
+
+```cute
+shorter {A : Type ℓ} {a b : A} (p : a ≡ b) : PathP (λ j → p j ≡ b) p refl
+shorter j i = p (i ∨ j)
+```
+
+| `j`     | the type  | what is there       |
+| ------- | --------- | ------------------- |
+| `0`     | `a ≡ b`   | `p`                 |
+| between | `p j ≡ b` | what is left of `p` |
+| `1`     | `b ≡ b`   | `refl`              |
+
 ## Boxes
 
 To join two paths, make a box with a floor and walls, and take its lid:
