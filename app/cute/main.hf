@@ -8,12 +8,14 @@ import cute.emit.plan
 import cute.kernel.value
 import cute.project
 import cute.syntax.rule
+import custodian
 import exception
 import std.cli
 import std.file as File
 import std.filesystem
 import std.io
 import std.path as Path
+import std.port as Port
 import std.process
 import string as String
 
@@ -74,22 +76,24 @@ elaborated paths k = do
       if List.null r.problems then k (List.length sources) r else exit 1
 
 written : {e : HFunctor}
+        -> {{io : stdio <: e}}
         -> {{disk : filesystem <: e}}
         -> {{ex : exception FileError <: e}}
+        -> {{cu : custodian <: e}}
         -> List Written
         -> Co e Unit
 written files = do
   for f in files do
     let path = Path.parse f.path
     makeDirectory (Path.dirname path)
-    file <- File.open (access := Write { exists = Truncate }) path
-    File.writeString file f.contents
-    File.close file
+    with _ := Port.output (File.open (access := Write { exists = Truncate }) path) do
+      write f.contents
 
 drawnIn : {e : HFunctor}
         -> {{disk : filesystem <: e}}
         -> {{io : stdio <: e}}
         -> {{sys : process <: e}}
+        -> {{cu : custodian <: e}}
         -> List String
         -> Co e Unit
 drawnIn paths = do
@@ -112,6 +116,7 @@ emitFrom : {e : HFunctor}
          -> {{disk : filesystem <: e}}
          -> {{io : stdio <: e}}
          -> {{sys : process <: e}}
+         -> {{cu : custodian <: e}}
          -> String
          -> Co e Unit
 emitFrom path = do
@@ -137,6 +142,7 @@ agdaFrom : {e : HFunctor}
          -> {{disk : filesystem <: e}}
          -> {{io : stdio <: e}}
          -> {{sys : process <: e}}
+         -> {{cu : custodian <: e}}
          -> String
          -> String
          -> Co e Unit
@@ -161,12 +167,11 @@ agdaFrom from to =
       [] -> file
     [] -> path
 
-main : Co (stdio <+> process <+> filesystem) Unit
+main : Co (stdio <+> process <+> filesystem <+> custodian) Unit
 main = do
   argv <- args
   case readLine "cute" commands argv of
-    Run (Check paths) ->
-      elaborated paths (\count _ -> print "\(count) files hold")
+    Run (Check paths) -> elaborated paths (\count _ -> print "\(count) files hold")
     Run (Draw paths) -> drawnIn paths
     Run (Emit path) -> emitFrom path
     Run (Agda from to) -> agdaFrom from to
