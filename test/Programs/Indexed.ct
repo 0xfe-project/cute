@@ -46,14 +46,14 @@ map-map n (cons-at m p a t) = λ i → cons-at m p (g (f a)) (map-map f g m t i)
 first {A : Type 0} {n : ℕ} (v : Vector A (suc n)) : A
 first =
   match v of
-    empty-at p ↦ absurd (zero-is-no-suc (p ⁻¹))
-    cons-at m p a t ↦ a
+    empty-at p → absurd (zero-is-no-suc (p ⁻¹))
+    cons-at m p a t → a
 
 rest {A : Type 0} {n : ℕ} (v : Vector A (suc n)) : Vector A n
 rest =
   match v of
-    empty-at p ↦ absurd (zero-is-no-suc (p ⁻¹))
-    cons-at m p a t ↦ subst (Vector A) (ap pred p ⁻¹) t
+    empty-at p → absurd (zero-is-no-suc (p ⁻¹))
+    cons-at m p a t → subst (Vector A) (ap pred p ⁻¹) t
 
 normal first two
 normal first (rest two)
@@ -132,7 +132,7 @@ refuse
 
 refuse
   unrefined {A : Type 0} (v : Vector A 2) : v ≡ v
-  unrefined = match v of empty-at p ↦ refl ; cons-at m p a t ↦ len-is 2 v
+  unrefined = match v of empty-at p → refl ; cons-at m p a t → len-is 2 v
 
 refuse
   data Inside (A : Type 0) : Type 0 where
@@ -147,17 +147,17 @@ data Paired (a n : ℕ) : Type 0 where
   more : (m : ℕ) (t : Paired a m) → Paired a n
 
 moved-with-it {n : ℕ} (q : (x : ℕ) × x ≡ n) (v : Paired (fst q) n) : v ≡ v
-moved-with-it = match v of nothing ↦ refl ; more m t ↦ refl
+moved-with-it = match v of nothing → refl ; more m t → refl
 
 named-before {n : ℕ} (v : Paired 0 n) : Paired 0 n
-named-before = let w : Paired 0 n = nothing in match v of nothing ↦ w ; more m t ↦ w
+named-before = let w : Paired 0 n = nothing in match v of nothing → w ; more m t → w
 
 refuse
   not-its-own : ℕ → ℕ
   not-its-own n =
     ((match true of
-        true , zero ↦ 100
-        true , suc m ↦ suc (not-its-own m)
-        false , m ↦ 0)
+        true , zero → 100
+        true , suc m → suc (not-its-own m)
+        false , m → 0)
      : ℕ → ℕ)
       5

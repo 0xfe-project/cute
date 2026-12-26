@@ -8,8 +8,12 @@ data ClearVariable : Type 0 where
 data ClearArray : Type 0 where
   buffer : ClearArray
 
+clear-number : ClearVariable → ℕ
+clear-number length = 0
+clear-number filled = 1
+
 clear-names : Names ClearVariable ClearArray
-clear-names = ((λ x → match x of length ↦ 0 ; filled ↦ 1) , λ a → 0)
+clear-names = (clear-number , λ a → 0)
 
 with-fill : Checked
 with-fill = link standalone fill-names fill
@@ -17,7 +21,7 @@ with-fill = link standalone fill-names fill
 fill-gives (n m : ℤ) (xs : Array) (r : Result)
   (gave : snd (contracts-of (fst with-fill) 0) (n ∷ m ∷ nil) (xs ∷ nil) r)
   : Filled (head-array (snd r)) n (pos (fst xs))
-fill-gives k p q <= match gave
+fill-gives k p q <= elim gave
   (t , _ , back , same , _ , filled-up) =
     let kept-what : fst t what ≡ n = fst same what star in
     let whole : pos (fst (snd t cells)) ≡ pos (fst xs) = ap pos (fst (snd same cells)) in
@@ -33,8 +37,7 @@ clear-program =
     (relation equal (current length) (size buffer))
     (every (number (pos 0)) (size buffer)
        (relation equal (current-element buffer (bound 0)) (number (pos 0))))
-    (call filled 0 (literal int64 (pos 0) ∷ variable length ∷ nil)
-       (given buffer ∷ nil))
+    (call filled 0 (literal int64 (pos 0) ∷ variable length ∷ nil) (given buffer ∷ nil))
 
 clear-meaningful : Meaningful clear-names clear-program
 clear-meaningful =

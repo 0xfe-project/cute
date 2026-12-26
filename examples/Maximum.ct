@@ -12,8 +12,13 @@ data MaximumVariable : Type 0 where
 data MaximumArray : Type 0 where
   items : MaximumArray
 
+maximum-number : MaximumVariable → ℕ
+maximum-number count = 0
+maximum-number best = 1
+maximum-number at = 2
+
 maximum-names : Names MaximumVariable MaximumArray
-maximum-names = ((λ x → match x of count ↦ 0 ; best ↦ 1 ; at ↦ 2) , λ a → 0)
+maximum-names = (maximum-number , λ a → 0)
 
 with-larger : Checked
 with-larger = link standalone larger-names larger
@@ -42,9 +47,7 @@ maximum-program =
                          (relation equal (current best) (current-element items (bound 0)))))))
              (arithmetic subtracting (size items) (current at))
              (sequence
-                (call best 0
-                   (variable best ∷ element int32 items (variable at) ∷ nil)
-                   nil)
+                (call best 0 (variable best ∷ element int32 items (variable at) ∷ nil) nil)
                 (assign at (binary adding uint64 (variable at) (literal uint64 (pos 1))))))))
 
 Length (xs : Array) : ℤ
@@ -63,7 +66,7 @@ bounded-grows (xs : Array) (n top higher : ℤ) (below : Bounded xs n top)
   (up : Le top higher)
   (last : Le (read xs n) higher)
   : Bounded xs (n + pos 1) higher
-bounded-grows k p q <= match decide (lt k n)
+bounded-grows k p q <= elim decide (lt k n)
   left early = linear (below k p early) up
   right late =
     let here : n ≡ k = linear q late in subst (λ z → Le (read xs z) higher) here last
@@ -72,8 +75,8 @@ reached-grows (xs : Array) (n top higher : ℤ) (from : Le (pos 0) n)
   (reached : Reached xs n top)
   (which : Sum (So (eq higher top)) (So (eq higher (read xs n))))
   : Reached xs (n + pos 1) higher
-reached-grows <= match which
-  left same <= match reached
+reached-grows <= elim which
+  left same <= elim reached
     (k , start , earlier , at-top) =
       (k , start , linear earlier , linear same at-top)
   right same = (n , from , linear , same)
@@ -81,7 +84,7 @@ reached-grows <= match which
 reached-fits (xs : Array) (n top : ℤ) (fits : Fits xs) (short : Le n (pos (fst xs)))
   (reached : Reached xs n top)
   : Within int32 top
-reached-fits <= match reached
+reached-fits <= elim reached
   (k , start , earlier , same) =
     let element-fits = fits k (start , linear earlier short) in
     linear element-fits same
@@ -89,15 +92,15 @@ reached-fits <= match reached
 larger-gives (x y : ℤ) (r : Result)
   (given : snd (contracts-of (fst with-larger) 0) (x ∷ y ∷ nil) nil r)
   : Le x (fst r) × Le y (fst r) × Sum (So (eq (fst r) x)) (So (eq (fst r) y))
-larger-gives <= match given
+larger-gives <= elim given
   (t , answers , _ , same , above-left , above-right , which) =
     let on-left : fst t left-one ≡ x = fst same left-one star in
     let on-right : fst t right-one ≡ y = fst same right-one star in
     (linear above-left answers on-left
      , linear above-right answers on-right
      , match which of
-         left e ↦ left (linear e answers on-left)
-         right e ↦ right (linear e answers on-right))
+         left e → left (linear e answers on-left)
+         right e → right (linear e answers on-right))
 
 maximum-meaningful : Meaningful maximum-names maximum-program
 maximum-meaningful =
@@ -120,8 +123,7 @@ maximum =
            , linear some-items
            , bounded-grows first (pos 0) start start
                (λ k p q → absurd (linear p q))
-               linear
-               linear
+               linear linear
            , pos 0 , star , star , eq-refl start)
         , λ t same now →
             let xs = snd t items in

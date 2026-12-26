@@ -3,8 +3,12 @@ open import Cute.Verify
 data V : Type 0 where
   x r : V
 
+rem-number : V → ℕ
+rem-number x = 0
+rem-number r = 1
+
 rem-names : Names V Empty
-rem-names = ((λ v → match v of x ↦ 0 ; r ↦ 1) , λ a → absurd a)
+rem-names = (rem-number , λ a → absurd a)
 
 lowest-remainder : Verified standalone rem-names
 lowest-remainder =

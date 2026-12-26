@@ -408,7 +408,7 @@ mutual
       Just (subject, block) -> do
         e <- expression f row subject
         lines <- blockOf block
-        cs <- all (clause f (Matching "↦")) (alternatives lines)
+        cs <- all (clause f (Matching "→")) (alternatives lines)
         pure (At row (Match e cs))
       Nothing -> bad row "match without of"
     "box" -> case cutAt (isLeaf "of") rest of
@@ -700,19 +700,14 @@ mutual
           Leaf _ "box" :: header -> do
             e <- boxed f row header block
             pure (MkClause row ps (Gives e))
-          Leaf _ "match" :: subject -> do
-            e <- expression f row subject
-            lines <- blockOf block
-            cs <- all (clause f (Matching "=")) lines
-            pure (MkClause row ps (Gives (At row (Match e cs))))
-          _ -> do
-            r <- refinement row rule
-            lines <- blockOf block
-            let within : Fixities = case r of
-              Showing (Opening space) -> opening space f
-              _ -> f
-            cs <- all (clause within form) lines
-            pure (MkClause row ps (Refines r cs))
+          Leaf _ "elim" :: subject ->
+            if repeatsName block then refined ps rule block
+            else do
+              e <- expression f row subject
+              lines <- blockOf block
+              cs <- all (clause f (Matching "=")) lines
+              pure (MkClause row ps (Gives (At row (Match e cs))))
+          _ -> refined ps rule block
       else do
         e <- expression f row right
         pure (MkClause row ps (Gives e))
@@ -725,6 +720,19 @@ mutual
     where
     row : Int
     row = rowIn 0 line
+    repeatsName : List Tree -> Bool
+    repeatsName block = case (form, block) of
+      (Defining x, Leaf _ w :: _) -> w == x
+      _ -> False
+    refined : List Pattern -> List Tree -> List Tree -> Result Clause
+    refined ps rule block = do
+      r <- refinement row rule
+      lines <- blockOf block
+      let within : Fixities = case r of
+        Showing (Opening space) -> opening space f
+        _ -> f
+      cs <- all (clause within form) lines
+      pure (MkClause row ps (Refines r cs))
     arrow : String
     arrow = case form of
       Defining _ -> "="
@@ -801,7 +809,7 @@ mutual
     _ ->
       bad
         row
-        "intro, elim x, match e, box, open NAMESPACE, unfolding NAMES … or folding NAMES … is wanted"
+        "intro, elim e, box, open NAMESPACE, unfolding NAMES … or folding NAMES … is wanted"
 
 constructors : Fixities
              -> String

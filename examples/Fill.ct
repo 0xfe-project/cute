@@ -31,14 +31,19 @@ fill-program =
           (sequence (store int64 cells (variable at) (variable what))
              (assign at (binary adding uint64 (variable at) (literal uint64 (pos 1)))))))
 
+fill-number : FillVariable → ℕ
+fill-number what = 0
+fill-number count = 1
+fill-number at = 2
+
 fill-names : Names FillVariable FillArray
-fill-names = ((λ x → match x of what ↦ 0 ; count ↦ 1 ; at ↦ 2) , λ a → 0)
+fill-names = (fill-number , λ a → 0)
 
 Filled (xs : Array) (n end : ℤ) : Type 0
 Filled = (k : ℤ) → Le (pos 0) k → Lt k end → So (eq (read xs k) n)
 
 either-is (b : Bool) (n x : ℤ) : (So (not b) → So (eq x n)) → So (eq (choose b n x) n)
-either-is other <= match b
+either-is other <= elim b
   true = eq-refl n
   false = other star
 
@@ -48,8 +53,8 @@ fills-one-more k p q =
   either-is (eqNat (magnitude k) (magnitude i)) n (read xs k)
     (λ apart →
        match decide (lt k i) of
-         left early ↦ below k p early
-         right late ↦
+         left early → below k p early
+         right late →
            let here : k ≡ i = linear q late in
            absurd
              (contradiction (eqNat (magnitude k) (magnitude i))

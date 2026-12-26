@@ -36,7 +36,7 @@ As in Agda, except:
 - `(x : A) × B` is a Σ type, `(a , b , c)` a tuple, nested to the right, `(e : A)` an annotation, `?name` a hole.
 - A clause, a `let` and a `λ` take tuples apart: `let (a , b , c) = e in`, `λ (x , y) → e`. In a `let` and a `λ` the names stand for the parts themselves.
 - Faces are written `[ i = 0 ↦ a | j = 1 ↦ b ]`.
-- The branches of `match e of` are `pattern ↦ e`, one a line or separated by `;`.
+- `<= elim e` splits a definition by cases on `e`; the clauses below it are `pattern = e`, or repeat the whole left-hand side. Inside an expression it is `match e of`, with branches `pattern → e`.
 
 ### Boxes
 

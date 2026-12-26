@@ -39,7 +39,7 @@ within-trans =
 compare : (m n : ℕ) → Sum (Within m n) (Below n m)
 compare zero n = left (n , refl)
 compare (suc m) zero = right (m , refl)
-compare (suc m) (suc n) <= match compare m n
+compare (suc m) (suc n) <= elim compare m n
   left p = left (within-suc p)
   right (d , p) = right (d , ap suc p)
 
@@ -106,7 +106,7 @@ factorial-is-positive (suc n) =
 -- each of 1 … n divides n!
 divides-factorial : (n d : ℕ) → Within (suc d) n → Divides (suc d) (factorial n)
 divides-factorial zero d w = absurd (not-below-zero w)
-divides-factorial (suc n) d w <= match compare (suc d) n
+divides-factorial (suc n) d w <= elim compare (suc d) n
   left below = divides-times (suc n) (divides-factorial n d below)
   right above =
     let same : suc d ≡ suc n = ap suc (squeezed d n (below-suc w) (below-suc above)) in
@@ -122,7 +122,7 @@ same-number : (m n : ℕ) → Decided (m ≡ n)
 same-number zero zero = left refl
 same-number zero (suc n) = right zero-is-no-successor
 same-number (suc m) zero = right (λ p → zero-is-no-successor (p ⁻¹))
-same-number (suc m) (suc n) <= match same-number m n
+same-number (suc m) (suc n) <= elim same-number m n
   left p = left (ap suc p)
   right differ = right (λ p → differ (ap pred p))
 
@@ -130,7 +130,7 @@ same-number (suc m) (suc n) <= match same-number m n
 one-more {P : ℕ → Type ℓ} {n : ℕ}
   (none : (k : ℕ) → Below k n → P k → Empty) (not-here : P n → Empty)
   : (k : ℕ) → Below k (suc n) → P k → Empty
-one-more k b p <= match compare n k
+one-more k b p <= elim compare n k
   left n-below = not-here (subst P (squeezed k n (below-suc b) n-below) p)
   right k-below = none k k-below p
 
@@ -138,10 +138,10 @@ one-more k b p <= match compare n k
 search {P : ℕ → Type ℓ} (decided : (k : ℕ) → Decided (P k))
   : (n : ℕ) → Sum ((k : ℕ) × (Below k n × P k)) ((k : ℕ) → Below k n → P k → Empty)
 search zero = right (λ k b _ → not-below-zero b)
-search (suc n) <= match search decided n
+search (suc n) <= elim search decided n
   left (k , below , p) =
     left (k , within-suc (within-trans (1 , add-comm k 1) below) , p)
-  right none <= match decided n
+  right none <= elim decided n
     left here = left (n , (0 , add-zero (suc n)) , here)
     right not-here = right (one-more none not-here)
 
@@ -150,7 +150,7 @@ divisor-is-within d zero n p = absurd (zero-is-no-successor p)
 divisor-is-within d (suc k) n p = (k * d , p)
 
 divides-decided : (d n : ℕ) → Decided (Divides (suc d) n)
-divides-decided d n <= match search (λ k → same-number (k * suc d) n) (suc n)
+divides-decided d n <= elim search (λ k → same-number (k * suc d) n) (suc n)
   left (k , _ , p) = left (k , p)
   right none =
     right
@@ -162,9 +162,9 @@ Splits = Below 1 d × Divides d n
 
 splits-decided (n : ℕ) : (d : ℕ) → Decided (Splits n d)
 splits-decided zero = right (λ s → not-below-zero (fst s))
-splits-decided (suc d) <= match compare (suc d) 1
+splits-decided (suc d) <= elim compare (suc d) 1
   left small = right (λ s → irreflexive 1 (within-trans (fst s) small))
-  right large <= match divides-decided d n
+  right large <= elim divides-decided d n
     left p = left (large , p)
     right never = right (λ s → never (snd s))
 
@@ -173,9 +173,9 @@ only-trivial (n : ℕ)
   (none : (d : ℕ) → Below d (suc n) → Splits (suc n) d → Empty)
   : (d : ℕ) → Divides d (suc n) → Sum (d ≡ 1) (d ≡ suc n)
 only-trivial zero p = absurd (zero-is-no-successor (mul-zero (fst p) ⁻¹ ∙ snd p))
-only-trivial (suc e) p <= match compare (suc e) 1
+only-trivial (suc e) p <= elim compare (suc e) 1
   left small = left (squeezed (suc e) 1 small (e , refl))
-  right above <= match compare (suc n) (suc e)
+  right above <= elim compare (suc n) (suc e)
     left whole =
       right
         (squeezed (suc e) (suc n)
@@ -187,9 +187,9 @@ prime-divisor
   : (fuel n : ℕ) → Within n fuel → Below 1 n → (p : ℕ) × (Prime p × Divides p n)
 prime-divisor fuel zero w large = absurd (not-below-zero large)
 prime-divisor zero (suc n) w large = absurd (not-below-zero w)
-prime-divisor (suc fuel) (suc n) w large <= match search (splits-decided (suc n)) (suc n)
+prime-divisor (suc fuel) (suc n) w large <= elim search (splits-decided (suc n)) (suc n)
   right none = (suc n , (large , only-trivial n none) , divides-itself (suc n))
-  left (d , b , above , q) <= match prime-divisor fuel d (below-suc (within-trans b w)) above
+  left (d , b , above , q) <= elim prime-divisor fuel d (below-suc (within-trans b w)) above
     (p , prime , r) = (p , prime , divides-trans r q)
 
 one-is-not-large {p : ℕ} (large : Below 1 p) (one : p ≡ 1) : Empty
@@ -198,7 +198,7 @@ one-is-not-large = irreflexive 1 (subst (Below 1) one large)
 divisor-of-next-is-larger
   : (n p : ℕ) → Prime p → Divides p (suc (factorial n)) → Below n p
 divisor-of-next-is-larger n zero prime q = absurd (not-below-zero (fst prime))
-divisor-of-next-is-larger n (suc p) prime q <= match compare (suc p) n
+divisor-of-next-is-larger n (suc p) prime q <= elim compare (suc p) n
   right above = above
   left within =
     let r : Divides (suc p) (factorial n) = divides-factorial n p within in

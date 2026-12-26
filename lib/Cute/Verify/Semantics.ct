@@ -74,8 +74,8 @@ stored =
   (fst s
    , λ b →
        match eqNat (snd names b) (snd names a) of
-         true ↦ written (snd s b) i n
-         false ↦ snd s b)
+         true → written (snd s b) i n
+         false → snd s b)
 
 head-array : List Array → Array
 head-array nil = (0 , λ _ → pos 0)
@@ -110,7 +110,7 @@ apart {V A : Type 0} (names : Names V A) (ps : List (Passing A)) : Bool
 apart = distinct (numbers-passed names ps)
 
 refilled (chosen : Bool) (xs ys others : Array) : Array
-refilled <= match chosen
+refilled <= elim chosen
   true = (fst xs , snd ys)
   false = others
 
@@ -125,8 +125,7 @@ given-back (given a ∷ ps) yss =
 returned {V A : Type 0} (names : Names V A) (x : V) (ps : List (Passing A)) (r : Result)
   (s : State V A)
   : State V A
-returned =
-  (fst (assigned names x (fst r) s) , λ b → given-back names b (snd s b) ps (snd r))
+returned = (fst (assigned names x (fst r) s) , λ b → given-back names b (snd s b) ps (snd r))
 
 value {V A : Type 0} (s : State V A) : Expression V A → ℤ
 value (variable x) = fst s x
@@ -209,7 +208,7 @@ argument (declare y t ∷ ds) (k ∷ ks) =
   choose (eqNat (number x) (number y)) k (argument number x ds ks)
 
 choose-array (b : Bool) (xs ys : Array) : Array
-choose-array <= match b
+choose-array <= elim b
   true = xs
   false = ys
 
@@ -229,8 +228,7 @@ entered {V A : Type 0} (names : Names V A) (inputs : List (Declared V))
   (ks : List ℤ)
   (xss : List Array)
   : State V A
-entered =
-  ((argument (fst names) ◌ inputs ks) , λ a → array-argument (snd names) a arrays xss)
+entered = ((argument (fst names) ◌ inputs ks) , λ a → array-argument (snd names) a arrays xss)
 
 begun {V A : Type 0} (names : Names V A) : Function V A → List ℤ → List Array → State V A
 begun (function inputs arrays locals output requires ensures body) ks xss =

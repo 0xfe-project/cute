@@ -61,9 +61,7 @@ into-groupoid (cube x y p q r s i j k) =
     (λ m → into-groupoid h f (q m))
     (λ m n → into-groupoid h f (r m n))
     (λ m n → into-groupoid h f (s m n))
-    i
-    j
-    k
+    i j k
 
 into-sets {A : Type ℓ} {Q : GroupoidTrunc A → Type ℓ'} (h : (x : GroupoidTrunc A) → isSet (Q x))
   (f : (a : A) → Q (point a))
@@ -82,9 +80,7 @@ into-sets (cube x y p q r s i j k) =
        (λ o → into-sets h f (q o)))
     (λ n o → into-sets h f (r n o))
     (λ n o → into-sets h f (s n o))
-    i
-    j
-    k
+    i j k
 
 isProp-isSet {A : Type ℓ} : isProp (isSet A)
 isProp-isSet = isProp-pi (λ x → isProp-pi (λ y → isProp-isProp))
@@ -100,8 +96,7 @@ isSet-subtype d e p q i j =
        (set-line (λ n → B (fst (p n))) (isProp->isSet (prop (fst d))) (snd d) (snd e))
        (λ m → snd (p m))
        (λ m → snd (q m))
-       i
-       j)
+       i j)
 
 isSet-retract {A : Type ℓ} {B : Type ℓ'} (f : A → B) (g : B → A) (t : (a : A) → g (f a) ≡ a)
   (h : isSet B)
@@ -144,9 +139,7 @@ isGroupoid-SetType x y p q r s =
             (λ o → snd (q o)))
          (λ n o → snd (r n o))
          (λ n o → snd (s n o))
-         i
-         j
-         k)
+         i j k)
 
 set-rec {A : Type ℓ} {B : Type ℓ'} (h : isSet B) (f : A → B) : SetTrunc A → B
 set-rec (el a) = f a
@@ -163,8 +156,7 @@ set-prop (trunc x y p q i j) =
     (set-line (λ n → Q (p n)) (isProp->isSet (h x)) (set-prop h f x) (set-prop h f y))
     (λ n → set-prop h f (p n))
     (λ n → set-prop h f (q n))
-    i
-    j
+    i j
 
 -- a path between points of the truncation is a truncated path
 Joined {A : Type ℓ} (a : A) : GroupoidTrunc A → (SetType : Type (ℓ + 1))

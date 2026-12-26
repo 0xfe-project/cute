@@ -11,6 +11,7 @@ module cute.elab.expression
 import cute.elab.clauses
 import cute.elab.linear
 import cute.elab.monad
+import cute.elab.readback
 import cute.elab.scope
 import cute.elab.terms
 import cute.elab.unify
@@ -30,6 +31,32 @@ import string as String
 stripped : Expression -> Expression
 stripped (At _ e) = stripped e
 stripped e = e
+
+independentOf : Context -> Context -> Value -> Bool
+independentOf outer ctx ty = case quote outerOnly ctx ty of
+  Right _ -> True
+  Left _ -> False
+  where
+  outerOnly : Renaming
+  outerOnly =
+    { base = ctx.level
+    , indexOf = \l -> if l < outer.level then Just (ctx.level - 1 - l) else Nothing
+    , forbidden = -1
+    , eager = False
+    }
+
+resultAfter : Context -> Int -> Value -> Maybe Value
+resultAfter outer = go outer
+  where
+  result : Context -> Value -> Maybe Value
+  result ctx ty = if independentOf outer ctx ty then Just ty else Nothing
+  go : Context -> Int -> Value -> Maybe Value
+  go ctx count ty = case Eval.whnf ctx ty of
+    VPi x _ b ->
+      if x.icit == Implicit then Nothing
+      else if count == 0 then result ctx ty
+      else go (extend ctx) (count - 1) (Eval.instantiate b (extend ctx) (fresh ctx))
+    _ -> if count == 0 then result ctx ty else Nothing
 
 spineHead : Expression -> Expression
 spineHead e = case e of
@@ -447,9 +474,9 @@ mutual
         _ -> wrong s "an element of a glue type" ty
     Framed frame u -> within frame (check s u goal)
     _ -> do
-      (t, got) <- inferredAs s (Just ty) e
+      (t, got) <- inferredAs s (Just goal) e
       ctx <- context s
-      unify ctx got ty
+      unify ctx got goal
       pure t
 
   entryShown : Scope -> String -> Held -> Elab String
@@ -617,9 +644,7 @@ mutual
       ty <- evaluate s (Pi (binderOf i x) a cod)
       pure (Lam (binderOf i x) t, ty)
     Abstraction _ _ Nothing _ -> fail "an abstraction whose type is not known"
-    Application i f u -> do
-      (g, a) <- infer s (if i == Implicit then Nothing else expected) f
-      application s i g a u
+    Application i f u -> spine s expected 1 i f u
     PairOf a b -> do
       (t, c) <- inferred s a
       (u, d) <- inferred s b
@@ -779,7 +804,13 @@ mutual
     Nothing -> do
       st <- look
       case meaningsIn st x of
-        [] -> constructed s expected x
+        [] -> do
+          settledGoal <- case expected of
+            Just goal -> do
+              ty <- settled s goal
+              pure (Just ty)
+            Nothing -> pure Nothing
+          constructed s settledGoal x
         [y] -> case s.recursive of
           Just r ->
             if r.name == y
@@ -832,13 +863,42 @@ mutual
       Just (VData y _ ps) -> if y == d then applyAll ctx t a ps else pure (t, a)
       _ -> pure (t, a)
 
+  spine : Scope
+        -> Maybe Value
+        -> Int
+        -> Icit
+        -> Expression
+        -> Expression
+        -> Elab (Term, Value)
+  spine s expected count i f u = do
+    (g, a) <- headed f
+    application s expected count i g a u
+    where
+    headed : Expression -> Elab (Term, Value)
+    headed e = case e of
+      At row h -> located row (headed h)
+      Application j h w -> spine s (if i == Implicit then Nothing else expected) (count + 1) j h w
+      _ -> infer s (if i == Implicit then Nothing else expected) e
+
+  foreseen : Scope -> Maybe Value -> Int -> Value -> Elab Unit
+  foreseen _ Nothing _ _ = pure ()
+  foreseen s (Just goal) count ty = do
+    ctx <- context s
+    case resultAfter ctx count ty of
+      Just result -> do
+        attempted <- attempt (unify ctx result goal)
+        pure ()
+      Nothing -> pure ()
+
   application : Scope
+              -> Maybe Value
+              -> Int
               -> Icit
               -> Term
               -> Value
               -> Expression
               -> Elab (Term, Value)
-  application s i f a u = do
+  application s expected count i f a u = do
     ty <- settled s a
     case ty of
       VPi x c d ->
@@ -847,10 +907,11 @@ mutual
           m <- unknownOf s c
           v <- evaluate s m
           ctx <- context s
-          application s i (applied Implicit f m) (Eval.instantiate d ctx v) u
+          application s expected count i (applied Implicit f m) (Eval.instantiate d ctx v) u
         else if x.icit /= i
         then fail "a hidden argument given to what takes none here"
         else do
+          foreseen s expected count ty
           t <- check s u c
           v <- evaluate s t
           ctx <- context s

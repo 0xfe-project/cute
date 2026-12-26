@@ -12,8 +12,7 @@ many (suc n) v = v ℤ.+ many n v
 
 many-add : (p q : ℕ) (v : ℤ) → many p v ℤ.+ many q v ≡ many (p + q) v
 many-add zero q v = zero-plus (many q v)
-many-add (suc p) q v =
-  plus-assoc v (many p v) (many q v) ∙ ap (v ℤ.+ ◌) (many-add p q v)
+many-add (suc p) q v = plus-assoc v (many p v) (many q v) ∙ ap (v ℤ.+ ◌) (many-add p q v)
 
 many-plus : (n : ℕ) (a b : ℤ) → many n (a ℤ.+ b) ≡ many n a ℤ.+ many n b
 many-plus zero a b = refl
@@ -26,8 +25,7 @@ many-nothing (suc n) = zero-plus (many n (pos 0)) ∙ many-nothing n
 
 many-many : (n c : ℕ) (v : ℤ) → many n (many c v) ≡ many (n * c) v
 many-many zero c v = refl
-many-many (suc n) c v =
-  ap (many c v ℤ.+ ◌) (many-many n c v) ∙ many-add c (n * c) v
+many-many (suc n) c v = ap (many c v ℤ.+ ◌) (many-many n c v) ∙ many-add c (n * c) v
 
 many-pos : (n k : ℕ) → many n (pos k) ≡ pos (n * k)
 many-pos zero k = refl
@@ -39,8 +37,7 @@ negsuc-negNat k (suc m) = ap negsuc (add-suc k m ⁻¹)
 
 many-negsuc : (n k : ℕ) → many n (negsuc k) ≡ negNat (n * suc k)
 many-negsuc zero k = refl
-many-negsuc (suc n) k =
-  ap (negsuc k ℤ.+ ◌) (many-negsuc n k) ∙ negsuc-negNat k (n * suc k)
+many-negsuc (suc n) k = ap (negsuc k ℤ.+ ◌) (many-negsuc n k) ∙ negsuc-negNat k (n * suc k)
 
 times-pos : (n : ℕ) (x : ℤ) → pos n ℤ.* x ≡ many n x
 times-pos n (pos k) = many-pos n k ⁻¹
@@ -55,14 +52,11 @@ mul-zero zero = refl
 mul-zero (suc n) = mul-zero n
 
 add-exchange (a b c : ℕ) : a + (b + c) ≡ b + (a + c)
-add-exchange =
-  add-assoc a b c ⁻¹ ∙ ap (◌ + c) (add-comm a b) ∙ add-assoc b a c
+add-exchange = add-assoc a b c ⁻¹ ∙ ap (◌ + c) (add-comm a b) ∙ add-assoc b a c
 
 mul-suc : (n k : ℕ) → n * suc k ≡ n + n * k
 mul-suc zero k = refl
-mul-suc (suc n) k =
-  ap suc
-    (ap (k + ◌) (mul-suc n k) ∙ add-exchange k n (n * k))
+mul-suc (suc n) k = ap suc (ap (k + ◌) (mul-suc n k) ∙ add-exchange k n (n * k))
 
 mul-comm : (m n : ℕ) → m * n ≡ n * m
 mul-comm zero n = mul-zero n ⁻¹

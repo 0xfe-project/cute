@@ -14,82 +14,74 @@ Safe fault = Empty
 Safe exhausted = Unit
 
 so-within : (t : Scalar) (n : ℤ) → Within t n → So (within t n)
-so-within t n w = so-and (le (smallest t) n) (le n (largest t)) (fst w) (snd w)
+so-within t n w = so-and (fst w) (snd w)
 
 so-inside : (xs : Array) (i : ℤ) → Inside xs i → So (inside xs i)
-so-inside xs i w = so-and (le (pos 0) i) (lt i (pos (fst xs))) (fst w) (snd w)
+so-inside xs i w = so-and (fst w) (snd w)
 
 so-defined {V A : Type 0} (s : State V A)
   : (e : Expression V A) → Defined s e → So (defined s e)
 so-defined (variable x) _ = star
 so-defined (literal t n) d = d
-so-defined (binary o t a b) d =
-  so-and (defined s a) _ (so-defined s a (fst d))
-    (so-and (defined s b) _ (so-defined s b (fst (snd d)))
-       (so-and (divisible o (value s b)) _ (fst (snd (snd d)))
-          (so-within t (calculate o (value s a) (value s b)) (snd (snd (snd d))))))
-so-defined (element t a i) d =
-  so-and (defined s i) _ (so-defined s i (fst d)) (so-inside (snd s a) (value s i) (snd d))
-so-defined (convert t e) d =
-  so-and (defined s e) _ (so-defined s e (fst d)) (so-within t (value s e) (snd d))
+so-defined (binary o t a b) (left-fine , right-fine , divides , fits) =
+  so-and (so-defined s a left-fine)
+    (so-and (so-defined s b right-fine)
+       (so-and divides (so-within t (calculate o (value s a) (value s b)) fits)))
+so-defined (element t a i) (index-fine , within-array) =
+  so-and (so-defined s i index-fine) (so-inside (snd s a) (value s i) within-array)
+so-defined (convert t e) (fine , fits) =
+  so-and (so-defined s e fine) (so-within t (value s e) fits)
 
 so-all-defined {V A : Type 0} (s : State V A)
   : (es : List (Expression V A)) → All-defined s es → So (all-defined s es)
 so-all-defined nil _ = star
-so-all-defined (e ∷ es) d =
-  so-and (defined s e) (all-defined s es) (so-defined s e (fst d))
-    (so-all-defined s es (snd d))
+so-all-defined (e ∷ es) (fine , rest) = so-and (so-defined s e fine) (so-all-defined s es rest)
 
 so-testable {V A : Type 0} (s : State V A)
   : (p : Condition V A) → Testable s p → So (testable s p)
-so-testable (compare c t a b) d =
-  so-and (defined s a) _ (so-defined s a (fst d)) (so-defined s b (snd d))
-so-testable (both p q) d =
-  so-and (testable s p) _ (so-testable s p (fst d)) (so-testable s q (snd d))
-so-testable (either p q) d =
-  so-and (testable s p) _ (so-testable s p (fst d)) (so-testable s q (snd d))
+so-testable (compare c t a b) (p , q) = so-and (so-defined s a p) (so-defined s b q)
+so-testable (both p q) (d , e) = so-and (so-testable s p d) (so-testable s q e)
+so-testable (either p q) (d , e) = so-and (so-testable s p d) (so-testable s q e)
 so-testable (negation p) d = so-testable s p d
 
-safe-guarded {S : Type 0} (post : S → Type 0) (b : Bool) (o : Outcome S)
+safe-guarded {S : Type 0} {post : S → Type 0} {b : Bool} {o : Outcome S}
   : So b → Safe post o → Safe post (guarded b o)
-safe-guarded yes safe <= match b
+safe-guarded yes safe <= elim b
   true = safe
   false = absurd yes
 
-safe-choice {S : Type 0} (post : S → Type 0) (b : Bool) (x y : Outcome S)
+safe-choice {S : Type 0} {post : S → Type 0} {b : Bool} {x y : Outcome S}
   : (So b → Safe post x) → (So (not b) → Safe post y) → Safe post (choose b x y)
-safe-choice yes no <= match b
+safe-choice yes no <= elim b
   true = yes star
   false = no star
 
-safe-continue {S T : Type 0} (middle : S → Type 0) (post : T → Type 0) (o : Outcome S)
-  (k : S → Outcome T)
+safe-continue {S T : Type 0} {middle : S → Type 0} {post : T → Type 0} {o : Outcome S}
+  {k : S → Outcome T}
   : Safe middle o → ((s : S) → middle s → Safe post (k s)) → Safe post (continue o k)
-safe-continue safe rest <= match o
+safe-continue safe rest <= elim o
   finished s = rest s safe
   fault = safe
   exhausted = star
 
-safe-weaker {S : Type 0} (strong weak : S → Type 0) (o : Outcome S)
-  : ((s : S) → strong s → weak s) → Safe strong o → Safe weak o
-safe-weaker weaker safe <= match o
+safe-weaker {S : Type 0} {strong weak : S → Type 0} {o : Outcome S}
+  : Safe strong o → ((s : S) → strong s → weak s) → Safe weak o
+safe-weaker safe weaker <= elim o
   finished s = weaker s safe
   fault = safe
   exhausted = star
 
-safe-iterate {S : Type 0} (ok go : S → Bool) (step : ℕ → S → Outcome S)
-  (invariant post : S → Type 0)
+safe-iterate {S : Type 0} {ok go : S → Bool} {step : ℕ → S → Outcome S} {post : S → Type 0}
+  (invariant : S → Type 0)
   (fine : (s : S) → invariant s → So (ok s))
   (body : (n : ℕ) (s : S) → invariant s → So (go s) → Safe invariant (step n s))
   (end : (s : S) → invariant s → So (not (go s)) → post s)
   : (n : ℕ) (s : S) → invariant s → Safe post (iterate ok go step n s)
 safe-iterate zero s _ = star
 safe-iterate (suc n) s i =
-  safe-guarded post (ok s) _ (fine s i)
-    (safe-choice post (go s) _ _
-       (λ yes →
-          safe-continue invariant post (step n s) (iterate ok go step n) (body n s i yes)
-            (safe-iterate ok go step invariant post fine body end n))
+  safe-guarded (fine s i)
+    (safe-choice
+       (λ yes → safe-continue (body n s i yes) (safe-iterate invariant fine body end n))
        (end s i))
 
 Perhaps {S : Type 0} (post : S → Type 0) : Outcome S → Type 0
@@ -97,59 +89,55 @@ Perhaps (finished s) = post s
 Perhaps fault = Unit
 Perhaps exhausted = Unit
 
-perhaps-guarded {S : Type 0} (post : S → Type 0) (b : Bool) (o : Outcome S)
+perhaps-guarded {S : Type 0} {post : S → Type 0} {b : Bool} {o : Outcome S}
   : Perhaps post o → Perhaps post (guarded b o)
-perhaps-guarded p <= match b
+perhaps-guarded p <= elim b
   true = p
   false = star
 
-perhaps-choice {S : Type 0} (post : S → Type 0) (b : Bool) (x y : Outcome S)
+perhaps-choice {S : Type 0} {post : S → Type 0} {b : Bool} {x y : Outcome S}
   : Perhaps post x → Perhaps post y → Perhaps post (choose b x y)
-perhaps-choice p q <= match b
+perhaps-choice p q <= elim b
   true = p
   false = q
 
-perhaps-continue {S T : Type 0} (middle : S → Type 0) (post : T → Type 0) (o : Outcome S)
-  (k : S → Outcome T)
+perhaps-continue {S T : Type 0} {middle : S → Type 0} {post : T → Type 0} {o : Outcome S}
+  {k : S → Outcome T}
   : Perhaps middle o
     → ((s : S) → middle s → Perhaps post (k s))
     → Perhaps post (continue o k)
-perhaps-continue p rest <= match o
+perhaps-continue p rest <= elim o
   finished s = rest s p
   fault = star
   exhausted = star
 
-perhaps-weaker {S : Type 0} (strong weak : S → Type 0) (o : Outcome S)
-  : ((s : S) → strong s → weak s) → Perhaps strong o → Perhaps weak o
-perhaps-weaker weaker p <= match o
+perhaps-weaker {S : Type 0} {strong weak : S → Type 0} {o : Outcome S}
+  : Perhaps strong o → ((s : S) → strong s → weak s) → Perhaps weak o
+perhaps-weaker p weaker <= elim o
   finished s = weaker s p
   fault = star
   exhausted = star
 
-perhaps-iterate {S : Type 0} (ok go : S → Bool) (step : ℕ → S → Outcome S)
-  (invariant : S → Type 0)
+perhaps-iterate {S : Type 0} {ok go : S → Bool} {step : ℕ → S → Outcome S}
+  {invariant : S → Type 0}
   (body : (n : ℕ) (s : S) → invariant s → Perhaps invariant (step n s))
   : (n : ℕ) (s : S) → invariant s → Perhaps invariant (iterate ok go step n s)
 perhaps-iterate zero s _ = star
 perhaps-iterate (suc n) s i =
-  perhaps-guarded invariant (ok s) _
-    (perhaps-choice invariant (go s) _ _
-       (perhaps-continue invariant invariant (step n s) (iterate ok go step n) (body n s i)
-          (perhaps-iterate ok go step invariant body n))
-       i)
+  perhaps-guarded (perhaps-choice (perhaps-continue (body n s i) (perhaps-iterate body n)) i)
 
-safe-and-perhaps {S : Type 0} (p q : S → Type 0) (o : Outcome S)
+safe-and-perhaps {S : Type 0} {p q : S → Type 0} {o : Outcome S}
   : Safe p o → Perhaps q o → Safe (λ s → p s × q s) o
-safe-and-perhaps a b <= match o
+safe-and-perhaps a b <= elim o
   finished s = (a , b)
   fault = a
   exhausted = star
 
-same-self {V A : Type 0} (free : V → Bool) (fixed : A → Bool) (s : State V A)
+same-self {V A : Type 0} {free : V → Bool} {fixed : A → Bool} {s : State V A}
   : Same free fixed s s
 same-self = ((λ x _ → refl) , λ a → (refl , λ _ → refl))
 
-same-trans {V A : Type 0} (free : V → Bool) (fixed : A → Bool) (s t u : State V A)
+same-trans {V A : Type 0} {free : V → Bool} {fixed : A → Bool} {s t u : State V A}
   (p : Same free fixed s t)
   (q : Same free fixed t u)
   : Same free fixed s u
@@ -158,36 +146,34 @@ same-trans =
    , λ a →
        (fst (snd q a) ∙ fst (snd p a) , λ f → snd (snd q a) f ∙ snd (snd p a) f))
 
-same-fewer {V A : Type 0} (free more : V → Bool) (fixed others : A → Bool) (s t : State V A)
+same-fewer {V A : Type 0} {free more : V → Bool} {fixed others : A → Bool} {s t : State V A}
   (f : (x : V) → So (more x) → So (free x))
   (g : (a : A) → So (others a) → So (fixed a))
   (p : Same free fixed s t)
   : Same more others s t
-same-fewer =
-  ((λ x m → fst p x (f x m)) , λ a → (fst (snd p a) , λ m → snd (snd p a) (g a m)))
+same-fewer = ((λ x m → fst p x (f x m)) , λ a → (fst (snd p a) , λ m → snd (snd p a) (g a m)))
 
 written-if (xs : Array) (i n : ℤ) (b : Bool) : Array
-written-if <= match b
+written-if <= elim b
   true = written xs i n
   false = xs
 
 written-choice (xs : Array) (i n : ℤ) (b : Bool)
   : fst (written-if xs i n b) ≡ fst xs × (So (not b) → written-if xs i n b ≡ xs)
-written-choice <= match b
+written-choice <= elim b
   true = (refl , λ no → absurd no)
   false = (refl , λ _ → refl)
 
 store-same {V A : Type 0} (names : Names V A) (a : A) (i n : ℤ) (s : State V A) (b : A)
   : fst (snd (stored names a i n s) b) ≡ fst (snd s b)
-    × (So (not (eqNat (snd names b) (snd names a)))
-       → snd (stored names a i n s) b ≡ snd s b)
+    × (So (not (eqNat (snd names b) (snd names a))) → snd (stored names a i n s) b ≡ snd s b)
 store-same = written-choice (snd s b) i n (eqNat (snd names b) (snd names a))
 
 refilled-same (chosen : Bool) (xs ys others : Array) (free : Bool)
   : fst others ≡ fst xs × (So free → others ≡ xs)
     → fst (refilled chosen xs ys others) ≡ fst xs
       × (So (and (not chosen) free) → refilled chosen xs ys others ≡ xs)
-refilled-same same <= match chosen
+refilled-same same <= elim chosen
   true = (refl , λ no → absurd no)
   false = same
 
@@ -203,103 +189,47 @@ given-back-same (given a ∷ ps) yss =
     (spared names b ps)
     (given-back-same names b xs ps (rest-arrays yss))
 
-perhaps-any {S : Type 0} (o : Outcome S) : Perhaps (λ _ → Unit) o
-perhaps-any <= match o
+perhaps-any {S : Type 0} {o : Outcome S} : Perhaps (λ _ → Unit) o
+perhaps-any <= elim o
   finished s = star
   fault = star
   exhausted = star
 
+first-kept {V A : Type 0} (names : Names V A) (c d : Statement V A) {s t : State V A}
+  : Kept names c s t → Kept names (sequence c d) s t
+first-kept p = same-fewer (λ x free → and-left free) (λ a fixed → and-left fixed) p
+
+second-kept {V A : Type 0} (names : Names V A) (c d : Statement V A) {s t : State V A}
+  : Kept names d s t → Kept names (sequence c d) s t
+second-kept p = same-fewer (λ x free → and-right free) (λ a fixed → and-right fixed) p
+
 kept {V A : Type 0} (calls : Calls) (names : Names V A)
   : (c : Statement V A) (n : ℕ) (s : State V A)
     → Perhaps (Kept names c s) (run calls names c n s)
-kept skip n s = same-self (λ _ → true) (λ _ → true) s
+kept skip n s = same-self
 kept (assign x e) n s =
-  perhaps-guarded (Kept names (assign x e) s) (defined s e)
-    (finished (assigned names x (value s e) s))
-    ((λ y free →
-        choose-other (eqNat (fst names y) (fst names x)) (value s e) (fst s y) free)
-     , λ a → (refl , λ _ → refl))
+  perhaps-guarded ((λ y free → choose-other free) , λ a → (refl , λ _ → refl))
 kept (call x f es ps) n s =
-  perhaps-guarded (Kept names (call x f es ps) s) (and (all-defined s es) (apart names ps))
-    (continue (calls f n (values s es) (passed s ps))
-       (λ r → finished (returned names x ps r s)))
-    (perhaps-continue (λ _ → Unit) (Kept names (call x f es ps) s)
-       (calls f n (values s es) (passed s ps))
-       (λ r → finished (returned names x ps r s))
-       (perhaps-any (calls f n (values s es) (passed s ps)))
+  perhaps-guarded
+    (perhaps-continue perhaps-any
        (λ r _ →
-          ((λ y free →
-              choose-other (eqNat (fst names y) (fst names x)) (fst r) (fst s y) free)
-           , λ a → given-back-same names a (snd s a) ps (snd r))))
+          ((λ y free → choose-other free) , λ a → given-back-same names a (snd s a) ps (snd r))))
 kept (store t a i e) n s =
-  perhaps-guarded (Kept names (store t a i e) s)
-    (and (defined s i) (and (defined s e) (inside (snd s a) (value s i))))
-    (finished (stored names a (value s i) (value s e) s))
-    ((λ y _ → refl) , store-same names a (value s i) (value s e) s)
+  perhaps-guarded ((λ y _ → refl) , store-same names a (value s i) (value s e) s)
 kept (sequence c d) n s =
-  perhaps-continue (Kept names c s) (Kept names (sequence c d) s) (run calls names c n s)
-    (run calls names d n)
-    (kept calls names c n s)
+  perhaps-continue (kept calls names c n s)
     (λ t p →
-       perhaps-weaker (Kept names d t) (Kept names (sequence c d) s) (run calls names d n t)
-         (λ u q →
-            same-trans (unassigned names (sequence c d)) (unstored names (sequence c d)) s t
-              u
-              (same-fewer (unassigned names c) (unassigned names (sequence c d))
-                 (unstored names c)
-                 (unstored names (sequence c d))
-                 s
-                 t
-                 (λ x m → and-left (unassigned names c x) (unassigned names d x) m)
-                 (λ a m → and-left (unstored names c a) (unstored names d a) m)
-                 p)
-              (same-fewer (unassigned names d) (unassigned names (sequence c d))
-                 (unstored names d)
-                 (unstored names (sequence c d))
-                 t
-                 u
-                 (λ x m → and-right (unassigned names c x) (unassigned names d x) m)
-                 (λ a m → and-right (unstored names c a) (unstored names d a) m)
-                 q))
-         (kept calls names d n t))
+       perhaps-weaker (kept calls names d n t)
+         (λ u q → same-trans (first-kept names c d p) (second-kept names c d q)))
 kept (branch b c d) n s =
-  perhaps-guarded (Kept names (branch b c d) s) (testable s b)
-    (choose (test s b) (run calls names c n s) (run calls names d n s))
-    (perhaps-choice (Kept names (branch b c d) s) (test s b) (run calls names c n s)
-       (run calls names d n s)
-       (perhaps-weaker (Kept names c s) (Kept names (branch b c d) s)
-          (run calls names c n s)
-          (λ u p →
-             same-fewer (unassigned names c) (unassigned names (branch b c d))
-               (unstored names c)
-               (unstored names (branch b c d))
-               s
-               u
-               (λ x m → and-left (unassigned names c x) (unassigned names d x) m)
-               (λ a m → and-left (unstored names c a) (unstored names d a) m)
-               p)
-          (kept calls names c n s))
-       (perhaps-weaker (Kept names d s) (Kept names (branch b c d) s)
-          (run calls names d n s)
-          (λ u p →
-             same-fewer (unassigned names d) (unassigned names (branch b c d))
-               (unstored names d)
-               (unstored names (branch b c d))
-               s
-               u
-               (λ x m → and-right (unassigned names c x) (unassigned names d x) m)
-               (λ a m → and-right (unstored names c a) (unstored names d a) m)
-               p)
-          (kept calls names d n s)))
+  perhaps-guarded
+    (perhaps-choice
+       (perhaps-weaker (kept calls names c n s) (λ u → first-kept names c d))
+       (perhaps-weaker (kept calls names d n s) (λ u → second-kept names c d)))
 kept (while p invariant variant c) n s =
-  perhaps-iterate (testable ◌ p) (test ◌ p) (run calls names c) (Kept names c s)
-    (λ m t i →
-       perhaps-weaker (Kept names c t) (Kept names c s) (run calls names c m t)
-         (λ u q → same-trans (unassigned names c) (unstored names c) s t u i q)
-         (kept calls names c m t))
-    n
-    s
-    (same-self (unassigned names c) (unstored names c) s)
+  perhaps-iterate
+    (λ m t i → perhaps-weaker (kept calls names c m t) (λ u q → same-trans i q))
+    n s same-self
 
 Honest (contracts : Contracts) (calls : Calls) : Type 0
 Honest =
@@ -315,58 +245,38 @@ sound {V A : Type 0} (contracts : Contracts) (calls : Calls)
     → weakest contracts names o c post s
     → Safe post (run calls names c n s)
 sound skip post n s w = w
-sound (assign x e) post n s (fine , holds) =
-  safe-guarded post (defined s e) _ (so-defined s e fine) holds
+sound (assign x e) post n s (fine , holds) = safe-guarded (so-defined s e fine) holds
 sound (call x f es ps) post n s (fine , distinct , asked , after) =
-  safe-guarded post (and (all-defined s es) (apart names ps)) _
-    (so-and (all-defined s es) (apart names ps) (so-all-defined s es fine) distinct)
-    (safe-continue (snd (contracts f) (values s es) (passed s ps)) post
-       (calls f n (values s es) (passed s ps))
-       (λ r → finished (returned names x ps r s))
-       (honest f n (values s es) (passed s ps) asked)
-       after)
+  safe-guarded
+    (so-and (so-all-defined s es fine) distinct)
+    (safe-continue (honest f n (values s es) (passed s ps) asked) after)
 sound (store t a i e) post n s (index-fine , fine , within , holds) =
-  safe-guarded post (and (defined s i) (and (defined s e) (inside (snd s a) (value s i)))) _
-    (so-and (defined s i) _ (so-defined s i index-fine)
-       (so-and (defined s e) _ (so-defined s e fine)
-          (so-inside (snd s a) (value s i) within)))
+  safe-guarded
+    (so-and (so-defined s i index-fine)
+       (so-and (so-defined s e fine) (so-inside (snd s a) (value s i) within)))
     holds
 sound (sequence c d) post n s w =
-  safe-continue (weakest contracts names o d post) post (run calls names c n s)
-    (run calls names d n)
+  safe-continue
     (sound contracts calls honest names o c (weakest contracts names o d post) n s w)
     (sound contracts calls honest names o d post n)
 sound (branch p c d) post n s (fine , when , otherwise) =
-  safe-guarded post (testable s p) _ (so-testable s p fine)
-    (safe-choice post (test s p) _ _
+  safe-guarded (so-testable s p fine)
+    (safe-choice
        (λ yes → sound contracts calls honest names o c post n s (when yes))
        (λ no → sound contracts calls honest names o d post n s (otherwise no)))
 sound (while p invariant variant c) post n s (at-first , each-time) =
-  safe-iterate (testable ◌ p) (test ◌ p) (run calls names c)
-    (λ t → Kept names c s t × Holds o t invariant)
-    post
+  safe-iterate (λ t → Kept names c s t × Holds o t invariant)
     (λ t (same , now) → so-testable t p (fst (each-time t same now)))
     (λ m t (same , now) yes →
        safe-weaker
-         (λ u →
-            (Holds o u invariant × Lt (measure o u variant) (measure o t variant))
-            × Kept names c t u)
-         (λ u → Kept names c s u × Holds o u invariant)
-         (run calls names c m t)
-         (λ u ((holds , _) , still) →
-            (same-trans (unassigned names c) (unstored names c) s t u same still
-             , holds))
          (safe-and-perhaps
-            (λ u → Holds o u invariant × Lt (measure o u variant) (measure o t variant))
-            (Kept names c t)
-            (run calls names c m t)
             (sound contracts calls honest names o c _ m t
                (snd (fst (snd (each-time t same now)) yes)))
-            (kept calls names c m t)))
+            (kept calls names c m t))
+         (λ u ((holds , _) , still) → (same-trans same still , holds)))
     (λ t (same , now) → snd (snd (each-time t same now)))
-    n
-    s
-    (same-self (unassigned names c) (unstored names c) s , at-first)
+    n s
+    (same-self , at-first)
 
 Valid-from {V A : Type 0} (contracts : State V A → Contracts) (names : Names V A)
   : Function V A → Type 0
@@ -417,13 +327,8 @@ performed-honest {V A : Type 0} (contracts : State V A → Contracts) (calls : C
     → Safe (snd (promised names f) ks xss) (performed calls names f n ks xss)
 performed-honest (function inputs arrays locals output requires ensures body) valid n ks xss fit =
   let s = entered names inputs arrays ks xss in
-  safe-continue (λ t → Holds s t ensures × Kept names body s t)
-    (snd (promised names (function inputs arrays locals output requires ensures body)) ks
-       xss)
-    (run calls names body n s)
-    (λ t → finished (leaving output arrays t))
-    (safe-and-perhaps (Holds s ◌ ensures) (Kept names body s)
-       (run calls names body n s)
+  safe-continue
+    (safe-and-perhaps
        (sound (contracts s) calls (honest s) names s body (Holds s ◌ ensures) n s
           (valid s (fst fit) (fst (snd fit)) (snd (snd fit))))
        (kept calls names body n s))
@@ -456,13 +361,7 @@ again-honest zero n ks xss fit =
          calls
          (λ _ _ _ _ → star)
          honest)
-    names
-    f
-    valid
-    n
-    ks
-    xss
-    fit
+    names f valid n ks xss fit
 again-honest (suc depth) n ks xss fit =
   performed-honest (repeating contracts names f variant) (again calls names f (suc depth))
     (λ s →
@@ -473,39 +372,23 @@ again-honest (suc depth) n ks xss fit =
             again-honest contracts calls honest names f variant valid depth m js yss
               (fst both))
          honest)
-    names
-    f
-    valid
-    n
-    ks
-    xss
-    fit
+    names f valid n ks xss fit
 
 library-honest : (l : Library) → Linked l → Honest (contracts-of l) (meaning l)
 library-honest none _ f n ks xss no = absurd no
 library-honest (linked earlier V A names f) holds zero n ks xss fit =
   performed-honest (λ _ → contracts-of earlier) (meaning earlier)
     (λ _ → library-honest earlier (fst holds))
-    names
-    f
+    names f
     (snd (snd holds))
-    n
-    ks
-    xss
-    fit
+    n ks xss fit
 library-honest (linked earlier V A names f) holds (suc i) n ks xss fit =
   library-honest earlier (fst holds) i n ks xss fit
 library-honest (repeated earlier V A names f variant) holds zero n ks xss fit =
   again-honest (contracts-of earlier) (meaning earlier) (library-honest earlier (fst holds))
-    names
-    f
-    variant
+    names f variant
     (snd (snd holds))
-    n
-    n
-    ks
-    xss
-    fit
+    n n ks xss fit
 library-honest (repeated earlier V A names f variant) holds (suc i) n ks xss fit =
   library-honest earlier (fst holds) i n ks xss fit
 
@@ -552,12 +435,9 @@ correct (function inputs arrays locals output requires ensures body) valid =
   λ s i a r n →
     sound (contracts-of (fst library)) (meaning (fst library))
       (library-honest (fst library) (snd library))
-      names
-      s
-      body
+      names s body
       (Holds s ◌ ensures)
-      n
-      s
+      n s
       (valid s i a r)
 
 weakest-brought {V A : Type 0} (contracts : Contracts) (names : Names V A) (o : State V A)
@@ -589,10 +469,8 @@ weakest-brought (while p invariant variant c) strong weak s f (at-first , each-t
         , (λ yes →
              (fst (inside yes)
               , weakest-brought contracts names o c
-                  (λ u →
-                     Holds o u invariant × Lt (measure o u variant) (measure o t variant))
-                  (λ u →
-                     Holds o u invariant × Lt (measure o u variant) (measure o t variant))
+                  (λ u → Holds o u invariant × Lt (measure o u variant) (measure o t variant))
+                  (λ u → Holds o u invariant × Lt (measure o u variant) (measure o t variant))
                   t
                   (λ u q → q)
                   (snd (inside yes))))

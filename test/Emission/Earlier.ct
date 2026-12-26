@@ -8,11 +8,19 @@ data Earlier-variable : Type 0 where
 data A : Type 0 where
   a : A
 
+earlier-number : Earlier-variable → ℕ
+earlier-number x = 0
+earlier-number r = 1
+
 earlier-names : Names Earlier-variable Empty
-earlier-names = ((λ v → match v of x ↦ 0 ; r ↦ 1) , λ z → absurd z)
+earlier-names = (earlier-number , λ a → absurd a)
+
+earlier-array-number : Earlier-variable → ℕ
+earlier-array-number x = 0
+earlier-array-number r = 1
 
 na : Names Earlier-variable A
-na = ((λ v → match v of x ↦ 0 ; r ↦ 1) , λ z → 0)
+na = (earlier-array-number , λ a → 0)
 
 keeps : Verified standalone earlier-names
 keeps =

@@ -1,0 +1,21 @@
+open import Cute.Data.Logic
+open import Cute.Data.Bool
+open import Cute.Data.Nat
+
+-- a and b are read off the goal, though So and and compute
+three (a b c : Bool) : So a → So b → So c → So (and a (and b c))
+three p q r = so-and p (so-and q r)
+
+Holds (P : ℕ → Type 0) (b : Bool) (n : ℕ) : Type 0
+Holds <= elim b
+  true = P n
+  false = Unit
+
+weaker {P Q : ℕ → Type 0} {b : Bool} {n : ℕ} : ((m : ℕ) → P m → Q m) → Holds P b n → Holds Q b n
+weaker f h <= elim b
+  true = f n h
+  false = star
+
+-- the goal is used before the arguments are checked, so the pair has a type
+paired (P : ℕ → Type 0) (b : Bool) (n : ℕ) (h : Holds P b n) : Holds (λ m → P m × Unit) b n
+paired = weaker (λ m p → (p , star)) h

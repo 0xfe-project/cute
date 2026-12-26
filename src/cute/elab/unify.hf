@@ -4,6 +4,7 @@ module cute.elab.unify
   , unifyLevel
   , settle
   , wake
+  , wakeGuessing
   , printValue
   , blocked
   )
@@ -47,7 +48,7 @@ folded ctx v = case v of
   where
   again : Value -> Value
   again w = case w of
-    VNeutral _ _ -> w
+    VNeutral n _ -> if Eval.solvedHead ctx n then folded ctx w else w
     _ -> folded ctx w
 
 unfoldable : Context -> Value -> Bool
@@ -290,18 +291,20 @@ mutual
   unfoldedBoth : Context -> Value -> Value -> Elab Unit
   unfoldedBoth ctx v w =
     if unfoldable ctx v || unfoldable ctx w
-    then unifyExposed ctx (Eval.whnf ctx v) (Eval.whnf ctx w)
+    then case (Eval.whnf ctx v, Eval.whnf ctx w) of
+      (VNeutral n s, VNeutral m t) ->
+        if flexed (VNeutral n s) || flexed (VNeutral m t)
+        then unified ctx (VNeutral n s) (VNeutral m t)
+        else orElse (unifyNeutral ctx n m) (stuckOr ctx v w)
+      (x, y) -> if flexed x || flexed y then unified ctx x y else unifyRigid ctx x y
     else unifyRigid ctx v w
 
-  unifyExposed : Context -> Value -> Value -> Elab Unit
-  unifyExposed ctx v w = if flexed v || flexed w then unified ctx v w else unifyRigid ctx v w
-    where
-    flexed : Value -> Bool
-    flexed u = case u of
-      VNeutral n _ -> case flexible n [] of
-        Just _ -> True
-        Nothing -> False
-      _ -> False
+  flexed : Value -> Bool
+  flexed u = case u of
+    VNeutral n _ -> case flexible n [] of
+      Just _ -> True
+      Nothing -> False
+    _ -> False
 
   solveStrict : Context -> Int -> List Value -> Value -> Elab Unit
   solveStrict ctx m args w = case inverted ctx args of
@@ -547,19 +550,87 @@ mutual
       unifySystem ctx unifyLine bs cs
     (NUnglue _ p, NUnglue _ q) -> unifyNeutral ctx p q
     (NElim e p, NElim f q) -> do
-      require
-          (e.family == f.family
-           && List.length e.motiveNames == List.length f.motiveNames)
-          "different eliminations"
+      sameElimination e f
       unifyNeutral ctx p q
-      let (over, indices) = motiveArguments ctx e
-      unify over (e.motive [] over indices) (f.motive [] over indices)
-      each
-          (\((c, _, b), (_, _, d)) ->
-             let (inner, vs) = branchArguments ctx e c in
-             unify inner (b [] inner vs) (d [] inner vs))
-          (List.zip e.branches f.branches)
+      unifyBranches ctx e f
     _ -> fail "different heads"
+
+  sameElimination : EliminatorOver Value -> EliminatorOver Value -> Elab Unit
+  sameElimination e f =
+    require
+      (e.family == f.family && List.length e.motiveNames == List.length f.motiveNames)
+      "different eliminations"
+
+  unifyBranches : Context -> EliminatorOver Value -> EliminatorOver Value -> Elab Unit
+  unifyBranches ctx e f = do
+    let (over, indices) = motiveArguments ctx e
+    unify over (e.motive [] over indices) (f.motive [] over indices)
+    each
+        (\((c, _, b), (_, _, d)) ->
+           let (inner, vs) = branchArguments ctx e c in
+           unify inner (b [] inner vs) (d [] inner vs))
+        (List.zip e.branches f.branches)
+
+stepped : Context -> Value -> Maybe Value
+stepped ctx v = case v of
+  VNeutral _ (Unfolds h w) -> if ctx.visible h then Just (folded ctx (force w)) else Nothing
+  VNeutral _ (Calculates h _ _ _) -> if ctx.visible h then Just (Eval.whnf ctx v) else Nothing
+  _ -> Nothing
+
+applicationOf : Neutral -> List Value -> Maybe (String, List Level, List Value)
+applicationOf (NConst x ls) args = Just (x, ls, args)
+applicationOf (NApp n _ v) args = applicationOf n (v :: args)
+applicationOf _ _ = Nothing
+
+mutual
+  guessed : Context -> Value -> Value -> Elab Unit
+  guessed old v w = do
+    ctx <- refreshed old
+    let x = folded ctx v
+    let y = folded ctx w
+    if convert ctx x y then pure ()
+    else case (x, y) of
+      (VNeutral n _, VNeutral m _) -> case (flexible n [], flexible m []) of
+        (Nothing, Nothing) -> case (applicationOf n [], applicationOf m []) of
+          (Just (f, ls, us), Just (g, ks, vs)) ->
+            if f == g && List.length us == List.length vs
+            then orElse
+                (do
+                 unifyLevels ls ks
+                 each (\(a, b) -> guessed ctx a b) (List.zip us vs))
+                (guessedBelow ctx x y)
+            else guessedBelow ctx x y
+          _ -> guessedBelow ctx x y
+        _ -> unify ctx x y
+      _ -> guessedBelow ctx x y
+
+  guessedBelow : Context -> Value -> Value -> Elab Unit
+  guessedBelow ctx v w = case (stepped ctx v, stepped ctx w) of
+    (Just x, Just y) ->
+      if blocked ctx v && not (blocked ctx w) then guessed ctx v y
+      else if blocked ctx w && not (blocked ctx v) then guessed ctx x w
+      else guessed ctx x y
+    (Just x, Nothing) -> guessed ctx x w
+    (Nothing, Just y) -> guessed ctx v y
+    (Nothing, Nothing) -> case (v, w) of
+      (VNeutral n _, VNeutral m _) -> guessedNeutral ctx n m
+      _ -> unify ctx v w
+
+  guessedNeutral : Context -> Neutral -> Neutral -> Elab Unit
+  guessedNeutral ctx n m = case (flexible n [], flexible m []) of
+    (Nothing, Nothing) -> case (n, m) of
+      (NApp f _ v, NApp g _ w) -> do
+        guessedNeutral ctx f g
+        guessed ctx v w
+      (NFst p, NFst q) -> guessedNeutral ctx p q
+      (NSnd p, NSnd q) -> guessedNeutral ctx p q
+      (NElim e p, NElim f q) -> do
+        sameElimination e f
+        guessedNeutral ctx p q
+        now <- refreshed ctx
+        unifyBranches now e f
+      _ -> unifyNeutral ctx n m
+    _ -> unify ctx (VNeutral n Rigid) (VNeutral m Rigid)
 
 written : Term -> Elab Term
 written t = do
@@ -617,9 +688,25 @@ wake = do
     then wake
     else pure ()
 
+guessing : List Constraint -> Elab Bool
+guessing [] = pure False
+guessing (c :: rest) = do
+  before <- look
+  orElse (guessed c.ctx c.left c.right) (pure ())
+  after <- look
+  if OrdMap.size after.metas > OrdMap.size before.metas then pure True
+  else guessing rest
+
+wakeGuessing : Elab Unit
+wakeGuessing = do
+  wake
+  s <- look
+  found <- guessing (List.reverse s.postponed)
+  if found then wakeGuessing else pure ()
+
 settle : Elab Unit
 settle = do
-  wake
+  wakeGuessing
   s <- look
   case List.find
       (\e -> grounded e.left /= grounded e.right)

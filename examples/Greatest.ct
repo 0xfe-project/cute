@@ -11,8 +11,12 @@ data GreatestVariable : Type 0 where
 data GreatestArray : Type 0 where
   numbers : GreatestArray
 
+greatest-number : GreatestVariable → ℕ
+greatest-number upto = 0
+greatest-number top = 1
+
 greatest-names : Names GreatestVariable GreatestArray
-greatest-names = ((λ x → match x of upto ↦ 0 ; top ↦ 1) , λ a → 0)
+greatest-names = (greatest-number , λ a → 0)
 
 one-less : Expression GreatestVariable GreatestArray
 one-less = binary subtracting uint64 (variable upto) (literal uint64 (pos 1))
@@ -39,14 +43,14 @@ Upto = Bounded xs n top × Reached xs n top
 
 more-than-one (n : ℤ) (least : Le (pos 1) n) (other : So (not (eq n (pos 1))))
   : Lt (pos 1) n
-more-than-one <= match decide (lt (pos 1) n)
+more-than-one <= elim decide (lt (pos 1) n)
   left more = more
   right late = absurd (contradiction (eq n (pos 1)) (linear late least) other)
 
 greatest-gives (n : ℤ) (xs : Array) (r : Result)
   (gave : snd (promised greatest-names greatest-program) (n ∷ nil) (xs ∷ nil) r)
   : Upto xs n (fst r)
-greatest-gives <= match gave
+greatest-gives <= elim gave
   (t , answers , _ , same , upto-all) =
     let same-numbers : snd t numbers ≡ xs = snd (snd same numbers) star in
     let same-upto : fst t upto ≡ n = fst same upto star in
@@ -83,10 +87,7 @@ greatest =
               , (λ k p q →
                    bounded-grows xs (pos 0) start start
                      (λ j a b → absurd (linear a b))
-                     linear
-                     linear
-                     k
-                     p
+                     linear linear k p
                      (linear q yes))
               , pos 0 , star , linear yes , eq-refl start))
         , λ no →

@@ -137,26 +137,26 @@ refuse
 
 -- match is a layer too: what is on its left follows what it takes apart
 carried (b : Bool) (F : Bool → Type 0) : F b → (F b → F true) → F true
-carried x f <= match b
+carried x f <= elim b
   true = x
   false = f x
 
 twice-less : ℕ → ℕ
-twice-less n <= match n
+twice-less n <= elim n
   zero = zero
-  suc m <= match m
+  suc m <= elim m
     zero = zero
     suc k = k
 
 normal twice-less 5
 
 halved (p : ℕ × ℕ) : ℕ
-halved <= match p
+halved <= elim p
   (zero , n) = n
   (suc m , n) <= unfolding ◌+◌
     (suc m , n) = m
 
 refuse
   unfinished : ℕ → ℕ
-  unfinished n <= match n
+  unfinished n <= elim n
     zero = zero

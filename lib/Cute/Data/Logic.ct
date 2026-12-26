@@ -20,27 +20,31 @@ or : Bool → Bool → Bool
 or false b = b
 or true _ = true
 
-so-and : (a b : Bool) → So a → So b → So (and a b)
-so-and true b _ q = q
-so-and false b p _ = absurd p
+so-and {a b : Bool} : So a → So b → So (and a b)
+so-and p q <= elim a
+  true = q
+  false = absurd p
 
-and-left : (a b : Bool) → So (and a b) → So a
-and-left true b p = star
-and-left false b p = p
+and-left {a b : Bool} : So (and a b) → So a
+and-left p <= elim a
+  true = star
+  false = p
 
-and-right : (a b : Bool) → So (and a b) → So b
-and-right true b p = p
-and-right false b p = absurd p
+and-right {a b : Bool} : So (and a b) → So b
+and-right p <= elim a
+  true = p
+  false = absurd p
 
 choose {A : Type ℓ} : Bool → A → A → A
 choose true a _ = a
 choose false _ b = b
 
 decide (b : Bool) : Sum (So b) (So (not b))
-decide <= match b
+decide <= elim b
   true = left star
   false = right star
 
-choose-other {A : Type ℓ} : (b : Bool) (x y : A) → So (not b) → choose b x y ≡ y
-choose-other true x y p = absurd p
-choose-other false x y p = refl
+choose-other {A : Type ℓ} {b : Bool} {x y : A} : So (not b) → choose b x y ≡ y
+choose-other p <= elim b
+  true = absurd p
+  false = refl

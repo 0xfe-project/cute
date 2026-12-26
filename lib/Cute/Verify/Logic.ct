@@ -23,13 +23,9 @@ holds (conjunction p q) ks = holds o s p ks × holds o s q ks
 holds (disjunction p q) ks = Sum (holds o s p ks) (holds o s q ks)
 holds (implication p q) ks = holds o s p ks → holds o s q ks
 holds (every from to p) ks =
-  (k : ℤ)
-  → Le (quantity o s from ks) k
-  → Lt k (quantity o s to ks)
-  → holds o s p (k ∷ ks)
+  (k : ℤ) → Le (quantity o s from ks) k → Lt k (quantity o s to ks) → holds o s p (k ∷ ks)
 holds (some from to p) ks =
-  (k : ℤ)
-  × Le (quantity o s from ks) k × Lt k (quantity o s to ks) × holds o s p (k ∷ ks)
+  (k : ℤ) × Le (quantity o s from ks) k × Lt k (quantity o s to ks) × holds o s p (k ∷ ks)
 
 Readable-quantity {V A : Type 0} (o s : State V A) : Quantity V A → List ℤ → Type 0
 Readable-quantity (current x) ks = Unit
@@ -37,9 +33,7 @@ Readable-quantity (before x) ks = Unit
 Readable-quantity (bound k) ks = Unit
 Readable-quantity (number n) ks = Unit
 Readable-quantity (arithmetic p a b) ks =
-  Readable-quantity o s a ks
-  × Readable-quantity o s b ks
-  × So (divisible p (quantity o s b ks))
+  Readable-quantity o s a ks × Readable-quantity o s b ks × So (divisible p (quantity o s b ks))
 Readable-quantity (current-element a i) ks =
   Readable-quantity o s i ks × Inside (snd s a) (quantity o s i ks)
 Readable-quantity (element-before a i) ks =
@@ -114,8 +108,7 @@ unassigned (while p invariant variant c) y = unassigned names c y
 spared {V A : Type 0} (names : Names V A) (b : A) : List (Passing A) → Bool
 spared nil = true
 spared (lent a ∷ ps) = spared names b ps
-spared (given a ∷ ps) =
-  and (not (eqNat (snd names b) (snd names a))) (spared names b ps)
+spared (given a ∷ ps) = and (not (eqNat (snd names b) (snd names a))) (spared names b ps)
 
 unstored {V A : Type 0} (names : Names V A) : Statement V A → A → Bool
 unstored skip b = true
@@ -186,8 +179,7 @@ weakest (store t a i e) post s =
   × Defined s e
   × Inside (snd s a) (value s i)
   × post (stored names a (value s i) (value s e) s)
-weakest (sequence c d) post s =
-  weakest contracts names o c (weakest contracts names o d post) s
+weakest (sequence c d) post s = weakest contracts names o c (weakest contracts names o d post) s
 weakest (branch p c d) post s =
   Testable s p
   × (So (test s p) → weakest contracts names o c post s)

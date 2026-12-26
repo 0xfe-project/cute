@@ -3,8 +3,12 @@ open import Cute.Verify
 data Nested-variable : Type 0 where
   x y : Nested-variable
 
+nested-number : Nested-variable → ℕ
+nested-number x = 0
+nested-number y = 1
+
 nested-names : Names Nested-variable Empty
-nested-names = ((λ v → match v of x ↦ 0 ; y ↦ 1) , λ a → absurd a)
+nested-names = (nested-number , λ a → absurd a)
 
 nested : Verified standalone nested-names
 nested =

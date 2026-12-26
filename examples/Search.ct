@@ -10,9 +10,16 @@ data SearchVariable : Type 0 where
 data SearchArray : Type 0 where
   xs : SearchArray
 
+search-number : SearchVariable → ℕ
+search-number n = 0
+search-number key = 1
+search-number lo = 2
+search-number hi = 3
+search-number mid = 4
+search-number found = 5
+
 search-names : Names SearchVariable SearchArray
-search-names =
-  ((λ x → match x of n ↦ 0 ; key ↦ 1 ; lo ↦ 2 ; hi ↦ 3 ; mid ↦ 4 ; found ↦ 5) , λ a → 0)
+search-names = (search-number , λ a → 0)
 
 search-program : Function SearchVariable SearchArray
 search-program =
@@ -23,8 +30,7 @@ search-program =
     (conjunction (relation equal (current n) (size xs))
        (every (number (pos 0)) (size xs)
           (every (bound 0) (size xs)
-             (relation at-most (current-element xs (bound 1))
-                (current-element xs (bound 0))))))
+             (relation at-most (current-element xs (bound 1)) (current-element xs (bound 0))))))
     (conjunction (relation less (current found) (size xs))
        (conjunction
           (implication (relation at-most (number (pos 0)) (current found))
@@ -62,11 +68,9 @@ search-program =
                             (literal int32 (pos 2)))))
                    (branch
                       (compare less int32 (element int32 xs (variable mid)) (variable key))
-                      (assign lo
-                         (binary adding int32 (variable mid) (literal int32 (pos 1))))
+                      (assign lo (binary adding int32 (variable mid) (literal int32 (pos 1))))
                       (branch
-                         (compare less int32 (variable key)
-                            (element int32 xs (variable mid)))
+                         (compare less int32 (variable key) (element int32 xs (variable mid)))
                          (assign hi (variable mid))
                          (sequence (assign found (variable mid)) (assign hi (variable lo))))))))))
 
@@ -98,11 +102,7 @@ Answer (xs : Array) (key found : ℤ) : Type 0
 Answer =
   Lt found (Size xs)
   × (Le (pos 0) found → So (eq (read xs found) key))
-  × (Lt found (pos 0)
-     → (k : ℤ)
-     → Le (pos 0) k
-     → Lt k (Size xs)
-     → So (not (eq (read xs k) key)))
+  × (Lt found (pos 0) → (k : ℤ) → Le (pos 0) k → Lt k (Size xs) → So (not (eq (read xs k) key)))
 
 Shrinks (lo hi low high : ℤ) : Type 0
 Shrinks = Lt (high - low) (hi - lo)
@@ -137,9 +137,7 @@ goes-right =
     , to
     , λ absent →
         ((λ k p q →
-            let step =
-              sorted k p (linear q between high) m (linear q)
-                (linear between high) in
+            let step = sorted k p (linear q between high) m (linear q) (linear between high) in
             linear step below)
          , snd (outside absent)))
    , linear between)
@@ -188,8 +186,8 @@ ends =
    , to
    , λ absent k p q →
        match decide (lt k lo) of
-         left early ↦ let step = fst (outside absent) k p early in linear step
-         right late ↦
+         left early → let step = fst (outside absent) k p early in linear step
+         right late →
            let step = snd (outside absent) k (linear late stop) q in linear step)
 
 inside-middle (xs : Array) (key lo hi found : ℤ) (now : Searching xs key lo hi found)
@@ -261,10 +259,7 @@ binary-search =
                    , (λ below →
                         ((star , star , star , next-fit)
                          , goes-right list sought lower upper best m
-                             sorted
-                             now
-                             between
-                             below))
+                             sorted now between below))
                    , λ not-below →
                        ((star , star , reached)
                         , (λ above →

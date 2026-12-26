@@ -10,10 +10,18 @@ data SpreadVariable : Type 0 where
 data SpreadArray : Type 0 where
   origin target : SpreadArray
 
+spread-number : SpreadVariable → ℕ
+spread-number count = 0
+spread-number room = 1
+spread-number top = 2
+spread-number filled = 3
+
+spread-array-number : SpreadArray → ℕ
+spread-array-number origin = 0
+spread-array-number target = 1
+
 spread-names : Names SpreadVariable SpreadArray
-spread-names =
-  ((λ x → match x of count ↦ 0 ; room ↦ 1 ; top ↦ 2 ; filled ↦ 3)
-   , λ a → match a of origin ↦ 0 ; target ↦ 1)
+spread-names = (spread-number , spread-array-number)
 
 with-maximum : Checked
 with-maximum = link with-larger maximum-names maximum
@@ -48,7 +56,7 @@ Greatest = Bounded xs (Length xs) n × Reached xs (Length xs) n
 maximum-gives (n : ℤ) (xs : Array) (r : Result)
   (gave : snd (contracts-of (fst with-maximum) 0) (n ∷ nil) (xs ∷ nil) r)
   : Greatest xs (fst r)
-maximum-gives <= match gave
+maximum-gives <= elim gave
   (t , answers , _ , same , greatest) =
     let same-items : snd t items ≡ xs = snd (snd same items) star in
     subst (Greatest xs ◌) answers
@@ -72,9 +80,7 @@ spread =
        let xs = snd s origin in
        ((star , star)
         , star
-        , ((count-fits , star)
-           , (short , fits , star)
-           , some-items , counts)
+        , ((count-fits , star) , (short , fits , star) , some-items , counts)
         , λ r gave →
             let greatest = maximum-gives (fst s count) xs r gave in
             let small : Within int32 (fst r) =

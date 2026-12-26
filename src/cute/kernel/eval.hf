@@ -355,7 +355,7 @@ mutual
 
   settled : Context -> Value -> Value
   settled ctx v = case v of
-    VNeutral _ u -> unfolded ctx v u
+    VNeutral n u -> if solvedHead ctx n then exposed ctx v else unfolded ctx v u
     _ -> exposed ctx v
 
   unfolded : Context -> Value -> Unfolding -> Value
@@ -366,6 +366,17 @@ mutual
 
   stale : Context -> Neutral -> Bool
   stale ctx n = (ctx.volatile || not (List.null ctx.faces)) && outdated ctx n
+
+  solvedHead : Context -> Neutral -> Bool
+  solvedHead ctx n = case n of
+    NMeta m -> OrdMap.member m ctx.metas
+    NApp m _ _ -> solvedHead ctx m
+    NFst m -> solvedHead ctx m
+    NSnd m -> solvedHead ctx m
+    NPApp m _ _ _ -> solvedHead ctx m
+    NElim _ m -> solvedHead ctx m
+    NUnglue _ m -> solvedHead ctx m
+    _ -> False
 
   outdated : Context -> Neutral -> Bool
   outdated ctx n = case n of

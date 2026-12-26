@@ -13,8 +13,12 @@ data PassingVariable : Type 0 where
 data PassingArray : Type 0 where
   numbers : PassingArray
 
+passing-number : PassingVariable → ℕ
+passing-number count = 0
+passing-number result = 1
+
 passing-names : Names PassingVariable PassingArray
-passing-names = ((λ x → match x of count ↦ 0 ; result ↦ 1) , λ a → 0)
+passing-names = (passing-number , λ a → 0)
 
 forgets : Verified with-fill passing-names
 forgets =

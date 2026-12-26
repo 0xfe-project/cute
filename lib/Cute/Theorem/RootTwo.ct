@@ -69,12 +69,12 @@ odd-square = odd-times n n ∙ and-itself (odd n)
 -- an even number is twice another
 halves : (n : ℕ) → (a : ℕ) × Sum (n ≡ a + a) (n ≡ suc (a + a))
 halves zero = (0 , left refl)
-halves (suc n) <= match halves n
+halves (suc n) <= elim halves n
   (a , left p) = (a , right (ap suc p))
   (a , right p) = (suc a , left (ap suc (p ∙ add-suc a a ⁻¹)))
 
 half-of-even (n : ℕ) (even : odd n ≡ false) : (a : ℕ) × n ≡ a + a
-half-of-even <= match halves n
+half-of-even <= elim halves n
   (a , left p) = (a , p)
   (a , right p) =
     absurd (true-is-not-false ((ap odd p ∙ ap not (odd-double a)) ⁻¹ ∙ even))
@@ -117,8 +117,8 @@ descent (suc k) m n small p =
       (n-square ⁻¹ ∙ ap (λ x → x * x) (snd n-half) ∙ square-of-double b) in
   let smaller : (a : ℕ) → (d : ℕ) × (a + a) + d ≡ suc k → (d : ℕ) × a + d ≡ k =
     λ a s → match a of
-      zero ↦ (k , refl)
-      suc a' ↦
+      zero → (k , refl)
+      suc a' →
         (a' + fst s
          , ap suc (add-assoc a' a' (fst s) ⁻¹)
              ∙ ap (◌ + fst s) (add-suc a' a' ⁻¹)

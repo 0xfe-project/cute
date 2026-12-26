@@ -54,8 +54,7 @@ weigh-only : (k : ℕ) (env : List ℤ) → weigh (only k) env ≡ lookup env k
 weigh-only zero nil = refl
 weigh-only zero (v ∷ env) = plus-zero (v + pos 0) ∙ plus-zero v
 weigh-only (suc k) nil = refl
-weigh-only (suc k) (v ∷ env) =
-  zero-plus (weigh (only k) env) ∙ weigh-only k env
+weigh-only (suc k) (v ∷ env) = zero-plus (weigh (only k) env) ∙ weigh-only k env
 
 Weights : Type 0
 Weights = ℕ × List ℕ
@@ -231,9 +230,9 @@ weigh-weightless nil env p = refl
 weigh-weightless (c ∷ cs) nil p = refl
 weigh-weightless (c ∷ cs) (v ∷ env) p =
   ap (many ◌ v + weigh cs env)
-    (eqNat-path c 0 (and-left (eqNat c 0) (weightless cs) p))
+    (eqNat-path c 0 (and-left p))
     ∙ zero-plus (weigh cs env)
-    ∙ weigh-weightless cs env (and-right (eqNat c 0) (weightless cs) p)
+    ∙ weigh-weightless cs env (and-right p)
 
 weigh-alike : (cs ds : List ℕ) (env : List ℤ)
               → So (alike cs ds)
@@ -243,9 +242,9 @@ weigh-alike (c ∷ cs) nil env p = weigh-weightless (c ∷ cs) env p
 weigh-alike (c ∷ cs) (d ∷ ds) nil p = refl
 weigh-alike (c ∷ cs) (d ∷ ds) (v ∷ env) p =
   ap (many ◌ v + weigh cs env)
-    (eqNat-path c d (and-left (eqNat c d) (alike cs ds) p))
+    (eqNat-path c d (and-left p))
     ∙ ap (many d v + ◌)
-        (weigh-alike cs ds env (and-right (eqNat c d) (alike cs ds) p))
+        (weigh-alike cs ds env (and-right p))
 
 larger-side (f : Fact) : Weights
 larger-side = joined (fst (parts (fst f))) (snd (parts (snd f)))
@@ -291,9 +290,7 @@ refuted g =
   let l = fst (larger-side f) in
   let s = fst (smaller-side f) in
   let w = weigh (snd (smaller-side f)) env in
-  let same =
-    weigh-alike (snd (larger-side f)) (snd (smaller-side f)) env
-      (and-left (alike (snd (larger-side f)) (snd (smaller-side f))) (leNat (suc s) l) no) in
+  let same = weigh-alike (snd (larger-side f)) (snd (smaller-side f)) env (and-left no) in
   let sums : pos (l ℕ.+ fst g) + w ≡ pos s + w =
     plus-assoc (pos l) (pos (fst g)) w
       ∙ ap (pos l + ◌) (plus-comm (pos (fst g)) w)
@@ -302,9 +299,7 @@ refuted g =
       ∙ gap-sides env f g in
   let equal-sides = ap natural-part (plus-cancel (pos (l ℕ.+ fst g)) (pos s) w sums) in
   no-larger l (fst g)
-    (subst (λ x → So (leNat (suc x) l)) (equal-sides ⁻¹)
-       (and-right (alike (snd (larger-side f)) (snd (smaller-side f))) (leNat (suc s) l)
-          no))
+    (subst (λ x → So (leNat (suc x) l)) (equal-sides ⁻¹) (and-right no))
 
 linear-absurd (env : List ℤ) (fs : List Fact) (ws : List ℕ)
   (no : So (impossible (combined ws fs)))
@@ -331,7 +326,7 @@ lt-next (negsuc zero) (negsuc b) p = absurd p
 lt-next (negsuc (suc a)) (negsuc b) p = leNat-previous a b p
 
 by-refutation (b : Bool) (no : So (not b) → Empty) : So b
-by-refutation <= match decide b
+by-refutation <= elim decide b
   left p = p
   right p = absurd (no p)
 
@@ -349,7 +344,7 @@ linear-lt (env : List ℤ) (fs : List Fact) (a b : Linear) (ws : List ℕ)
   (no : So (impossible (combined ws ((b , a) ∷ fs))))
   (all : All env fs)
   : Lt (mean env a) (mean env b)
-linear-lt <= match decide (le (mean env b) (mean env a))
+linear-lt <= elim decide (le (mean env b) (mean env a))
   left p = absurd (linear-absurd env ((b , a) ∷ fs) ws no (p , all))
   right p = p
 
@@ -384,7 +379,7 @@ le-not-lt (a b : ℤ) (p : Le b a) : So (not (lt a b))
 le-not-lt = subst So (notnot (le b a) ⁻¹) p
 
 differs (a b : ℤ) (no : So (eq a b) → Empty) : So (not (eq a b))
-differs <= match decide (eq a b)
+differs <= elim decide (eq a b)
   left p = absurd (no p)
   right p = p
 

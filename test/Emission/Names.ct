@@ -4,8 +4,12 @@ open import Cute.Data.Linear
 data Named-variable : Type 0 where
   x r : Named-variable
 
+named-number : Named-variable → ℕ
+named-number x = 0
+named-number r = 1
+
 named-names : Names Named-variable Empty
-named-names = ((λ v → match v of x ↦ 0 ; r ↦ 1) , λ a → absurd a)
+named-names = (named-number , λ a → absurd a)
 
 abs : Verified standalone named-names
 abs =

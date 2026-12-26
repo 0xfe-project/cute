@@ -9,56 +9,56 @@ Reaches (finished u) t = u ≡ t
 Reaches fault t = Empty
 Reaches exhausted t = Empty
 
-guarded-inner {S : Type 0} (b : Bool) (o : Outcome S) (t : S)
+guarded-inner {S : Type 0} {b : Bool} {o : Outcome S} {t : S}
   : Reaches (guarded b o) t → So b × Reaches o t
-guarded-inner r <= match b
+guarded-inner r <= elim b
   true = (star , r)
   false = absurd r
 
-guarded-outer {S : Type 0} (b : Bool) (o : Outcome S) (t : S)
+guarded-outer {S : Type 0} {b : Bool} {o : Outcome S} {t : S}
   : So b → Reaches o t → Reaches (guarded b o) t
-guarded-outer yes r <= match b
+guarded-outer yes r <= elim b
   true = r
   false = absurd yes
 
-choice-both {S : Type 0} (b : Bool) (x y v w : Outcome S) (t : S)
+choice-both {S : Type 0} {b : Bool} {x y v w : Outcome S} {t : S}
   : (Reaches x t → Reaches v t)
     → (Reaches y t → Reaches w t)
     → Reaches (choose b x y) t
     → Reaches (choose b v w) t
-choice-both f g r <= match b
+choice-both f g r <= elim b
   true = f r
   false = g r
 
-choice-yes {S : Type 0} (b : Bool) (x y : Outcome S) (t : S)
+choice-yes {S : Type 0} {b : Bool} {x y : Outcome S} {t : S}
   : So b → Reaches x t → Reaches (choose b x y) t
-choice-yes yes r <= match b
+choice-yes yes r <= elim b
   true = r
   false = absurd yes
 
-choice-no {S : Type 0} (b : Bool) (x y : Outcome S) (t : S)
+choice-no {S : Type 0} {b : Bool} {x y : Outcome S} {t : S}
   : So (not b) → Reaches y t → Reaches (choose b x y) t
-choice-no no r <= match b
+choice-no no r <= elim b
   true = absurd no
   false = r
 
-continue-inner {S T : Type 0} (o : Outcome S) (k : S → Outcome T) (t : T)
+continue-inner {S T : Type 0} {o : Outcome S} {k : S → Outcome T} {t : T}
   : Reaches (continue o k) t → (u : S) × Reaches o u × Reaches (k u) t
-continue-inner r <= match o
+continue-inner r <= elim o
   finished s = (s , refl , r)
   fault = absurd r
   exhausted = absurd r
 
-continue-outer {S T : Type 0} (o : Outcome S) (k : S → Outcome T) (u : S) (t : T)
+continue-outer {S T : Type 0} {o : Outcome S} {k : S → Outcome T} {u : S} {t : T}
   : Reaches o u → Reaches (k u) t → Reaches (continue o k) t
-continue-outer p r <= match o
+continue-outer p r <= elim o
   finished s = subst (λ v → Reaches (k v) t) (p ⁻¹) r
   fault = absurd p
   exhausted = absurd p
 
-perhaps-reached {S : Type 0} (post : S → Type 0) (o : Outcome S) (t : S)
+perhaps-reached {S : Type 0} {post : S → Type 0} {o : Outcome S} {t : S}
   : Perhaps post o → Reaches o t → post t
-perhaps-reached p r <= match o
+perhaps-reached p r <= elim o
   finished s = subst post r p
   fault = absurd r
   exhausted = absurd r
@@ -76,27 +76,24 @@ Rises =
 More (calls : Calls) : Type 0
 More = Rises true calls calls
 
-round-rises {S : Type 0} (ok go : Bool) (first then : Outcome S)
-  (rest others : S → Outcome S)
-  (s t : S)
+round-rises {S : Type 0} {ok go : Bool} {first then : Outcome S}
+  {rest others : S → Outcome S}
+  {s t : S}
   (one : (u : S) → Reaches first u → Reaches then u)
   (all : (u : S) → Reaches (rest u) t → Reaches (others u) t)
   : Reaches (guarded ok (choose go (continue first rest) (finished s))) t
     → Reaches (guarded ok (choose go (continue then others) (finished s))) t
 round-rises r =
-  let inner = guarded-inner ok (choose go (continue first rest) (finished s)) t r in
-  guarded-outer ok (choose go (continue then others) (finished s)) t (fst inner)
-    (choice-both go (continue first rest) (finished s) (continue then others) (finished s)
-       t
+  let (fine , went) = guarded-inner r in
+  guarded-outer fine
+    (choice-both
        (λ q →
-          let parts-of = continue-inner first rest t q in
-          continue-outer then others (fst parts-of) t
-            (one (fst parts-of) (fst (snd parts-of)))
-            (all (fst parts-of) (snd (snd parts-of))))
-       (◌)
-       (snd inner))
+          let (u , stepped , after) = continue-inner q in
+          continue-outer (one u stepped) (all u after))
+       (λ q → q)
+       went)
 
-iterate-rises {S : Type 0} (ok go : S → Bool) (step after : ℕ → S → Outcome S)
+iterate-rises {S : Type 0} {ok go : S → Bool} {step after : ℕ → S → Outcome S}
   : (fuel : Bool)
     → ((n : ℕ) (s t : S) → Reaches (step n s) t → Reaches (after (raised fuel n) s) t)
     → (n : ℕ) (s t : S)
@@ -105,21 +102,9 @@ iterate-rises {S : Type 0} (ok go : S → Bool) (step after : ℕ → S → Outc
 iterate-rises true rises zero s t r = absurd r
 iterate-rises false rises zero s t r = absurd r
 iterate-rises true rises (suc n) s t r =
-  round-rises (ok s) (go s) (step n s) (after (suc n) s) (iterate ok go step n)
-    (iterate ok go after (suc n))
-    s
-    t
-    (rises n s)
-    (λ u q → iterate-rises ok go step after true rises n u t q)
-    r
+  round-rises (rises n s) (λ u q → iterate-rises true rises n u t q) r
 iterate-rises false rises (suc n) s t r =
-  round-rises (ok s) (go s) (step n s) (after n s) (iterate ok go step n)
-    (iterate ok go after n)
-    s
-    t
-    (rises n s)
-    (λ u q → iterate-rises ok go step after false rises n u t q)
-    r
+  round-rises (rises n s) (λ u q → iterate-rises false rises n u t q) r
 
 run-rises {V A : Type 0} (fuel : Bool) (calls after : Calls)
   (rises : Rises fuel calls after)
@@ -130,63 +115,23 @@ run-rises {V A : Type 0} (fuel : Bool) (calls after : Calls)
 run-rises skip n s t r = r
 run-rises (assign x e) n s t r = r
 run-rises (call x f es ps) n s t r =
-  let inner =
-    guarded-inner (and (all-defined s es) (apart names ps))
-      (continue (calls f n (values s es) (passed s ps))
-         (λ k → finished (returned names x ps k s)))
-      t
-      r in
-  let result =
-    continue-inner (calls f n (values s es) (passed s ps))
-      (λ k → finished (returned names x ps k s))
-      t
-      (snd inner) in
-  guarded-outer (and (all-defined s es) (apart names ps))
-    (continue (after f (raised fuel n) (values s es) (passed s ps))
-       (λ k → finished (returned names x ps k s)))
-    t
-    (fst inner)
-    (continue-outer (after f (raised fuel n) (values s es) (passed s ps))
-       (λ k → finished (returned names x ps k s))
-       (fst result)
-       t
-       (rises f n (values s es) (passed s ps) (fst result) (fst (snd result)))
-       (snd (snd result)))
+  let (fine , went) = guarded-inner r in
+  let (k , called , given-back) = continue-inner went in
+  guarded-outer fine
+    (continue-outer (rises f n (values s es) (passed s ps) k called) given-back)
 run-rises (store t0 a i e) n s t r = r
 run-rises (sequence c d) n s t r =
-  let inner = continue-inner (run calls names c n s) (run calls names d n) t r in
-  continue-outer (run after names c (raised fuel n) s) (run after names d (raised fuel n))
-    (fst inner)
-    t
-    (run-rises fuel calls after rises names c n s (fst inner) (fst (snd inner)))
-    (run-rises fuel calls after rises names d n (fst inner) t (snd (snd inner)))
+  let (u , first , second) = continue-inner r in
+  continue-outer (run-rises fuel calls after rises names c n s u first)
+    (run-rises fuel calls after rises names d n u t second)
 run-rises (branch p c d) n s t r =
-  let inner =
-    guarded-inner (testable s p)
-      (choose (test s p) (run calls names c n s) (run calls names d n s))
-      t
-      r in
-  guarded-outer (testable s p)
-    (choose (test s p) (run after names c (raised fuel n) s)
-       (run after names d (raised fuel n) s))
-    t
-    (fst inner)
-    (choice-both (test s p) (run calls names c n s) (run calls names d n s)
-       (run after names c (raised fuel n) s)
-       (run after names d (raised fuel n) s)
-       t
-       (run-rises fuel calls after rises names c n s t)
+  let (fine , went) = guarded-inner r in
+  guarded-outer fine
+    (choice-both (run-rises fuel calls after rises names c n s t)
        (run-rises fuel calls after rises names d n s t)
-       (snd inner))
+       went)
 run-rises (while p invariant variant c) n s t r =
-  iterate-rises (testable ◌ p) (test ◌ p) (run calls names c)
-    (run after names c)
-    fuel
-    (run-rises fuel calls after rises names c)
-    n
-    s
-    t
-    r
+  iterate-rises fuel (run-rises fuel calls after rises names c) n s t r
 
 run-more {V A : Type 0} (calls : Calls) (more : More calls) (names : Names V A)
   : (c : Statement V A) (n : ℕ) (s t : State V A)
@@ -194,36 +139,13 @@ run-more {V A : Type 0} (calls : Calls) (more : More calls) (names : Names V A)
     → Reaches (run calls names c (suc n) s) t
 run-more = run-rises true calls calls more names
 
-run-much-more {V A : Type 0} (calls : Calls) (more : More calls) (names : Names V A)
-  (c : Statement V A)
-  (s t : State V A)
-  (n : ℕ)
-  : (k : ℕ)
-    → Reaches (run calls names c n s) t
-    → Reaches (run calls names c (k + n) s) t
-run-much-more zero r = r
-run-much-more (suc k) r =
-  run-more calls more names c (k + n) s t (run-much-more calls more names c s t n k r)
-
-iterate-much-more {S : Type 0} (ok go : S → Bool) (step : ℕ → S → Outcome S)
+much-more {S : Type 0} {step : ℕ → S → Outcome S}
   (more : (n : ℕ) (s t : S) → Reaches (step n s) t → Reaches (step (suc n) s) t)
-  (s t : S)
-  (n : ℕ)
-  : (k : ℕ)
-    → Reaches (iterate ok go step n s) t
-    → Reaches (iterate ok go step (k + n) s) t
-iterate-much-more zero r = r
-iterate-much-more (suc k) r =
-  iterate-rises ok go step step true more (k + n) s t
-    (iterate-much-more ok go step more s t n k r)
-
-step-much-more {S : Type 0} (step : ℕ → S → Outcome S)
-  (more : (n : ℕ) (s t : S) → Reaches (step n s) t → Reaches (step (suc n) s) t)
-  (s t : S)
-  (n : ℕ)
+  {s t : S}
+  {n : ℕ}
   : (k : ℕ) → Reaches (step n s) t → Reaches (step (k + n) s) t
-step-much-more zero r = r
-step-much-more (suc k) r = more (k + n) s t (step-much-more step more s t n k r)
+much-more zero r = r
+much-more (suc k) r = more (k + n) s t (much-more more k r)
 
 Ends {S : Type 0} (post : S → Type 0) (go : ℕ → Outcome S) : Type 0
 Ends = (n : ℕ) × (t : S) × Reaches (go n) t × post t
@@ -252,21 +174,12 @@ loop-ends {S : Type 0} (ok go : S → Bool) (step : ℕ → S → Outcome S) (si
     → Ends post (iterate ok go step ◌ s)
 loop-ends zero s i small =
   match decide (go s) of
-    left yes ↦ absurd (linear small (positive s i yes))
-    right no ↦
-      (1
-       , s
-       , guarded-outer (ok s)
-           (choose (go s) (continue (step 0 s) (iterate ok go step 0)) (finished s))
-           s
-           (fine s i)
-           (choice-no (go s) (continue (step 0 s) (iterate ok go step 0)) (finished s) s
-              no
-              refl)
-       , end s i no)
+    left yes → absurd (linear small (positive s i yes))
+    right no →
+      (1 , s , guarded-outer (fine s i) (choice-no no refl) , end s i no)
 loop-ends (suc b) s i small =
   match decide (go s) of
-    left yes ↦
+    left yes →
       let (n , u , reached , held , smaller) = body s i yes in
       let next : pos (suc b) ≡ pos 1 ℤ.+ pos b = refl in
       let (m , t , went , after) =
@@ -275,32 +188,17 @@ loop-ends (suc b) s i small =
           (linear smaller small next) in
       (suc (m + n)
        , t
-       , guarded-outer (ok s)
-           (choose (go s) (continue (step (m + n) s) (iterate ok go step (m + n)))
-              (finished s))
-           t
+       , guarded-outer
            (fine s i)
-           (choice-yes (go s)
-              (continue (step (m + n) s) (iterate ok go step (m + n)))
-              (finished s)
-              t
+           (choice-yes
               yes
-              (continue-outer (step (m + n) s) (iterate ok go step (m + n)) u t
-                 (step-much-more step more s u n m reached)
+              (continue-outer
+                 (much-more more m reached)
                  (subst (λ k → Reaches (iterate ok go step k u) t) (add-comm n m)
-                    (iterate-much-more ok go step more u t m n went))))
+                    (much-more (iterate-rises true more) n went))))
        , after)
-    right no ↦
-      (1
-       , s
-       , guarded-outer (ok s)
-           (choose (go s) (continue (step 0 s) (iterate ok go step 0)) (finished s))
-           s
-           (fine s i)
-           (choice-no (go s) (continue (step 0 s) (iterate ok go step 0)) (finished s) s
-              no
-              refl)
-       , end s i no)
+    right no →
+      (1 , s , guarded-outer (fine s i) (choice-no no refl) , end s i no)
 
 Ending (contracts : Contracts) (calls : Calls) : Type 0
 Ending =
@@ -317,42 +215,22 @@ ends {V A : Type 0} (contracts : Contracts) (calls : Calls) (more : More calls)
     → Ends post (run calls names c ◌ s)
 ends skip post s w = (0 , s , refl , w)
 ends (assign x e) post s (fine , holds) =
-  (0
-   , assigned names x (value s e) s
-   , guarded-outer (defined s e) (finished (assigned names x (value s e) s))
-       (assigned names x (value s e) s)
-       (so-defined s e fine)
-       refl
-   , holds)
+  (0 , assigned names x (value s e) s , guarded-outer (so-defined s e fine) refl , holds)
 ends (call x f es ps) post s (fine , distinct , asked , after) =
   let (n , r , reached , given) = ending f (values s es) (passed s ps) asked in
   (n
    , returned names x ps r s
-   , guarded-outer (and (all-defined s es) (apart names ps))
-       (continue (calls f n (values s es) (passed s ps))
-          (λ k → finished (returned names x ps k s)))
-       (returned names x ps r s)
-       (so-and (all-defined s es) (apart names ps) (so-all-defined s es fine)
-          distinct)
-       (continue-outer (calls f n (values s es) (passed s ps))
-          (λ k → finished (returned names x ps k s))
-          r
-          (returned names x ps r s)
-          reached
-          refl)
+   , guarded-outer
+       (so-and (so-all-defined s es fine) distinct)
+       (continue-outer reached refl)
    , after r given)
 ends (store t a i e) post s (index-fine , fine , within , holds) =
   (0
    , stored names a (value s i) (value s e) s
    , guarded-outer
-       (and (defined s i) (and (defined s e) (inside (snd s a) (value s i))))
-       (finished (stored names a (value s i) (value s e) s))
-       (stored names a (value s i) (value s e) s)
-       (so-and (defined s i) (and (defined s e) (inside (snd s a) (value s i)))
+       (so-and
           (so-defined s i index-fine)
-          (so-and (defined s e) (inside (snd s a) (value s i))
-             (so-defined s e fine)
-             (so-inside (snd s a) (value s i) within)))
+          (so-and (so-defined s e fine) (so-inside (snd s a) (value s i) within)))
        refl
    , holds)
 ends (sequence c d) post s w =
@@ -361,43 +239,19 @@ ends (sequence c d) post s w =
   let (m , t , second , holds) = ends contracts calls more ending names o d post u between in
   (m + n
    , t
-   , continue-outer (run calls names c (m + n) s) (run calls names d (m + n)) u t
-       (run-much-more calls more names c s u n m first)
+   , continue-outer
+       (much-more (run-more calls more names c) m first)
        (subst (λ k → Reaches (run calls names d k u) t) (add-comm n m)
-          (run-much-more calls more names d u t m n second))
+          (much-more (run-more calls more names d) n second))
    , holds)
 ends (branch p c d) post s (fine , when , otherwise) =
   match decide (test s p) of
-    left yes ↦
+    left yes →
       let (n , t , reached , holds) = ends contracts calls more ending names o c post s (when yes) in
-      (n
-       , t
-       , guarded-outer (testable s p)
-           (choose (test s p) (run calls names c n s)
-              (run calls names d n s))
-           t
-           (so-testable s p fine)
-           (choice-yes (test s p) (run calls names c n s)
-              (run calls names d n s)
-              t
-              yes
-              reached)
-       , holds)
-    right no ↦
+      (n , t , guarded-outer (so-testable s p fine) (choice-yes yes reached) , holds)
+    right no →
       let (n , t , reached , holds) = ends contracts calls more ending names o d post s (otherwise no) in
-      (n
-       , t
-       , guarded-outer (testable s p)
-           (choose (test s p) (run calls names c n s)
-              (run calls names d n s))
-           t
-           (so-testable s p fine)
-           (choice-no (test s p) (run calls names c n s)
-              (run calls names d n s)
-              t
-              no
-              reached)
-       , holds)
+      (n , t , guarded-outer (so-testable s p fine) (choice-no no reached) , holds)
 ends (while p invariant variant c) post s (at-first , each-time) =
   loop-ends (testable ◌ p) (test ◌ p) (run calls names c)
     (measure o ◌ variant)
@@ -413,16 +267,12 @@ ends (while p invariant variant c) post s (at-first , each-time) =
        (n
         , u
         , reached
-        , (same-trans (unassigned names c) (unstored names c) s t u same
-             (perhaps-reached (Kept names c t) (run calls names c n t) u
-                (kept calls names c n t)
-                reached)
-           , held)
+        , (same-trans same (perhaps-reached (kept calls names c n t) reached) , held)
         , smaller))
     (λ t (same , now) → snd (snd (each-time t same now)))
     (suc (magnitude (measure o s variant)))
     s
-    (same-self (unassigned names c) (unstored names c) s , at-first)
+    (same-self , at-first)
     (below-magnitude (measure o s variant))
 
 performed-rises {V A : Type 0} (fuel : Bool) (calls after : Calls)
@@ -433,13 +283,8 @@ performed-rises {V A : Type 0} (fuel : Bool) (calls after : Calls)
     → Reaches (performed after names f (raised fuel n) ks xss) r
 performed-rises (function inputs arrays locals output requires ensures body) n ks xss r reached =
   let s = entered names inputs arrays ks xss in
-  let inner =
-    continue-inner (run calls names body n s) (λ t → finished (leaving output arrays t)) r
-      reached in
-  continue-outer (run after names body (raised fuel n) s)
-    (λ t → finished (leaving output arrays t))
-    (fst inner)
-    r
+  let inner = continue-inner reached in
+  continue-outer
     (run-rises fuel calls after rises names body n s (fst inner) (fst (snd inner)))
     (snd (snd inner))
 
@@ -451,13 +296,7 @@ again-more zero (suc i) n ks xss r reached = more i n ks xss r reached
 again-more (suc depth) zero n ks xss r reached =
   performed-rises true (again calls names f depth) (again calls names f depth)
     (again-more calls more names f depth)
-    names
-    f
-    n
-    ks
-    xss
-    r
-    reached
+    names f n ks xss r reached
 again-more (suc depth) (suc i) n ks xss r reached = more i n ks xss r reached
 
 again-deeper {V A : Type 0} (calls : Calls) (names : Names V A) (f : Function V A)
@@ -468,13 +307,7 @@ again-deeper zero (suc i) n ks xss r reached = reached
 again-deeper (suc depth) zero n ks xss r reached =
   performed-rises false (again calls names f depth) (again calls names f (suc depth))
     (again-deeper calls names f depth)
-    names
-    f
-    n
-    ks
-    xss
-    r
-    reached
+    names f n ks xss r reached
 again-deeper (suc depth) (suc i) n ks xss r reached = reached
 
 raise-fuel {V A : Type 0} (calls : Calls) (more : More calls) (names : Names V A)
@@ -504,44 +337,27 @@ raise-depth (suc k) reached =
   performed-rises false (again calls names f (k + depth))
     (again calls names f (suc (k + depth)))
     (again-deeper calls names f (k + depth))
-    names
-    f
-    n
-    ks
-    xss
-    r
+    names f n ks xss r
     (raise-depth calls names f depth n ks xss r k reached)
 
 library-more : (l : Library) → More (meaning l)
 library-more none f n ks xss r no = no
 library-more (linked earlier V A names f) zero n ks xss r reached =
   performed-rises true (meaning earlier) (meaning earlier) (library-more earlier) names f n
-    ks
-    xss
-    r
-    reached
+    ks xss r reached
 library-more (linked earlier V A names f) (suc i) n ks xss r reached =
   library-more earlier i n ks xss r reached
 library-more (repeated earlier V A names f variant) zero n ks xss r reached =
   performed-rises false (again (meaning earlier) names f n)
     (again (meaning earlier) names f (suc n))
     (again-deeper (meaning earlier) names f n)
-    names
-    f
+    names f
     (suc n)
-    ks
-    xss
-    r
+    ks xss r
     (performed-rises true (again (meaning earlier) names f n)
        (again (meaning earlier) names f n)
        (again-more (meaning earlier) (library-more earlier) names f n)
-       names
-       f
-       n
-       ks
-       xss
-       r
-       reached)
+       names f n ks xss r reached)
 library-more (repeated earlier V A names f variant) (suc i) n ks xss r reached =
   library-more earlier i n ks xss r reached
 
@@ -561,16 +377,12 @@ performed-ends (function inputs arrays locals output requires ensures body) vali
       (valid s typed lengths asked) in
   (n
    , leaving output arrays t
-   , continue-outer (run calls names body n s)
-       (λ u → finished (leaving output arrays u))
-       t
-       (leaving output arrays t)
-       reached
-       refl
+   , continue-outer
+       reached refl
    , t
    , refl
    , refl
-   , perhaps-reached (Kept names body s) (run calls names body n s) t
+   , perhaps-reached
        (kept calls names body n s)
        reached
    , holds)
@@ -614,12 +426,7 @@ again-ends zero ks xss fit small =
   let s = begun names f ks xss in
   performed-ends (repeating contracts names f variant) (again calls names f 0)
     (again-more calls more names f 0)
-    names
-    f
-    valid
-    ks
-    xss
-    fit
+    names f valid ks xss fit
     (ending-beside (repeating contracts names f variant s 0) contracts (λ _ _ _ → exhausted)
        calls
        (λ js yss both →
@@ -631,19 +438,13 @@ again-ends (suc b) ks xss fit small =
   let next : pos (suc b) ≡ pos 1 ℤ.+ pos b = refl in
   performed-ends (repeating contracts names f variant) (again calls names f (suc b))
     (again-more calls more names f (suc b))
-    names
-    f
-    valid
-    ks
-    xss
-    fit
+    names f valid ks xss fit
     (ending-beside (repeating contracts names f variant s 0) contracts
        (performed (again calls names f b) names f)
        calls
        (λ js yss both →
           again-ends contracts calls more ending names f variant valid b js yss (fst both)
-            (linear small next
-               (snd (variant-decreases names variant s f js yss (snd both)))))
+            (linear small next (snd (variant-decreases names variant s f js yss (snd both)))))
        ending)
 
 repeated-ends {V A : Type 0} (contracts : Contracts) (calls : Calls) (more : More calls)
@@ -665,41 +466,25 @@ repeated-ends =
   (b + n
    , r
    , subst
-       (λ depth →
-          Reaches (performed (again calls names f depth) names f (b + n) ks xss) r)
+       (λ depth → Reaches (performed (again calls names f depth) names f (b + n) ks xss) r)
        (add-comm n b)
        (raise-depth calls names f b (b + n) ks xss r n
           (raise-fuel (again calls names f b) (again-more calls more names f b) names f
-             n
-             ks
-             xss
-             r
-             b
-             reached))
+             n ks xss r b reached))
    , holds)
 
 library-ends : (l : Library) → Linked l → Ending (contracts-of l) (meaning l)
 library-ends none _ f ks xss no = absurd no
 library-ends (linked earlier V A names f) (rest , _ , valid) zero ks xss fit =
   performed-ends (λ _ → contracts-of earlier) (meaning earlier) (library-more earlier) names
-    f
-    valid
-    ks
-    xss
-    fit
+    f valid ks xss fit
     (library-ends earlier rest)
 library-ends (linked earlier V A names f) holds (suc i) ks xss fit =
   library-ends earlier (fst holds) i ks xss fit
 library-ends (repeated earlier V A names f variant) (rest , _ , valid) zero ks xss fit =
   repeated-ends (contracts-of earlier) (meaning earlier) (library-more earlier)
     (library-ends earlier rest)
-    names
-    f
-    variant
-    valid
-    ks
-    xss
-    fit
+    names f variant valid ks xss fit
 library-ends (repeated earlier V A names f variant) holds (suc i) ks xss fit =
   library-ends earlier (fst holds) i ks xss fit
 
@@ -719,9 +504,7 @@ terminates (function inputs arrays locals output requires ensures body) valid =
   λ s i a r →
     ends (contracts-of (fst library)) (meaning (fst library)) (library-more (fst library))
       (library-ends (fst library) (snd library))
-      names
-      s
-      body
+      names s body
       (Holds s ◌ ensures)
       s
       (valid s i a r)

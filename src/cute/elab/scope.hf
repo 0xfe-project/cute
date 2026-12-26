@@ -174,6 +174,8 @@ settled s v = do
   if blocked ctx v
   then do
     wake
+    woken <- context s
+    if blocked woken v then wakeGuessing else pure ()
     now <- context s
     pure (Eval.whnf now v)
   else pure (Eval.whnf ctx v)
