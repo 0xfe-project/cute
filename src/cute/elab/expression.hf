@@ -78,7 +78,7 @@ dimensionOf s e = case e of
   Digits 0 -> pure DimZero
   Digits 1 -> pure DimOne
   Name x -> do
-    noticed s
+    noticed s x
     case List.lookup x s.names of
       Just h -> case h.entry of
         Dimension -> pure (here s h)
@@ -822,7 +822,7 @@ mutual
 
   named : Scope -> Maybe Value -> String -> Elab (Term, Value)
   named s expected x = do
-    noticed s
+    noticed s x
     case List.lookup x s.names of
       Just h -> case h.entry of
         Element a -> pure (here s h, a)

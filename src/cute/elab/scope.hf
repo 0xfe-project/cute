@@ -178,12 +178,12 @@ relabelled s = modify (\st -> { st | labels = List.foldr named st.labels s.names
       else maybe labels (\l -> OrdMap.insert l x labels) (levelAt i)
     _ -> labels
 
-noticed : Scope -> Elab Unit
-noticed s =
+noticed : Scope -> String -> Elab Unit
+noticed s x =
   modify
     (\st ->
        if st.watching
-       then { st | occurrences = { place = st.place, scope = s } :: st.occurrences }
+       then { st | occurrences = { place = st.place, name = x, scope = s } :: st.occurrences }
        else st)
 
 sighted : Elab Unit
@@ -202,7 +202,11 @@ sighted = do
   sighting o = do
     relabelled o.scope
     around <- traverse (entryShown o.scope) (List.reverse (written (innermost o.scope.names)))
-    pure { place = o.place, around = around }
+    blank <-
+      traverse
+        (entryShown o.scope)
+        (List.keepIf (\(x, _) -> x == o.name && String.contains " " x) (innermost o.scope.names))
+    pure { place = o.place, around = around, blank = maybeMap snd (List.head blank) }
 
 type Seen = { given : List (String, String), goal : String }
 

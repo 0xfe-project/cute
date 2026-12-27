@@ -39,6 +39,7 @@ type Reader =
   , signatures : OrdMap.OrdMap String String
   , drawings : List Elab.Drawing
   , around : OrdMap.OrdMap (Int, Int) (List (String, String))
+  , blanks : OrdMap.OrdMap (Int, Int) String
   , documented : List String
   }
 
@@ -623,7 +624,10 @@ builtinsPage =
     "## `\(titleOf word)` {.primitive}\n\n```cute\n\(shape)\n```\n\n\(meaning)\n\n\(more word)\(guided word)"
 
 type Known =
-  { around : OrdMap.OrdMap Int (List (String, String)), locals : OrdMap.OrdMap Int Meaning }
+  { around : OrdMap.OrdMap Int (List (String, String))
+  , blanks : OrdMap.OrdMap Int Meaning
+  , locals : OrdMap.OrdMap Int Meaning
+  }
 
 type Table = OrdMap.OrdMap Int (List (String, String))
 
@@ -637,27 +641,79 @@ laterType around x at =
        (\(from, names) -> if from > at then List.lookup x names else Nothing)
        (OrdMap.toList around))
 
+blankMeant : Block -> Table -> OrdMap.OrdMap Int String -> List Piece -> Int -> String -> Meaning
+blankMeant block around blanks pieces at typ =
+  { key = "\(block.place):\(at)"
+  , says = "◌ : \(typ)" ^ maybe "" (\x -> "\n" ^ x) (written (enclosing [] pieces))
+  }
+  where
+  flat : String -> String
+  flat x = String.join " " (String.words x)
+  lettered : List String -> List Piece -> List String
+  lettered _ [] = []
+  lettered taken (p :: ps) =
+    let wanted : List String =
+      if OrdMap.lookup p.at blanks == Just "𝕀" then ["i", "j", "k", "l", "m", "n"]
+      else ["x", "y", "z", "u", "v", "w"]
+    in
+    let x = fromMaybe "x'" (List.head (List.keepIf (\y -> not (List.elem y taken)) wanted)) in
+    x :: lettered (x :: taken) ps
+  filled : Int -> Int -> List (Piece, String) -> String
+  filled from to holes = case holes of
+    [] -> String.slice from to block.text
+    (p, x) :: rest ->
+      String.slice from p.at block.text ^ x ^ filled (p.at + String.length p.word) to rest
+  enclosing : List (Int, List Piece) -> List Piece -> Maybe (Int, Int, List Piece)
+  enclosing outer ps = case (ps, outer) of
+    ([], _) -> Nothing
+    (p :: rest, _) | isOpening p.word -> enclosing ((p.at, []) :: outer) rest
+    (p :: rest, (start, own) :: further) ->
+      if isClosing p.word
+      then if List.any (\q -> q.at == at) own
+        then Just (start, p.at + 1, List.reverse own)
+        else enclosing further rest
+      else enclosing ((start, p :: own) :: further) rest
+    (_ :: rest, []) -> enclosing [] rest
+  written : Maybe (Int, Int, List Piece) -> Maybe String
+  written found = case found of
+    Nothing -> Nothing
+    Just (start, end, own) ->
+      let holes = List.keepIf (\p -> p.word == "◌") own in
+      if List.any (\p -> p.word == "λ") own
+         || List.any (\p -> p.word /= "◌" && String.contains "◌" p.word) own
+      then Nothing
+      else let names = lettered (List.map fst (fromMaybe [] (OrdMap.lookup at around))) holes in
+           let body = filled (start + 1) (end - 1) (List.zip holes names) in
+           let whole = flat (String.slice start end block.text) in
+           Just "\(whole) is λ \(String.join " " names) → \(flat body)"
+
 knownIn : Reader -> Block -> Known
 knownIn r block =
   let pieces = piecesIn block.text in
-  let around : Table = OrdMap.fromList (List.mapMaybe scopeAt pieces) in
+  let around : Table = OrdMap.fromList (List.mapMaybe (seenAt r.around) pieces) in
+  let blanks = OrdMap.fromList (List.mapMaybe (seenAt r.blanks) pieces) in
   let found = localsIn r block in
   let marked = OrdMap.fromList found in
   let words = OrdMap.fromList (List.map (\p -> (p.at, p.word)) pieces) in
   let types = OrdMap.fromList (List.mapMaybe (keyedType around words) found) in
   { around = around
+  , blanks =
+      OrdMap.fromList
+        (List.map
+           (\(at, typ) -> (at, blankMeant block around blanks pieces at typ))
+           (OrdMap.toList blanks))
   , locals =
       OrdMap.fromList
         (List.map (typed around words types) found
          ++ List.mapMaybe (unmarked around marked) pieces)
   }
   where
-  scopeAt : Piece -> Maybe (Int, List (String, String))
-  scopeAt p =
+  seenAt : {a : Type} -> OrdMap.OrdMap (Int, Int) a -> Piece -> Maybe (Int, a)
+  seenAt seen p =
     let row = block.row + String.occurrences "\n" (String.slice 0 p.at block.text) in
     maybeMap
-      (\names -> (p.at, names))
-      (OrdMap.lookup (row, block.margin + columnAt block.text p.at) r.around)
+      (\x -> (p.at, x))
+      (OrdMap.lookup (row, block.margin + columnAt block.text p.at) seen)
   keyedType : Table -> OrdMap.OrdMap Int String -> (Int, Meaning) -> Maybe (String, String)
   keyedType around words (at, m) =
     maybeMap
@@ -876,8 +932,9 @@ inlined r block known from to =
           { key = "\(block.place):\(p.word)", says = "\(p.word) : Level" }
       else if OrdMap.member p.word r.visible then linked r False p.word scope
       else case saidOf p.word of
-        Just says ->
-          "<a class=\"ct-ref ct-built\(coloured p.word)\" data-key=\"\(escaped p.word)\" data-sig=\"\(escaped says)\"\(scope) href=\"\(pathFrom r.source.name builtinsNamed)#\(escaped (titleOf p.word))\">\(escaped p.word)</a>"
+        Just general ->
+          let m = fromMaybe { key = p.word, says = general } (OrdMap.lookup p.at known.blanks) in
+          "<a class=\"ct-ref ct-built\(coloured p.word)\" data-key=\"\(escaped m.key)\" data-sig=\"\(escaped m.says)\"\(scope) href=\"\(pathFrom r.source.name builtinsNamed)#\(escaped (titleOf p.word))\">\(escaped p.word)</a>"
         Nothing -> linked r False p.word scope
   go : OrdMap.OrdMap Int String
      -> OrdMap.OrdMap Int String
@@ -1161,6 +1218,11 @@ documented paths sources report =
         OrdMap.fromList
           (List.map
              (\(o : Elab.Sighting) -> ((o.place.row, o.place.column), o.around))
+             state.sightings)
+    , blanks =
+        OrdMap.fromList
+          (List.mapMaybe
+             (\(o : Elab.Sighting) -> maybeMap (\t -> ((o.place.row, o.place.column), t)) o.blank)
              state.sightings)
     , documented = paths
     }
