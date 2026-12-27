@@ -82,8 +82,8 @@ dimensionOf s e = case e of
     case List.lookup x s.names of
       Just h -> case h.entry of
         Dimension -> pure (here s h)
-        Element _ -> fail "\(x) is an element, where a dimension is wanted"
-      Nothing -> fail "no dimension \(x)"
+        Element _ -> fail "\(x) is an element, where a point of 𝕀 is wanted"
+      Nothing -> fail "no point \(x) of 𝕀"
   Meet a b -> do
     r <- dimensionOf s a
     t <- dimensionOf s b
@@ -95,7 +95,7 @@ dimensionOf s e = case e of
   Negated a -> do
     r <- dimensionOf s a
     pure (DimNegate r)
-  _ -> fail "a dimension is wanted"
+  _ -> fail "a point of 𝕀 is wanted"
 
 sidesUnder : {a b : Type}
            -> Scope
@@ -789,7 +789,7 @@ mutual
     Framed frame u -> within frame (inferred s u)
     Glued _ _ -> fail "a glue element whose type is not known"
     Arithmetic _ -> fail "a proof by linear arithmetic of what is not known"
-    _ -> fail "a dimension where an element is wanted"
+    _ -> fail "a point of 𝕀 where an element is wanted"
 
   annotated : Term -> Term -> Term
   annotated c t = case t of
@@ -826,7 +826,7 @@ mutual
     case List.lookup x s.names of
       Just h -> case h.entry of
         Element a -> pure (here s h, a)
-        Dimension -> fail "\(x) is a dimension, where an element is wanted"
+        Dimension -> fail "\(x) is a point of 𝕀, where an element is wanted"
       Nothing -> do
         st <- look
         case meaningsIn st x of

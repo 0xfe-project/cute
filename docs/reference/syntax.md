@@ -23,7 +23,7 @@ repeat them. A recursive call still gives them.
 - `(e : A)` is an annotation and `?name` a hole. `_` means "infer this".
 - A numeral is of the type wanted where it stands: `0` in ℕ or ℤ, `-1`
   in ℤ, and `# 3` in a type with a constructor `#◌`. `∧` and `∨` join
-  dimensions, and truths where a truth is wanted.
+  points of `𝕀`, and truths where a truth is wanted.
 - A string, `"a\n"`, is a `List ℕ` of its bytes in UTF-8. `\n`, `\t`,
   `\"` and `\\` stand for a line feed, a tab, a quote and a backslash.
 - A clause, a `let` and a `λ` take tuples apart:

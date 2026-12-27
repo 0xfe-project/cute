@@ -5,10 +5,10 @@ title: Theory
 De Morgan cubical type theory with `transp` and `hcomp`, as in Cubical
 Agda.
 
-- **Higher inductive types** take constructors with any number of
-  dimensions and a boundary, and may have parameters and indices. The
-  kernel finds which parameters are indices. A constructor does not fix
-  an index; it takes an equation, as `cons-at` of
+- **Higher inductive types** take constructors with any number of points
+  of `𝕀` and a boundary, and may have parameters and indices. The kernel
+  finds which parameters are indices. A constructor does not fix an
+  index; it takes an equation, as `cons-at` of
   [`Vector`](../api/Cute/Data/Vector.md) takes `n ≡ suc m`.
 - **Universes** are not cumulative. [`Raise A`](../api/Cute/Raise.md),
   an ordinary `data`, moves a type up.

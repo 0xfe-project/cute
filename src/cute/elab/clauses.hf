@@ -331,7 +331,7 @@ motiveOver s split moved goal = do
       t <- readBy ctx (place taken) a
       b <- build ctx rest (levelOfIndex s n :: taken)
       pure (Pi (explicit "x") t b)
-    _ -> fail "a dimension that depends on an element"
+    _ -> fail "a point of 𝕀 that depends on an element"
 
 introduce : Scope -> Int -> Value -> Elab (Scope, Value)
 introduce s 0 goal = pure (s, goal)
@@ -643,7 +643,7 @@ mutual
     family <- familyOf s t
     case family of
       Nothing -> case t.entry of
-        Dimension -> fail "a constructor where a dimension is matched"
+        Dimension -> fail "a constructor where a point of 𝕀 is matched"
         Element a -> do
           ty <- settled s a
           case ty of

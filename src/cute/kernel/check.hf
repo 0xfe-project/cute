@@ -107,8 +107,8 @@ checkDim s t = case t of
     e <- entryAt i s.entries
     case e of
       Dimension -> pure ()
-      Element _ -> refuse "an element where a dimension is wanted"
-  _ -> refuse "not a dimension"
+      Element _ -> refuse "an element where a point of 𝕀 is wanted"
+  _ -> refuse "not a point of 𝕀"
 
 partialType : Level -> Value -> Value
 partialType l a =
@@ -205,7 +205,7 @@ mutual
       e <- entryAt i s.entries
       case e of
         Element a -> pure a
-        Dimension -> refuse "a dimension where an element is wanted"
+        Dimension -> refuse "a point of 𝕀 where an element is wanted"
     Const x k -> do
       g <- globalNamed s.ctx x
       let at : Term -> Value = Eval.eval s.ctx { values = [], levels = k }
@@ -365,7 +365,7 @@ mutual
           args
       require
           (List.length dims == List.length con.dimensions)
-          (c ^ " at the wrong number of dimensions")
+          (c ^ " at the wrong number of points of 𝕀")
       each (checkDim s) dims
       pure (VData x k (Eval.delayedAll s.ctx s.env ps))
     Elim x k ps m b bs u -> do
@@ -393,7 +393,7 @@ mutual
     Lam _ _ -> refuse "a function whose type is not known"
     Tuple _ _ -> refuse "a pair whose type is not known"
     PLam _ _ -> refuse "a path whose type is not known"
-    _ -> refuse "a dimension where an element is wanted"
+    _ -> refuse "a point of 𝕀 where an element is wanted"
 
   faceOnly : System Value -> System Unit
   faceOnly es = mapSystem (\_ -> ()) es
@@ -709,7 +709,7 @@ checkConstructor s d c = within ("the constructor " ^ c.name) do
   let whole = List.foldl (\(r : Scope) _ -> bindingDim r) inner c.dimensions
   require
       (not (List.null c.dimensions && not (List.null c.boundary)))
-      "a boundary but no dimensions"
+      "a boundary but no points of 𝕀"
   require
       (List.all (\(_, w) -> not (eliminatesOrInstantiates d w)) c.boundary)
       (d.name ^ " eliminated, counted or at other levels in its own declaration")
