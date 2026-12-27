@@ -178,7 +178,7 @@ served = do
   result <-
     handle
       (attempted FileError e)
-      (File.withStdin (\input -> asking input begun ""))
+      (Port.withStdin (\input -> asking input begun ""))
   case result of
     Left _ -> failed "the input cannot be read"
     Right _ -> pure ()
@@ -188,12 +188,12 @@ served = do
     print (rendered said)
     flush
   asking : {{ex : exception FileError <: (exception FileError <+> e)}}
-         -> File
+         -> Port
          -> Session
          -> String
          -> Co (exception FileError <+> e) Unit
   asking input session before = do
-    next <- File.readLine input
+    next <- Port.readLine input
     case next of
       Nothing -> pure ()
       Just line_ -> do

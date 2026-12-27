@@ -19,7 +19,7 @@ export PATH="$HOME/.cute/bin:$PATH"
 
 The library comes with it, so `cute check FILE.ct` works in any directory.
 
-From source, with heff 0.8.3:
+From source, with heff 0.8.4:
 
 ```sh
 git clone https://github.com/0xfe-project/cute
