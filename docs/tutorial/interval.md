@@ -57,13 +57,15 @@ it is all of `p`.
 
 ```cute
 growing {A : Type ℓ} {a b : A} (p : a ≡ b)
-  : PathP (λ j → a ≡ p j) refl p
+  : PathP (a ≡ p ◌) refl p
 growing j i = p (i ∧ j)
 ```
 
-`j` comes first here, though it goes up. The type is a path of paths:
-`j` says which of the paths from left to right, from `refl` at the
-bottom to `p` at the top, and then `i` says where on it.
+`(a ≡ p ◌)` is short for `(λ j → a ≡ p j)`: the `◌` is what is still to
+be given. So this is a path of paths, whose right end goes along `p`.
+`j` comes first, though it goes up: it says which of the paths from left
+to right, from `refl` at the bottom to `p` at the top, and then `i` says
+where on it.
 
 `i ∨ j` is the greater. If either is `1` it is `1`, and if one is `0` it
 is the other:
@@ -80,7 +82,7 @@ still at `b`.
 
 ```cute
 shrinking {A : Type ℓ} {a b : A} (p : a ≡ b)
-  : PathP (λ j → p j ≡ b) p refl
+  : PathP (p ◌ ≡ b) p refl
 shrinking j i = p (i ∨ j)
 ```
 

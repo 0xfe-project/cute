@@ -73,17 +73,18 @@ two types is such a line, and any one will do:
 
 ```cute
 over {C D : Type ℓ} (e : C ≡ D) (x : C) (y : D) : Type ℓ
-over = PathP (λ i → e i) x y
+over = PathP (e ◌) x y
 ```
 
 There may be many lines from `C` to `D`, and which one is taken decides
 which `x` and `y` are joined.
 
 Paths are things too, and their type changes when an end moves. Here the
-start slides along `p` to `b`, and `p` shrinks to nothing:
+start slides along `p` to `b`, and `p` shrinks to nothing. `(p ◌ ≡ b)`
+is short for `(λ j → p j ≡ b)`:
 
 ```cute
-shorter {A : Type ℓ} {a b : A} (p : a ≡ b) : PathP (λ j → p j ≡ b) p refl
+shorter {A : Type ℓ} {a b : A} (p : a ≡ b) : PathP (p ◌ ≡ b) p refl
 shorter j i = p (i ∨ j)
 ```
 

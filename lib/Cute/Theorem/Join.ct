@@ -13,7 +13,7 @@ open import Cute.Theorem.Hopf
 -- are seen alike by every T are equivalent.
 
 Disc {T : Type ℓ} {a : T} (l : a ≡ a) : Type ℓ
-Disc = PathP (λ i → l i ≡ a) refl refl
+Disc = PathP (l ◌ ≡ a) refl refl
 
 Seen (B : Type ℓ) (T : Type ℓ') : Type (ℓ ⊔ ℓ')
 Seen = (a : T) × (l : a ≡ a) × (B → Disc l)
@@ -32,7 +32,7 @@ around base = a
 around (loop i) = l i
 
 Drawn {B : Type ℓ} {T : Type ℓ'} (a : T) (v : B → T) (q : (y : B) → a ≡ v y) : Type (ℓ ⊔ ℓ')
-Drawn = (l : a ≡ a) × PathP (λ i → (y : B) → l i ≡ v y) q q
+Drawn = (l : a ≡ a) × PathP ((y : B) → l ◌ ≡ v y) q q
 
 lines {B : Type ℓ} {T : Type ℓ'} {a : T} {v : B → T} {q : (y : B) → a ≡ v y} (d : Drawn a v q)
   : (x : S1) (y : B) → around d.1 x ≡ v y
@@ -59,7 +59,7 @@ around-along (loop i) = refl
 
 lines-along {B : Type ℓ} {T : Type ℓ'} {U : Type ℓ''} (h : T → U) (m : Seen B T)
   : (x : S1) (y : B)
-    → PathP (λ k → around-along h m.2.1 x k ≡ h m.1)
+    → PathP (around-along h m.2.1 x ◌ ≡ h m.1)
         (lines (as-drawn (seen-along h m)) x y)
         (λ j → h (lines (as-drawn m) x y j))
 lines-along base = λ y → refl
