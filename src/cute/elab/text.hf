@@ -46,13 +46,26 @@ natural (Numeral _ k) n = Just (n + k)
 natural (Con _ _ "suc" [] [t] []) n = natural t (n + 1)
 natural _ _ = Nothing
 
+chunk, chunkSize, chunkOnes : Int
+chunk = 7
+chunkSize = List.foldl (\n _ -> n * 256) 1 (List.generate chunk (\i -> i))
+chunkOnes = (chunkSize - 1) / 255
+
 bytesOf : Int -> String
-bytesOf n = String.join "" (go n [])
+bytesOf n = String.join "" (chunks n [])
   where
-  go : Int -> List String -> List String
-  go m done =
-    if m == 0 then List.reverse done
-    else go ((m - 1) / 256) (String.fromByte (UInt8.fromInt ((m - 1) % 256)) :: done)
+  written : Int -> String
+  written b = String.fromByte (UInt8.fromInt b)
+  digits : Int -> Int -> List String -> List String
+  digits count m done =
+    if count == 0 then done else digits (count - 1) (m / 256) (written (m % 256) :: done)
+  short : Int -> List String -> List String
+  short m done = if m == 0 then done else short ((m - 1) / 256) (written ((m - 1) % 256) :: done)
+  chunks : Int -> List String -> List String
+  chunks m done =
+    if m < chunkOnes then List.reverse (short m done)
+    else let rest = m - chunkOnes in
+         chunks (rest / chunkSize) (digits chunk (rest % chunkSize) done)
 
 bytesIn : Term -> Maybe String
 bytesIn t = case t of

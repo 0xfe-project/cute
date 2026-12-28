@@ -39,6 +39,7 @@ import cute.kernel.value
 import cute.syntax.fixity
 import cute.syntax.namespace
 import cute.syntax.presyntax
+import cute.util.digest
 import std.ordmap as OrdMap
 import string as String
 
@@ -95,6 +96,7 @@ start =
   , fixities = builtin
   , home = ""
   , keys = (OrdMap.empty : OrdMap.OrdMap String String)
+  , allKeys = ""
   , accelerated = []
   , earlier = noneMade
   , made = noneMade
@@ -592,7 +594,12 @@ unlessMade st x making = do
     Nothing -> do
       making
       modify (\t -> { t | made = withMade before key t })
-  modify (\t -> { t | keys = OrdMap.insert x key t.keys })
+  modify
+      (\t ->
+         { t
+         | keys = OrdMap.insert x key t.keys
+         , allKeys = digestOf [t.allKeys, x, key]
+         })
   where
   saysMore : State -> State -> Bool
   saysMore before after =

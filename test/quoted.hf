@@ -6,6 +6,7 @@ import cute.elab.monad as Elab
 import cute.elab.print
 import cute.elab.quoted
 import cute.elab.terms
+import cute.elab.text
 import cute.kernel.syntax
 import cute.kernel.value
 import cute.project
@@ -15,6 +16,7 @@ import std.ordmap as OrdMap
 import std.path as Path
 import std.process
 import string as String
+import uint8 as UInt8
 
 style : Style
 style =
@@ -54,6 +56,19 @@ changed ctx =
           Left why -> Just "\(x): \(why)")
          (termsOf g))
     (OrdMap.toList ctx.globals)
+
+bytesReturn : Test
+bytesReturn =
+  unit "bytes of any length go to a number and back"
+  $ let strings =
+      List.concatMap
+        (\b ->
+           List.map
+             (\n -> String.join "" (List.generate n (\_ -> String.fromByte (UInt8.fromInt b))))
+             (List.generate 24 (\n -> n)))
+        [0, 1, 97, 254, 255]
+    in
+    assertEqual (List.keepIf (\w -> bytesOf (numberOf w) /= w) strings) []
 
 library : Test
 library = withinTime 300000 $ integration "every term of the library goes to data and back" $ do
