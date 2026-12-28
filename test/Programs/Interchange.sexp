@@ -13,3 +13,8 @@
 (def pairing ((left : ℕ) (right : ℕ)) (sigma (_ : ℕ) ℕ) (pair left right))
 (def next-to ((n : ℕ)) (sigma (_ : ℕ) ℕ) by (<= () (apply pairing) (left (() n)) (right (() (suc n)))))
 (normal (next-to 1))
+
+(def Box () (Type (+ ℓ 1)) (-> ℕ (Type ℓ)))
+(def First ((b : (Box (max ℓ ℓ')))) (Type (max ℓ ℓ')) (b 0))
+(def small () (Box 0) (fn (n) ℕ))
+(refuse (def large () (Box 1 ℓ) small))

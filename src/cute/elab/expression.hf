@@ -32,6 +32,7 @@ import cute.kernel.syntax
 import cute.kernel.value
 import cute.syntax.namespace
 import cute.syntax.presyntax
+import cute.syntax.word
 import std.ordmap as OrdMap
 import string as String
 
@@ -195,6 +196,53 @@ levelMeant l = case l of
           modify (\t -> { t | universes = t.universes ++ [x] })
           pure (variable (List.length s.universes))
         else fail "the type of what is defined here has no level \(x)"
+
+strayLevel : String
+strayLevel = "a level stands only right after Type, or after a name that takes levels"
+
+levelsMeant : List LevelSyntax -> List Level -> Elab (List Level)
+levelsMeant written_ own =
+  if List.null written_ then pure own
+  else do
+    ls <- traverse levelMeant written_
+    each (\(l, k) -> unifyLevel l k) (List.zip ls own)
+    pure ls
+
+data LevelLike = Surely LevelSyntax | Perhaps LevelSyntax
+
+levelLike : Scope -> Expression -> Elab (Maybe LevelLike)
+levelLike s e = case stripped e of
+  Leveled l -> pure (Just (Surely l))
+  Name x
+    | isLevelName x -> do
+      st <- look
+      pure (case (List.lookup x s.names, meaningsIn st x) of
+        (Nothing, []) -> Just (Surely (LevelNamed x))
+        _ -> Nothing)
+  Digits n -> pure (Just (Perhaps (LevelFixed n)))
+  Unknown -> pure (Just (Perhaps LevelUnknown))
+  _ -> pure Nothing
+
+nameAndLevels : Scope -> Expression -> Elab (Maybe (String, List LevelLike))
+nameAndLevels s = go []
+  where
+  go : List LevelLike -> Expression -> Elab (Maybe (String, List LevelLike))
+  go later e = case stripped e of
+    Name x -> pure (Just (x, later))
+    Application Explicit f u -> do
+      found <- levelLike s u
+      case found of
+        Just l -> go (l :: later) f
+        Nothing -> pure Nothing
+    _ -> pure Nothing
+
+takesArgument : Context -> Value -> Bool
+takesArgument ctx ty = case Eval.whnf ctx ty of
+  VPi x _ b ->
+    x.icit == Explicit
+    || takesArgument (extend ctx) (Eval.instantiate b (extend ctx) (fresh ctx))
+  VPathP _ _ _ _ -> True
+  _ -> False
 
 constructorFunction : Inductive -> Constructor -> List Level -> (Term, Term)
 constructorFunction d c ls =
@@ -769,6 +817,7 @@ mutual
     Universe written_ -> do
       l <- levelMeant written_
       pure (Univ l, VUniv (raised 1 l))
+    Leveled _ -> fail strayLevel
     Function i x a b -> former s (binderOf i x) a b (\y c d -> Pi y c d)
     Pairs x a b -> former s (explicit x) a b (\y c d -> Sigma y c d)
     Abstraction i x (Just d) b -> do
@@ -936,7 +985,10 @@ mutual
         fail "projecting from an element of\n  \(shown)"
 
   named : Scope -> Maybe Value -> String -> Elab (Term, Value)
-  named s expected x = do
+  named s expected x = leveled s expected x []
+
+  leveled : Scope -> Maybe Value -> String -> List LevelSyntax -> Elab (Term, Value)
+  leveled s expected x given = do
     noticed s x
     case List.lookup x s.names of
       Just h -> case h.entry of
@@ -951,28 +1003,84 @@ mutual
                 ty <- settled s goal
                 pure (Just ty)
               Nothing -> pure Nothing
-            constructed s settledGoal x
+            if isLevelName x
+            then fail strayLevel
+            else constructed s settledGoal x
           [y] -> case recursing y s of
-            Just r -> pure (Const y (identity (List.length st.universes)), r.typ)
-            Nothing -> global s x y
+            Just r -> do
+              ls <- levelsMeant given (identity (List.length st.universes))
+              pure (Const y ls, r.typ)
+            Nothing -> global s x y given
           several -> ambiguous x several
 
   closed : Context -> List Level -> Term -> Value
   closed ctx ls a = Eval.eval ctx { values = [], levels = ls } a
 
-  global : Scope -> String -> String -> Elab (Term, Value)
-  global s said x = do
+  countedLevels : Scope -> String -> Elab (Maybe (Int, Value))
+  countedLevels s x = do
+    st <- look
+    ctx <- context s
+    pure (case (List.lookup x s.names, meaningsIn st x) of
+      (Nothing, [y]) -> case (recursing y s, OrdMap.lookup y st.globals) of
+        (Just r, _) -> Just (List.length st.universes, r.typ)
+        (_, Just (Defined _ count a _ _)) -> Just (count, closed ctx (identity count) a)
+        (_, Just (Assumed count a)) -> Just (count, closed ctx (identity count) a)
+        (_, Just (Family d)) ->
+          let own = identity d.levels in
+          Just (d.levels, closed ctx own (snd (familyFunction d own)))
+        _ -> Nothing
+      _ -> Nothing)
+
+  withLevels : Scope -> Expression -> Elab (Maybe (String, List LevelSyntax))
+  withLevels s e = do
+    found <- nameAndLevels s e
+    case found of
+      Nothing -> pure Nothing
+      Just (x, given) -> do
+        known_ <- countedLevels s x
+        case known_ of
+          Nothing -> pure Nothing
+          Just (count, ty) -> do
+            ctx <- context s
+            let takes = takesArgument ctx ty
+            let meant = List.any surely (List.take count given) || not (takes || count == 0)
+            let beyond = List.drop count given
+            let tooMany = List.any surely beyond || (meant && not takes && not (List.null beyond))
+            if tooMany || (meant && List.length given < count)
+            then fail (miscounted x count (List.length given))
+            else pure
+                (if meant && List.null beyond then Just (x, List.map levelOf given) else Nothing)
+    where
+    surely : LevelLike -> Bool
+    surely l = case l of
+      Surely _ -> True
+      Perhaps _ -> False
+    levelOf : LevelLike -> LevelSyntax
+    levelOf l = case l of
+      Surely k -> k
+      Perhaps k -> k
+    miscounted : String -> Int -> Int -> String
+    miscounted x count given = case count of
+      0 -> "\(x) takes no level"
+      1 -> "\(x) takes one level, not \(given)"
+      _ -> "\(x) takes \(count) levels, not \(given)"
+
+  global : Scope -> String -> String -> List LevelSyntax -> Elab (Term, Value)
+  global s said x given = do
     st <- look
     ctx <- context s
     case OrdMap.lookup x st.globals of
       Just (Defined _ count a _ _) -> do
-        ls <- levelsFor x count
+        own <- levelsFor x count
+        ls <- levelsMeant given own
         pure (Const x ls, closed ctx ls a)
       Just (Assumed count a) -> do
-        ls <- levelsFor x count
+        own <- levelsFor x count
+        ls <- levelsMeant given own
         pure (Const x ls, closed ctx ls a)
       Just (Family d) -> do
-        ls <- levelsFor x d.levels
+        own <- levelsFor x d.levels
+        ls <- levelsMeant given own
         let (t, a) = familyFunction d ls
         pure (t, closed ctx ls a)
       Nothing -> fail "no name \(said)"
@@ -1009,8 +1117,12 @@ mutual
         -> Expression
         -> Elab (Term, Value)
   spine s expected count i f u = do
-    (g, a) <- headed f
-    application s expected count i g a u
+    given <- withLevels s (Application i f u)
+    case given of
+      Just (x, ls) -> leveled s expected x ls
+      Nothing -> do
+        (g, a) <- headed f
+        application s expected count i g a u
     where
     headed : Expression -> Elab (Term, Value)
     headed e = case e of

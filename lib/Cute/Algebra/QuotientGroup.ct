@@ -11,22 +11,20 @@ open import Cute.Algebra.Isomorphism
 open import Cute.Algebra.Subgroup
 
 -- A subgroup that has with `x` all its conjugates.
-Normal {G : (Group : Type (ℓ + 1))} (S : (Subgroup G : Type (ℓ ⊔ (ℓ' + 1)))) : Type (ℓ ⊔ ℓ')
+Normal {G : Group ℓ} (S : Subgroup ℓ ℓ' G) : Type (ℓ ⊔ ℓ')
 Normal => (g x : Element G.1) → x ∈ S → inverse g · x · g ∈ S
 
 -- The normal subgroups of a group. The elements of one are those of `S.1`.
-NormalSubgroup (G : (Group : Type (ℓ + 1))) : Type (ℓ ⊔ (ℓ' + 1))
-NormalSubgroup => (S : (Subgroup G : Type (ℓ ⊔ (ℓ' + 1)))) × Normal S
+NormalSubgroup (G : Group ℓ) : Type (ℓ ⊔ (ℓ' + 1))
+NormalSubgroup => (S : Subgroup ℓ ℓ' G) × Normal S
 
 -- In an abelian group a conjugate of `x` is `x`, so every subgroup is normal.
-abelian-normal (A : (AbelianGroup : Type (ℓ + 1))) (S : (Subgroup A.1 : Type (ℓ ⊔ (ℓ' + 1))))
-  : (NormalSubgroup A.1 : Type (ℓ ⊔ (ℓ' + 1)))
+abelian-normal (A : AbelianGroup ℓ) (S : Subgroup ℓ ℓ' A.1) : NormalSubgroup ℓ ℓ' A.1
 abelian-normal =>
   (S , λ g x → subst (◌∈ S) (redo-right x g ⁻¹ ∙ ap (◌· g) (A.2 x (inverse g))))
 
-kernel-normal {G : (Group : Type (ℓ + 1))} {H : (Group : Type (ℓ' + 1))}
-  (f : Homomorphism G.1 H.1)
-  : (NormalSubgroup G : Type (ℓ ⊔ (ℓ' + 1)))
+kernel-normal {G : Group ℓ} {H : Group ℓ'} (f : Homomorphism G.1 H.1)
+  : NormalSubgroup ℓ ℓ' G
 kernel-normal =>
   (kernel f
    , λ g x p →
@@ -41,16 +39,13 @@ kernel-normal =>
 
 -- `x` and `y` are in the same class when what leads from one to the other is in
 -- the subgroup.
-Alike {G : (Group : Type (ℓ + 1))} (N : (NormalSubgroup G : Type (ℓ ⊔ (ℓ' + 1))))
-  (x y : Element G.1)
-  : Type ℓ'
+Alike {G : Group ℓ} (N : NormalSubgroup ℓ ℓ' G) (x y : Element G.1) : Type ℓ'
 Alike => inverse x · y ∈ N.1
 
-Class {G : (Group : Type (ℓ + 1))} (N : (NormalSubgroup G : Type (ℓ ⊔ (ℓ' + 1)))) : Type (ℓ ⊔ ℓ')
+Class {G : Group ℓ} (N : NormalSubgroup ℓ ℓ' G) : Type (ℓ ⊔ ℓ')
 Class => Quotient (Element G.1) (Alike N)
 
-alike-product-right {G : (Group : Type (ℓ + 1))} (N : (NormalSubgroup G : Type (ℓ ⊔ (ℓ' + 1))))
-  (a x y : Element G.1)
+alike-product-right {G : Group ℓ} (N : NormalSubgroup ℓ ℓ' G) (a x y : Element G.1)
   (p : Alike N x y)
   : Alike N (a · x) (a · y)
 alike-product-right =>
@@ -60,8 +55,7 @@ alike-product-right =>
         ∙ ap (inverse x ·◌) (undo-left a y)) ⁻¹)
     p
 
-alike-product-left {G : (Group : Type (ℓ + 1))} (N : (NormalSubgroup G : Type (ℓ ⊔ (ℓ' + 1))))
-  (x y a : Element G.1)
+alike-product-left {G : Group ℓ} (N : NormalSubgroup ℓ ℓ' G) (x y a : Element G.1)
   (p : Alike N x y)
   : Alike N (x · a) (y · a)
 alike-product-left =>
@@ -71,8 +65,7 @@ alike-product-left =>
         ∙ ap (◌· a) (assoc (inverse a) (inverse x) y)) ⁻¹)
     (N.2 a (inverse x · y) p)
 
-class-product {G : (Group : Type (ℓ + 1))} (N : (NormalSubgroup G : Type (ℓ ⊔ (ℓ' + 1))))
-  : Class N → Class N → Class N
+class-product {G : Group ℓ} (N : NormalSubgroup ℓ ℓ' G) : Class N → Class N → Class N
 class-product =>
   quotient-rec (isSet-pi (λ _ → flat))
     (λ a → quotient-rec flat (λ b → class (a · b))
@@ -83,11 +76,10 @@ class-product =>
           (λ a i → related (x · a) (y · a) (alike-product-left N x y a p) i)))
 
 -- A group with the elements of a normal subgroup taken for the unit.
-quotient-group (G : (Group : Type (ℓ + 1))) (N : (NormalSubgroup G : Type (ℓ ⊔ (ℓ' + 1))))
-  : (Group : Type ((ℓ ⊔ ℓ') + 1))
+quotient-group (G : Group ℓ) (N : NormalSubgroup ℓ ℓ' G) : Group (ℓ ⊔ ℓ')
 quotient-group => (classes , quotient-prop isProp-Inverse class-inverse)
   where
-    classes : (Monoid : Type ((ℓ ⊔ ℓ') + 1))
+    classes : Monoid (ℓ ⊔ ℓ')
     classes =>
       (Class N , flat , class-product N , class (unit G.1)
        , quotient-prop (λ x → isProp-pi (λ y → isProp-pi (λ z → flat _ _)))
@@ -99,13 +91,12 @@ quotient-group => (classes , quotient-prop isProp-Inverse class-inverse)
     class-inverse a =>
       (class (inverse a) , ap class (inverse-left a) , ap class (inverse-right a))
 
-projection {G : (Group : Type (ℓ + 1))} (N : (NormalSubgroup G : Type (ℓ ⊔ (ℓ' + 1))))
+projection {G : Group ℓ} (N : NormalSubgroup ℓ ℓ' G)
   : Homomorphism G.1 (quotient-group G N).1
 projection => (class , refl , λ x y → refl)
 
 -- The projection takes nothing else to the same than what is in one class.
-same-class-alike {G : (Group : Type (ℓ + 1))} (N : (NormalSubgroup G : Type (ℓ ⊔ (ℓ' + 1))))
-  (x y : Element G.1)
+same-class-alike {G : Group ℓ} (N : NormalSubgroup ℓ ℓ' G) (x y : Element G.1)
   (p : (projection N).1 x ≡ (projection N).1 y)
   : Alike N x y
 same-class-alike =>
@@ -121,8 +112,7 @@ same-class-alike =>
 
 -- A homomorphism that takes a normal subgroup to the unit goes through the
 -- quotient by it.
-through-quotient {G : (Group : Type (ℓ + 1))} {H : (Group : Type (ℓ'' + 1))}
-  (N : (NormalSubgroup G : Type (ℓ ⊔ (ℓ' + 1))))
+through-quotient {G : Group ℓ} {H : Group ℓ''} (N : NormalSubgroup ℓ ℓ' G)
   (f : Homomorphism G.1 H.1)
   (p : (x : Element G.1) → x ∈ N.1 → f.1 x ≡ unit H.1)
   : Homomorphism (quotient-group G N).1 H.1
@@ -141,12 +131,11 @@ through-quotient =>
 
 -- The first isomorphism theorem: the image of a homomorphism is the group it
 -- comes from, by its kernel.
-first-isomorphism {G : (Group : Type (ℓ + 1))} {H : (Group : Type (ℓ' + 1))}
-  (f : Homomorphism G.1 H.1)
+first-isomorphism {G : Group ℓ} {H : Group ℓ'} (f : Homomorphism G.1 H.1)
   : Isomorphism (quotient-group G (kernel-normal f)).1 (subgroup (image f)).1
 first-isomorphism => ((through.1 , bijection (isSet-Element im.1) through.1 injective onto) , through.2)
   where
-    im : (Group : Type ((ℓ ⊔ ℓ') + 1))
+    im : Group (ℓ ⊔ ℓ')
     im => subgroup (image f)
     through : Homomorphism (quotient-group G (kernel-normal f)).1 im.1
     through =>

@@ -1,7 +1,15 @@
-module cute.elab.print (Style, print, unusedName, patternText, numbered, numberedTogether)
+module cute.elab.print
+  ( Style
+  , print
+  , unusedName
+  , patternText
+  , numbered
+  , numberedTogether
+  )
 
 import cute.elab.text
 import cute.elab.universe
+import cute.kernel.level
 import cute.kernel.syntax
 import cute.syntax.fixity
 import cute.syntax.presyntax
@@ -40,6 +48,7 @@ type Style =
   { fixities : Fixities
   , called : String -> String
   , universes : List String
+  , leveled : Bool
   , holdsLists : String -> Bool
   }
 
@@ -128,7 +137,7 @@ mutual
   write : Style -> List String -> Term -> Written
   write f names t = case t of
     Var i -> closed (nameAt i names)
-    Const x _ -> closed (f.called x)
+    Const x ls -> named x ls []
     Meta m -> closed ("?" ^ show m)
     Numeral _ n -> closed (show n)
     Univ l -> applying ("Type " ^ levelText f.universes l)
@@ -187,7 +196,7 @@ mutual
     Glue _ a bs -> applying (spaced ["Glue", argument (here a), system names bs])
     GlueElement _ bs u -> applying (spaced ["glue", system names bs, argument (here u)])
     Unglue _ u -> applying ("unglue " ^ argument (here u))
-    Data x _ ps -> headed f (f.called x) (List.map here ps)
+    Data x ls ps -> named x ls (List.map here ps)
     Con _ _ c _ args dims -> case firstOf
         (shownText t)
         (maybeMap show (firstOf (integer t) (natural t 0))) of
@@ -207,6 +216,13 @@ mutual
     where
     here : Term -> Written
     here = write f names
+    named : String -> List Level -> List Written -> Written
+    named x ls ws =
+      if f.leveled && not (List.null ls)
+      then applying
+          (spaced
+             (f.called x :: List.map (levelText f.universes) ls ++ List.map argument ws))
+      else headed f (f.called x) ws
     spelled : Term -> Written
     spelled = write { f | holdsLists = \_ -> False } names
     binder : Icit -> String -> String -> String
@@ -234,7 +250,7 @@ mutual
       App Explicit h a -> application h (here a :: args)
       App Implicit h _ -> application h args
       PApp h _ _ r -> application h (here r :: args)
-      Const x _ -> headed f (f.called x) args
+      Const x ls -> named x ls args
       _ -> case args of
         [] -> here g
         _ -> applying (spaced (argument (here g) :: List.map argument args))
@@ -284,13 +300,14 @@ numberedTogether texts = case List.foldl inText ([], []) texts of
     c :: _ -> List.elem c [" ", "\n", "(", ")", "{", "}", "[", "]", ",", ";", "."]
   inPiece : (List String, List String) -> String -> (List String, List String)
   inPiece (seen, parts) piece =
-    let (digits, rest) = List.span isDigit (List.map (\c -> String.fromRunes [c]) (String.runes piece)) in
+    let (digits, rest) =
+      List.span isDigit (List.map (\c -> String.fromRunes [c]) (String.runes piece))
+    in
     let blank = String.join "" digits in
     if List.null digits || not (endsName rest) then (seen, piece :: parts)
-    else
-      let now : List String = if List.elem blank seen then seen else seen ++ [blank] in
-      let place : Int = fromMaybe 0 (List.indexOf blank now) in
-      (now, show (place + 1) ^ String.join "" rest :: parts)
+    else let now : List String = if List.elem blank seen then seen else seen ++ [blank] in
+         let place : Int = fromMaybe 0 (List.indexOf blank now) in
+         (now, show (place + 1) ^ String.join "" rest :: parts)
   inText : (List String, List String) -> String -> (List String, List String)
   inText (seen, done) text = case String.split "?" text of
     [] -> (seen, "" :: done)

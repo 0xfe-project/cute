@@ -9,7 +9,7 @@ open import Cute.Algebra.Homomorphism
 
 -- Some elements of a group: the unit, and with any of them their products and
 -- inverses.
-Subgroup (G : (Group : Type (ℓ + 1))) : Type (ℓ ⊔ (ℓ' + 1))
+Subgroup (G : Group ℓ) : Type (ℓ ⊔ (ℓ' + 1))
 Subgroup =>
   (P : Element G.1 → Type ℓ')
     × ((x : Element G.1) → isProp (P x))
@@ -19,25 +19,20 @@ Subgroup =>
 
 none ◌∈◌ weaker than ◌·◌
 
-◌∈◌ {G : (Group : Type (ℓ + 1))} (x : Element G.1) (S : (Subgroup G : Type (ℓ ⊔ (ℓ' + 1))))
-  : Type ℓ'
+◌∈◌ {G : Group ℓ} (x : Element G.1) (S : Subgroup ℓ ℓ' G) : Type ℓ'
 ◌∈◌ => S.1 x
 
-isProp-member {G : (Group : Type (ℓ + 1))} (S : (Subgroup G : Type (ℓ ⊔ (ℓ' + 1))))
-  (x : Element G.1)
-  : isProp (x ∈ S)
+isProp-member {G : Group ℓ} (S : Subgroup ℓ ℓ' G) (x : Element G.1) : isProp (x ∈ S)
 isProp-member => S.2.1 x
 
-member-path {G : (Group : Type (ℓ + 1))} (S : (Subgroup G : Type (ℓ ⊔ (ℓ' + 1))))
-  {x y : (x : Element G.1) × x ∈ S}
+member-path {G : Group ℓ} (S : Subgroup ℓ ℓ' G) {x y : (x : Element G.1) × x ∈ S}
   (p : x.1 ≡ y.1)
   : x ≡ y
 member-path i =>
   (p i , isProp-over {Element G.1} {λ z → z ∈ S} (isProp-member S) p x.2 y.2 i)
 
 -- The elements of a subgroup make a group.
-subgroup {G : (Group : Type (ℓ + 1))} (S : (Subgroup G : Type (ℓ ⊔ (ℓ' + 1))))
-  : (Group : Type ((ℓ ⊔ ℓ') + 1))
+subgroup {G : Group ℓ} (S : Subgroup ℓ ℓ' G) : Group (ℓ ⊔ ℓ')
 subgroup =>
   (((x : Element G.1) × x ∈ S
     , isSet-subtype (isSet-Element G.1) (isProp-member S)
@@ -49,13 +44,11 @@ subgroup =>
    , left-inverses (λ x → (inverse x.1 , S.2.2.2.2 x.1 x.2))
        (λ x → member-path S (inverse-left x.1)))
 
-inclusion {G : (Group : Type (ℓ + 1))} (S : (Subgroup G : Type (ℓ ⊔ (ℓ' + 1))))
-  : Homomorphism (subgroup S).1 G.1
+inclusion {G : Group ℓ} (S : Subgroup ℓ ℓ' G) : Homomorphism (subgroup S).1 G.1
 inclusion => ((◌.1) , refl , λ x y → refl)
 
 -- What a homomorphism takes to the unit.
-kernel {G : (Group : Type (ℓ + 1))} {H : (Group : Type (ℓ' + 1))} (f : Homomorphism G.1 H.1)
-  : (Subgroup G : Type (ℓ ⊔ (ℓ' + 1)))
+kernel {G : Group ℓ} {H : Group ℓ'} (f : Homomorphism G.1 H.1) : Subgroup ℓ ℓ' G
 kernel =>
   ((λ x → f.1 x ≡ unit H.1)
    , (λ x → isSet-Element H.1 (f.1 x) (unit H.1))
@@ -64,8 +57,7 @@ kernel =>
    , λ x p → preserves-inverse f x ∙ ap (inverse {H}) p ∙ inverse-unit H)
 
 -- What a homomorphism takes some element to.
-image {G : (Group : Type (ℓ + 1))} {H : (Group : Type (ℓ' + 1))} (f : Homomorphism G.1 H.1)
-  : (Subgroup H : Type (ℓ' ⊔ ((ℓ ⊔ ℓ') + 1)))
+image {G : Group ℓ} {H : Group ℓ'} (f : Homomorphism G.1 H.1) : Subgroup ℓ' (ℓ ⊔ ℓ') H
 image =>
   ((λ y → Trunc (fiber f.1 y))
    , (λ y → squash)
@@ -80,7 +72,7 @@ image =>
    , λ y → map (λ (a : fiber f.1 y) → (inverse a.1 , preserves-inverse f a.1 ∙ ap (inverse {H}) a.2)))
 
 -- The homomorphism `f`, as one onto its image.
-onto-image {G : (Group : Type (ℓ + 1))} {H : (Group : Type (ℓ' + 1))} (f : Homomorphism G.1 H.1)
+onto-image {G : Group ℓ} {H : Group ℓ'} (f : Homomorphism G.1 H.1)
   : Homomorphism G.1 (subgroup (image f)).1
 onto-image =>
   ((λ x → (f.1 x , inc (x , refl)))
@@ -88,9 +80,7 @@ onto-image =>
    , λ x y → member-path (image f) (f.2.2 x y))
 
 -- Elements that go to the same differ by one of the kernel.
-same-in-kernel {G : (Group : Type (ℓ + 1))} {H : (Group : Type (ℓ' + 1))}
-  (f : Homomorphism G.1 H.1)
-  (x y : Element G.1)
+same-in-kernel {G : Group ℓ} {H : Group ℓ'} (f : Homomorphism G.1 H.1) (x y : Element G.1)
   (p : f.1 x ≡ f.1 y)
   : inverse x · y ∈ kernel f
 same-in-kernel =>
@@ -101,8 +91,7 @@ same-in-kernel =>
     ∙ f.2.1
 
 -- So one that takes nothing but the unit to the unit takes no two to the same.
-trivial-kernel {G : (Group : Type (ℓ + 1))} {H : (Group : Type (ℓ' + 1))}
-  (f : Homomorphism G.1 H.1)
+trivial-kernel {G : Group ℓ} {H : Group ℓ'} (f : Homomorphism G.1 H.1)
   (trivial : (x : Element G.1) → x ∈ kernel f → x ≡ unit G.1)
   (x y : Element G.1)
   (p : f.1 x ≡ f.1 y)

@@ -17,6 +17,33 @@ constant b => a
 Parameters left of the colon are in scope in the clauses, which do not
 repeat them. A recursive call still gives them.
 
+A definition whose type names levels may be given them right after its
+name, in the order in which they first stand there:
+
+```cute
+Pointed : Type (ℓ + 1)
+Pointed => (A : Type ℓ) × A
+
+Map (P : Pointed ℓ) (Q : Pointed ℓ') : Type (ℓ ⊔ ℓ')
+Map => P.1 → Q.1
+
+number : Pointed 0
+number => (ℕ , 0)
+
+kept (P : Pointed ℓ) : Map ℓ ℓ P P
+kept p => p
+```
+
+- All of them are given, or none, and then they are inferred.
+- What begins with `ℓ` is a level, and so are `(ℓ + 1)` and `(ℓ ⊔ ℓ')`.
+- A numeral or a `_` is a level where the definition takes no argument,
+  as in `Pointed 0`, and where one beside it is a level, as in
+  `Map ℓ 0 P Q`. Else it is the argument.
+- Messages show the levels of a name only where two types look the same
+  without them.
+
+In expressions:
+
 - `(x : A) × B` is a Σ type, `(a , b , c)` a tuple, nested to the right,
   and `p.1` and `p.2` are its two parts. So `p.2.1` is the middle of
   three.

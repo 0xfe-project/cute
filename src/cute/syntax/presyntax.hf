@@ -34,6 +34,7 @@ mutual
     | Letters String
     | Letter Int
     | Universe LevelSyntax
+    | Leveled LevelSyntax
     | Function Icit String Expression Expression
     | Abstraction Icit String (Maybe Expression) Expression
     | Application Icit Expression Expression
@@ -130,8 +131,7 @@ holdsLists d = List.all (hasConstructor d) [nilNamed, consNamed]
 data Rule = Refining Refinement | Applying Expression
 
 listing : List Pattern -> Pattern
-listing =
-  List.foldr (\p rest -> Constructed consNamed [p, rest]) (Constructed nilNamed [])
+listing = List.foldr (\p rest -> Constructed consNamed [p, rest]) (Constructed nilNamed [])
 
 data Manner = Plain | Opaque | Tactic
   deriving (Equality)

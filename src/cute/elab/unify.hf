@@ -7,6 +7,7 @@ module cute.elab.unify
   , wakeGuessing
   , written
   , printValue
+  , printedApart
   , blocked
   )
 
@@ -28,11 +29,11 @@ import std.ordmap as OrdMap
 levels : Context -> Renaming
 levels ctx = { base = 0, indexOf = \_ -> Nothing, forbidden = -1, eager = False }
 
-printValue : State -> Context -> Value -> String
-printValue s ctx v = case quote (levels ctx) ctx v of
+printedBy : Style -> State -> Context -> Value -> String
+printedBy style s ctx v = case quote (levels ctx) ctx v of
   Right t ->
     print
-      (styleOf s)
+      style
       (List.generate ctx.level (\i -> labelAt (ctx.level - 1 - i)))
       t
   Left why -> "<\(why)>"
@@ -41,6 +42,16 @@ printValue s ctx v = case quote (levels ctx) ctx v of
   labelAt l = case OrdMap.lookup l s.labels of
     Just x -> x
     Nothing -> "x" ^ show l
+
+printValue : State -> Context -> Value -> String
+printValue s = printedBy (styleOf s) s
+
+printedApart : State -> Context -> Value -> Value -> (String, String)
+printedApart s ctx v w =
+  let plain : (String, String) = (printValue s ctx v, printValue s ctx w) in
+  if fst plain /= snd plain then plain
+  else let style = { styleOf s | leveled = True } in
+       (printedBy style s ctx v, printedBy style s ctx w)
 
 folded : Context -> Value -> Value
 folded ctx v = case v of
@@ -236,7 +247,8 @@ postpone ctx v w =
 mismatch : {a : Type} -> Context -> Value -> Value -> Elab a
 mismatch ctx v w = do
   s <- look
-  fail "\(printValue s ctx v)\n  is not\n  \(printValue s ctx w)"
+  let (left, right) = printedApart s ctx v w
+  fail "\(left)\n  is not\n  \(right)"
 
 differentLevels : Level -> Level -> Elab Unit
 differentLevels l k = do

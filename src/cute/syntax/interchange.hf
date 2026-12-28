@@ -56,6 +56,12 @@ level s = case s of
     pure (LevelHighest l k)
   _ -> bad s "a level, (+ LEVEL NUMBER) or (max LEVEL LEVEL) is wanted"
 
+wordsIn : Sexp -> List String
+wordsIn s = case s of
+  Atom _ w -> [w]
+  Text _ _ -> []
+  Nested _ _ xs -> List.concatMap wordsIn xs
+
 mutual
   expression : Sexp -> Result Expression
   expression s = case s of
@@ -69,6 +75,10 @@ mutual
   form : Sexp -> List Sexp -> Result Expression
   form s xs = case xs of
     [] -> bad s "an empty form"
+    _
+      | isLevelSum ["+", "max"] (wordsIn s) -> do
+        l <- level s
+        pure (Leveled l)
     Atom _ h :: args -> case h of
       "Type" -> case args of
         [l] -> do

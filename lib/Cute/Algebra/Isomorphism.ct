@@ -9,12 +9,10 @@ open import Cute.Algebra.Homomorphism
 
 -- A homomorphism that is an equivalence. The isomorphisms of groups are those
 -- of their monoids, `Isomorphism G.1 H.1`.
-Isomorphism (M : (Monoid : Type (ℓ + 1))) (N : (Monoid : Type (ℓ' + 1))) : Type (ℓ ⊔ ℓ')
+Isomorphism (M : Monoid ℓ) (N : Monoid ℓ') : Type (ℓ ⊔ ℓ')
 Isomorphism => (e : Element M ≃ Element N) × Preserves M N e.1
 
-inverse-isomorphism {M : (Monoid : Type (ℓ + 1))} {N : (Monoid : Type (ℓ' + 1))}
-  (e : Isomorphism M N)
-  : Isomorphism N M
+inverse-isomorphism {M : Monoid ℓ} {N : Monoid ℓ'} (e : Isomorphism M N) : Isomorphism N M
 inverse-isomorphism =>
   (inverseEquiv e.1
    , ap (undo e.1) e.2.1 ⁻¹ ∙ undo-do e.1 (unit M)
@@ -23,15 +21,12 @@ inverse-isomorphism =>
          (e.2.2 (undo e.1 x) (undo e.1 y) ∙ (λ i → do-undo e.1 x i · do-undo e.1 y i)) ⁻¹
          ∙ undo-do e.1 (undo e.1 x · undo e.1 y))
 
-compose-isomorphism {L : (Monoid : Type (ℓ + 1))} {M : (Monoid : Type (ℓ' + 1))}
-  {N : (Monoid : Type (ℓ'' + 1))}
-  (d : Isomorphism L M)
+compose-isomorphism {L : Monoid ℓ} {M : Monoid ℓ'} {N : Monoid ℓ''} (d : Isomorphism L M)
   (e : Isomorphism M N)
   : Isomorphism L N
 compose-isomorphism => (composeEquiv d.1 e.1 , (◌∘◌ {L} {M} {N} (e.1.1 , e.2) (d.1.1 , d.2)).2)
 
-isomorphism-path {M : (Monoid : Type (ℓ + 1))} {N : (Monoid : Type (ℓ' + 1))}
-  {d e : Isomorphism M N}
+isomorphism-path {M : Monoid ℓ} {N : Monoid ℓ'} {d e : Isomorphism M N}
   (p : d.1.1 ≡ e.1.1)
   : d ≡ e
 isomorphism-path i =>
@@ -42,7 +37,7 @@ isomorphism-path i =>
 
 -- The operations of two isomorphic monoids are joined over the path their
 -- elements are joined by.
-product-line {M N : (Monoid : Type (ℓ + 1))} (e : Isomorphism M N)
+product-line {M N : Monoid ℓ} (e : Isomorphism M N)
   : PathP (λ i → ua e.1 i → ua e.1 i → ua e.1 i) (◌·◌ {M}) (◌·◌ {N})
 product-line i x y =>
   glue [ i = 0 ↦ ◌·◌ {M} x y | i = 1 ↦ ◌·◌ {N} x y ] below
@@ -54,8 +49,7 @@ product-line i x y =>
       ─────────────────────────────
       ◌·◌ {N} (unglue x) (unglue y)
 
-unit-line {M N : (Monoid : Type (ℓ + 1))} (e : Isomorphism M N)
-  : PathP (ua e.1 ◌) (unit M) (unit N)
+unit-line {M N : Monoid ℓ} (e : Isomorphism M N) : PathP (ua e.1 ◌) (unit M) (unit N)
 unit-line i =>
   glue [ i = 0 ↦ unit M | i = 1 ↦ unit N ] below
   where
@@ -67,7 +61,7 @@ unit-line i =>
       unit N
 
 -- Isomorphic monoids are equal.
-monoid-path {M N : (Monoid : Type (ℓ + 1))} (e : Isomorphism M N) : M ≡ N
+monoid-path {M N : Monoid ℓ} (e : Isomorphism M N) : M ≡ N
 monoid-path i =>
   (ua e.1 i
    , isProp-over {Type ℓ} {λ A → isSet A} (λ _ → isProp-isSet) (ua e.1) (isSet-Element M) (isSet-Element N) i
@@ -78,7 +72,7 @@ monoid-path i =>
        M.2.2.2.2 N.2.2.2.2 i)
 
 -- Isomorphic groups are equal.
-group-path (G H : (Group : Type (ℓ + 1))) (e : Isomorphism G.1 H.1) : G ≡ H
+group-path (G H : Group ℓ) (e : Isomorphism G.1 H.1) : G ≡ H
 group-path i =>
   (monoid-path e i
    , isProp-over {Monoid} {λ M → Inverses M} isProp-Inverses (monoid-path e) G.2 H.2 i)
@@ -90,26 +84,26 @@ isSet-structure =>
       isSet-sigma (isSet-pi (λ x → isSet-pi (λ y → h)))
         (λ m → isSet-subtype h (isProp-Lawful h m)))
 
-isomorphism-of {M N : (Monoid : Type (ℓ + 1))} (p : M ≡ N) : Isomorphism M N
+isomorphism-of {M N : Monoid ℓ} (p : M ≡ N) : Isomorphism M N
 isomorphism-of => subst (Isomorphism M) p (idEquiv (Element M) , refl , λ x y → refl)
 
-isomorphism-of-monoid-path {M N : (Monoid : Type (ℓ + 1))} (e : Isomorphism M N)
+isomorphism-of-monoid-path {M N : Monoid ℓ} (e : Isomorphism M N)
   : isomorphism-of (monoid-path e) ≡ e
 isomorphism-of-monoid-path =>
   isomorphism-path (funExt (λ x → ap (transport (ua e.1)) (transportRefl x) ∙ uaBeta e.1 x))
 
-monoid-path-isomorphism-of {M N : (Monoid : Type (ℓ + 1))} (p : M ≡ N)
+monoid-path-isomorphism-of {M N : Monoid ℓ} (p : M ≡ N)
   : monoid-path (isomorphism-of p) ≡ p
 monoid-path-isomorphism-of =>
   pair-paths (isSet-structure (isSet-Element M)) (ua-eta (ap Element p))
 
 -- For monoids, to be equal and to be isomorphic are the same.
-monoid-univalence {M N : (Monoid : Type (ℓ + 1))} : (M ≡ N) ≃ Isomorphism M N
+monoid-univalence {M N : Monoid ℓ} : (M ≡ N) ≃ Isomorphism M N
 monoid-univalence =>
   isoToEquiv isomorphism-of monoid-path isomorphism-of-monoid-path monoid-path-isomorphism-of
 
 -- And for groups.
-group-univalence {G H : (Group : Type (ℓ + 1))} : (G ≡ H) ≃ Isomorphism G.1 H.1
+group-univalence {G H : Group ℓ} : (G ≡ H) ≃ Isomorphism G.1 H.1
 group-univalence =>
   isoToEquiv (λ p → isomorphism-of (λ i → (p i).1)) (group-path G H) isomorphism-of-monoid-path
     (λ p →

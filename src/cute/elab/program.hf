@@ -110,6 +110,11 @@ solvedAlready s (MkHole h) = OrdMap.member h.meta s.solutions
 remembering : State -> Hole -> Hole
 remembering s (MkHole h) = MkHole { h | around = Just { s | holes = [], failures = [] } }
 
+notKnown : State -> Constraint -> String
+notKnown s c =
+  let (left, right) = printedApart s c.ctx c.left c.right in
+  "\(left)\n  is not known to be\n  \(right)"
+
 solved : Term -> Elab Term
 solved t = do
   settle
@@ -142,8 +147,7 @@ solved t = do
       c :: _ ->
         located
           c.place
-          (fail
-             "\(printValue s c.ctx c.left)\n  is not known to be\n  \(printValue s c.ctx c.right)")
+          (fail (notKnown s c))
       [] -> case OrdMap.lookup m s.origins of
         Just place -> located place (fail "something here is not determined")
         Nothing -> fail "something here is not determined"
@@ -151,8 +155,7 @@ solved t = do
       c :: _ ->
         located
           c.place
-          (fail
-             "\(printValue s c.ctx c.left)\n  is not known to be\n  \(printValue s c.ctx c.right)")
+          (fail (notKnown s c))
       [] -> do
         case List.concatMap openIn (levelsIn done) of
           v :: _ ->

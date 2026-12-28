@@ -122,7 +122,7 @@ SetType => (A : Type ℓ) × isSet A
 isSet-lines {A B : Type ℓ} (h : isSet B) : isSet (A ≡ B)
 isSet-lines => isSet-retract {A ≡ B} {A ≃ B} pathToEquiv ua ua-eta (isSet-Equiv h)
 
-isGroupoid-SetType : isGroupoid (SetType : Type (ℓ + 1))
+isGroupoid-SetType : isGroupoid (SetType ℓ)
 isGroupoid-SetType x y p q r s =>
   let sides
     : Path (Path (x.1 ≡ y.1) (λ n → (p n).1) (λ n → (q n).1)) (λ m n → (r m n).1)
@@ -162,7 +162,7 @@ set-prop (trunc x y p q i j) =>
     i j
 
 -- a path between points of the truncation is a truncated path
-Joined {A : Type ℓ} (a : A) : GroupoidTrunc A → (SetType : Type (ℓ + 1))
+Joined {A : Type ℓ} (a : A) : GroupoidTrunc A → SetType ℓ
 Joined => into-groupoid isGroupoid-SetType (λ b → (SetTrunc (a ≡ b) , trunc))
 
 unwrap {A : Type ℓ} {a : A} (x : GroupoidTrunc A) (p : point a ≡ x) : (Joined a x).1

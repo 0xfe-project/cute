@@ -21,7 +21,7 @@ data Word (A : Type ℓ) : Type ℓ where
   words : (x y : Word A) (p q : x ≡ y) (i j : 𝕀)
           → Word A [ i = 0 ↦ p j | i = 1 ↦ q j | j = 0 ↦ x | j = 1 ↦ y ]
 
-free-group (A : Type ℓ) : (Group : Type (ℓ + 1))
+free-group (A : Type ℓ) : Group ℓ
 free-group =>
   ((Word A , words , join , none , (λ x y z i → join-assoc x y z i) , (λ x i → none-join x i)
     , λ x i → join-none x i)
@@ -60,7 +60,7 @@ word-prop => go
         (λ n → go (q n))
         i j
 
-spelled {A : Type ℓ} (G : (Group : Type (ℓ' + 1))) (f : A → Element G.1) : Word A → Element G.1
+spelled {A : Type ℓ} (G : Group ℓ') (f : A → Element G.1) : Word A → Element G.1
 spelled (letter a) => f a
 spelled none => unit G.1
 spelled (join x y) => spelled G f x · spelled G f y
@@ -76,7 +76,7 @@ spelled (words x y p q i j) =>
 
 -- The free group: a homomorphism from the group of words over `A` is no more
 -- than a function on `A`.
-words-are-free {A : Type ℓ} (G : (Group : Type (ℓ' + 1)))
+words-are-free {A : Type ℓ} (G : Group ℓ')
   : Homomorphism (free-group A).1 G.1 ≃ (A → Element G.1)
 words-are-free =>
   isoToEquiv (λ g a → g.1 (letter a)) (λ f → (spelled G f , refl , λ x y → refl)) (λ f → refl)

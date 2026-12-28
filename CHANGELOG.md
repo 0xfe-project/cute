@@ -75,6 +75,9 @@
   escapes `\r`, `\xNN` and `\u{…}`. `Cute.Data.String` takes the place of
   `Cute.Data.Text`, and `#write` wants a `String`. `#extract` writes them
   as the `String` and `Rune` of heff.
+- `Pointed ℓ`, `Pointed (ℓ + 1)` and `Pointed 0` give a definition its
+  levels, in place of `(Pointed : Type (ℓ + 1))`. Messages show the levels
+  where two types look the same without them.
 
 ## 0.1.0
 

@@ -1,0 +1,81 @@
+open import Cute.Data.Nat
+
+Box : Type (ℓ + 1)
+Box => (A : Type ℓ) × A
+
+First (B : Box ℓ) : Type ℓ
+First => B.1
+
+Map (B : Box ℓ) (C : Box ℓ') : Type (ℓ ⊔ ℓ')
+Map => First B → First C
+
+small : Box 0
+small => (ℕ , 3)
+
+Pairing : Type ((ℓ ⊔ ℓ') + 1)
+Pairing => Type ℓ × Type ℓ'
+
+both (P : Pairing ℓ (ℓ' + 1)) : Pairing (ℓ' + 1) ℓ
+both => (P.2 , P.1)
+
+big : Box 1
+big => (Type 0 , ℕ)
+
+twice (B : Box (ℓ ⊔ ℓ')) : Type (ℓ ⊔ ℓ')
+twice => First (ℓ ⊔ ℓ') B
+
+-- 0 is the argument here, for the definition takes one
+Copies (n : ℕ) : Type (ℓ + 1)
+Copies => ℕ → Type ℓ
+
+none-of : (Copies 0 : Type 1)
+none-of => λ n → ℕ
+
+ones : Copies (ℓ + 1) 0
+ones => λ n → Type ℓ
+
+ℓ-ary (ℓ-named : ℕ) : ℕ
+ℓ-ary => suc ℓ-named
+
+data Tree (A : Type ℓ) : Type (ℓ ⊔ ℓ') where
+  leaf : A → Tree A
+
+planted {A : Type ℓ} : Tree ℓ 1 A → ℕ
+planted t => 0
+
+opaque Hidden : Type (ℓ + 1)
+Hidden => Type ℓ
+
+#refuse
+  a : Box ℓ ℓ
+  a => 0
+#refuse
+  a : Box 0 0
+  a => 0
+#refuse
+  a : Pairing ℓ
+  a => 0
+#refuse
+  a : ℕ ℓ
+  a => 0
+#refuse
+  a : First 0 small
+  a => 0
+#refuse
+  a : ℓ
+  a => 0
+#refuse
+  a : ℕ → suc (ℓ + 1)
+  a => 0
+#refuse
+  a (B : Box 1) : Box 0
+  a => B
+#refuse
+  a : Box 2 → ℕ → ℕ
+  a => λ (B : Box 1) → λ n → n
+#refuse
+  a : Hidden 0 → Hidden 1
+  a x => x
+#refuse
+  a : Tree 0 ℕ
+  a => leaf 0

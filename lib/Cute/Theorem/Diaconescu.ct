@@ -10,10 +10,10 @@ open import Cute.Raise
 Holds : Type ℓ
 Holds => Raise Unit
 
-yes : (Holds : Type ℓ)
+yes : Holds ℓ
 yes => raise star
 
-isProp-Holds : isProp (Holds : Type ℓ)
+isProp-Holds : isProp (Holds ℓ)
 isProp-Holds (raise star) (raise star) => refl
 
 isProp-Empty : isProp Empty
@@ -119,7 +119,7 @@ from-picks true true p q => left (poles-meet h (section north ⁻¹ ∙ ap pole 
 from-picks false true p q => right (λ x → true-is-not-false (q ⁻¹ ∙ ap g (merid x ◌) ⁻¹ ∙ p))
 
 -- Diaconescu: choice decides every proposition
-choice-decides (choice : (Choice : Type (ℓ + 1))) (P : Type ℓ) (h : isProp P) : Decided P
+choice-decides (choice : Choice ℓ) (P : Type ℓ) (h : isProp P) : Decided P
 choice-decides =>
   let decided : (g : Susp P → Bool) × ((x : Susp P) → pole (g x) ≡ x) → Decided P =
     λ picks →

@@ -639,6 +639,10 @@ mutual
       pure (At (spot p) (Letters s))
     Single p code -> pure (At (spot p) (Letter code))
     Group p Round [] -> pure (At (spot p) (Name impossible))
+    Group p Round ts
+      | isLevelSum ["+", "⊔"] (List.concatMap wordsIn ts) -> do
+        l <- level p.row ts
+        pure (At (spot p) (Leveled l))
     Group p Round ts -> case colonOf ts of
       Just (e, a) -> do
         u <- expression f p.row e

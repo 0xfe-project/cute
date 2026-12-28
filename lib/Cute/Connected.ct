@@ -50,7 +50,7 @@ level-equivalences (suc n) a b => λ d e →
 TypeOfLevel (n : ℕ) : Type (ℓ + 1)
 TypeOfLevel => (X : Type ℓ) × hasLevel n X
 
-level-TypeOfLevel (n : ℕ) : hasLevel (suc n) (TypeOfLevel n : Type (ℓ + 1))
+level-TypeOfLevel (n : ℕ) : hasLevel (suc n) (TypeOfLevel ℓ n)
 level-TypeOfLevel X Y =>
   subtype-paths {Type ℓ} {λ Z → hasLevel n Z} n (λ Z → isProp-hasLevel n) X Y
     (level-retract n pathToEquiv ua ua-eta (level-equivalences n X.2 Y.2))
@@ -67,7 +67,7 @@ extend {B : Type ℓ} (n : ℕ) (c : Connected n B) {P : B → Type ℓ'}
   (d : P b)
   : Extension b P d
 extend =>
-  let family : Truncation (suc n) B → (TypeOfLevel n : Type (ℓ' + 1)) =
+  let family : Truncation (suc n) B → TypeOfLevel ℓ' n =
     truncation-elim n {λ _ → (TypeOfLevel n : Type (ℓ' + 1))} (λ _ → level-TypeOfLevel n) (λ x → (P x , h x)) in
   let F : Truncation (suc n) B → Type ℓ' = λ x → (family x).1 in
   let way : (x : B) → Path (Truncation (suc n) B) (inside b) (inside x) =

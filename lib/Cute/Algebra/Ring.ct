@@ -15,28 +15,28 @@ Ring =>
   (A : AbelianGroup) × (M : MonoidOn (Element A.1.1)) × Distributes (◌·◌ {A.1.1}) M.1
 
 namespace Ring where
-  additive (R : (Ring : Type (ℓ + 1))) : (Group : Type (ℓ + 1))
+  additive (R : Ring ℓ) : Group ℓ
   additive => R.1.1
 
-  Number (R : (Ring : Type (ℓ + 1))) : Type ℓ
+  Number (R : Ring ℓ) : Type ℓ
   Number => Element (additive R).1
 
-  multiplicative (R : (Ring : Type (ℓ + 1))) : (Monoid : Type (ℓ + 1))
+  multiplicative (R : Ring ℓ) : Monoid ℓ
   multiplicative => (Number R , isSet-Element (additive R).1 , R.2.1)
 
-  zero (R : (Ring : Type (ℓ + 1))) : Number R
+  zero (R : Ring ℓ) : Number R
   zero => unit (additive R).1
 
-  one (R : (Ring : Type (ℓ + 1))) : Number R
+  one (R : Ring ℓ) : Number R
   one => unit (multiplicative R)
 
-  ◌+◌ {R : (Ring : Type (ℓ + 1))} (x y : Number R) : Number R
+  ◌+◌ {R : Ring ℓ} (x y : Number R) : Number R
   ◌+◌ => ◌·◌ {(additive R).1} x y
 
-  -◌ {R : (Ring : Type (ℓ + 1))} (x : Number R) : Number R
+  -◌ {R : Ring ℓ} (x : Number R) : Number R
   -◌ => inverse {additive R} x
 
-  ◌*◌ {R : (Ring : Type (ℓ + 1))} (x y : Number R) : Number R
+  ◌*◌ {R : Ring ℓ} (x y : Number R) : Number R
   ◌*◌ => ◌·◌ {multiplicative R} x y
 
   left ◌+◌ stronger than ◌≡◌ ◌∙◌
@@ -49,42 +49,42 @@ open Ring
 CommutativeRing : Type (ℓ + 1)
 CommutativeRing => (R : Ring) × Commutative (multiplicative R)
 
-add-commutes {R : (Ring : Type (ℓ + 1))} (x y : Number R) : x + y ≡ y + x
+add-commutes {R : Ring ℓ} (x y : Number R) : x + y ≡ y + x
 add-commutes => R.1.2 x y
 
-distribute-left {R : (Ring : Type (ℓ + 1))} (x y z : Number R) : x * (y + z) ≡ x * y + x * z
+distribute-left {R : Ring ℓ} (x y z : Number R) : x * (y + z) ≡ x * y + x * z
 distribute-left => R.2.2.1 x y z
 
-distribute-right {R : (Ring : Type (ℓ + 1))} (x y z : Number R) : (x + y) * z ≡ x * z + y * z
+distribute-right {R : Ring ℓ} (x y z : Number R) : (x + y) * z ≡ x * z + y * z
 distribute-right => R.2.2.2 x y z
 
-times-zero {R : (Ring : Type (ℓ + 1))} (x : Number R) : x * zero R ≡ zero R
+times-zero {R : Ring ℓ} (x : Number R) : x * zero R ≡ zero R
 times-zero =>
   cancel-left {additive R} (x * zero R)
     (distribute-left x (zero R) (zero R) ⁻¹
       ∙ ap (x *◌) (unit-left (zero R))
       ∙ unit-right (x * zero R) ⁻¹)
 
-zero-times {R : (Ring : Type (ℓ + 1))} (x : Number R) : zero R * x ≡ zero R
+zero-times {R : Ring ℓ} (x : Number R) : zero R * x ≡ zero R
 zero-times =>
   cancel-left {additive R} (zero R * x)
     (distribute-right (zero R) (zero R) x ⁻¹
       ∙ ap (◌* x) (unit-left (zero R))
       ∙ unit-right (zero R * x) ⁻¹)
 
-times-negative {R : (Ring : Type (ℓ + 1))} (x y : Number R) : x * - y ≡ - (x * y)
+times-negative {R : Ring ℓ} (x y : Number R) : x * - y ≡ - (x * y)
 times-negative =>
   inverse-unique {(additive R).1}
     (distribute-left x (- y) y ⁻¹ ∙ ap (x *◌) (inverse-left {additive R} y) ∙ times-zero x)
     (inverse-right {additive R} (x * y))
 
-negative-times {R : (Ring : Type (ℓ + 1))} (x y : Number R) : - x * y ≡ - (x * y)
+negative-times {R : Ring ℓ} (x y : Number R) : - x * y ≡ - (x * y)
 negative-times =>
   inverse-unique {(additive R).1}
     (distribute-right (- x) x y ⁻¹ ∙ ap (◌* y) (inverse-left {additive R} x) ∙ zero-times y)
     (inverse-right {additive R} (x * y))
 
-negative-times-negative {R : (Ring : Type (ℓ + 1))} (x y : Number R) : - x * - y ≡ x * y
+negative-times-negative {R : Ring ℓ} (x y : Number R) : - x * - y ≡ x * y
 negative-times-negative =>
   negative-times x (- y)
     ∙ ap -◌ (times-negative x y)

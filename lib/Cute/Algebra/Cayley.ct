@@ -11,7 +11,7 @@ open import Cute.Algebra.Automorphism
 
 -- A homomorphism that takes no two elements to the same is an isomorphism onto
 -- its image.
-embedding {G : (Group : Type (ℓ + 1))} {H : (Group : Type (ℓ' + 1))} (f : Homomorphism G.1 H.1)
+embedding {G : Group ℓ} {H : Group ℓ'} (f : Homomorphism G.1 H.1)
   (injective : (x y : Element G.1) → f.1 x ≡ f.1 y → x ≡ y)
   : Isomorphism G.1 (subgroup (image f)).1
 embedding =>
@@ -21,7 +21,7 @@ embedding =>
         (λ y → map (λ (a : fiber f.1 y.1) → (a.1 , member-path (image f) a.2)) y.2))
    , (onto-image f).2)
 
-translation (G : (Group : Type (ℓ + 1)))
+translation (G : Group ℓ)
   : Homomorphism G.1 (automorphisms (Element G.1) (isSet-Element G.1)).1
 translation =>
   group-homomorphism {G} {automorphisms (Element G.1) (isSet-Element G.1)}
@@ -30,9 +30,7 @@ translation =>
 
 -- Cayley's theorem: every group is one of automorphisms, those of its own
 -- elements that multiply by one of them.
-cayley (G : (Group : Type (ℓ + 1)))
-  : Isomorphism G.1
-      (subgroup
+cayley (G : Group ℓ) : Isomorphism G.1 (subgroup
          (image {G} {automorphisms (Element G.1) (isSet-Element G.1)} (translation G))).1
 cayley =>
   embedding {G} {automorphisms (Element G.1) (isSet-Element G.1)} (translation G)

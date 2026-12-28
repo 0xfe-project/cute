@@ -1,4 +1,11 @@
-module cute.syntax.word (isModuleName, levelWord, wordOf, primitives)
+module cute.syntax.word
+  ( isLevelName
+  , isLevelSum
+  , isModuleName
+  , levelWord
+  , wordOf
+  , primitives
+  )
 
 import cute.kernel.syntax
 import cute.syntax.literal
@@ -28,6 +35,15 @@ wordOf w =
     Nothing -> case runeMeant w of
       Just code -> Letter code
       Nothing -> Name w
+
+isLevelName : String -> Bool
+isLevelName w = String.startsWith "ℓ" w
+
+isLevelSum : List String -> List String -> Bool
+isLevelSum signs ws =
+  List.any isLevelName ws
+  && List.any (\w -> List.elem w signs) ws
+  && List.all (\w -> isLevelName w || List.elem w ("_" :: signs) || parseInt w /= Nothing) ws
 
 levelWord : String -> LevelSyntax
 levelWord "_" = LevelUnknown

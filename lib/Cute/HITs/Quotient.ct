@@ -50,7 +50,7 @@ isProp-lines p q =>
 Proposition : Type (ℓ + 1)
 Proposition => (P : Type ℓ) × isProp P
 
-isSet-Proposition : isSet (Proposition : Type (ℓ + 1))
+isSet-Proposition : isSet (Proposition ℓ)
 isSet-Proposition x y p q =>
   pair-paths (isProp->isSet isProp-isProp) (isProp-lines y.2 (λ i → (p i).1) (λ i → (q i).1))
 
@@ -69,7 +69,7 @@ same-class => subst (λ x → (to-a x).1) p (reflexive a)
       isoToPath (λ s → transitive a c d s r) (λ s → transitive a d c s (symmetric c d r))
         (λ s → h a d _ s)
         (λ s → h a c _ s)
-    to-a : Quotient A R → (Proposition : Type (ℓ' + 1))
+    to-a : Quotient A R → Proposition ℓ'
     to-a =>
       quotient-rec isSet-Proposition (λ c → (R a c , h a c))
         (λ c d r i →

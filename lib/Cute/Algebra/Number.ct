@@ -12,16 +12,16 @@ open import Cute.Algebra.Ring
 open ℤ
 
 -- The natural numbers under addition.
-nat-sum : (Monoid : Type 1)
+nat-sum : Monoid 0
 nat-sum => (ℕ , isSet-Nat , ℕ.◌+◌ , 0 , add-assoc , (λ n → refl) , add-zero)
 
 -- The natural numbers under multiplication.
-nat-product : (Monoid : Type 1)
+nat-product : Monoid 0
 nat-product =>
   (ℕ , isSet-Nat , ℕ.◌*◌ , 1 , mul-assoc , add-zero , (λ n → mul-comm n 1 ∙ add-zero n))
 
 -- The integers under addition.
-integer-sum : (Group : Type 1)
+integer-sum : Group 0
 integer-sum =>
   ((ℤ , isSet-Int , ◌+◌ , 0 , plus-assoc , zero-plus , plus-zero) , left-inverses -◌ neg-plus)
 
@@ -65,7 +65,7 @@ one-times (a : ℤ) : 1 * a ≡ a
 one-times => times-pos 1 a ∙ plus-zero a
 
 -- The integers under addition and multiplication.
-integers : (CommutativeRing : Type 1)
+integers : CommutativeRing 0
 integers =>
   (((integer-sum , plus-comm)
     , (◌*◌ , 1 , times-assoc , one-times , λ a → times-comm a 1 ∙ one-times a)
