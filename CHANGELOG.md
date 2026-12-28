@@ -33,6 +33,9 @@
   rings, with their basic laws. Among them are ℕ, ℤ, lists as the free
   monoid, the loops of a space and the ways to exchange the elements of a
   set. Isomorphic monoids and isomorphic groups are equal.
+  Subgroups, kernels and images, quotients by a normal subgroup, and the
+  first isomorphism theorem.
+- `Cute.HITs.Quotient`: the quotient of a type by a relation, as a set.
 - `cute check --times` says which definitions took long.
 - Long chains of operators are read quickly. The time for `a + a + a …`
   doubled with each `+`.

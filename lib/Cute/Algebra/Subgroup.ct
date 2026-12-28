@@ -1,0 +1,107 @@
+open import Cute.Path
+open import Cute.Equiv
+open import Cute.HLevel
+open import Cute.HITs.Groupoid
+open import Cute.HITs.Truncation
+open import Cute.Algebra.Monoid
+open import Cute.Algebra.Group
+open import Cute.Algebra.Homomorphism
+
+-- Some elements of a group: the unit, and with any of them their products and
+-- inverses.
+Subgroup (G : (Group : Type (ℓ + 1))) : Type (ℓ ⊔ (ℓ' + 1))
+Subgroup =>
+  (P : Element G.1 → Type ℓ')
+    × ((x : Element G.1) → isProp (P x))
+    × P (unit G.1)
+    × ((x y : Element G.1) → P x → P y → P (x · y))
+    × ((x : Element G.1) → P x → P (inverse x))
+
+none ◌∈◌ weaker than ◌·◌
+
+◌∈◌ {G : (Group : Type (ℓ + 1))} (x : Element G.1) (S : (Subgroup G : Type (ℓ ⊔ (ℓ' + 1))))
+  : Type ℓ'
+◌∈◌ => S.1 x
+
+isProp-member {G : (Group : Type (ℓ + 1))} (S : (Subgroup G : Type (ℓ ⊔ (ℓ' + 1))))
+  (x : Element G.1)
+  : isProp (x ∈ S)
+isProp-member => S.2.1 x
+
+member-path {G : (Group : Type (ℓ + 1))} (S : (Subgroup G : Type (ℓ ⊔ (ℓ' + 1))))
+  {x y : (x : Element G.1) × x ∈ S}
+  (p : x.1 ≡ y.1)
+  : x ≡ y
+member-path i =>
+  (p i , isProp-over {Element G.1} {λ z → z ∈ S} (isProp-member S) p x.2 y.2 i)
+
+-- The elements of a subgroup make a group.
+subgroup {G : (Group : Type (ℓ + 1))} (S : (Subgroup G : Type (ℓ ⊔ (ℓ' + 1))))
+  : (Group : Type ((ℓ ⊔ ℓ') + 1))
+subgroup =>
+  (((x : Element G.1) × x ∈ S
+    , isSet-subtype (isSet-Element G.1) (isProp-member S)
+    , (λ x y → (x.1 · y.1 , S.2.2.2.1 x.1 y.1 x.2 y.2))
+    , (unit G.1 , S.2.2.1)
+    , (λ x y z → member-path S (assoc x.1 y.1 z.1))
+    , (λ x → member-path S (unit-left x.1))
+    , (λ x → member-path S (unit-right x.1)))
+   , left-inverses (λ x → (inverse x.1 , S.2.2.2.2 x.1 x.2))
+       (λ x → member-path S (inverse-left x.1)))
+
+inclusion {G : (Group : Type (ℓ + 1))} (S : (Subgroup G : Type (ℓ ⊔ (ℓ' + 1))))
+  : Homomorphism (subgroup S).1 G.1
+inclusion => ((◌.1) , refl , λ x y → refl)
+
+-- What a homomorphism takes to the unit.
+kernel {G : (Group : Type (ℓ + 1))} {H : (Group : Type (ℓ' + 1))} (f : Homomorphism G.1 H.1)
+  : (Subgroup G : Type (ℓ ⊔ (ℓ' + 1)))
+kernel =>
+  ((λ x → f.1 x ≡ unit H.1)
+   , (λ x → isSet-Element H.1 (f.1 x) (unit H.1))
+   , f.2.1
+   , (λ x y p q → f.2.2 x y ∙ (λ i → p i · q i) ∙ unit-left (unit H.1))
+   , λ x p → preserves-inverse {G} {H} f x ∙ ap (inverse {H}) p ∙ inverse-unit H)
+
+-- What a homomorphism takes some element to.
+image {G : (Group : Type (ℓ + 1))} {H : (Group : Type (ℓ' + 1))} (f : Homomorphism G.1 H.1)
+  : (Subgroup H : Type (ℓ' ⊔ ((ℓ ⊔ ℓ') + 1)))
+image =>
+  ((λ y → Trunc (fiber f.1 y))
+   , (λ y → squash)
+   , inc (unit G.1 , f.2.1)
+   , (λ x y p q →
+      rec squash (λ (a : fiber f.1 x) → map (λ (b : fiber f.1 y) → (a.1 · b.1 , f.2.2 a.1 b.1 ∙ (λ i → a.2 i · b.2 i))) q) p)
+   , λ y → map (λ (a : fiber f.1 y) → (inverse a.1 , preserves-inverse {G} {H} f a.1 ∙ ap (inverse {H}) a.2)))
+
+-- The homomorphism `f`, as one onto its image.
+onto-image {G : (Group : Type (ℓ + 1))} {H : (Group : Type (ℓ' + 1))} (f : Homomorphism G.1 H.1)
+  : Homomorphism G.1 (subgroup (image {G} {H} f)).1
+onto-image =>
+  ((λ x → (f.1 x , inc (x , refl)))
+   , member-path (image {G} {H} f) f.2.1
+   , λ x y → member-path (image {G} {H} f) (f.2.2 x y))
+
+-- Elements that go to the same differ by one of the kernel.
+same-in-kernel {G : (Group : Type (ℓ + 1))} {H : (Group : Type (ℓ' + 1))}
+  (f : Homomorphism G.1 H.1)
+  (x y : Element G.1)
+  (p : f.1 x ≡ f.1 y)
+  : inverse x · y ∈ kernel {G} {H} f
+same-in-kernel =>
+  f.2.2 (inverse x) y
+    ∙ ap (f.1 (inverse x) ·◌) p ⁻¹
+    ∙ f.2.2 (inverse x) x ⁻¹
+    ∙ ap f.1 (inverse-left x)
+    ∙ f.2.1
+
+-- So one that takes nothing but the unit to the unit takes no two to the same.
+trivial-kernel {G : (Group : Type (ℓ + 1))} {H : (Group : Type (ℓ' + 1))}
+  (f : Homomorphism G.1 H.1)
+  (trivial : (x : Element G.1) → x ∈ kernel {G} {H} f → x ≡ unit G.1)
+  (x y : Element G.1)
+  (p : f.1 x ≡ f.1 y)
+  : x ≡ y
+trivial-kernel =>
+  cancel-left {G} (inverse x)
+    (inverse-left x ∙ trivial (inverse x · y) (same-in-kernel {G} {H} f x y p) ⁻¹)

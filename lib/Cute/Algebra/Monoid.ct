@@ -56,19 +56,25 @@ inverse-unique {M : (Monoid : Type (ℓ + 1))} {x y z : Element M} (p : y · x �
 inverse-unique =>
   unit-right y ⁻¹ ∙ ap (y ·◌) q ⁻¹ ∙ assoc y x z ⁻¹ ∙ ap (◌· z) p ∙ unit-left z
 
--- Every element has an inverse on both sides.
-Inverses (M : (Monoid : Type (ℓ + 1))) : Type ℓ
-Inverses => (x : Element M) → (y : Element M) × y · x ≡ unit M × x · y ≡ unit M
+-- An inverse of `x`, on both sides.
+Inverse {M : (Monoid : Type (ℓ + 1))} (x : Element M) : Type ℓ
+Inverse => (y : Element M) × y · x ≡ unit M × x · y ≡ unit M
 
--- To have inverses is a property of a monoid, not more structure.
+-- To have an inverse is a property of an element, not more structure.
+isProp-Inverse {M : (Monoid : Type (ℓ + 1))} (x : Element M) : isProp (Inverse x)
+isProp-Inverse u v i =>
+  (inverse-unique u.2.1 v.2.2 i
+   , isProp-over {Element M} {λ y → y · x ≡ unit M × x · y ≡ unit M}
+       (λ y →
+         isProp-sigma (isSet-Element M (y · x) (unit M))
+           (λ _ → isSet-Element M (x · y) (unit M)))
+       (inverse-unique u.2.1 v.2.2) u.2 v.2 i)
+
+Inverses (M : (Monoid : Type (ℓ + 1))) : Type ℓ
+Inverses => (x : Element M) → Inverse x
+
 isProp-Inverses (M : (Monoid : Type (ℓ + 1))) : isProp (Inverses M)
-isProp-Inverses =>
-  isProp-pi
-    (λ x u v i →
-      (inverse-unique u.2.1 v.2.2 i
-       , isProp-over {Element M} {λ y → y · x ≡ unit M × x · y ≡ unit M}
-           (λ y → isProp-sigma (isSet-Element M (y · x) (unit M)) (λ _ → isSet-Element M (x · y) (unit M)))
-           (inverse-unique u.2.1 v.2.2) u.2 v.2 i))
+isProp-Inverses => isProp-pi isProp-Inverse
 
 Commutative (M : (Monoid : Type (ℓ + 1))) : Type ℓ
 Commutative => (x y : Element M) → x · y ≡ y · x
