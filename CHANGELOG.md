@@ -56,6 +56,9 @@
   first isomorphism theorem. Free groups, Cayley's theorem, the integers
   modulo a number, and the fundamental group of the circle as ℤ.
 - `Cute.HITs.Quotient`: the quotient of a type by a relation, as a set.
+- `Cute.Theorem.HomotopyGroup`: the homotopy groups of a space, which commute
+  from dimension two on, what a function does to them, and the suspension
+  from each dimension to the next.
 - Two uses of one definition are compared by their arguments before they
   are unfolded, so large proofs are checked much faster.
 - `cute check --times` says which definitions took long.
