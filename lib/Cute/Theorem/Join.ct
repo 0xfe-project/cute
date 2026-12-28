@@ -195,18 +195,23 @@ exchanged {B : Type ℓ} (m : Seen B (Susp (Susp B))) (p : from-susp m ≡ (λ x
   (q : from-join n ≡ (λ x → x))
   : Join S1 B ≃ Susp (Susp B)
 exchanged =>
-  let f : Join S1 B → Susp (Susp B) = from-join m in
-  let g : Susp (Susp B) → Join S1 B = from-susp n in
-  let there : seen-along f n ≡ m =
-    told-apart from-join (λ k → (join-seen k).1) join-seen-back
-      (funExt (from-join-along f n) ∙ ap (λ (k : Join S1 B → Join S1 B) x → f (k x)) q) in
-  let back : seen-along g m ≡ n =
-    told-apart from-susp (λ k → (susp-seen k).1) susp-seen-back
-      (funExt (from-susp-along g m)
-         ∙ ap (λ (k : Susp (Susp B) → Susp (Susp B)) x → g (k x)) p) in
   isoToEquiv f g
     (λ x → from-susp-along f n x ⁻¹ ∙ (λ i → from-susp (there i) x) ∙ (λ i → p i x))
     (λ x → from-join-along g m x ⁻¹ ∙ (λ i → from-join (back i) x) ∙ (λ i → q i x))
+  where
+    f : Join S1 B → Susp (Susp B)
+    f => from-join m
+    g : Susp (Susp B) → Join S1 B
+    g => from-susp n
+    there : seen-along f n ≡ m
+    there =>
+      told-apart from-join (λ k → (join-seen k).1) join-seen-back
+        (funExt (from-join-along f n) ∙ ap (λ (k : Join S1 B → Join S1 B) x → f (k x)) q)
+    back : seen-along g m ≡ n
+    back =>
+      told-apart from-susp (λ k → (susp-seen k).1) susp-seen-back
+        (funExt (from-susp-along g m)
+           ∙ ap (λ (k : Susp (Susp B) → Susp (Susp B)) x → g (k x)) p)
 
 -- there sees the double suspension in itself, and back the join in itself
 circle-join {B : Type ℓ} : Join S1 B ≃ Susp (Susp B)

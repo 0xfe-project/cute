@@ -83,11 +83,12 @@ divides-both d (suc a) (suc b) p =>
   divides-both d a b (add-cancel d (suc (a * d)) (b * d) (add-suc d (a * d) ∙ p))
 
 squeezed (a b : ℕ) (p : a ℕ.≤ b) (q : b ℕ.≤ a) : a ≡ b
-squeezed =>
-  let gap : p.1 + q.1 ≡ 0 =
-    add-cancel a (p.1 + q.1) 0
-      (add-assoc a p.1 q.1 ⁻¹ ∙ ap (◌ + q.1) p.2 ∙ q.2 ∙ add-zero a ⁻¹) in
-  add-zero a ⁻¹ ∙ ap (a + ◌) (add-is-zero p.1 q.1 gap ⁻¹) ∙ p.2
+squeezed => add-zero a ⁻¹ ∙ ap (a + ◌) (add-is-zero p.1 q.1 gap ⁻¹) ∙ p.2
+  where
+    gap : p.1 + q.1 ≡ 0
+    gap =>
+      add-cancel a (p.1 + q.1) 0
+        (add-assoc a p.1 q.1 ⁻¹ ∙ ap (◌ + q.1) p.2 ∙ q.2 ∙ add-zero a ⁻¹)
 
 factorial : ℕ → ℕ
 factorial zero => 1
@@ -105,8 +106,10 @@ divides-factorial zero d w => absurd (not-below-zero w)
 divides-factorial (suc n) d w <= elim compare (suc d) n
   (suc n) d w | left below => divides-times (suc n) (divides-factorial n d below)
   (suc n) d w | right above =>
-    let same : suc d ≡ suc n = ap suc (squeezed d n (below-suc w) (below-suc above)) in
     (factorial n , ap (factorial n * ◌) same ∙ mul-comm (factorial n) (suc n))
+    where
+      same : suc d ≡ suc n
+      same => ap suc (squeezed d n (below-suc w) (below-suc above))
 
 Prime (p : ℕ) : Type 0
 Prime => 1 ℕ.< p × ((d : ℕ) → d ∣ p → d ≡ 1 ⊎ d ≡ p)
@@ -194,17 +197,18 @@ divisor-of-next-is-larger n zero prime q => absurd (not-below-zero prime.1)
 divisor-of-next-is-larger n (suc p) prime q <= elim compare (suc p) n
   n (suc p) prime q | right above => above
   n (suc p) prime q | left within =>
-    let r : suc p ∣ factorial n = divides-factorial n p within in
-    absurd
-      (one-is-not-large prime.1
-         (divides-both (suc p) r.1 q.1 (ap suc r.2 ∙ q.2 ⁻¹)))
+    absurd (one-is-not-large prime.1 (divides-both (suc p) r.1 q.1 (ap suc r.2 ∙ q.2 ⁻¹)))
+    where
+      r : suc p ∣ factorial n
+      r => divides-factorial n p within
 
 -- Euclid: beyond every number there is a prime
 primes-without-end (n : ℕ) : (p : ℕ) × (n ℕ.< p × Prime p)
 primes-without-end =>
-  let next : ℕ = suc (factorial n) in
-  let found : (p : ℕ) × (Prime p × p ∣ next) =
-    prime-divisor next next (0 , add-zero next)
-      (within-suc (factorial-is-positive n)) in
-  let prime : Prime found.1 = found.2.1 in
-  (found.1 , divisor-of-next-is-larger n found.1 prime found.2.2 , prime)
+  (found.1 , divisor-of-next-is-larger n found.1 found.2.1 found.2.2 , found.2.1)
+  where
+    next : ℕ
+    next => suc (factorial n)
+    found : (p : ℕ) × (Prime p × p ∣ next)
+    found =>
+      prime-divisor next next (0 , add-zero next) (within-suc (factorial-is-positive n))
