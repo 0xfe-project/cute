@@ -327,34 +327,37 @@ namespace Reading where
   headed : Quoted → Headed
   headed t => spine t nil
 
-  -- The digits of a row are the factors of its atoms, the constant first. No
-  -- factor met in practice is near the base, and one that is only makes a
-  -- proof that is refused.
+  -- The digits of a row are the factors of its atoms, the constant first. A
+  -- row that may have a factor of `half` or more is left out.
   base : ℕ
   base => 1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
 
+  half : ℕ
+  half => 500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+
+  -- What a term comes to, packed, and what no factor in it is above.
   data Shape : Type 0 where
-    shape : (l : Linear) (plus minus : ℕ) → Shape
+    shape : (l : Linear) (plus minus most : ℕ) → Shape
 
   shape-constant : ℤ → Shape
-  shape-constant (pos n) => shape (constant (pos n)) n 0
-  shape-constant (negsuc n) => shape (constant (negsuc n)) 0 (suc n)
+  shape-constant (pos n) => shape (constant (pos n)) n 0 n
+  shape-constant (negsuc n) => shape (constant (negsuc n)) 0 (suc n) (suc n)
 
   shape-sum : Shape → Shape → Shape
-  shape-sum (shape a p m) (shape b q n) => shape (sum a b) (p + q) (m + n)
+  shape-sum (shape a p m s) (shape b q n t) => shape (sum a b) (p + q) (m + n) (s + t)
 
   shape-opposite : Shape → Shape
-  shape-opposite (shape a p m) => shape (opposite a) m p
+  shape-opposite (shape a p m s) => shape (opposite a) m p s
 
-  rescaled : ℤ → Linear → ℕ → ℕ → Shape
-  rescaled (pos n) l p m => shape l (n * p) (n * m)
-  rescaled (negsuc n) l p m => shape l (suc n * m) (suc n * p)
+  rescaled : ℤ → Linear → ℕ → ℕ → ℕ → Shape
+  rescaled (pos n) l p m s => shape l (n * p) (n * m) (n * s)
+  rescaled (negsuc n) l p m s => shape l (suc n * m) (suc n * p) (suc n * s)
 
   shape-scaled : ℤ → Shape → Shape
-  shape-scaled c (shape a p m) => rescaled c (scaled c a) p m
+  shape-scaled c (shape a p m s) => rescaled c (scaled c a) p m s
 
   shape-scaled-by : ℤ → Shape → Shape
-  shape-scaled-by c (shape a p m) => rescaled c (scaled-by a c) p m
+  shape-scaled-by c (shape a p m s) => rescaled c (scaled-by a c) p m s
 
   -- a term nothing more is known of, and whether it is `pos` of something
   Atom : Type 0
@@ -370,11 +373,11 @@ namespace Reading where
   -- the atom a term is, among those known
   sought (atoms : List Atom) (t : Quoted) (natural : Bool) (next : List Atom → Shape → Tactic)
     : List Atom → ℕ → ℕ → Tactic
-  sought nil k place => next (appended atoms (t , natural)) (shape (atom k) place 0)
+  sought nil k place => next (appended atoms (t , natural)) (shape (atom k) place 0 1)
   sought ((u , _) ∷ others) k place =>
     ask (same u t)
       (λ yes →
-         if yes then next atoms (shape (atom k) place 0)
+         if yes then next atoms (shape (atom k) place 0 1)
          else sought atoms t natural next others (suc k) (place * base))
 
   as-atom (atoms : List Atom) (t : Quoted) (natural : Bool)
@@ -551,7 +554,7 @@ namespace Reading where
   Proven => Linear × Linear × Quoted
 
   data Fact-known : Type 0 where
-    fact : (it : Proven) (left right : ℕ) (told : List Said) → Fact-known
+    fact : (it : Proven) (left right most : ℕ) (told : List Said) → Fact-known
 
   Shared : Type 0
   Shared => Bool × ℕ × Quoted
@@ -587,9 +590,9 @@ namespace Reading where
     term x ∷ words (if strict then " < " else " ≤ ") ∷ term y ∷ nil
 
   compared (strict : Bool) (proof : Quoted) (told : List Said) : Shape → Shape → Fact-known
-  compared (shape a p m) (shape b q n) =>
-    if strict then fact (sum a (constant 1) , b , proof) (suc (p + n)) (q + m) told
-    else fact (a , b , proof) (p + n) (q + m) told
+  compared (shape a p m s) (shape b q n t) =>
+    if strict then fact (sum a (constant 1) , b , proof) (suc (p + n)) (q + m) (suc (s + t)) told
+    else fact (a , b , proof) (p + n) (q + m) (suc (s + t)) told
 
   Compared : Type 0
   Compared => Bool × Quoted × Quoted × Quoted
@@ -665,17 +668,14 @@ namespace Searching where
     combined-from : (m : ℕ) (p : Origin) (n : ℕ) (q : Origin) → Origin
     cut : (divisor : ℕ) (upper : Linear) (below : Origin) → Origin
 
-  half : ℕ
-  half => 500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
-
-  -- What is on the left less what is on the right, packed, and above the
+  -- What no factor is above, and what is on the left less what is on the right, packed, and above the
   -- middle: `half` at each place.
   data Row : Type 0 where
-    row : (sum : ℕ) (from : Origin) → Row
+    row : (most sum : ℕ) (from : Origin) → Row
 
   data Rows : Type 0 where
     contradictory : (from : Origin) → Rows
-    remaining : (rows : List Row) → Rows
+    remaining : (left-out : Bool) (rows : List Row) → Rows
 
   length : {A : Type 0} → List A → ℕ
   length nil => 0
@@ -685,11 +685,11 @@ namespace Searching where
     split-by : (lefts rights : List (ℕ × Row)) (level : List Row) → Split
 
   placed (place : ℕ) : Row → Split → Split
-  placed (row u o) (split-by lefts rights level) =>
+  placed (row s u o) (split-by lefts rights level) =>
     let m = u / place % base in
-    if m ≟ half then split-by lefts rights (row u o ∷ level)
-    else if half ≤? m then split-by ((m ∸ half , row u o) ∷ lefts) rights level
-    else split-by lefts ((half ∸ m , row u o) ∷ rights) level
+    if m ≟ half then split-by lefts rights (row s u o ∷ level)
+    else if half ≤? m then split-by ((m ∸ half , row s u o) ∷ lefts) rights level
+    else split-by lefts ((half ∸ m , row s u o) ∷ rights) level
 
   divided (place : ℕ) : List Row → Split
   divided nil => split-by nil nil nil
@@ -721,23 +721,24 @@ namespace Searching where
   common (suc fuel) a b => if b ≟ 0 then a else common fuel b (a % b)
 
   crossed (middle : ℕ) : ℕ → Row → ℕ → Row → Row
-  crossed m (row u o) n (row v o') =>
-    if m ≟ n then row ((u + v) ∸ middle) (combined-from 1 o 1 o')
+  crossed m (row s u o) n (row t v o') =>
+    if m ≟ n then row (s + t) ((u + v) ∸ middle) (combined-from 1 o 1 o')
     else
       let g = common (suc m) m n in
       let p = n / g in
       let q = m / g in
-      row ((p * u + q * v) ∸ (((p + q) ∸ 1) * middle)) (combined-from p o q o')
+      row (p * s + q * t) ((p * u + q * v) ∸ (((p + q) ∸ 1) * middle)) (combined-from p o q o')
 
-  told (middle : ℕ) (rows : List Row) : Row → Rows
-  told (row u o) =>
-    if u / base ≟ middle / base
-    then (if suc half ≤? u % base then contradictory o else remaining rows)
-    else remaining (row u o ∷ rows)
+  told (middle : ℕ) (left-out : Bool) (rows : List Row) : Row → Rows
+  told (row s u o) =>
+    if half ≤? s then remaining true rows
+    else if u / base ≟ middle / base
+      then (if suc half ≤? u % base then contradictory o else remaining left-out rows)
+      else remaining left-out (row s u o ∷ rows)
 
   telling (middle : ℕ) (tightened : Row → Row) (r : Row) : Rows → Rows
   telling (contradictory o) => contradictory o
-  telling (remaining rows) => told middle rows (tightened r)
+  telling (remaining left-out rows) => told middle left-out rows (tightened r)
 
   crossed-with (middle : ℕ) (tightened : Row → Row) (m : ℕ) (r : Row)
     : List (ℕ × Row) → Rows → Rows
@@ -756,20 +757,27 @@ namespace Searching where
   most-rows : ℕ
   most-rows => 4000
 
-  going-on (again : List Row → Maybe Origin) : Rows → Maybe Origin
-  going-on (contradictory o) => some o
-  going-on (remaining rows) => if length rows ≤? most-rows then again rows else none
+  -- what was found, and whether a row was left out on the way
+  Outcome : Type 0 → Type 0
+  Outcome A => Maybe A × Bool
 
-  eliminating (again : List ℕ → List Row → Maybe Origin) (middle : ℕ)
+  going-on (again : List Row → Outcome Origin) : Rows → Outcome Origin
+  going-on (contradictory o) => (some o , false)
+  going-on (remaining left-out rows) =>
+    if length rows ≤? most-rows
+    then (let next = again rows in (next.1 , left-out ∨ next.2))
+    else (none , left-out)
+
+  eliminating (again : List ℕ → List Row → Outcome Origin) (middle : ℕ)
     (tightened : Row → Row) (places : List ℕ)
-    : Choice → Maybe Origin
+    : Choice → Outcome Origin
   eliminating (choice place cost (split-by lefts rights level)) =>
     going-on (again (without place places))
-      (all-crossed middle tightened rights lefts (remaining level))
+      (all-crossed middle tightened rights lefts (remaining false level))
 
-  eliminated (middle : ℕ) (tightened : Row → Row) : ℕ → List ℕ → List Row → Maybe Origin
-  eliminated zero places rows => none
-  eliminated (suc fuel) nil rows => none
+  eliminated (middle : ℕ) (tightened : Row → Row) : ℕ → List ℕ → List Row → Outcome Origin
+  eliminated zero places rows => (none , false)
+  eliminated (suc fuel) nil rows => (none , false)
   eliminated (suc fuel) (p ∷ ps) rows =>
     let first = divided p rows in
     eliminating (eliminated middle tightened fuel) middle tightened (p ∷ ps)
@@ -780,9 +788,9 @@ namespace Searching where
   places-of (a ∷ as) place => place ∷ places-of as (place * base)
 
   rows-of (middle : ℕ) (tightened : Row → Row) : List Fact-known → ℕ → Rows
-  rows-of nil place => remaining nil
-  rows-of (fact it l r told ∷ fs) place =>
-    telling middle tightened (row ((middle + l) ∸ r) (fact-at place))
+  rows-of nil place => remaining false nil
+  rows-of (fact it l r s told ∷ fs) place =>
+    telling middle tightened (row s ((middle + l) ∸ r) (fact-at place))
       (rows-of middle tightened fs (place * base))
 
   middle-of : List ℕ → ℕ
@@ -796,32 +804,33 @@ namespace Searching where
     let d = (m ∸ half) + (half ∸ m) in
     common (suc d) d (divisor-of u places)
 
-  lowered (u g : ℕ) (o : Origin) : List ℕ → ℕ → (sum : ℕ) → Linear → Row
-  lowered nil k v upper => row v (cut g upper o)
+  lowered (s u g : ℕ) (o : Origin) : List ℕ → ℕ → (sum : ℕ) → Linear → Row
+  lowered nil k v upper => row s v (cut g upper o)
   lowered (place ∷ places) k v upper =>
     let m = u / place % base in
-    if m ≟ half then lowered u g o places (suc k) v upper
+    if m ≟ half then lowered s u g o places (suc k) v upper
     else if half ≤? m
       then (let f = (m ∸ half) / g in
-        lowered u g o places (suc k) (v + f * place) (sum upper (scaled (negNat f) (atom k))))
+        lowered s u g o places (suc k) (v + f * place) (sum upper (scaled (negNat f) (atom k))))
       else let f = (half ∸ m) / g in
-        lowered u g o places (suc k) (v ∸ (f * place)) (sum upper (scaled (pos f) (atom k)))
+        lowered s u g o places (suc k) (v ∸ (f * place)) (sum upper (scaled (pos f) (atom k)))
 
   rounded (middle : ℕ) (places : List ℕ) : Row → Row
-  rounded (row u o) =>
+  rounded (row s u o) =>
     let g = divisor-of u places in
     let m = u % base in
-    if g ≤? 1 then row u o
-    else if ((m ∸ half) + (half ∸ m)) % g ≟ 0 then row u o
+    if g ≤? 1 then row s u o
+    else if ((m ∸ half) + (half ∸ m)) % g ≟ 0 then row s u o
     else if m ≤? half
-      then (let c = (half ∸ m) / g in lowered u g o places 0 (middle ∸ c) (constant (pos c)))
+      then (let c = (half ∸ m) / g in lowered s u g o places 0 (middle ∸ c) (constant (pos c)))
       else let c = ((m ∸ half) + (g ∸ 1)) / g in
-        lowered u g o places 0 (middle + c) (constant (negNat c))
+        lowered s u g o places 0 (middle + c) (constant (negNat c))
 
   as-is : Row → Row
   as-is r => r
 
-  refutation (rounding : Bool) (atoms : List Atom) (facts : List Fact-known) : Maybe Origin
+  refutation (rounding : Bool) (atoms : List Atom) (facts : List Fact-known)
+    : Outcome Origin
   refutation =>
     let places = places-of atoms base in
     let middle = middle-of places in
@@ -848,7 +857,7 @@ namespace Proving where
 
   picked : List Fact-known → ℕ → List Weighted → List Weighted
   picked nil w others => others
-  picked (fact it l r told ∷ fs) w others =>
+  picked (fact it l r s told ∷ fs) w others =>
     let n = w % base in
     if n ≟ 0 then picked fs (w / base) others
     else ((n , it) ∷ picked fs (w / base) others)
@@ -923,8 +932,8 @@ namespace Proving where
 
   deeper-facts : List Fact-known → List Fact-known
   deeper-facts nil => nil
-  deeper-facts (fact (a , b , t) l r told ∷ rest) =>
-    fact (a , b , Building.deeper t) l r (deeper-said told) ∷ deeper-facts rest
+  deeper-facts (fact (a , b , t) l r s told ∷ rest) =>
+    fact (a , b , Building.deeper t) l r s (deeper-said told) ∷ deeper-facts rest
 
   deeper-atoms : List Atom → List Atom
   deeper-atoms nil => nil
@@ -939,7 +948,7 @@ namespace Proving where
     known (deeper-atoms atoms) (deeper-facts facts) looked (deeper-shares shares) around
 
   linear-of : Shape → Linear
-  linear-of (shape a p m) => a
+  linear-of (shape a p m s) => a
 
   directly (strict : Bool) (atoms : List Atom) (facts : List Fact-known) (s t : Shape)
     : Maybe Origin → Maybe Quoted
@@ -968,7 +977,7 @@ namespace Proving where
           ∷ nil))
 
   Attempt : Type 0
-  Attempt => Bool → Known → Maybe Quoted
+  Attempt => Bool → Known → Outcome Quoted
 
   comparing (strict : Bool) (x y : Quoted) (s t : Shape) : Attempt
   comparing rounding (known atoms facts looked shares around) =>
@@ -983,12 +992,14 @@ namespace Proving where
     if rounding
     then
       (let whole = refused ∷ deeper-facts facts in
-      by-denial
+      let found = refutation true atoms whole in
+      (by-denial
         (if strict then Term.below-test else Term.at-most-test)
-        atoms whole x y
-        (refutation true atoms whole))
+        atoms whole x y found.1
+        , found.2))
     else
-      directly strict atoms facts s t (refutation false atoms (refused ∷ facts))
+      let found = refutation false atoms (refused ∷ facts) in
+      (directly strict atoms facts s t found.1 , found.2)
 
   absurdly (atoms : List Atom) (facts : List Fact-known) : Maybe Origin → Maybe Quoted
   absurdly none => none
@@ -997,7 +1008,7 @@ namespace Proving where
 
   contradicting : Attempt
   contradicting rounding (known atoms facts looked shares around) =>
-    absurdly atoms facts (refutation rounding atoms facts)
+    let found = refutation rounding atoms facts in (absurdly atoms facts found.1 , found.2)
 
 namespace Sharing where
   open Naming
@@ -1074,8 +1085,8 @@ namespace Sharing where
           k in
     let settled : Quoted → Quoted → Shape → Shape → (Quoted → Tactic) → Tactic → Tactic =
       λ a b sa sb win lose →
-        attempted win (attempted win lose (comparing false a b sa sb true k))
-          (comparing false a b sa sb false k) in
+        attempted win (attempted win lose (comparing false a b sa sb true k).1)
+          (comparing false a b sa sb false k).1 in
     settled nought x zero-shape s
       (λ p → shares Term.cut-upward (p ∷ nil) (pos 0) (pos m))
       (settled x nought s zero-shape
@@ -1115,7 +1126,7 @@ namespace Sharing where
     known atoms
       (if natural
       then
-        (fact (constant (pos 0) , atom looked , Building.star-proof) 0 (power (suc looked)) nil
+        (fact (constant (pos 0) , atom looked , Building.star-proof) 0 (power (suc looked)) 1 nil
           ∷ facts)
       else facts)
       (suc looked) shares around
@@ -1153,8 +1164,8 @@ namespace Concluding where
 
   listing : List Fact-known → List (ℕ × ℕ) → List Said
   listing nil seen => nil
-  listing (fact it l r nil ∷ rest) seen => listing rest seen
-  listing (fact it l r (s ∷ told) ∷ rest) seen =>
+  listing (fact it l r s nil ∷ rest) seen => listing rest seen
+  listing (fact it l r most (s ∷ told) ∷ rest) seen =>
     if met seen l r then listing rest seen
     else (words "\n    " ∷ extended (s ∷ told) (listing rest ((l , r) ∷ seen)))
 
@@ -1166,11 +1177,15 @@ namespace Concluding where
   from-facts nil => words "\n  from no hypothesis" ∷ nil
   from-facts (s ∷ rest) => words "\n  from" ∷ s ∷ rest
 
-  unsettled (wanted : List Said) (k : Known) : List Said
+  too-large : List Said
+  too-large => [ words "\n  leaving out what needs numbers of 300 digits or more" ]
+
+  unsettled (wanted : List Said) (k : Known) (left-out : Bool) : List Said
   unsettled =>
     words
       "neither the hypotheses given nor those in scope settle this by linear arithmetic\n  to show\n    "
-      ∷ extended wanted (from-facts (listing (turned (facts-of k) nil) nil))
+      ∷ extended wanted (extended (from-facts (listing (turned (facts-of k) nil) nil))
+          (if left-out then too-large else nil))
 
   surrounded : Known → Known
   surrounded (known atoms facts looked shares around) => known atoms facts looked shares true
@@ -1182,14 +1197,16 @@ namespace Concluding where
     : Tactic
   settling =>
     let harder : Known → Tactic =
-      λ more → attempted (win more) (lose more (unsettled wanted more)) (attempt true more) in
+      λ more →
+        let tried = attempt true more in
+        attempted (win more) (lose more (unsettled wanted more tried.2)) tried.1 in
     let wider : Known → Tactic =
-      λ more → attempted (win more) (harder more) (attempt false more) in
+      λ more → attempted (win more) (harder more) (attempt false more).1 in
     attempted (win k)
       (if is-around k then harder k
       else ask hypotheses
         (λ given → all-learned passing-by (completed wider depth) given (surrounded k)))
-      (attempt false k)
+      (attempt false k).1
 
   settled (strict : Bool) (x y : Quoted) (win : Winning) (lose : Losing) (k : Known) : Tactic
   settled =>
@@ -1283,8 +1300,8 @@ namespace Concluding where
 open Reading
 open Concluding
 
-tactic arithmetic : List Given → Tactic
-arithmetic given =>
+tactic linear : List Given → Tactic
+linear given =>
   ask goal
     (λ a →
       all-learned refusing

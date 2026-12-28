@@ -29,7 +29,7 @@ makes:
 open import Cute.Path
 open import Cute.Data.Int
 open import Cute.Data.Integer
-open import Cute.Data.Linear
+open import Cute.Tactic.Linear
 open import Cute.Contract
 open import Contracts.Bounds
 

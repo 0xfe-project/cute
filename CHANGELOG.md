@@ -50,8 +50,9 @@
 - `tactic f : List Given → Tactic` makes a tactic of a function in cute. It
   asks about the goal and what is in scope, and gives a proof as data. See
   `Cute.Tactic`, and `Cute.Tactic.Assumption` for a small one.
-- `arithmetic` from `Cute.Tactic.Linear` proves what `linear` does, and is
-  a tactic written in cute.
+- `linear` is a tactic written in cute, and no longer a keyword: import
+  `Cute.Tactic.Linear` where it is used. It says when it leaves out numbers
+  of 300 digits or more.
 - A verified method can call another one, by `call` and `callable`, and is
   proved from the contract of what it calls.
 - `cute check` says which postulates each file rests on, by name, file and
@@ -68,7 +69,7 @@
 - `Cute.Theorem.HomotopyGroup`: the homotopy groups of a space, which commute
   from dimension two on, what a function does to them, and the suspension
   from each dimension to the next.
-- `linear` and `arithmetic` are quick also where a fact is taken many times, as
+- `linear` is quick also where a fact is taken many times, as
   for divisions inside each other.
 - `<= elim e`, where `e` is no variable, no longer unfolds the whole goal to
   find `e` in it, so it is quick also beside what unfolds to something large.

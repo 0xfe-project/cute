@@ -648,7 +648,6 @@ mutual
 
   atom : Fixities -> Tree -> Result Expression
   atom f t = case t of
-    Leaf p "linear" -> pure (At (spot p) (Arithmetic []))
     Leaf p w ->
       if List.elem w [".1", ".2"]
       then bad p.row "\(w) follows at once what it is taken of, as in p\(w)"
@@ -800,9 +799,6 @@ mutual
       (field, [a])
         | isField field && String.endsWith " of" field ->
           alone row (FieldOf (String.trimSuffix " of" (String.trimPrefix "." field))) a []
-      ("linear", _ :: _) -> do
-        hypotheses <- all (atom f) args
-        pure (At (before []) (Arithmetic hypotheses))
       _ -> plain
 
   systemOf : Tree -> List (List Tree)
