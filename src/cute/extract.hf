@@ -1,0 +1,1658 @@
+module cute.extract (extracted)
+
+import cute.kernel.check
+import cute.kernel.eval as Eval
+import cute.kernel.level
+import cute.kernel.syntax
+import cute.kernel.value
+import cute.util.result
+import std.ordmap as OrdMap
+import string as String
+import uint8 as UInt8
+
+data Shown
+  = Named String (List Shown)
+  | Arrow Shown Shown
+  | Every String Shown
+  | Couples Shown Shown
+
+data Code
+  = Local String
+  | Call String (List Code)
+  | Make String (List Code)
+  | Apply Code (List Code)
+  | Function (List String) Code
+  | Branching Code (List (String, List String, Code))
+  | Conditional Code Code Code
+  | Bound String Shown Code Code
+  | Looping String String Code
+  | Number Int
+  | Operation String Code Code
+  | Couple Code Code
+  | Half String Code
+  | Erased
+  | Unreachable
+  | Forced Code
+  | Delayed Code
+  | Ascribed Shown Code
+
+data Kind = Typed | Proof | Real
+  deriving (Equality, Debug)
+
+type Given = { code : Code, value : Value }
+
+data Slot
+  = Known Code
+  | Again (List Given -> Result Code)
+
+type Frame =
+  { scope : Scope
+  , slots : List Slot
+  , used : List String
+  , types : List (Int, String)
+  , self : Maybe (String, List Given)
+  }
+
+type Parameter = { name : String, typ : Shown, kind : Kind }
+
+type Function_ = { name : String, parameters : List Parameter, result : Shown, body : Code }
+
+valueIn : Given -> Value
+valueIn g = g.value
+
+codeIn : Given -> Code
+codeIn g = g.code
+
+recoded : Given -> Code -> Given
+recoded g c = { g | code = c }
+
+parameterName : Parameter -> String
+parameterName p = p.name
+
+binderName : Binder -> String
+binderName b = b.name
+
+shapeIn : Argument -> Shape
+shapeIn a = a.shape
+
+type Family_ = { name : String, variables : List String, constructors : List (String, List Shown) }
+
+listName : String
+listName = "Cute.Data.List.List"
+
+boolName : String
+boolName = "Cute.Data.Bool.Bool"
+
+integerName : String
+integerName = "Cute.Data.Int.ℤ"
+
+unitName : String
+unitName = "Cute.Data.Bool.Unit"
+
+all : {a b : Type} -> (a -> Result b) -> List a -> Result (List b)
+all _ [] = pure []
+all f (x :: xs) = do
+  y <- f x
+  ys <- all f xs
+  pure (y :: ys)
+
+familyIn : Context -> String -> Result Inductive
+familyIn ctx x = case OrdMap.lookup x ctx.globals of
+  Just (Family d) -> pure d
+  _ -> refuse "no inductive type \(x)"
+
+freshly : Context -> Int -> (Context, List Value)
+freshly ctx n =
+  if n == 0 then (ctx, [])
+  else let (after, vs) = freshly (extend ctx) (n - 1) in (after, fresh ctx :: vs)
+
+isFamily : Context -> Value -> Bool
+isFamily ctx v = case Eval.whnf ctx v of
+  VUniv _ -> True
+  VPi _ _ b -> isFamily (extend ctx) (b [] (extend ctx) (fresh ctx))
+  _ -> False
+
+isProof : Context -> Value -> Bool
+isProof ctx v = case Eval.whnf ctx v of
+  VPathP _ _ _ _ -> True
+  VPi _ _ b -> isProof (extend ctx) (b [] (extend ctx) (fresh ctx))
+  VSigma _ a b -> isTrivial ctx a && isTrivial (extend ctx) (b [] (extend ctx) (fresh ctx))
+  VData x _ _ -> case OrdMap.lookup x ctx.globals of
+    Just (Family d) -> List.null d.constructors
+    _ -> False
+  VNeutral (NElim e _) _ ->
+    List.all
+      (\(_, names, b) ->
+         let (inner, vs) = freshly ctx (List.length names) in isTrivial inner (b [] inner vs))
+      e.branches
+  _ -> False
+  where
+  isTrivial : Context -> Value -> Bool
+  isTrivial c w = case Eval.whnf c w of
+    VData x _ _ -> x == unitName || isProof c w
+    _ -> isProof c w
+
+kindOf : Context -> Value -> Kind
+kindOf ctx a = if isFamily ctx a then Typed else if isProof ctx a then Proof else Real
+
+telescope : Context -> Value -> List (Binder, Kind)
+telescope ctx ty = case Eval.whnf ctx ty of
+  VPi x a b -> (x, kindOf ctx a) :: telescope (extend ctx) (b [] (extend ctx) (fresh ctx))
+  _ -> []
+
+fieldsOf : Context -> Inductive -> Constructor -> List (Value, Kind)
+fieldsOf ctx d c =
+  let (inner, ps) = freshly ctx (List.length d.parameters) in
+  go inner { values = List.reverse ps, levels = [] } c.arguments
+  where
+  go : Context -> Environment -> List Argument -> List (Value, Kind)
+  go _ _ [] = []
+  go k env (a :: rest) =
+    let ty = Eval.eval k env a.typ in
+    (ty, kindOf k ty) :: go (extend k) (Eval.bind env (fresh k)) rest
+
+parameterKinds : Context -> Inductive -> List Kind
+parameterKinds ctx d = go ctx empty d.parameters
+  where
+  go : Context -> Environment -> List (Binder, Term) -> List Kind
+  go _ _ [] = []
+  go k env ((_, a) :: rest) =
+    kindOf k (Eval.eval k env a) :: go (extend k) (Eval.bind env (fresh k)) rest
+
+raised_ : String -> String
+raised_ w = String.toUpper (String.slice 0 1 w) ^ String.slice 1 (String.length w) w
+
+lowered : String -> String
+lowered w = String.toLower (String.slice 0 1 w) ^ String.slice 1 (String.length w) w
+
+spoken : String -> String
+spoken x =
+  if x == "-" then "minus"
+  else List.foldl
+      (\w (symbol, name) -> String.replace symbol "-\(name)-" w)
+      x
+      [ ("+", "plus")
+      , ("*", "times")
+      , ("/", "over")
+      , ("%", "modulo")
+      , ("∸", "less")
+      , ("<", "below")
+      , ("≤", "at-most")
+      , ("≟", "equals")
+      , ("≡", "same")
+      , ("?", "")
+      , ("⨟", "then")
+      , ("∣", "or")
+      , ("∧", "and")
+      , ("∨", "or")
+      , ("⊎", "either")
+      , ("ε", "empty")
+      , ("ℤ", "integer")
+      , ("ℕ", "natural")
+      , ("~", "negated")
+      , ("∷", "cons")
+      , ("!", "at")
+      ]
+
+spelled : String -> String
+spelled = String.foldBytes (\done b -> done ^ letter b) ""
+  where
+  isPlain : Int -> Bool
+  isPlain b = b >= 97 && b <= 122 || b >= 65 && b <= 90 || b >= 48 && b <= 57 || b == 45 || b == 39
+  letter : Int -> String
+  letter b = if isPlain b then String.fromByte (UInt8.fromInt b) else "x" ^ String.showIntBase b 16
+
+reserved : List String
+reserved =
+  [ "abandon"
+  , "abandonWith"
+  , "abs"
+  , "alt"
+  , "and"
+  , "ann"
+  , "anon"
+  , "app"
+  , "as"
+  , "assign"
+  , "bad"
+  , "binary"
+  , "bind"
+  , "binding"
+  , "bitsBytes"
+  , "bitsConcat"
+  , "bitsEq"
+  , "bitsIntAt"
+  , "bitsLength"
+  , "bitsOfBytes"
+  , "bitsOfInt"
+  , "bitsSized"
+  , "bitsSlice"
+  , "break"
+  , "bytesConcat"
+  , "bytesEq"
+  , "bytesHasAt"
+  , "bytesIntAt"
+  , "bytesLength"
+  , "bytesOfInt"
+  , "bytesSized"
+  , "bytesSlice"
+  , "bytesToList"
+  , "bytesToString"
+  , "case"
+  , "catch"
+  , "coe"
+  , "compare"
+  , "compareInt"
+  , "complement"
+  , "compose"
+  , "const"
+  , "continue"
+  , "data"
+  , "debug"
+  , "define"
+  , "definition"
+  , "deriving"
+  , "do"
+  , "effect"
+  , "else"
+  , "equal"
+  , "equation"
+  , "explicit"
+  , "expr"
+  , "field"
+  , "filterM"
+  , "flip"
+  , "float"
+  , "floatAdd"
+  , "floatBits"
+  , "floatDiv"
+  , "floatEq"
+  , "floatFloor"
+  , "floatFromInt"
+  , "floatLe"
+  , "floatLt"
+  , "floatMul"
+  , "floatOfBits"
+  , "floatOfDecimal"
+  , "floatSqrt"
+  , "floatSub"
+  , "floor"
+  , "foldM"
+  , "for"
+  , "force"
+  , "foreign"
+  , "fromMaybe"
+  , "fst"
+  , "guarded"
+  , "handle"
+  , "handler"
+  , "id"
+  , "idBind"
+  , "idPure"
+  , "if"
+  , "ifthen"
+  , "implicit"
+  , "import"
+  , "in"
+  , "inferred"
+  , "infix"
+  , "infixl"
+  , "infixr"
+  , "instance"
+  , "instanceAdditionInt"
+  , "instanceCodePointInt"
+  , "instanceCodePointRune"
+  , "instanceCoeLazy"
+  , "instanceDebugBits"
+  , "instanceDebugBool"
+  , "instanceDebugBytes"
+  , "instanceDebugEither"
+  , "instanceDebugInt"
+  , "instanceDebugList"
+  , "instanceDebugMaybe"
+  , "instanceDebugOrdering"
+  , "instanceDebugPair"
+  , "instanceDebugRune"
+  , "instanceDebugString"
+  , "instanceDebugUnit"
+  , "instanceDivisionInt"
+  , "instanceEqualityBits"
+  , "instanceEqualityBool"
+  , "instanceEqualityBytes"
+  , "instanceEqualityEither"
+  , "instanceEqualityInt"
+  , "instanceEqualityList"
+  , "instanceEqualityMaybe"
+  , "instanceEqualityOrdering"
+  , "instanceEqualityPair"
+  , "instanceEqualityRune"
+  , "instanceEqualityString"
+  , "instanceEqualityUnit"
+  , "instanceIsZeroInt"
+  , "instanceIterateList"
+  , "instanceIterateRange"
+  , "instanceIterateString"
+  , "instanceMonadEither"
+  , "instanceMonadMaybe"
+  , "instanceMultiplicationInt"
+  , "instanceNegationInt"
+  , "instanceOrderBool"
+  , "instanceOrderInt"
+  , "instanceOrderList"
+  , "instanceOrderMaybe"
+  , "instanceOrderOrdering"
+  , "instanceOrderPair"
+  , "instanceOrderRune"
+  , "instanceOrderString"
+  , "instanceOrderUnit"
+  , "instanceRemainderInt"
+  , "instanceShowBits"
+  , "instanceShowBool"
+  , "instanceShowBytes"
+  , "instanceShowInt"
+  , "instanceShowOrdering"
+  , "instanceShowRune"
+  , "instanceShowString"
+  , "instanceShowUnit"
+  , "instanceSubtractionInt"
+  , "int"
+  , "intAdd"
+  , "intDiv"
+  , "intEq"
+  , "intLe"
+  , "intLt"
+  , "intMod"
+  , "intMul"
+  , "intSub"
+  , "invalid"
+  , "isScalarValue"
+  , "iterateOf"
+  , "lam"
+  , "lazy"
+  , "leaveScope"
+  , "let"
+  , "letelse"
+  , "local"
+  , "match"
+  , "max"
+  , "maybe"
+  , "maybeMap"
+  , "min"
+  , "module"
+  , "mut"
+  , "mutual"
+  , "name"
+  , "named"
+  , "natrec"
+  , "neg"
+  , "nest"
+  , "not"
+  , "notation"
+  , "of"
+  , "onWindows"
+  , "once"
+  , "op"
+  , "or"
+  , "orderByCompare"
+  , "panic"
+  , "parseFloat"
+  , "parseInt"
+  , "path"
+  , "pi"
+  , "primitive"
+  , "project"
+  , "range"
+  , "replicateM"
+  , "return"
+  , "rune"
+  , "runeEq"
+  , "runeFromInt"
+  , "runeToInt"
+  , "set"
+  , "shiftL"
+  , "shiftR"
+  , "show"
+  , "sig"
+  , "snd"
+  , "spec"
+  , "sqrt"
+  , "strAppend"
+  , "strByteAt"
+  , "strCompare"
+  , "strEq"
+  , "strFromByte"
+  , "strLength"
+  , "strLt"
+  , "strOfRunes"
+  , "strRuneAt"
+  , "strRuneWidth"
+  , "strRunes"
+  , "strSlice"
+  , "string"
+  , "struct"
+  , "sum"
+  , "tag"
+  , "test"
+  , "then"
+  , "theory"
+  , "toFloat"
+  , "traverse"
+  , "try"
+  , "tuple"
+  , "type"
+  , "typeOf"
+  , "unless"
+  , "unsafeBitsSized"
+  , "unsafeBytesSized"
+  , "update"
+  , "var"
+  , "variant"
+  , "watch"
+  , "when"
+  , "where"
+  , "while"
+  , "with"
+  , "word"
+  , "xor"
+  ]
+
+capitals : List String
+capitals =
+  [ "Addition"
+  , "Array"
+  , "Bits"
+  , "Bitwise"
+  , "Bool"
+  , "Bytes"
+  , "CodePoint"
+  , "Coe"
+  , "Cons"
+  , "Debug"
+  , "Division"
+  , "Either"
+  , "Empty"
+  , "Equality"
+  , "False"
+  , "Float32"
+  , "Float64"
+  , "FloatDivision"
+  , "Id"
+  , "Int"
+  , "Int16"
+  , "Int32"
+  , "Int64"
+  , "Int8"
+  , "IsZero"
+  , "Iterate"
+  , "Just"
+  , "Lazy"
+  , "Left"
+  , "List"
+  , "Maybe"
+  , "Monad"
+  , "Multiplication"
+  , "Nat"
+  , "Negation"
+  , "Nil"
+  , "Nothing"
+  , "Order"
+  , "Ordering"
+  , "Pair"
+  , "Range"
+  , "Remainder"
+  , "Right"
+  , "Rune"
+  , "Show"
+  , "String"
+  , "Subtraction"
+  , "True"
+  , "Type"
+  , "UInt16"
+  , "UInt32"
+  , "UInt64"
+  , "UInt8"
+  , "Unit"
+  ]
+
+plainName : String -> String
+plainName x =
+  let parts =
+    List.dropIf
+      (\p -> p == "")
+      (String.split "-" (spelled (spoken (String.replace "_" "" (String.replace "◌" "" x)))))
+  in
+  case parts of
+  [] -> "x"
+  p :: rest ->
+    let whole = String.join "" (lowered p :: List.map raised_ rest) in
+    if startsWithDigit whole then "x" ^ whole
+    else if List.elem whole reserved then whole ^ "_"
+    else whole
+  where
+  startsWithDigit : String -> Bool
+  startsWithDigit w = String.byteAt 0 w >= 48 && String.byteAt 0 w <= 57
+
+freshName : List String -> String -> String
+freshName used wanted =
+  let base = plainName wanted in if List.elem base used then numbered base 1 else base
+  where
+  numbered : String -> Int -> String
+  numbered base n = let x = "\(base)\(n)" in if List.elem x used then numbered base (n + 1) else x
+
+lastPart : String -> String
+lastPart x = case List.last (String.split "." x) of
+  Just w -> w
+  Nothing -> x
+
+isAtom : Code -> Bool
+isAtom c = case c of
+  Ascribed _ b -> isAtom b
+  Local _ -> True
+  Number _ -> True
+  Erased -> True
+  Operation "-" (Local _) (Number _) -> True
+  Operation "-" (Number _) (Local _) -> True
+  _ -> False
+
+timesUsed : Int -> Term -> Int
+timesUsed k t = case t of
+  Var i -> if i == k then 1 else 0
+  App _ f a -> timesUsed k f + timesUsed k a
+  Lam _ b -> 2 * timesUsed (k + 1) b
+  Tuple a b -> timesUsed k a + timesUsed k b
+  Fst a -> timesUsed k a
+  Snd a -> timesUsed k a
+  Con _ _ _ _ args _ -> List.foldl (\n a -> n + timesUsed k a) 0 args
+  Let _ _ u b -> timesUsed k u + timesUsed (k + 1) b
+  Elim _ _ _ _ _ bs u ->
+    let inside : (String, List String, Term) -> Int = \(_, names, b) ->
+        timesUsed (k + List.length names) b
+    in
+    timesUsed k u + 2 * List.foldl (\n b -> max n (inside b)) 0 bs
+  _ -> 0
+
+mentions : Int -> Term -> Bool
+mentions k t = timesUsed k t > 0
+
+entering : Frame -> Value -> Entry -> Slot -> Frame
+entering f v e slot = { f | scope = defining f.scope v e, slots = slot :: f.slots, self = Nothing }
+
+evaluated : Frame -> Term -> Value
+evaluated f t = Eval.eval f.scope.ctx f.scope.env t
+
+typeAt : {a : Type} -> Int -> List a -> Result a
+typeAt i xs = case List.index i xs of
+  Just x -> pure x
+  Nothing -> refuse "a variable out of scope"
+
+declaredAt : Context -> String -> List Level -> Result Value
+declaredAt ctx x k = case OrdMap.lookup x ctx.globals of
+  Just (Defined _ _ ty _ _) -> pure (Eval.eval ctx { values = [], levels = k } ty)
+  Just (Assumed _ _) -> refuse "\(x) is postulated, and has nothing to compute"
+  _ -> refuse "\(x) is no definition"
+
+synthesized : Frame -> Term -> Result Value
+synthesized f t =
+  let ctx = f.scope.ctx in
+  case t of
+  Var i -> do
+    e <- typeAt i f.scope.entries
+    case e of
+      Element a -> pure a
+      Dimension -> refuse "a point of 𝕀"
+  Const x k -> declaredAt ctx x (Eval.levelsIn f.scope.env k)
+  Numeral x _ -> pure (VData x [] [])
+  App _ g u -> do
+    ty <- synthesized f g
+    case Eval.whnf ctx ty of
+      VPi _ _ b -> pure (b [] ctx (evaluated f u))
+      _ -> refuse "applying what is not a function"
+  Fst u -> do
+    ty <- synthesized f u
+    case Eval.whnf ctx ty of
+      VSigma _ a _ -> pure a
+      _ -> refuse "a half of what is not a pair"
+  Snd u -> do
+    ty <- synthesized f u
+    case Eval.whnf ctx ty of
+      VSigma _ _ b -> pure (b [] ctx (Eval.first ctx (evaluated f u)))
+      _ -> refuse "a half of what is not a pair"
+  Con x k _ ps _ _ ->
+    pure
+      (VData x (Eval.levelsIn f.scope.env k) (Eval.delayedAll ctx f.scope.env ps))
+  Elim x k ps m b bs u ->
+    pure
+      (Eval.motiveAt ctx (Eval.eliminatorOf ctx f.scope.env x k ps m b bs) (evaluated f u))
+  Let _ a u b -> synthesized (entering f (evaluated f u) (Element (evaluated f a)) (Known Erased)) b
+  _ -> refuse "it computes with paths or types"
+
+codes : List Given -> List Code
+codes = List.map (\(g : Given) -> g.code)
+
+applied : Code -> List Code -> Code
+applied c args = case (c, args) of
+  (_, []) -> c
+  (Apply g before, _) -> Apply g (before ++ args)
+  _ -> Apply c args
+
+called : List String -> List Kind -> String -> List Given -> Code
+called used kinds x args =
+  let given = List.zip kinds args in
+  let kept =
+    List.mapMaybe
+      (\(k, g) -> if k == Real then Just (codeIn g) else Nothing)
+      given
+  in
+  let missing = List.drop (List.length args) kinds in
+  let beyond = codes (List.drop (List.length kinds) args) in
+  if List.elem Proof missing
+  then let names = namesFor used (List.dropIf (\k -> k == Typed) missing) in
+       Function
+         (List.map fst names)
+         (Call
+            x
+            (kept
+             ++ List.mapMaybe (\(n, k) -> if k == Real then Just (Local n) else Nothing) names))
+  else applied (Call x kept) beyond
+  where
+  namesFor : List String -> List Kind -> List (String, Kind)
+  namesFor _ [] = []
+  namesFor before (k :: rest) =
+    let n = freshName before "a" in (n, k) :: namesFor (n :: before) rest
+
+kindsOf : Context -> String -> Result (List Kind)
+kindsOf ctx x = case OrdMap.lookup x ctx.globals of
+  Just (Defined _ _ ty _ _) -> pure (List.map snd (telescope ctx (Eval.eval ctx empty ty)))
+  _ -> refuse "\(x) is no definition that computes"
+
+operation : Primitive -> List Code -> Maybe Code
+operation p args = case (p, args) of
+  (Adds, [a, b]) -> Just (Operation "+" a b)
+  (Multiplies, [a, b]) -> Just (Operation "*" a b)
+  (Subtracts, [a, b]) -> Just (Operation "max" (Number 0) (Operation "-" a b))
+  (Compares, [a, b]) -> Just (Operation "<=" a b)
+  (Matches, [a, b]) -> Just (Operation "==" a b)
+  (Divides, [k, m, n, j]) ->
+    Just
+      (Operation
+         "+"
+         k
+         (Operation
+            "/"
+            (Operation "max" (Number 0) (Operation "-" (Operation "+" n m) j))
+            (Operation "+" m (Number 1))))
+  (Remains, [k, m, n, j]) ->
+    if isAtom n && isAtom j
+    then Just
+        (Conditional
+           (Operation "<=" n j)
+           (Operation "+" k n)
+           (Operation
+              "%"
+              (Operation "-" (Operation "-" n j) (Number 1))
+              (Operation "+" m (Number 1))))
+    else Nothing
+  _ -> Nothing
+
+isImpossible : Term -> Bool
+isImpossible t = case t of
+  Lam _ b -> isImpossible b
+  Elim _ _ _ _ _ [] _ -> True
+  _ -> False
+
+isSmall : Term -> Bool
+isSmall t = case t of
+  Lam _ b -> isSmall b
+  App _ g (Var _) -> isSmall g
+  Elim x _ _ _ _ bs (Var _) -> x == boolName && List.all (\(_, _, b) -> isLeaf b) bs
+  _ -> False
+  where
+  isLeaf : Term -> Bool
+  isLeaf b = case b of
+    Var _ -> True
+    Lam _ c -> isLeaf c
+    Con _ _ _ _ [] _ -> True
+    _ -> False
+
+shownType : Context -> List (Int, String) -> Value -> Result Shown
+shownType ctx types v =
+  if kindOf ctx v == Proof then pure (Named "Unit" [])
+  else case Eval.whnf ctx v of
+    VUniv _ -> refuse "a type held as a value"
+    VData x _ ps -> do
+      d <- familyIn ctx x
+      if List.null d.constructors then pure (Named "Unit" [])
+      else do
+        let kept =
+          List.mapMaybe
+            (\(k, p) -> if k == Typed then Just p else Nothing)
+            (List.zip (parameterKinds ctx d) ps)
+        shown <- all (shownType ctx types) kept
+        pure (Named (if isNumeric d then "Int" else x) shown)
+    VPi x a b -> do
+      let inner = extend ctx
+      let under_ = b [] inner (fresh ctx)
+      case kindOf ctx a of
+        Typed -> do
+          let name = freshName (List.map snd types) x.name
+          t <- shownType inner ((ctx.level, name) :: types) under_
+          pure (Every name t)
+        Proof -> do
+          t <- shownType inner types under_
+          pure (Arrow (Named "Unit" []) t)
+        Real -> do
+          s <- shownType ctx types a
+          t <- shownType inner types under_
+          pure (Arrow s t)
+    VSigma _ a b -> do
+      s <- shownType ctx types a
+      t <- shownType (extend ctx) types (b [] (extend ctx) (fresh ctx))
+      pure (Couples s t)
+    VNeutral (NVar l) _ -> case List.lookup l types of
+      Just x -> pure (Named x [])
+      Nothing -> refuse "a type that depends on a value"
+    _ -> refuse "a type that depends on a value"
+
+ascribed : Frame -> Value -> Code -> Code
+ascribed f a c = case (isOpen, shownType f.scope.ctx f.types a) of
+  (True, Right t) -> Ascribed t c
+  _ -> c
+  where
+  isOpen : Bool
+  isOpen = case c of
+    Conditional _ _ _ -> True
+    Branching _ _ -> True
+    Bound _ _ _ _ -> True
+    Function _ _ -> True
+    _ -> False
+
+bound : String -> Shown -> Code -> Code -> Code
+bound x t r b = case b of
+  Local y -> if x == y then r else b
+  _ -> Bound x t r b
+
+mutual
+  compile : Frame -> Term -> Value -> List Given -> Result Code
+  compile f t goal args =
+    if kindOf f.scope.ctx goal /= Real then pure Erased
+    else case t of
+      App _ g u -> do
+        ty <- synthesized f g
+        case Eval.whnf f.scope.ctx ty of
+          VPi _ a _ -> do
+            arg <- given f u a
+            compile f g ty (arg :: args)
+          _ -> refuse "applying what is not a function"
+      Lam x b -> case Eval.whnf f.scope.ctx goal of
+        VPi _ a cod -> case args of
+          arg :: rest -> do
+            let goal' = cod [] f.scope.ctx arg.value
+            if isAtom arg.code || timesUsed 0 b <= 1
+            then compile (entering f arg.value (Element a) (Known arg.code)) b goal' rest
+            else do
+              let name = freshName f.used x.name
+              body <-
+                compile
+                  { entering f arg.value (Element a) (Known (Local name))
+                  | used = name :: f.used
+                  }
+                  b
+                  goal'
+                  rest
+              typ <- shownType f.scope.ctx f.types a
+              pure (bound name typ arg.code body)
+          [] -> do
+            let ctx = f.scope.ctx
+            let v = fresh ctx
+            let inner = { f | scope = { f.scope | ctx = extend ctx } }
+            let goal' = cod [] (extend ctx) v
+            if kindOf ctx a == Typed
+            then compile
+                { entering inner v (Element a) (Known Erased)
+                | types = (ctx.level, freshName (List.map snd f.types) x.name) :: f.types
+                }
+                b
+                goal'
+                []
+            else do
+              let name = freshName f.used x.name
+              body <-
+                compile
+                  { entering inner v (Element a) (Known (Local name))
+                  | used = name :: f.used
+                  }
+                  b
+                  goal'
+                  []
+              pure (case body of
+                Function names deeper -> Function (name :: names) deeper
+                _ -> Function [name] body)
+        _ -> refuse "a function where none is wanted"
+      Let x a u b -> do
+        let ty = evaluated f a
+        arg <- given f u ty
+        let name = freshName f.used x.name
+        let short = isAtom arg.code || timesUsed 0 b <= 1
+        body <-
+          compile
+            { entering f arg.value (Element ty) (Known (if short then arg.code else Local name))
+            | used = if short then f.used else name :: f.used
+            }
+            b
+            goal
+            args
+        if short then pure body
+        else do
+          typ <- shownType f.scope.ctx f.types ty
+          pure (bound name typ arg.code body)
+      Var i -> do
+        slot <- typeAt i f.slots
+        case slot of
+          Known c -> pure (applied c (realCodes f args))
+          Again k -> k args
+      Const x k -> constant f x (Eval.levelsIn f.scope.env k) goal args
+      Numeral _ n -> pure (Number n)
+      Tuple a b -> case Eval.whnf f.scope.ctx goal of
+        VSigma _ s r -> do
+          u <- given f a s
+          v <- given f b (r [] f.scope.ctx u.value)
+          pure (Couple u.code v.code)
+        _ -> refuse "a pair where none is wanted"
+      Fst u -> half f "fst" u args
+      Snd u -> half f "snd" u args
+      Con x _ c _ us dims -> do
+        require (List.null dims) "a point of a path constructor"
+        made f x c us goal
+      Elim x k ps m b bs u -> split f x k ps m b bs u args
+      _ -> refuse "it computes with paths or types"
+
+  realCodes : Frame -> List Given -> List Code
+  realCodes f args = codes (List.keepIf (\(g : Given) -> not (isTypeValue f g.value)) args)
+
+  isTypeValue : Frame -> Value -> Bool
+  isTypeValue f v = case Eval.whnf f.scope.ctx v of
+    VUniv _ -> True
+    VPi _ _ _ -> True
+    VSigma _ _ _ -> True
+    VPathP _ _ _ _ -> True
+    VData _ _ _ -> True
+    VGlue _ _ _ -> True
+    VNeutral (NVar l) _ -> List.any (\(k, _) -> k == l) f.types
+    _ -> False
+
+  given : Frame -> Term -> Value -> Result Given
+  given f u a = do
+    c <- compile { f | self = Nothing } u a []
+    pure
+        { code = ascribed f a c
+        , value = Eval.delayed f.scope.ctx f.scope.env u
+        }
+
+  half : Frame -> String -> Term -> List Given -> Result Code
+  half f which u args = do
+    ty <- synthesized f u
+    c <- compile { f | self = Nothing } u ty []
+    pure
+        (applied
+           (case c of
+            Couple a b -> if which == "fst" then a else b
+            _ -> Half which c)
+           (realCodes f args))
+
+  constant : Frame -> String -> List Level -> Value -> List Given -> Result Code
+  constant f x k goal args = case OrdMap.lookup x f.scope.ctx.globals of
+    Just (Defined p _ _ body _) -> do
+      kinds <- kindsOf f.scope.ctx x
+      let quick : Maybe Code = case (p, codes args) of
+        (Just q, given_) -> operation q given_
+        _ -> Nothing
+      case quick of
+        Just c -> pure c
+        Nothing ->
+          if isImpossible body then pure Unreachable
+          else if isSmall body && List.length args >= List.length kinds
+          then compile
+              { f
+              | scope = { f.scope | env = { values = [], levels = k }, entries = [] }
+              , slots = []
+              , self = Nothing
+              }
+              body
+              goal
+              args
+          else pure (called f.used kinds x args)
+    Just (Assumed _ _) -> refuse "\(x) is postulated, and has nothing to compute"
+    _ -> refuse "\(x) is no definition"
+
+  fromMinusOne : Code -> Code
+  fromMinusOne a = case a of
+    Number n -> Number (-1 - n)
+    _ -> Operation "-" (Number (-1)) a
+
+  made : Frame -> String -> String -> List Term -> Value -> Result Code
+  made f x c us goal = do
+    d <- familyIn f.scope.ctx x
+    con <- case constructorOf c d of
+      Just k -> pure k
+      Nothing -> refuse "no constructor \(c)"
+    env <- case Eval.whnf f.scope.ctx goal of
+      VData _ ks ps -> pure (Eval.environmentOf ks ps)
+      _ -> refuse "a constructor where none is wanted"
+    let kinds = List.map snd (fieldsOf f.scope.ctx d con)
+    args <- fields f env (List.zip con.arguments kinds) us
+    pure
+        (if isNumeric d
+         then case args of
+           [Number n] -> Number (n + 1)
+           [a] -> Operation "+" a (Number 1)
+           _ -> Number 0
+         else if x == integerName
+         then case args of
+           [a] -> if c == "pos" then a else fromMinusOne a
+           _ -> Unreachable
+         else Make c args)
+
+  fields : Frame -> Environment -> List (Argument, Kind) -> List Term -> Result (List Code)
+  fields f env ((a, k) :: rest) (u :: us) = do
+    let v = Eval.delayed f.scope.ctx f.scope.env u
+    more <- fields f (Eval.bind env v) rest us
+    if k /= Real then pure more
+    else do
+      g <- given f u (Eval.eval f.scope.ctx env a.typ)
+      pure (g.code :: more)
+  fields _ _ _ _ = pure []
+
+  split : Frame
+        -> String
+        -> List Level
+        -> List Term
+        -> List String
+        -> Term
+        -> List (String, List String, Term)
+        -> Term
+        -> List Given
+        -> Result Code
+  split f x k ps m b bs u args = do
+    let ctx = f.scope.ctx
+    d <- familyIn ctx x
+    require (not d.higher) "it takes apart \(x), which has paths among its constructors"
+    require (d.indices == 0) "it takes apart \(x), a type with indices"
+    if List.null d.constructors then pure Unreachable
+    else do
+      ty <- synthesized f u
+      scrutinee <- compile { f | self = Nothing } u ty []
+      let subject = ascribed f ty scrutinee
+      let e = Eval.eliminatorOf ctx f.scope.env x k ps m b bs
+      if List.any again (List.zip d.constructors bs)
+      then case maybe
+          Nothing
+          (\(name, own) ->
+             maybeMap (\places -> (name, own, places)) (placesOf own (evaluated f u) args))
+          f.self of
+        Just (name, own, places) -> do
+          kinds <- kindsOf ctx name
+          let call : Code -> List Given -> Result Code = \c more -> do
+            let changed : List (Int, Given) =
+              List.zip places ({ code = c, value = evaluated f u } :: more)
+            let lacking = List.drop (List.length more + 1) places
+            let names = List.map (\n -> (n, "v\(n)")) lacking
+            let arguments =
+              List.map
+                (\(n, g) -> case List.lookup n changed of
+                 Just h -> h
+                 Nothing -> case List.lookup n names of
+                   Just x' -> recoded g (Local x')
+                   Nothing -> g)
+                (List.indexed own)
+            let whole =
+              called f.used kinds name (arguments ++ List.drop (List.length places - 1) more)
+            pure (if List.null lacking then whole else Function (List.map snd names) whole)
+          branches f d e bs subject args call
+        _ -> do
+          let go = freshName f.used "go"
+          let at = freshName (go :: f.used) "it"
+          let inner = { f | used = go :: at :: f.used, self = Nothing }
+          body <-
+            branches
+              inner
+              d
+              e
+              bs
+              (Local at)
+              []
+              (\c more -> pure (applied (Local go) (c :: realCodes f more)))
+          pure (applied (Looping go at body) (subject :: realCodes f args))
+      else if isAtom subject || not (isNumeric d || x == integerName)
+      then branches f d e bs subject args (\_ _ -> refuse "a recursive call out of place")
+      else do
+        let name = freshName f.used "n"
+        body <-
+          branches
+            { f | used = name :: f.used }
+            d
+            e
+            bs
+            (Local name)
+            args
+            (\_ _ -> refuse "a recursive call out of place")
+        pure (Bound name (Named "Int" []) subject body)
+    where
+    levelOf : Value -> Maybe Int
+    levelOf v = case Eval.whnf f.scope.ctx v of
+      VNeutral (NVar l) _ -> Just l
+      _ -> Nothing
+    placesOf : List Given -> Value -> List Given -> Maybe (List Int)
+    placesOf own subject given_ =
+      let levels = List.map levelOf (subject :: List.map valueIn given_) in
+      let known = List.mapMaybe (\l -> l) levels in
+      if List.length known == List.length levels
+         && List.length (List.unique known) == List.length known
+         && List.all (\l -> l < List.length own) known
+      then Just known
+      else Nothing
+    again : (Constructor, (String, List String, Term)) -> Bool
+    again (c, (_, names, b')) =
+      List.any
+        (\i -> mentions i b')
+        (List.generate (List.length names - List.length c.arguments) (\i -> i))
+
+  branches : Frame
+           -> Inductive
+           -> Eliminator
+           -> List (String, List String, Term)
+           -> Code
+           -> List Given
+           -> (Code -> List Given -> Result Code)
+           -> Result Code
+  branches f d e bs subject args call = do
+    alts <- all one (List.zip d.constructors bs)
+    pure (case (isNumeric d, alts) of
+      (True, [(_, _, z), (_, _, s)]) -> Conditional (Operation "==" subject (Number 0)) z s
+      _ ->
+        if d.name == boolName
+        then Conditional subject (alternative "true" alts) (alternative "false" alts)
+        else if d.name == integerName
+        then Conditional
+            (Operation ">=" subject (Number 0))
+            (alternative "pos" alts)
+            (alternative "negsuc" alts)
+        else case alts of
+          [(_, [], only)] -> only
+          _ -> Branching subject alts)
+    where
+    alternative : String -> List (String, List String, Code) -> Code
+    alternative c alts = case List.find (\(x, _, _) -> x == c) alts of
+      Just (_, _, b) -> b
+      Nothing -> Unreachable
+    named : List String -> List (String, Kind) -> List (Maybe String)
+    named _ [] = []
+    named used ((x, k) :: rest) =
+      if k /= Real then Nothing :: named used rest
+      else let n = freshName used (if x == "_" then "a" else x) in Just n :: named (n :: used) rest
+    depth : Shape -> Maybe Int
+    depth s = case s of
+      NonRecursive -> Nothing
+      Recursive -> Just 0
+      RecursivePi t -> maybeMap (\n -> n + 1) (depth t)
+      RecursivePath _ -> Nothing
+    hypothesis : Int -> Code -> Slot
+    hypothesis n c =
+      Again
+        (\more ->
+           if List.length more >= n
+           then call (applied c (realCodes f (List.take n more))) (List.drop n more)
+           else do
+             let names = List.generate (n - List.length more) (\i -> "v\(i)")
+             inside <- call (applied c (realCodes f more ++ List.map Local names)) []
+             pure (Function names inside))
+    one : (Constructor, (String, List String, Term)) -> Result (String, List String, Code)
+    one (c, (_, names, b)) = do
+      let opened = openBranch f.scope d e c
+      let kinds = List.map snd (fieldsOf f.scope.ctx d c)
+      require
+          (not (List.elem Typed kinds))
+          "it takes a type out of \(c.name)"
+      let slots : List (Maybe String) = named f.used (List.zip names kinds)
+      let own = List.mapMaybe (\n -> n) slots
+      let fieldCodes : List Code =
+        if isNumeric d && not (List.null names) then [Operation "-" subject (Number 1)]
+        else if d.name == integerName
+        then [if c.name == "pos" then subject else fromMinusOne subject]
+        else List.map
+            (\n -> case n of
+             Just x -> Local x
+             Nothing -> Erased)
+            slots
+      let inner = { f | used = own ++ f.used, self = Nothing }
+      let hypotheses : List Slot =
+        List.mapMaybe
+          (\(a, c') -> maybeMap (\n -> hypothesis n c') (depth (shapeIn a)))
+          (List.zip c.arguments fieldCodes)
+      code <-
+        compile
+          { inner
+          | scope = opened.scope
+          , slots = List.reverse hypotheses ++ List.reverse (List.map Known fieldCodes) ++ f.slots
+          }
+          b
+          opened.goal
+          args
+      pure (c.name, own, code)
+
+partsOf : Code -> List Code
+partsOf c = case c of
+  Call _ args -> args
+  Make _ args -> args
+  Apply g args -> g :: args
+  Function _ b -> [b]
+  Branching s alts -> s :: List.map (\(_, _, b) -> b) alts
+  Conditional s a b -> [s, a, b]
+  Bound _ _ r b -> [r, b]
+  Looping _ _ b -> [b]
+  Operation _ a b -> [a, b]
+  Couple a b -> [a, b]
+  Half _ a -> [a]
+  Forced a -> [a]
+  Delayed a -> [a]
+  Ascribed _ a -> [a]
+  _ -> []
+
+rebuilt : (Code -> Code) -> Code -> Code
+rebuilt f c = case c of
+  Call x args -> Call x (List.map f args)
+  Make x args -> Make x (List.map f args)
+  Apply g args -> Apply (f g) (List.map f args)
+  Function xs b -> Function xs (f b)
+  Branching s alts -> Branching (f s) (List.map (\(x, xs, b) -> (x, xs, f b)) alts)
+  Conditional s a b -> Conditional (f s) (f a) (f b)
+  Bound x t r b -> Bound x t (f r) (f b)
+  Looping g x b -> Looping g x (f b)
+  Operation o a b -> Operation o (f a) (f b)
+  Couple a b -> Couple (f a) (f b)
+  Half w a -> Half w (f a)
+  Forced a -> Forced (f a)
+  Delayed a -> Delayed (f a)
+  Ascribed t a -> Ascribed t (f a)
+  _ -> c
+
+isSame : Code -> Code -> Bool
+isSame a b = case (a, b) of
+  (Local x, Local y) -> x == y
+  (Number m, Number n) -> m == n
+  (Operation o a1 b1, Operation p a2 b2) -> o == p && isSame a1 a2 && isSame b1 b2
+  _ -> False
+
+simplified : Code -> Code
+simplified c = case rebuilt simplified c of
+  Operation "+" (Number 0) b -> b
+  Operation "+" a (Number 0) -> a
+  Operation "+" (Number m) (Number n) -> Number (m + n)
+  Operation "+" (Operation "-" a (Number m)) (Number n) -> less a (m - n)
+  Operation "+" (Operation "-" (Number m) a) (Number n) -> Operation "-" (Number (m + n)) a
+  Operation "+" (Operation "+" a (Number m)) (Number n) -> Operation "+" a (Number (m + n))
+  Operation "-" (Number m) (Operation "-" a (Number n)) -> Operation "-" (Number (m + n)) a
+  Operation "-" (Operation "+" a b) d ->
+    if isSame b d then a else Operation "-" (Operation "+" a b) d
+  other -> other
+  where
+  less : Code -> Int -> Code
+  less a n =
+    if n == 0 then a
+    else if n > 0 then Operation "-" a (Number n)
+    else Operation "+" a (Number (-n))
+
+parameterFor : Context -> Value -> String -> String
+parameterFor ctx a wanted = case Eval.whnf ctx a of
+  VData x _ _ ->
+    let made_ : List String = case familyIn ctx x of
+      Right d -> List.map (\(c : Constructor) -> c.name) d.constructors
+      Left _ -> []
+    in
+    if wanted /= "_" && not (List.elem wanted made_) then wanted
+    else if x == listName then "xs"
+    else if made_ == ["zero", "suc"] then "n"
+    else "a"
+  VPi _ _ _ -> if wanted == "_" then "f" else wanted
+  _ -> if wanted == "_" then "a" else wanted
+
+functionOf : List String -> Context -> String -> Result Function_
+functionOf taken ctx x = within x $ case OrdMap.lookup x ctx.globals of
+  Just (Defined built _ ty body _) -> do
+    require
+        (kindOf ctx (Eval.eval ctx empty ty) == Real)
+        "it is a type or a proof, and has nothing to compute"
+    let frame : Frame =
+      { scope = topScope ctx, slots = [], used = taken, types = [], self = Nothing }
+    f <- opened frame (Eval.eval ctx empty ty) body []
+    let quick : Maybe Code = case built of
+      Just q -> operation q (List.map (\(p : Parameter) -> Local p.name) f.parameters)
+      Nothing -> Nothing
+    pure { f | body = simplified (fromMaybe f.body quick) }
+  Just (Assumed _ _) -> refuse "it is postulated, and has nothing to compute"
+  _ -> refuse "it is no definition"
+  where
+  codeOf : Slot -> Code
+  codeOf s = case s of
+    Known c -> c
+    Again _ -> Erased
+  ownGiven : Slot -> Value -> Given
+  ownGiven s v = { code = codeOf s, value = v }
+  finished : Frame
+           -> Scope
+           -> Value
+           -> Term
+           -> List Parameter
+           -> List Given
+           -> Value
+           -> Result Function_
+  finished f wider goal t done more left = case Eval.whnf wider.ctx left of
+    VPi b a cod -> do
+      let k = wider.ctx
+      let kind = kindOf k a
+      let name = freshName (f.used ++ List.map snd f.types) (parameterFor k a b.name)
+      typ <- if kind == Real then shownType k f.types a else pure (Named "Type" [])
+      let v = fresh k
+      finished
+          { f
+          | used = name :: f.used
+          , types = if kind == Typed then (k.level, name) :: f.types else f.types
+          }
+          { wider | ctx = extend k }
+          goal
+          t
+          ({ name = name, typ = typ, kind = kind } :: done)
+          (more ++ [{ code = if kind == Real then Local name else Erased, value = v }])
+          (cod [] (extend k) v)
+    _ -> do
+      result <- shownType wider.ctx f.types left
+      let own : List Given = List.reverse (List.zipWith ownGiven f.slots f.scope.env.values) ++ more
+      body <- compile { f | scope = wider, self = Just (x, own) } t goal more
+      pure { name = x, parameters = List.reverse done, result = result, body = body }
+  opened : Frame -> Value -> Term -> List Parameter -> Result Function_
+  opened f goal t done = case Eval.whnf f.scope.ctx goal of
+    VPi b a cod -> do
+      let k = f.scope.ctx
+      let kind = kindOf k a
+      let wanted : String = case t of
+        Lam y _ -> if b.name == "_" then y.name else b.name
+        _ -> b.name
+      let name = freshName (f.used ++ List.map snd f.types) (parameterFor k a wanted)
+      typ <- if kind == Real then shownType k f.types a else pure (Named "Type" [])
+      let v = fresh k
+      let slot : Slot = Known (if kind == Real then Local name else Erased)
+      let wider = { f.scope | ctx = extend k }
+      let inner : Frame =
+        { f
+        | used = name :: f.used
+        , types = if kind == Typed then (k.level, name) :: f.types else f.types
+        }
+      let p : Parameter = { name = name, typ = typ, kind = kind }
+      case t of
+        Lam _ u ->
+          opened
+            { inner
+            | scope = defining wider v (Element a)
+            , slots = slot :: f.slots
+            }
+            (cod [] (extend k) v)
+            u
+            (p :: done)
+        _ ->
+          finished
+            inner
+            wider
+            goal
+            t
+            (p :: done)
+            [{ code = codeOf slot, value = v }]
+            (cod [] (extend k) v)
+    _ -> finished f f.scope goal t done [] goal
+
+familyShown : Context -> String -> Result Family_
+familyShown ctx x = within x do
+  d <- familyIn ctx x
+  require (not d.higher) "it has paths among its constructors"
+  require (d.indices == 0) "it has indices"
+  let kinds = parameterKinds ctx d
+  let names = List.map (\(b, _) -> binderName b) d.parameters
+  let types : List (Int, String) =
+    List.mapMaybe
+      (\(i, (k, n)) -> if k == Typed then Just (ctx.level + i, plainName n) else Nothing)
+      (List.indexed (List.zip kinds names))
+  let (inner, _) = freshly ctx (List.length kinds)
+  cs <-
+    all
+      (\(c : Constructor) -> do
+       let count = List.length c.arguments
+       ts <-
+         all
+           (\(i, (a, k)) ->
+              if k == Typed then refuse "\(c.name) holds a type"
+              else shownType (fst (freshly inner i)) types a)
+           (List.keepIf (\(_, (_, k)) -> k /= Proof) (List.indexed (fieldsOf ctx d c)))
+       pure (c.name, ts))
+      d.constructors
+  pure { name = x, variables = List.map snd types, constructors = cs }
+
+callsIn : Code -> List (String, List Code)
+callsIn c =
+  let here : List (String, List Code) = case c of
+    Call x args -> [(x, args)]
+    _ -> []
+  in
+  here ++ List.concatMap callsIn (partsOf c)
+
+typesIn : Shown -> List String
+typesIn t = case t of
+  Named x ts -> x :: List.concatMap typesIn ts
+  Arrow a b -> typesIn a ++ typesIn b
+  Every _ a -> typesIn a
+  Couples a b -> typesIn a ++ typesIn b
+
+forcing : String -> Code -> Code
+forcing x c = case c of
+  Local y -> if x == y then Forced c else c
+  Function xs b -> if List.elem x xs then c else Function xs (forcing x b)
+  Branching s alts ->
+    Branching
+      (forcing x s)
+      (List.map (\(k, xs, b) -> (k, xs, if List.elem x xs then b else forcing x b)) alts)
+  Bound y t r b -> Bound y t (forcing x r) (if x == y then b else forcing x b)
+  Looping g y b -> if x == g || x == y then c else Looping g y (forcing x b)
+  _ -> rebuilt (forcing x) c
+
+localsIn : Code -> List String
+localsIn c =
+  let here : List String = case c of
+    Function xs _ -> xs
+    Branching _ alts -> List.concatMap (\(_, xs, _) -> xs) alts
+    Bound x _ _ _ -> [x]
+    Looping g x _ -> [g, x]
+    _ -> []
+  in
+  here ++ List.concatMap localsIn (partsOf c)
+
+type Laziness = List (String, List Int)
+
+isLazy : Laziness -> String -> Int -> Bool
+isLazy lazy x i = List.elem i (fromMaybe [] (List.lookup x lazy))
+
+surely : Laziness -> String -> Code -> Bool
+surely lazy x c = case c of
+  Local y -> x == y
+  Call f args -> List.any (\(i, a) -> not (isLazy lazy f i) && surely lazy x a) (List.indexed args)
+  Function _ _ -> False
+  Looping _ _ _ -> False
+  Branching s alts -> surely lazy x s || List.all (\(_, _, b) -> surely lazy x b) alts
+  Conditional s a b -> surely lazy x s || surely lazy x a && surely lazy x b
+  Bound y _ r b -> surely lazy x b || surely lazy y b && surely lazy x r
+  Unreachable -> True
+  _ -> List.any (surely lazy x) (partsOf c)
+
+works : Code -> Bool
+works c = case c of
+  Function _ _ -> False
+  Call _ (_ :: _) -> True
+  Apply _ _ -> True
+  _ -> List.any works (partsOf c)
+
+realOf : Function_ -> List Parameter
+realOf f = List.keepIf (\(p : Parameter) -> p.kind == Real) f.parameters
+
+lazinessOf : List String -> List Function_ -> Laziness
+lazinessOf roots fs = settle []
+  where
+  calls : List (String, List Code)
+  calls = List.concatMap (\(f : Function_) -> callsIn f.body) fs
+  one : Laziness -> Function_ -> (String, List Int)
+  one before f =
+    let mine = List.keepIf (\(x, _) -> x == f.name) calls in
+    ( f.name
+    , if List.elem f.name roots then []
+    else List.mapMaybe
+        (\(i, p) ->
+           if List.all (\(_, args) -> List.length args > i) mine
+              && List.any (\(_, args) -> maybe False works (List.index i args)) mine
+              && not (surely before (parameterName p) f.body)
+           then Just i
+           else Nothing)
+        (List.indexed (realOf f))
+    )
+  settle : Laziness -> Laziness
+  settle before =
+    let after = List.map (one before) fs in if after == before then before else settle after
+
+delaying : Laziness -> Code -> Code
+delaying lazy c = case c of
+  Call x args ->
+    Call
+      x
+      (List.map
+         (\(i, a) -> let b = delaying lazy a in if isLazy lazy x i then delayed_ b else b)
+         (List.indexed args))
+  Bound x t r b ->
+    if works r && not (surely lazy x b)
+    then Bound x t (delayed_ (delaying lazy r)) (forcing x (delaying lazy b))
+    else rebuilt (delaying lazy) c
+  _ -> rebuilt (delaying lazy) c
+  where
+  delayed_ : Code -> Code
+  delayed_ a = case a of
+    Forced b -> b
+    _ -> Delayed a
+
+type Names =
+  { functions : List (String, String)
+  , makers : List (String, String)
+  , families : List (String, String)
+  }
+
+naming : (String -> String) -> List String -> List String -> List (String, String)
+naming _ _ [] = []
+naming spell used (x :: xs) =
+  let base = spell (lastPart x) in
+  let y : String = if List.elem base used then numbered base 1 else base in
+  (x, y) :: naming spell (y :: used) xs
+  where
+  numbered : String -> Int -> String
+  numbered base n = let y = "\(base)\(n)" in if List.elem y used then numbered base (n + 1) else y
+
+capital : String -> String
+capital x = raised_ (plainName x)
+
+looked : List (String, String) -> String -> String
+looked names x = fromMaybe x (List.lookup x names)
+
+typeWritten : Names -> Bool -> Shown -> String
+typeWritten n closed t = case t of
+  Named x [] -> looked n.families x
+  Named x ts ->
+    enclosing (String.join " " (looked n.families x :: List.map (typeWritten n True) ts))
+  Arrow a b -> enclosing "\(typeWritten n True a) -> \(typeWritten n False b)"
+  Every x a -> enclosing "{\(x) : Type} -> \(typeWritten n False a)"
+  Couples a b -> "(\(typeWritten n False a), \(typeWritten n False b))"
+  where
+  enclosing : String -> String
+  enclosing s = if closed then "(\(s))" else s
+
+written : Names -> Int -> Code -> String
+written n depth c = case c of
+  Function xs b -> "\\\(String.join " " xs) ->\(newline (depth + 2))\(written n (depth + 2) b)"
+  Conditional s a b ->
+    "if \(subject s)\(newline depth)then \(written n (depth + 2) a)\(newline depth)else \(written n (depth + 2) b)"
+  Bound x t r b ->
+    "let \(x) : \(mark r)\(typeWritten n True t) =\(newline (depth + 4))\(written n (depth + 4) r) in\(newline depth)\(written n depth b)"
+  Branching s alts -> "case \(subject s) of\(String.join "" (List.map alternative alts))"
+  Call x [] -> looked n.functions x
+  Call x args -> spread (looked n.functions x) args
+  Make x args -> case (x, args) of
+    ("◌∷◌", [a, b]) -> "\(tight a) :: \(tight b)"
+    _ -> if List.null args then maker x else spread (maker x) args
+  Apply g args -> spread (headed g) args
+  Operation "max" a b -> "max \(tight a) \(tight b)"
+  Operation o a b -> "\(tight a) \(o) \(tight b)"
+  Couple a b -> "(\(written n (depth + 1) a), \(written n (depth + 1) b))"
+  Half w a -> "\(w) \(tight a)"
+  Forced a -> "force \(tight a)"
+  Delayed (Ascribed t a) -> "~((\(written n (depth + 3) a)) : \(typeWritten n False t))"
+  Delayed a -> "~\(tight a)"
+  Ascribed _ a -> written n depth a
+  Local x -> x
+  Number i -> if i < 0 then "(\(i))" else show i
+  Erased -> "()"
+  Unreachable -> "abandonWith \"a case that cannot be\""
+  Looping g x b ->
+    "let \(g) = \\\(x) ->\(newline (depth + 6))\(written n (depth + 6) b) in\(newline depth)\(g)"
+  where
+  newline : Int -> String
+  newline k = "\n" ^ String.repeat k " "
+  mark : Code -> String
+  mark r = case r of
+    Delayed _ -> "~"
+    _ -> ""
+  maker : String -> String
+  maker x = looked n.makers x
+  isClosed : Code -> Bool
+  isClosed a = case a of
+    Local _ -> True
+    Number _ -> True
+    Erased -> True
+    Couple _ _ -> True
+    Call _ [] -> True
+    Make _ [] -> True
+    Delayed _ -> True
+    Ascribed _ b -> isClosed b
+    _ -> False
+  tight : Code -> String
+  tight a = if isClosed a then written n depth a else "(\(written n (depth + 1) a))"
+  headed : Code -> String
+  headed g = case g of
+    Ascribed t b -> "(\(tight b) : \(typeWritten n False t))"
+    _ -> tight g
+  subject : Code -> String
+  subject a = case a of
+    Conditional _ _ _ -> tight a
+    Branching _ _ -> tight a
+    Bound _ _ _ _ -> tight a
+    Ascribed t b -> "(\(tight b) : \(typeWritten n False t))"
+    _ -> written n (depth + 2) a
+  spread : String -> List Code -> String
+  spread h args = String.join " " (h :: List.map tight args)
+  alternative : (String, List String, Code) -> String
+  alternative (x, xs, b) =
+    let left : String = case (x, xs) of
+      ("◌∷◌", [a, as_]) -> "\(a) :: \(as_)"
+      _ -> String.join " " (maker x :: xs)
+    in
+    "\(newline (depth + 2))\(left) ->\(newline (depth + 4))\(written n (depth + 4) b)"
+
+functionWritten : Names -> Laziness -> Function_ -> String
+functionWritten n lazy f =
+  let name = looked n.functions f.name in
+  let reals = realOf f in
+  let lazies =
+    List.mapMaybe
+      (\(i, p) -> if isLazy lazy f.name i then Just (parameterName p) else Nothing)
+      (List.indexed reals)
+  in
+  let body = List.foldl (\b x -> forcing x b) f.body lazies in
+  let typed : Parameter -> Maybe String = \p -> case p.kind of
+    Typed -> Just "{\(p.name) : Type}"
+    Proof -> Nothing
+    Real ->
+      Just
+        (if List.elem p.name lazies then "~" ^ typeWritten n True p.typ
+         else typeWritten n (isArrow p.typ) p.typ)
+  in
+  let signature =
+    String.join
+      " -> "
+      (List.mapMaybe typed f.parameters ++ [typeWritten n False f.result])
+  in
+  let heads = String.join " " (name :: List.map (\(p : Parameter) -> p.name) reals) in
+  "\(name) : \(signature)\n\(heads) =\n  \(written n 2 (delaying lazy body))\n"
+  where
+  isArrow : Shown -> Bool
+  isArrow t = case t of
+    Arrow _ _ -> True
+    Every _ _ -> True
+    _ -> False
+
+familyWritten : Names -> Family_ -> String
+familyWritten n d =
+  let one : (String, List Shown) -> String = \(c, ts) ->
+      String.join " " (looked n.makers c :: List.map (typeWritten n True) ts)
+  in
+  "data \(String.join " " (looked n.families d.name :: d.variables))\n  = \(String.join "\n  | " (List.map one d.constructors))\n"
+
+builtinFamilies : List (String, String)
+builtinFamilies = [(listName, "List"), (boolName, "Bool"), (unitName, "Unit"), (integerName, "Int")]
+
+builtinMakers : List (String, String)
+builtinMakers = [("nil", "[]"), ("true", "True"), ("false", "False"), ("star", "()")]
+
+extracted : Context -> String -> List String -> Result String
+extracted ctx name roots = do
+  fs <- reachable [] roots
+  let mentioned =
+    List.concatMap
+      (\(f : Function_) ->
+         typesIn f.result ++ List.concatMap (\(p : Parameter) -> typesIn p.typ) (realOf f))
+      fs
+  ds <- families [] mentioned
+  let lazy = lazinessOf roots fs
+  let rootNames = naming plainName reserved (List.unique roots)
+  let others = List.dropIf (\x -> List.elem x roots) (List.map (\(f : Function_) -> f.name) fs)
+  let locals =
+    List.unique
+      (List.concatMap
+         (\(f : Function_) -> List.map parameterName f.parameters ++ localsIn f.body)
+         fs)
+  let typeNames : List (String, String) =
+    builtinFamilies
+    ++ naming capital capitals (List.map (\(d : Family_) -> d.name) ds)
+  let names : Names =
+    { functions =
+        rootNames ++ naming plainName (locals ++ List.map snd rootNames ++ reserved) others
+    , makers =
+        builtinMakers
+        ++ naming
+          capital
+          (capitals ++ List.map snd typeNames)
+          (List.concatMap (\(d : Family_) -> List.map fst d.constructors) ds)
+    , families = typeNames
+    }
+  pure
+      (String.join
+         "\n"
+         (["module \(name)\n"]
+          ++ List.map (familyWritten names) ds
+          ++ List.map (functionWritten names lazy) fs))
+  where
+  reachable : List Function_ -> List String -> Result (List Function_)
+  reachable done [] = pure done
+  reachable done (x :: rest) =
+    if List.any (\(f : Function_) -> f.name == x) done then reachable done rest
+    else do
+      f <- functionOf (List.map (\y -> plainName (lastPart y)) roots) ctx x
+      before <-
+        reachable done (List.dropIf (\y -> y == x) (List.unique (List.map fst (callsIn f.body))))
+      reachable (before ++ [f]) rest
+  families : List Family_ -> List String -> Result (List Family_)
+  families done [] = pure done
+  families done (x :: rest) = case OrdMap.lookup x ctx.globals of
+    Just (Family n) ->
+      if List.any (\(d : Family_) -> d.name == x) done
+         || List.any (\(b, _) -> b == x) builtinFamilies
+         || isNumeric n
+      then families done rest
+      else do
+        d <- familyShown ctx x
+        before <-
+          families
+            done
+            (List.dropIf
+               (\y -> y == x)
+               (List.concatMap (\(_, ts) -> List.concatMap typesIn ts) d.constructors))
+        families (before ++ [d]) rest
+    _ -> families done rest
