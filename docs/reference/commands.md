@@ -4,7 +4,7 @@ title: Commands
 
 | Command                      | What it does                                                                                           |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `cute check FILE...`         | checks the files and all they import, and writes the texts the files [`#write`](programs.md#writing-c) |
+| `cute check FILE...`         | checks the files and all they import, and writes the texts the files [`#write`](programs.md#writing-c) and [`#extract`](extraction.md) |
 | `cute fmt FILE...`           | draws the line above the floor of each box as wide as the box                                          |
 | `cute serve`                 | answers requests, one s-expression for each: see [Talking to cute](server.md)                          |
 | `cute doc DIRECTORY FILE...` | writes a page of Markdown for each file: its definitions and their types                               |

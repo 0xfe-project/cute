@@ -66,6 +66,7 @@ export default defineConfig({
             'reference/linear',
             'reference/contracts',
             'reference/programs',
+            'reference/extraction',
             'reference/server',
             'reference/trust',
           ],

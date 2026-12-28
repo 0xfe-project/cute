@@ -4,6 +4,8 @@
 
 - `cute check` and `cute doc` read Markdown: the examples in it are
   checked, and shown with links, types and drawings.
+- `#extract NAMES as MODULE to "FILE"` writes functions, and all they
+  call, as a module of heff.
 - `append-empty`: a vector followed by nothing is itself.
 
 ## 0.1.0

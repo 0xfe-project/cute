@@ -51,6 +51,7 @@ Other statements:
 | `opaque f`               | a definition that unfolds only where asked to                                      |
 | `#normal e`              | prints what `e` computes to                                                        |
 | `#write e to "FILE"`     | writes the text `e` computes to, beside the file it stands in                      |
+| `#extract fs as M to "FILE"` | writes the functions `fs` as the heff module `M`, beside the file it stands in |
 | `#refuse`                | holds when the block under it does not check, and prints why                       |
 | `accelerate f operation` | ties a function of numbers to a built-in operation, once its equations are checked |
 
