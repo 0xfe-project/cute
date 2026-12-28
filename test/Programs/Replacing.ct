@@ -51,3 +51,33 @@ kept-where-it-cannot-change <= elim f n
   the-other-way f n p <= elim f n
     true = refl
     false = p
+
+with-the-equation
+  (f : ℕ → Bool) (use : (n : ℕ) → f n ≡ true → ℕ) (n : ℕ) : isTrue (f n) → ℕ
+with-the-equation p <= elim f n in e
+  true = use n e
+  false = absurd p
+
+of-a-variable (P : ℕ → Type 0) (use : (n k : ℕ) → n ≡ k → P k) (n : ℕ) : P n
+of-a-variable <= elim n in e
+  zero = use n zero e
+  suc k = use n (suc k) e
+
+one-equation-in-another
+  (f g : ℕ → Bool) (use : (n : ℕ) → f n ≡ true → g n ≡ true → ℕ) (n : ℕ) : ℕ
+one-equation-in-another <= elim f n in e
+  true <= elim g n in d
+    true = use n e d
+    false = 0
+  false = 1
+
+#refuse
+  of-the-other-case (f : ℕ → Bool) (use : (n : ℕ) → f n ≡ true → ℕ) (n : ℕ) : ℕ
+  of-the-other-case <= elim f n in e
+    true = 0
+    false = use n e
+
+#refuse
+  of-a-whole-pair (p : ℕ × ℕ) : ℕ
+  of-a-whole-pair <= elim p in e
+    (a , b) = a

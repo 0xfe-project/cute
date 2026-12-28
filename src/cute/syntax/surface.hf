@@ -474,7 +474,7 @@ mutual
         e <- expression f row subject
         lines <- blockOf block
         cs <- all (clause f (Matching "→")) (alternatives lines)
-        pure (Match e cs)
+        pure (Match e Nothing cs)
       Nothing -> bad row "match without of"
     "box" -> case cutAt (isLeaf "of") rest of
       Just (header, _, block) -> boxed f row header block
@@ -768,10 +768,15 @@ mutual
           Leaf _ "elim" :: subject ->
             if repeatsName block then refined ps rule block
             else do
-              e <- expression f row subject
+              let (value, named) = List.span (\t -> not (isLeaf "in" t)) subject
+              equation <- case named of
+                [] -> pure Nothing
+                [_, Leaf _ x] -> pure (Just x)
+                _ -> bad row "one name is wanted after in, for the equation"
+              e <- expression f row value
               lines <- blockOf block
               cs <- all (clause f (Matching "=")) lines
-              pure (MkClause place ps (Gives (At place (Match e cs))))
+              pure (MkClause place ps (Gives (At place (Match e equation cs))))
           [Leaf _ "split"] ->
             if repeatsName block then refined ps rule block
             else do

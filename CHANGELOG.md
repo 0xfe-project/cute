@@ -8,7 +8,7 @@
   call, as a module of heff. It starts with a stamp of the cute that wrote
   it, and `cute check --kept` fails when it is not up to date.
 - `<= elim e` changes the goal and the arguments to what `e` came to, also
-  when `e` is no variable.
+  when `e` is no variable, and `<= elim e in p` names the equation.
 - `<= split` builds a pair by clauses for `.1` and `.2`, which may take more
   arguments.
 - `append-empty`: a vector followed by nothing is itself.

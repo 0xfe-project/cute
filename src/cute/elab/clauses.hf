@@ -33,6 +33,7 @@ type Problem =
   , rows : List Row
   , prefix : List Held
   , defining : Bool
+  , equation : Maybe String
   }
 
 data Scrutinee = Whole Term | Variable Int
@@ -176,6 +177,9 @@ placeOf x r =
 
 inFront : {a : Type} -> Int -> List a -> List a
 inFront n xs = List.take 1 (List.drop n xs) ++ List.take n xs ++ List.drop (n + 1) xs
+
+isEquated : Maybe String -> Bool
+isEquated = maybe False (\_ -> True)
 
 scrutineeOf : Scope -> Term -> Scrutinee
 scrutineeOf s u = case u of
@@ -826,7 +830,13 @@ mutual
             pure (split, along, motive)
           Whole u -> do
             (along, motive) <- motiveReplacing s u (VData d.name k ps) goal
-            pure (Nothing, along, motive)
+            a <- readIn s (VData d.name k ps)
+            let equal : Term = PathP "_" (weaken 2 a) (weaken 1 u) (Var 0)
+            pure
+                ( Nothing
+                , along
+                , if isEquated p.equation then Pi (explicit "_") equal (weaken 1 motive) else motive
+                )
         parameters <- traverse (readIn s) ps
         let names =
           (case indices of
@@ -867,7 +877,10 @@ mutual
             []
         let u = here s t
         let eliminated : Term = Elim d.name k parameters names motive branches u
-        pure (List.foldl (\g n -> App Explicit g (Var n)) eliminated moved)
+        let begun : Term =
+          if isEquated p.equation then App Explicit eliminated (PLam "_" (weaken 1 u))
+          else eliminated
+        pure (List.foldl (\g n -> App Explicit g (Var n)) begun moved)
 
   splitPair : Leaf
             -> Scope
@@ -880,6 +893,7 @@ mutual
             -> Clo
             -> Elab Term
   splitPair leaf s scrutinee t p goal x a b = do
+    require (not (isEquated p.equation)) "in names the equation of an element of an inductive type"
     ctx <- context s
     let u = here s t
     let first = Eval.first ctx (Eval.eval ctx s.kernel.env u)
@@ -1024,9 +1038,11 @@ mutual
         (List.map (\(_, v) -> v) args)
         dims
     now <- context opened
-    (new, goal) <- introduce opened (List.length moved) (Eval.motiveAt now e value)
+    let equations : Int = if isEquated p.equation then 1 else 0
+    let total = count + equations
+    (new, goal) <- introduce opened (equations + List.length moved) (Eval.motiveAt now e value)
     let extra = List.length moved
-    let indexed : Int -> Term = \n -> Var (count + extra - 1 - n)
+    let indexed : Int -> Term = \n -> Var (total + extra - 1 - n)
     parameters <- traverse (readIn new) e.parameters
     let term : Term =
       Con
@@ -1038,15 +1054,15 @@ mutual
         (List.generate dimensionCount (\n -> indexed (firstDimension + n)))
     let dataType : Value = VData e.family e.levels e.parameters
     let wholeHeld = held new term (Element dataType)
-    let replacement : Int -> Term = \i -> replaced scrutinee term (count + extra) extra i
+    let replacement : Int -> Term = \i -> replaced scrutinee term (total + extra) extra i
     let levels =
       List.map
-        (\(j, n) -> (levelOfIndex s n, base + count + j))
+        (\(j, n) -> (levelOfIndex s n, base + total + j))
         (List.indexed moved)
       ++ List.map
         (\(j, n) -> (levelOfIndex s n, base + j))
         (List.indexed indices)
-    let target : Int -> Held = \n -> heldVariable new (count + extra - 1 - n)
+    let target : Int -> Held = \n -> heldVariable new (total + extra - 1 - n)
     let targets =
       List.generate argumentCount (\n -> target (indexCount + n))
       ++ List.generate dimensionCount (\n -> target (firstDimension + n))
@@ -1061,7 +1077,10 @@ mutual
            wholeHeld
            (argumentCount + dimensionCount))
         p.rows
-    let remaining = List.concat rows
+    remaining <-
+      traverse
+        (\r -> maybe (pure r) (\x -> binds x (heldVariable new extra) r) p.equation)
+        (List.concat rows)
     if List.null remaining
     then failAbout e.family (\y -> "no clause for the case \(c.name) of \(y)")
     else pure ()
@@ -1098,10 +1117,11 @@ mutual
         { p
         | targets = targets
         , rows = remaining
+        , equation = Nothing
         , prefix = List.map (remapHeld s new replacement) p.prefix
         }
         goal
-    pure (c.name, binderNames, lambdas extra body)
+    pure (c.name, binderNames, lambdas (equations + extra) body)
     where
     replaced : Scrutinee -> Term -> Int -> Int -> Int -> Term
     replaced u term shift extra i = case List.indexOf i moved of
@@ -1122,19 +1142,21 @@ compile leaf s prefix clauses goal = do
       , rows = rows
       , prefix = prefix
       , defining = True
+      , equation = Nothing
       }
       goal
   allReached rows
   pure t
 
-matching : Leaf -> Scope -> Term -> Value -> List Clause -> Value -> Elab Term
-matching leaf s u a clauses goal = do
+matching : Leaf -> Scope -> Term -> Value -> Maybe String -> List Clause -> Value -> Elab Term
+matching leaf s u a equation clauses goal = do
   rows <- rowsOf s clauses
   now <- look
   let h = held s u (Element a)
-  let p : Problem = { targets = [], rows = rows, prefix = [], defining = False }
+  let p : Problem =
+    { targets = [], rows = rows, prefix = [], defining = False, equation = equation }
   t <- case List.mapMaybe (refinementAt now) (List.take 1 rows) of
-    [] -> split leaf s (scrutineeOf s u) h p goal
+    [] -> split leaf s (if isEquated equation then Whole u else scrutineeOf s u) h p goal
     _ -> step leaf s { p | targets = [h] } goal
   allReached rows
   pure t
@@ -1142,7 +1164,12 @@ matching leaf s u a clauses goal = do
 parting : Leaf -> Scope -> List Clause -> Value -> Elab Term
 parting leaf s clauses goal = do
   rows <- rowsOf s clauses
-  t <- step leaf s { targets = [], rows = rows, prefix = [], defining = False } goal
+  t <-
+    step
+      leaf
+      s
+      { targets = [], rows = rows, prefix = [], defining = False, equation = Nothing }
+      goal
   allReached rows
   pure t
 

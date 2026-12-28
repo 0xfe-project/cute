@@ -100,6 +100,7 @@ indented below it go on from there:
 | Rule                         |                                                |
 | ---------------------------- | ---------------------------------------------- |
 | `elim e`                     | splits on the value of `e`                     |
+| `elim e in p`                | the same, and `p` is that `e` is that value    |
 | `intro`                      | takes one more argument                        |
 | `split`                      | builds a pair, by a clause for each part       |
 | `unfolding a b`, `folding a` | lets `opaque` definitions unfold below, or not |
@@ -139,6 +140,16 @@ holds f n p <= elim f n
 Under `false`, the goal is `false ≡ true` and `p` is an element of
 `isTrue false`, which is empty. The arguments need not be written again.
 Where one of them would then make no sense, they all stay as they are.
+
+`in` names the equation of `e` and what it came to, for what is not in
+the goal or an argument yet:
+
+```cute
+used (f : ℕ → Bool) (use : (n : ℕ) → f n ≡ true → ℕ) (n : ℕ) : ℕ
+used <= elim f n in p
+  true = use n p
+  false = 0
+```
 
 Clauses under `elim` are `pattern = e`, or repeat the whole left-hand
 side. Inside an expression it is `match e of`, with branches

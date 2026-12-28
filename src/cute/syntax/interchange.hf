@@ -169,7 +169,7 @@ mutual
         e :: cs -> do
           u <- expression e
           clauses <- all clause cs
-          pure (Match u clauses)
+          pure (Match u Nothing clauses)
         _ -> bad s "(match e CLAUSES)"
       "linear" -> do
         hypotheses <- all expression args
@@ -323,7 +323,12 @@ mutual
       qs <- all pattern ps
       e <- expression subject
       below <- all clause cs
-      pure (MkClause (on r) qs (Gives (At (on r) (Match e below))))
+      pure (MkClause (on r) qs (Gives (At (on r) (Match e Nothing below))))
+    Nested r Round (Atom _ "<=" :: Nested _ Round ps :: Nested _ Round [Atom _ "match", subject, Atom _ "in", Atom _ equation] :: cs) -> do
+      qs <- all pattern ps
+      e <- expression subject
+      below <- all clause cs
+      pure (MkClause (on r) qs (Gives (At (on r) (Match e (Just equation) below))))
     Nested r Round (Atom _ "<=" :: Nested _ Round ps :: rule :: cs) -> do
       qs <- all pattern ps
       x <- refinement rule
@@ -358,7 +363,7 @@ mutual
     _ ->
       bad
         s
-        "intro, split, (elim x), (match e), (open NAMESPACE), (unfolding NAMES ...) or (folding NAMES ...) is wanted"
+        "intro, split, (elim x), (match e), (match e in p), (open NAMESPACE), (unfolding NAMES ...) or (folding NAMES ...) is wanted"
 
   pattern : Sexp -> Result Pattern
   pattern s = case s of
