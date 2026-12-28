@@ -621,7 +621,8 @@ typeShown : Scope -> Expression -> Elab String
 typeShown scope e = do
   (_, a) <- inferred scope e
   settle
-  display scope a
+  shown <- display scope a
+  pure (numbered shown)
 
 normalShown : Scope -> Expression -> Elab String
 normalShown scope e = do
@@ -631,7 +632,7 @@ normalShown scope e = do
   ctx <- context scope
   let v = Eval.eval ctx scope.kernel.env t
   n <- lifted (quote (normalising s) ctx v)
-  pure (print (styleOf s) (List.map fst scope.names) n)
+  pure (numbered (print (styleOf s) (List.map fst scope.names) n))
 
 globalShown : State -> String -> Maybe String
 globalShown s x = case OrdMap.lookup x s.globals of

@@ -16,6 +16,7 @@ import cute.elab.course
 import cute.elab.linear
 import cute.elab.boxes
 import cute.elab.monad
+import cute.elab.print
 import cute.elab.readback
 import cute.elab.scope
 import cute.elab.tactic as Tactic
@@ -1344,7 +1345,8 @@ mutual
             else "  from" :: List.map (\g -> "    " ^ g) (List.unique given)
           failWith
               { why
-              | message = String.join "\n" (unreachable :: "  to show" :: "    " ^ wanted :: known_)
+              | message =
+                  numbered (String.join "\n" (unreachable :: "  to show" :: "    " ^ wanted :: known_))
               }
 
   relationShown : Scope -> Evidence -> Elab String

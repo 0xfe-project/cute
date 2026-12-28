@@ -1,4 +1,4 @@
-module cute.elab.print (Style, print, unusedName, patternText)
+module cute.elab.print (Style, print, unusedName, patternText, numbered, numberedTogether)
 
 import cute.elab.universe
 import cute.kernel.syntax
@@ -250,3 +250,31 @@ mutual
 
 print : Style -> List String -> Term -> String
 print f names t = (write f names t).text
+
+numberedTogether : List String -> List String
+numberedTogether texts = case List.foldl inText ([], []) texts of
+  (_, done) -> List.reverse done
+  where
+  isDigit : String -> Bool
+  isDigit c = List.elem c ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
+  endsName : List String -> Bool
+  endsName rest = case rest of
+    [] -> True
+    c :: _ -> List.elem c [" ", "\n", "(", ")", "{", "}", "[", "]", ",", ";", "."]
+  inPiece : (List String, List String) -> String -> (List String, List String)
+  inPiece (seen, parts) piece =
+    let (digits, rest) = List.span isDigit (List.map (\c -> String.fromRunes [c]) (String.runes piece)) in
+    let blank = String.join "" digits in
+    if List.null digits || not (endsName rest) then (seen, piece :: parts)
+    else
+      let now : List String = if List.elem blank seen then seen else seen ++ [blank] in
+      let place : Int = fromMaybe 0 (List.indexOf blank now) in
+      (now, show (place + 1) ^ String.join "" rest :: parts)
+  inText : (List String, List String) -> String -> (List String, List String)
+  inText (seen, done) text = case String.split "?" text of
+    [] -> (seen, "" :: done)
+    first :: pieces -> case List.foldl inPiece (seen, [first]) pieces of
+      (now, parts) -> (now, String.join "?" (List.reverse parts) :: done)
+
+numbered : String -> String
+numbered text = String.join "" (numberedTogether [text])

@@ -1,6 +1,7 @@
 module cute.elab.scope
 
 import cute.elab.monad
+import cute.elab.print
 import cute.elab.readback
 import cute.elab.terms
 import cute.elab.unify
@@ -232,7 +233,11 @@ seenFrom (MkHole h) = do
   relabelled h.scope
   goal <- display h.scope h.goal
   given <- traverse (entryShown h.scope) (List.reverse h.scope.names)
-  pure { given = given, goal = goal }
+  let shown = numberedTogether (List.map snd given ++ [goal])
+  pure
+      { given = List.zip (List.map fst given) shown
+      , goal = fromMaybe goal (List.last shown)
+      }
 
 noteOf : Hole -> Elab Note
 noteOf (MkHole h) = do
