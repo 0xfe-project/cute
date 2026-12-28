@@ -62,6 +62,7 @@ date when its `sha256` line is that of the original.
 | another data type                      | a `data` of its own                        |
 | a record                               | a record type, without the fields that are proofs; with a single field, that field |
 | a type that is an argument             | an implicit argument                       |
+| a recursive definition after `where`    | a function of its own                      |
 | a proof                                | left out, or `()` inside a value           |
 | `accelerate`d functions                | the operations of `Int`                    |
 | an argument only some branches need    | a lazy one, `~T`, if it may take long      |

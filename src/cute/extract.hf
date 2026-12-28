@@ -20,6 +20,11 @@ data Shown
   | Every String Shown
   | Couples Shown Shown
 
+data Kind = Typed | Proof | Real
+  deriving (Equality, Debug)
+
+type Parameter = { name : String, typ : Shown, kind : Kind }
+
 data Code
   = Local String
   | Call String (List Code)
@@ -29,7 +34,7 @@ data Code
   | Branching Code (List (String, List String, Code))
   | Conditional Code Code Code
   | Bound String Shown Code Code
-  | Looping String String Code
+  | Looping String (List Parameter) Shown Code (List Code)
   | Number Int
   | Operation String Code Code
   | Literal String
@@ -43,9 +48,6 @@ data Code
   | Forced Code
   | Delayed Code
   | Ascribed Shown Code
-
-data Kind = Typed | Proof | Real
-  deriving (Equality, Debug)
 
 type Given = { code : Code, value : Value }
 
@@ -63,8 +65,6 @@ type Frame =
   , types : List (Int, String)
   , self : Maybe (String, List Given)
   }
-
-type Parameter = { name : String, typ : Shown, kind : Kind }
 
 type Function_ = { name : String, parameters : List Parameter, result : Shown, body : Code }
 
@@ -897,7 +897,7 @@ partsOf c = case c of
   Branching s alts -> s :: List.map (\(_, _, b) -> b) alts
   Conditional s a b -> [s, a, b]
   Bound _ _ r b -> [r, b]
-  Looping _ _ b -> [b]
+  Looping _ _ _ b args -> b :: args
   Operation _ a b -> [a, b]
   Couple a b -> [a, b]
   Half _ a -> [a]
@@ -945,6 +945,33 @@ asPairs cs = case cs of
 firstOf : {a : Type} -> Maybe a -> Maybe a -> Maybe a
 firstOf (Just x) _ = Just x
 firstOf Nothing y = y
+
+typesIn : Shown -> List String
+typesIn t = case t of
+  Named x ts -> x :: List.concatMap typesIn ts
+  Arrow a b -> typesIn a ++ typesIn b
+  Every _ a -> typesIn a
+  Couples a b -> typesIn a ++ typesIn b
+
+type Capture = { index : Int, typ : Shown, code : Code }
+
+asParameters : List String -> List Capture -> List (Int, Parameter, Code)
+asParameters _ [] = []
+asParameters used (c :: rest) =
+  let name : String = case c.code of
+    Local x -> x
+    _ -> freshName used "a"
+  in
+  (c.index, { name = name, typ = c.typ, kind = Real }, c.code)
+  :: asParameters (name :: used) (List.dropIf (\(o : Capture) -> isAgain o.code) rest)
+  where
+  isAgain : Code -> Bool
+  isAgain o = case (c.code, o) of
+    (Local x, Local y) -> x == y
+    _ -> False
+
+parameterAt : Int -> List (Int, Parameter, Code) -> Maybe Parameter
+parameterAt i own = maybeMap (\(_, p, _) -> p) (List.find (\(j, _, _) -> i == j) own)
 
 mutual
   compile : Frame -> Term -> Value -> List Given -> Result Code
@@ -1259,9 +1286,27 @@ mutual
             pure (if List.null lacking then whole else Function (List.map snd names) whole)
           branches f d e bs subject args call
         _ -> do
+          captures <-
+            all
+              (\(i, slot) -> captured i slot)
+              (List.keepIf
+                 (\(i, _) -> List.any (\(_, names, b') -> mentions (i + List.length names) b') bs)
+                 (List.indexed f.slots))
           let go = freshName f.used "go"
-          let at = freshName (go :: f.used) "it"
-          let inner = { f | used = go :: at :: f.used, self = Nothing }
+          let held : List Capture = List.mapMaybe (\c -> c) captures
+          let own = asParameters (go :: f.used) held
+          let taking = List.map (\(_, p, _) -> p) own
+          let at = freshName (go :: List.map parameterName taking ++ f.used) "it"
+          let slots =
+            List.map
+              (\(i, slot) -> maybe slot (\p -> Known (Local (parameterName p))) (parameterAt i own))
+              (List.indexed f.slots)
+          let inner =
+            { f
+            | used = go :: at :: List.map parameterName taking ++ f.used
+            , slots = slots
+            , self = Nothing
+            }
           body <-
             branches
               inner
@@ -1270,8 +1315,30 @@ mutual
               bs
               (Local at)
               []
-              (\c more -> pure (applied (Local go) (c :: realCodes f more)))
-          pure (applied (Looping go at body) (subject :: realCodes f args))
+              (\c more ->
+                 pure
+                   (Call
+                      go
+                      (List.map (\p -> Local (parameterName p)) taking ++ [c] ++ realCodes f more)))
+          typ <- shownType f.records ctx f.types ty
+          let after = extend ctx
+          result <- shownType f.records after f.types (e.motive [] after [fresh ctx])
+          let kept =
+            List.unique
+              (typesIn typ ++ typesIn result ++ List.concatMap (\p -> typesIn p.typ) taking)
+          let generic : List Parameter =
+            List.mapMaybe
+              (\(_, x') ->
+                 if List.elem x' kept then Just { name = x', typ = Named "Type" [], kind = Typed }
+                 else Nothing)
+              (List.reverse f.types)
+          pure
+              (Looping
+                 go
+                 (generic ++ taking ++ [{ name = at, typ = typ, kind = Real }])
+                 result
+                 body
+                 (List.map (\(_, _, c) -> c) own ++ [subject] ++ realCodes f args))
       else if isAtom subject || not (isNumeric d || x == integerName || x == runeName)
       then branches f d e bs subject args (\_ _ -> refuse "a recursive call out of place")
       else do
@@ -1287,6 +1354,21 @@ mutual
             (\_ _ -> refuse "a recursive call out of place")
         pure (Bound name (Named (if x == runeName then x else "Int") []) subject body)
     where
+    captured : Int -> Slot -> Result (Maybe Capture)
+    captured i slot = do
+      entry <- typeAt i f.scope.entries
+      case entry of
+        Dimension -> pure Nothing
+        Element a ->
+          if kindOf f.scope.ctx a /= Real then pure Nothing
+          else do
+            c <- case slot of
+              Known c -> pure c
+              Again k -> k []
+            if List.null (localsOf c) then pure Nothing
+            else do
+              typ <- shownType f.records f.scope.ctx f.types a
+              pure (Just { index = i, typ = typ, code = c })
     levelOf : Value -> Maybe Int
     levelOf v = case Eval.whnf f.scope.ctx v of
       VNeutral (NVar l) _ -> Just l
@@ -1391,26 +1473,63 @@ mutual
           args
       pure (c.name, own, code)
 
+threading : {s a b : Type} -> (s -> a -> (s, b)) -> s -> List a -> (s, List b)
+threading _ s [] = (s, [])
+threading f s (x :: xs) =
+  let (next, y) = f s x in
+  let (last, ys) = threading f next xs in
+  (last, y :: ys)
+
+rebuiltFrom : {s : Type} -> (s -> Code -> (s, Code)) -> s -> Code -> (s, Code)
+rebuiltFrom f s c = case (c, threading f s (partsOf c)) of
+  (Call x _, (n, args)) -> (n, Call x args)
+  (Make x _, (n, args)) -> (n, Make x args)
+  (Native x _, (n, args)) -> (n, Native x args)
+  (Apply _ _, (n, g :: args)) -> (n, Apply g args)
+  (Function xs _, (n, [b])) -> (n, Function xs b)
+  (Branching _ alts, (n, r :: bs)) ->
+    (n, Branching r (List.map (\((x, xs, _), b) -> (x, xs, b)) (List.zip alts bs)))
+  (Conditional _ _ _, (n, [r, a, b])) -> (n, Conditional r a b)
+  (Bound x t _ _, (n, [r, b])) -> (n, Bound x t r b)
+  (Looping go ps r _ _, (n, b :: args)) -> (n, Looping go ps r b args)
+  (Operation o _ _, (n, [a, b])) -> (n, Operation o a b)
+  (Couple _ _, (n, [a, b])) -> (n, Couple a b)
+  (Half w _, (n, [a])) -> (n, Half w a)
+  (Build parts, (n, as_)) -> (n, Build (List.zipWith (\(x, _) a -> (x, a)) parts as_))
+  (Taken x _, (n, [a])) -> (n, Taken x a)
+  (Forced _, (n, [a])) -> (n, Forced a)
+  (Delayed _, (n, [a])) -> (n, Delayed a)
+  (Ascribed t _, (n, [a])) -> (n, Ascribed t a)
+  _ -> (s, c)
+
 rebuilt : (Code -> Code) -> Code -> Code
-rebuilt f c = case c of
-  Call x args -> Call x (List.map f args)
-  Make x args -> Make x (List.map f args)
-  Apply g args -> Apply (f g) (List.map f args)
-  Function xs b -> Function xs (f b)
-  Branching s alts -> Branching (f s) (List.map (\(x, xs, b) -> (x, xs, f b)) alts)
-  Conditional s a b -> Conditional (f s) (f a) (f b)
-  Bound x t r b -> Bound x t (f r) (f b)
-  Looping g x b -> Looping g x (f b)
-  Operation o a b -> Operation o (f a) (f b)
-  Couple a b -> Couple (f a) (f b)
-  Half w a -> Half w (f a)
-  Build parts -> Build (List.map (\(x, a) -> (x, f a)) parts)
-  Taken x a -> Taken x (f a)
-  Forced a -> Forced (f a)
-  Delayed a -> Delayed (f a)
-  Ascribed t a -> Ascribed t (f a)
-  Native x args -> Native x (List.map f args)
-  _ -> c
+rebuilt f c = snd (rebuiltFrom (\_ a -> ((), f a)) () c)
+
+callsIn : Code -> List (String, List Code)
+callsIn c =
+  let here : List (String, List Code) = case c of
+    Call x args -> [(x, args)]
+    _ -> []
+  in
+  here ++ List.concatMap callsIn (partsOf c)
+
+renaming : String -> String -> Code -> Code
+renaming x y c = case c of
+  Call z args -> Call (if x == z then y else z) (List.map (renaming x y) args)
+  _ -> rebuilt (renaming x y) c
+
+withLoops : Function_ -> List Function_
+withLoops f = let (loops, body) = placed [] f.body in List.reverse ({ f | body = body } :: loops)
+  where
+  placed : List Function_ -> Code -> (List Function_, Code)
+  placed before c = case rebuiltFrom placed before c of
+    (loops, Looping go ps r b args) ->
+      let count = List.length loops in
+      let name : String = if count == 0 then "\(f.name)-loop" else "\(f.name)-loop-\(count)" in
+      ( { name = name, parameters = ps, result = r, body = renaming go name b } :: loops
+      , Call name args
+      )
+    other -> other
 
 isSame : Code -> Code -> Bool
 isSame a b = case (a, b) of
@@ -1455,7 +1574,7 @@ parameterFor ctx a wanted = case Eval.whnf ctx a of
   VPi _ _ _ -> if wanted == "_" then "f" else wanted
   _ -> if wanted == "_" then "a" else wanted
 
-functionOf : Records -> List String -> Context -> String -> Result Function_
+functionOf : Records -> List String -> Context -> String -> Result (List Function_)
 functionOf records taken ctx x = within x $ case OrdMap.lookup x ctx.globals of
   Just (Defined built _ ty body _) -> do
     require
@@ -1474,7 +1593,7 @@ functionOf records taken ctx x = within x $ case OrdMap.lookup x ctx.globals of
     let quick : Maybe Code = case built of
       Just q -> operation q (List.map (\(p : Parameter) -> Local p.name) f.parameters)
       Nothing -> Nothing
-    pure { f | body = simplified (fromMaybe f.body quick) }
+    pure (withLoops { f | body = simplified (fromMaybe f.body quick) })
   Just (Assumed _ _) -> refuse "it is postulated, and has nothing to compute"
   _ -> refuse "it is no definition"
   where
@@ -1622,21 +1741,6 @@ familyShown records ctx x = within x do
       d.constructors
   pure { name = x, variables = List.map snd types, constructors = cs, fields = [] }
 
-callsIn : Code -> List (String, List Code)
-callsIn c =
-  let here : List (String, List Code) = case c of
-    Call x args -> [(x, args)]
-    _ -> []
-  in
-  here ++ List.concatMap callsIn (partsOf c)
-
-typesIn : Shown -> List String
-typesIn t = case t of
-  Named x ts -> x :: List.concatMap typesIn ts
-  Arrow a b -> typesIn a ++ typesIn b
-  Every _ a -> typesIn a
-  Couples a b -> typesIn a ++ typesIn b
-
 forcing : String -> Code -> Code
 forcing x c = case c of
   Local y -> if x == y then Forced c else c
@@ -1646,7 +1750,6 @@ forcing x c = case c of
       (forcing x s)
       (List.map (\(k, xs, b) -> (k, xs, if List.elem x xs then b else forcing x b)) alts)
   Bound y t r b -> Bound y t (forcing x r) (if x == y then b else forcing x b)
-  Looping g y b -> if x == g || x == y then c else Looping g y (forcing x b)
   _ -> rebuilt (forcing x) c
 
 localsIn : Code -> List String
@@ -1655,7 +1758,6 @@ localsIn c =
     Function xs _ -> xs
     Branching _ alts -> List.concatMap (\(_, xs, _) -> xs) alts
     Bound x _ _ _ -> [x]
-    Looping g x _ -> [g, x]
     _ -> []
   in
   here ++ List.concatMap localsIn (partsOf c)
@@ -1670,7 +1772,6 @@ surely lazy x c = case c of
   Local y -> x == y
   Call f args -> List.any (\(i, a) -> not (isLazy lazy f i) && surely lazy x a) (List.indexed args)
   Function _ _ -> False
-  Looping _ _ _ -> False
   Branching s alts -> surely lazy x s || List.all (\(_, _, b) -> surely lazy x b) alts
   Conditional s a b -> surely lazy x s || surely lazy x a && surely lazy x b
   Bound y _ r b -> surely lazy x b || surely lazy y b && surely lazy x r
@@ -1682,7 +1783,6 @@ works quick c = case c of
   Function _ _ -> False
   Call x (_ :: _) -> not (List.elem x quick) || List.any (works quick) (partsOf c)
   Apply _ _ -> True
-  Looping _ _ _ -> True
   Operation "^" _ _ -> True
   Native x args -> not (isQuick x) || List.any (works quick) args
   _ -> List.any (works quick) (partsOf c)
@@ -1813,8 +1913,7 @@ written n depth c = case c of
   Number i -> if i < 0 then "(\(i))" else show i
   Erased -> "()"
   Unreachable -> "abandonWith \"a case that cannot be\""
-  Looping g x b ->
-    "let \(g) = \\\(x) ->\(newline (depth + 6))\(written n (depth + 6) b) in\(newline depth)\(g)"
+  Looping go _ _ _ args -> written n depth (Call go args)
   where
   newline : Int -> String
   newline k = "\n" ^ String.repeat k " "
@@ -1985,10 +2084,11 @@ extracted records ctx name roots = do
   reachable done (x :: rest) =
     if List.any (\(f : Function_) -> f.name == x) done then reachable done rest
     else do
-      f <- functionOf records (List.map (\y -> plainName (lastPart y)) roots) ctx x
-      before <-
-        reachable done (List.dropIf (\y -> y == x) (List.unique (List.map fst (callsIn f.body))))
-      reachable (before ++ [f]) rest
+      made_ <- functionOf records (List.map (\y -> plainName (lastPart y)) roots) ctx x
+      let own = List.map (\(f : Function_) -> f.name) made_
+      let called_ = List.concatMap (\(f : Function_) -> List.map fst (callsIn f.body)) made_
+      before <- reachable done (List.dropIf (\y -> List.elem y own) (List.unique called_))
+      reachable (before ++ made_) rest
   familyOf : String -> Result (Maybe Family_)
   familyOf x = case OrdMap.lookup x ctx.globals of
     Just (Family n) ->

@@ -1,5 +1,5 @@
 -- Written by cute 0.1.0; to change it, change what it is written from.
--- sha256 63d536fe4b090eeceb97149f25a94dfc38fd247b947faab18cf29be62cbef70b
+-- sha256 b3797ef029c87e6b087f929b055cd682419d9a65cddb794c7cb0354b33d15a59
 
 module test.extracted
 
@@ -220,3 +220,57 @@ shop ns =
 sold : List Int -> List Int
 sold ns =
   prices (shop ns)
+
+summedLoop : List Int -> Int
+summedLoop it =
+  case it of
+    [] ->
+      0
+    a :: as_ ->
+      a + (summedLoop as_)
+
+summedLoop1 : List Int -> (Int -> Int) -> List Int
+summedLoop1 it =
+  case it of
+    [] ->
+      \x ->
+        []
+    a :: as_ ->
+      \x ->
+        (x a) :: (summedLoop1 as_ x)
+
+summed : (Int -> Int) -> List Int -> Int
+summed f l =
+  ((\nil ->
+     summedLoop nil) : (List Int) -> Int) (((\f1 nil ->
+      summedLoop1 nil f1) : (Int -> Int) -> (List Int) -> List Int) f l)
+
+plusPlus : {a : Type} -> List a -> List a -> List a
+plusPlus xs xs1 =
+  case xs of
+    [] ->
+      xs1
+    a1 :: as_ ->
+      a1 :: (plusPlus as_ xs1)
+
+shiftedLoop : {a : Type} -> Int -> a -> (a -> Int) -> Int -> List Int
+shiftedLoop n a1 g it1 =
+  if it1 == 0
+  then n :: []
+  else (g a1) :: (shiftedLoop n a1 g (it1 - 1))
+
+shiftedLoop1 : {a : Type} -> Int -> (a -> Int) -> List a -> Int -> List Int
+shiftedLoop1 k g it =
+  case it of
+    [] ->
+      \n ->
+        []
+    a1 :: as_1 ->
+      \n ->
+        (((g a1) + k) + n) :: (plusPlus (shiftedLoop1 k g as_1 (n + 1)) (((\zero ->
+             shiftedLoop n a1 g zero) : Int -> List Int) k))
+
+shifted : {a : Type} -> (a -> Int) -> Int -> List a -> List Int
+shifted g k as_ =
+  ((\nil ->
+     shiftedLoop1 k g nil) : (List a) -> Int -> List Int) as_ (k + 2)

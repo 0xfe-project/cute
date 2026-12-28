@@ -33,6 +33,8 @@
   `M .unit` takes one, and `<= split` builds a record by a clause for each.
   `#extract` writes heff's record types for them.
 - `<= intro` works below a clause with `|`: `x | zero => …`.
+- `#extract` writes a recursive definition after `where` as a function of
+  its own. What it wrote before was not accepted by heff.
 - `Monoid`, `Group`, `AbelianGroup`, `Ring`, `CommutativeRing` and
   `Subgroup` are records: `G .monoid` instead of `G.1`.
 - `[ a , b , c ]` and `[ ]` write lists, and other types with `nil` and

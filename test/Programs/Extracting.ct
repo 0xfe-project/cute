@@ -89,7 +89,29 @@ prices => (moved 3 (s .at)) .x ∷ mapped-by (s .price) (s .goods)
 sold : List ℕ → List ℕ
 sold ns => prices (shop ns)
 
-#extract onto halves told kept negated filled search sold moved as test.extracted to "../extracted.hf"
+-- a recursive `where` definition is a function of its own in heff
+summed (f : ℕ → ℕ) (l : List ℕ) : ℕ
+summed => sum (map f l)
+  where
+    map : (ℕ → ℕ) → List ℕ → List ℕ
+    map f nil => nil
+    map f (x ∷ xs) => f x ∷ map f xs
+    sum : List ℕ → ℕ
+    sum nil => 0
+    sum (x ∷ xs) => x ℕ.+ sum xs
+
+shifted {A : Type 0} (g : A → ℕ) (k : ℕ) : List A → List ℕ
+shifted as => go as (k ℕ.+ 2)
+  where
+    go : List A → ℕ → List ℕ
+    go nil n => nil
+    go (a ∷ as) n => (g a ℕ.+ k ℕ.+ n) ∷ (go as (suc n) ++ again k)
+      where
+        again : ℕ → List ℕ
+        again zero => n ∷ nil
+        again (suc m) => g a ∷ again m
+
+#extract onto halves told kept negated filled search sold moved summed shifted as test.extracted to "../extracted.hf"
 
 #normal onto {ℕ} [ 1 , 2 , 3 ] [ 4 ]
 #normal halves 7
