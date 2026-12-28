@@ -390,7 +390,9 @@ localsIn r block = go [] [] [] (piecesIn text) []
     _ -> []
     where
     heads : List Piece -> List Piece
-    heads l = let (left, _) = headUpTo [":", "="] l in List.keepIf isNew left
+    heads l = case headUpTo [":", "=>", "<="] l of
+      (x :: _, colon :: _) -> if colon.word == ":" && isNew x then [x] else []
+      _ -> []
     lines_ : Piece -> List Piece -> List Piece -> List (List Piece)
     lines_ first line qs = case qs of
       [] -> [List.reverse line]
@@ -398,6 +400,14 @@ localsIn r block = go [] [] [] (piecesIn text) []
         if q.opens && columnAt text q.at == columnAt text first.at
         then List.reverse line :: lines_ first [q] rest
         else lines_ first (q :: line) rest
+  helpersFrom : List Piece -> List String
+  helpersFrom ps = case ps of
+    [] -> []
+    p :: rest ->
+      (if startsClause p then List.map (\(q : Piece) -> q.word) (afterwards rest) else [])
+      ++ helpersFrom rest
+  helpers : List String
+  helpers = helpersFrom (piecesIn text)
   armFrom : Piece -> List Piece -> List Piece
   armFrom p ps = if List.elem p.word ["of", ";"] then ps else p :: ps
   go : Locals
@@ -439,9 +449,11 @@ localsIn r block = go [] [] [] (piecesIn text) []
          go shared (found ++ locals) outer after (marks names found ++ done)
     else if defines && (p.word == "of" || p.word == ";" || p.opens) && isArm (armFrom p ps)
     then let (heads, after) = headUpTo ["→", "=>", "<="] (armFrom p ps) in
-         let names = List.keepIf isNew heads in
+         let (called, patterns) = List.span (\q -> q.opens && List.elem q.word helpers) heads in
+         let names = List.keepIf isNew patterns in
          let found = introducing names in
-         go shared (found ++ locals) outer after (marks names found ++ done)
+         let itself = List.mapMaybe (\q -> maybeMap (\m -> (q.at, m)) (List.lookup q.word locals)) called in
+         go shared (found ++ locals) outer after (marks names found ++ itself ++ done)
     else case List.lookup p.word locals of
       Just m -> go shared locals outer ps ((p.at, m) :: done)
       Nothing -> go shared locals outer ps done

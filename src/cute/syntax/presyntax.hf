@@ -53,6 +53,7 @@ mutual
     | Glued (List Side) Expression
     | Unglued Expression
     | Local String (Maybe Expression) Expression Expression
+    | Accompanied Helper Expression
     | Annotated Expression Expression
     | Match Expression (Maybe String) (List Clause)
     | Framed Frame Expression
@@ -74,6 +75,18 @@ mutual
 
   data Side = MkSide Expression Expression
 
+  type Parameter = { icit : Icit, name : String, typ : Expression }
+
+  data Body = Direct Expression | Clauses (List Clause) | Unreadable String
+
+  type Helper =
+    { position : Position
+    , name : String
+    , parameters : List Parameter
+    , typ : Expression
+    , body : Body
+    }
+
   data Frame
     = Unfolding (List String)
     | Folding (List String)
@@ -91,16 +104,12 @@ renamed f frame = case frame of
   Folding names -> Folding (List.map f names)
   Opening space -> Opening space
 
-type Parameter = { icit : Icit, name : String, typ : Expression }
-
 type ConstructorSyntax =
   { name : String
   , arguments : List Parameter
   , dimensions : List String
   , boundary : List Side
   }
-
-data Body = Direct Expression | Clauses (List Clause) | Unreadable String
 
 data Statement
   = Define Bool String (List Parameter) Expression Body

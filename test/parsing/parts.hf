@@ -1,5 +1,5 @@
 -- Written by cute 0.1.0; to change it, change what it is written from.
--- sha256 90145c6d8130efe158cafb9841c2c5688d8aae5e81d0be055aa144848fd13f80
+-- sha256 f71a3a77152ff4ed6059cb2dd7fd6c4f33965f499a938220d2171a27f226b052
 
 module test.parsing.parts
 
@@ -945,14 +945,6 @@ many a =
   rec (\more ->
      Or_ Empty1 (Then_ a more))
 
-some : {k : Type} -> {l : Type} -> {v : Type} -> Shape k l v -> Shape k l v
-some a =
-  Then_ a (many a)
-
-loose : {v : Type} -> Shape Token Label v -> Shape Token Label v
-loose piece =
-  Or_ piece (anyOf (LocalWord :: (Colon :: (Equals :: []))))
-
 separatedBy : {k : Type} -> {l : Type} -> {v : Type} -> k -> Shape k l v -> Shape k l v
 separatedBy mark line =
   rec (\more ->
@@ -962,23 +954,50 @@ lines : {v : Type} -> Shape Token Label v -> Shape Token Label v
 lines line =
   separatedBy NextLine line
 
+loose : {v : Type} -> Shape Token Label v -> Shape Token Label v
+loose piece =
+  Or_ piece (anyOf (LocalWord :: (Colon :: (Equals :: []))))
+
 inner1 : {v : Type} -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v
-inner1 anything piece binding_ =
+inner1 anything piece helper =
   rec (\more ->
-     Or_ Empty1 (Or_ (Then_ (exactly WhereWord) (Or_ (inBlock (lines binding_)) (Or_ (Then_ (exactly NextLine) (lines binding_)) (lines binding_)))) (Then_ (Or_ (loose piece) (Or_ (anyOf (LeadsTo :: (NextLine :: (Command :: [])))) (inBlock anything))) more)))
+     Or_ Empty1 (Or_ (Then_ (exactly WhereWord) (Or_ (inBlock (lines helper)) (Then_ (exactly NextLine) (lines helper)))) (Then_ (Or_ (loose piece) (Or_ (anyOf (LeadsTo :: (NextLine :: (Command :: [])))) (inBlock anything))) more)))
 
 bodyWith : {v : Type} -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v
-bodyWith anything piece binding_ =
-  shared (Or_ (loose piece) (inBlock (inner1 anything piece binding_))) (\one ->
+bodyWith piece inner helper =
+  shared (Or_ (loose piece) (inBlock inner)) (\one ->
      Then_ one (rec (\more ->
-         Or_ Empty1 (Or_ (Then_ (exactly WhereWord) (Or_ (inBlock (lines binding_)) binding_)) (Then_ one more)))))
+         Or_ Empty1 (Or_ (Then_ (exactly WhereWord) (inBlock (lines helper))) (Then_ one more)))))
 
-bindingWith : {v : Type} -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v
-bindingWith anything piece partOfType =
+some : {k : Type} -> {l : Type} -> {v : Type} -> Shape k l v -> Shape k l v
+some a =
+  Then_ a (many a)
+
+ruleWith : {v : Type} -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v
+ruleWith piece inner clause =
+  Named_ Rule (Or_ (Then_ (exactly BoxWord) (Then_ (many piece) (inBlock inner))) (Then_ (some piece) (Or_ Empty1 (inBlock (lines clause)))))
+
+headWith : {v : Type} -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v
+headWith piece further inner rule =
   rec (\more ->
-     Named_ Binding_ (Then_ (some piece) (Then_ (Or_ Empty1 (Then_ (exactly Colon) (Named_ Annotation (some partOfType)))) (Then_ (exactly Equals) (Named_ Body (bodyWith anything piece more))))))
+     Or_ Empty1 (Or_ (Then_ (Or_ piece (exactly NextLine)) more) (Or_ (Then_ (exactly Colon) (Named_ Annotation further)) (Or_ (Then_ (exactly Gives) (Named_ Body inner)) (Then_ (exactly LeadsTo) rule)))))
 
-knownParts : {v : Type} -> ((Shape Token Label v) -> (Shape Token Label v) -> (Shape Token Label v) -> (Shape Token Label v) -> (Shape Token Label v) -> (Shape Token Label v) -> (Shape Token Label v) -> Shape Token Label v) -> Shape Token Label v
+definedWith : {v : Type} -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> ~((Shape Token Label v) -> (Shape Token Label v) -> (Shape Token Label v) -> Shape Token Label v) -> Shape Token Label v
+definedWith anything piece further helper use =
+  shared (inner1 anything piece helper) (\inner ->
+     shared (Named_ Body (bodyWith piece inner helper)) (\body ->
+        shared (rec (\clause ->
+            shared (ruleWith piece inner clause) (\rule ->
+               Named_ Clause (Then_ (some piece) (Or_ Empty1 (Or_ (Then_ (exactly Gives) body) (Or_ (Then_ (exactly LeadsTo) rule) (inBlock (headWith piece further inner rule))))))))) (\clause ->
+           shared (ruleWith piece inner clause) (\rule ->
+              shared (headWith piece further inner rule) (\head ->
+                 (force use) body rule head)))))
+
+definition_ : {v : Type} -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v
+definition_ piece type_ body rule head =
+  Then_ (some piece) (Or_ Empty1 (Or_ (Then_ (exactly Colon) type_) (Or_ (Then_ (exactly Gives) body) (Or_ (Then_ (exactly LeadsTo) rule) (inBlock head)))))
+
+knownParts : {v : Type} -> ((Shape Token Label v) -> (Shape Token Label v) -> (Shape Token Label v) -> (Shape Token Label v) -> (Shape Token Label v) -> (Shape Token Label v) -> Shape Token Label v) -> Shape Token Label v
 knownParts use =
   shared anything1 (\any ->
      shared (Or_ (exactly Word_) (around1 any)) (\piece ->
@@ -987,40 +1006,27 @@ knownParts use =
            shared (Or_ piece (inBlock further)) (\part ->
               shared (many (Or_ (anyOf notBrackets) (Or_ (around1 any) (inBlock any)))) (\inLine ->
                  shared (Named_ Annotation (Or_ (Then_ (exactly LocalWord) inLine) (Then_ part (goingOn inLine part)))) (\type_ ->
-                    shared (bindingWith any piece part) (\binding_ ->
-                       shared (Named_ Body (bodyWith any piece binding_)) (\body ->
-                          use any piece further part type_ body binding_))))))))
-
-rule1 : {v : Type} -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v
-rule1 anything piece clause =
-  Named_ Rule (Or_ (Then_ (exactly BoxWord) (Then_ (many piece) (inBlock anything))) (Then_ (some piece) (Or_ Empty1 (inBlock (lines clause)))))
-
-head1 : {v : Type} -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v
-head1 piece further inner rule =
-  rec (\more ->
-     Or_ Empty1 (Or_ (Then_ (Or_ piece (exactly NextLine)) more) (Or_ (Then_ (exactly Colon) (Named_ Annotation further)) (Or_ (Then_ (exactly Gives) (Named_ Body inner)) (Then_ (exactly LeadsTo) rule)))))
+                    shared (rec (\helper ->
+                        Named_ Binding_ (definedWith any piece further helper ~(definition_ piece type_)))) (\helper ->
+                       definedWith any piece further helper ~(use piece further type_))))))))
 
 signature1 : {v : Type} -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v
 signature1 piece further type_ =
   Then_ (exactly Word_) (Then_ (many piece) (Or_ (Then_ (exactly Colon) type_) (inBlock (rec (\more ->
          Or_ (Then_ (Or_ piece (exactly NextLine)) more) (Then_ (exactly Colon) (Named_ Annotation further)))))))
 
-statement : {v : Type} -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v
-statement statements piece type_ signature body rule head =
+statement : {v : Type} -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v
+statement statements piece type_ signature defined =
   rec (\more ->
-     Named_ Statement (Or_ (Then_ (exactly DataWord) (Then_ (exactly Word_) (Then_ (many piece) (Then_ (exactly Colon) (Then_ (exactly Word_) (Then_ piece (Or_ Empty1 (Then_ (exactly WhereWord) (Or_ (inBlock (lines (Named_ Constructor signature))) (Named_ Constructor signature)))))))))) (Or_ (Then_ (exactly NamespaceWord) (Then_ (exactly Word_) (Then_ (exactly WhereWord) (inBlock statements)))) (Or_ (Then_ (exactly OpaqueWord) signature) (Or_ (Then_ (exactly PostulateWord) signature) (Or_ (Then_ (exactly Command) type_) (Or_ (Then_ (exactly RefuseWord) (Or_ (inBlock statements) more)) (Then_ (some piece) (Or_ Empty1 (Or_ (Then_ (exactly Colon) type_) (Or_ (Then_ (exactly Gives) body) (Or_ (Then_ (exactly LeadsTo) rule) (inBlock head)))))))))))))
+     Named_ Statement (Or_ (Then_ (exactly DataWord) (Then_ (exactly Word_) (Then_ (many piece) (Then_ (exactly Colon) (Then_ (exactly Word_) (Then_ piece (Or_ Empty1 (Then_ (exactly WhereWord) (Or_ (inBlock (lines (Named_ Constructor signature))) (Named_ Constructor signature)))))))))) (Or_ (Then_ (exactly NamespaceWord) (Then_ (exactly Word_) (Then_ (exactly WhereWord) (inBlock statements)))) (Or_ (Then_ (exactly OpaqueWord) signature) (Or_ (Then_ (exactly PostulateWord) signature) (Or_ (Then_ (exactly Command) type_) (Or_ (Then_ (exactly RefuseWord) (Or_ (inBlock statements) more)) defined)))))))
 
 file : {v : Type} -> Shape Token Label v
 file =
-  knownParts (\any piece further part type_ body binding_ ->
-     shared (inner1 any piece binding_) (\inner ->
-        shared (rec (\clause ->
-            Named_ Clause (Then_ (some piece) (Or_ Empty1 (Or_ (Then_ (exactly Gives) body) (Or_ (Then_ (exactly LeadsTo) (rule1 any piece clause)) (inBlock (head1 piece further inner (rule1 any piece clause))))))))) (\clause ->
-           shared (rule1 any piece clause) (\rule ->
-              shared (head1 piece further inner rule) (\head ->
-                 shared (signature1 piece further type_) (\signature ->
-                    Or_ Empty1 (rec (\statements ->
-                        lines (statement statements piece type_ signature body rule head)))))))))
+  knownParts (\piece further type_ body rule head ->
+     shared (signature1 piece further type_) (\signature ->
+        shared (definition_ piece type_ body rule head) (\defined ->
+           Or_ Empty1 (rec (\statements ->
+               lines (statement statements piece type_ signature defined))))))
 
 statementsReady : {a : Type} -> (Seen Token, (Int -> (List (Piece Token a)) -> (List (Group Token)) -> (State Unit Token Label a) -> State Unit Token Label a) -> (List (Piece Token a)) -> (List (Group Token)) -> (State Unit Token Label a) -> State Unit Token Label a)
 statementsReady =

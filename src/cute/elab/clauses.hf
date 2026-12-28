@@ -529,21 +529,6 @@ remapRecursion old new f levels split whole r =
       Nothing -> ([], [])
     else ([(now l, shape, typeAt (now l) ty, VNeutral (NVar k) Rigid)], [])
 
-recursionsOf : Scope -> List Recursion
-recursionsOf s = case s.recursive of
-  Just r -> r.recursions
-  Nothing -> []
-
-withRecursions : Scope -> List Recursion -> List Course -> Scope
-withRecursions s rs cs = case s.recursive of
-  Just r -> { s | recursive = Just { r | recursions = rs, courses = cs } }
-  Nothing -> s
-
-coursesIn : Scope -> List Course
-coursesIn s = case s.recursive of
-  Just r -> r.courses
-  Nothing -> []
-
 remapCourse : Scope -> Scope -> (Int -> Term) -> Course -> Course
 remapCourse old new f c =
   { fixed = List.map (remapHeld old new f) c.fixed
@@ -551,14 +536,39 @@ remapCourse old new f c =
   , below = remapHeld old new f c.below
   }
 
+remapRecursing : Scope
+               -> Scope
+               -> (Int -> Term)
+               -> List (Int, Int)
+               -> Int
+               -> Held
+               -> Recursing
+               -> Recursing
+remapRecursing old new f levels split whole r =
+  { r
+  | recursions = List.map (remapRecursion old new f levels split whole) r.recursions
+  , courses = List.map (remapCourse old new f) r.courses
+  }
+
+innermost : (Recursing -> Recursing) -> List Recursing -> List Recursing
+innermost f rs = case rs of
+  r :: outer -> f r :: outer
+  [] -> []
+
 beginningCourse : List Held -> Held -> Scope -> Scope
 beginningCourse prefix below s = case List.reverse prefix of
   whole :: before ->
-    withRecursions
-      s
-      []
-      ({ fixed = List.reverse before, whole = whole, below = below }
-       :: coursesIn s)
+    { s
+    | recursive =
+        innermost
+          (\r ->
+             { r
+             | recursions = []
+             , courses =
+                 { fixed = List.reverse before, whole = whole, below = below } :: r.courses
+             })
+          s.recursive
+    }
   [] -> s
 
 inOrder : {a b : Type}
@@ -994,17 +1004,14 @@ mutual
           traverse
             (\r -> pairedRow whole (remapRow s new replacement r))
             p.rows
-        let older =
+        let recursive =
           List.map
-            (remapRecursion s new replacement levels (levelOfIndex s i) whole)
-            (recursionsOf s)
+            (remapRecursing s new replacement levels (levelOfIndex s i) whole)
+            s.recursive
         body <-
           step
             leaf
-            (withRecursions
-               new
-               older
-               (List.map (remapCourse s new replacement) (coursesIn s)))
+            { new | recursive = recursive }
             { p
             | targets = parts ++ List.map (remapHeld s new replacement) p.targets
             , rows = rows
@@ -1145,8 +1152,8 @@ mutual
       Whole _ -> -1
     let older =
       List.map
-        (remapRecursion s new replacement levels splitLevel wholeHeld)
-        (recursionsOf s)
+        (remapRecursing s new replacement levels splitLevel wholeHeld)
+        s.recursive
     let own : List Recursion = case position of
       Just n ->
         [ { prefix = List.map (remapHeld s new replacement) p.prefix
@@ -1166,10 +1173,9 @@ mutual
     body <-
       step
         leaf
-        (withRecursions
-           new
-           (own ++ older)
-           (List.map (remapCourse s new replacement) (coursesIn s)))
+        { new
+        | recursive = innermost (\r -> { r | recursions = own ++ r.recursions }) older
+        }
         { p
         | targets = targets
         , rows = remaining
@@ -1235,11 +1241,10 @@ appliedTerm (ToElement _ u) = u
 appliedTerm (ToDimension _ _ r) = r
 
 recursiveCall : Scope -> Term -> Elab Term
-recursiveCall s t = case s.recursive of
-  Nothing -> pure t
-  Just r -> case spineOf t [] of
-    (Const x _, args) -> if x == r.name then called r args r.recursions r.courses else pure t
-    _ -> pure t
+recursiveCall s t = case spineOf t [] of
+  (Const x _, args) ->
+    maybe (pure t) (\r -> called r args r.recursions r.courses) (recursing x s)
+  _ -> pure t
   where
   known : Context -> Value -> List (Held, Held) -> Elab (Maybe Term)
   known _ _ [] = pure Nothing

@@ -299,6 +299,44 @@ mutual
                (readings f (\_ -> True) middle))
         (splits items)
 
+keywords : List String
+keywords =
+  [ "import"
+  , "open"
+  , "namespace"
+  , "data"
+  , "opaque"
+  , "postulate"
+  , "#refuse"
+  , "#normal"
+  , "#write"
+  , "#extract"
+  , "accelerate"
+  ]
+
+fixityWords : List String
+fixityWords = ["order", "left", "right", "none"]
+
+isFixity : List Tree -> Bool
+isFixity line = case line of
+  t :: _ :: _ -> isAny fixityWords t && not (List.any (isAny [":", "=", "=>", "<="]) line)
+  _ -> False
+
+isClause : List Tree -> Bool
+isClause line = case line of
+  t :: _ ->
+    not (isAny keywords t)
+    && not (isFixity line)
+    && (case cutAt (isAny [":", "=", "=>", "<="]) line of
+        Just (_, u, _) -> not (isLeaf ":" u)
+        Nothing -> True)
+  [] -> False
+
+bodyOf : List Clause -> Body
+bodyOf cs = case cs of
+  [MkClause _ [] (Gives e)] -> Direct e
+  _ -> Clauses cs
+
 type Awaited = List (List String)
 
 awaiting : Awaited -> List Awaited -> List Awaited
@@ -768,6 +806,38 @@ mutual
       x <- atom f t
       spine f (Application Explicit e (At (placeIn 0 [t]) x)) rest
 
+  signature : Fixities
+            -> Int
+            -> List Tree
+            -> Result (String, List Parameter, List Tree)
+  signature f row ts = case colonOf ts of
+    Just (x :: binders, typ) -> do
+      name <- nameIn x
+      ps <- all (parameters f) binders
+      pure (name, List.concat ps, typ)
+    _ -> bad row "a signature f : A is wanted"
+
+  accompanied : Fixities -> Expression -> List (List Tree) -> Result Expression
+  accompanied f body lines = case lines of
+    [] -> pure body
+    line :: rest -> do
+      let row = rowIn 0 line
+      (x, ps, typ) <- signature f row line
+      a <- expression f row typ
+      let (mine, others) = List.span isClause rest
+      require (not (List.null mine)) "line \(row): \(x) has no body"
+      cs <- all (clause f (Defining x)) mine
+      inner <- accompanied f body others
+      pure
+          (Accompanied
+             { position = placeIn row line
+             , name = x
+             , parameters = ps
+             , typ = a
+             , body = bodyOf cs
+             }
+             inner)
+
   clause : Fixities -> Form -> List Tree -> Result Clause
   clause f form line = case cutAt (isAny [arrow, "<="]) line of
     Just (left, t, right) -> do
@@ -777,7 +847,9 @@ mutual
         let (rule, block) = List.span (\u -> not (placeOf u).first) right
         case rule of
           Leaf _ "box" :: header -> do
-            e <- boxed f row header block
+            let (walls, helpers) = helped block
+            box <- boxed f row header walls
+            e <- helpers box
             pure (MkClause place ps (Gives e))
           _ -> do
             r <- refinement f row rule
@@ -788,13 +860,9 @@ mutual
             cs <- all (clause within (inner form)) lines
             pure (MkClause place ps (Refines r cs))
       else do
-        e <- case (form, cutAt (isLeaf "where") right) of
-          (Matching, _) -> expression f row right
-          (_, Just (body, _, block)) -> do
-            b <- expression f row body
-            lines <- blockOf block
-            folded (\inner_ l -> bound f (rowIn row l) l inner_) b (List.reverse lines)
-          _ -> expression f row right
+        let (answer, helpers) = helped right
+        b <- expression f row answer
+        e <- helpers b
         pure (MkClause place ps (Gives e))
     Nothing -> do
       ps <- patterns line
@@ -807,6 +875,17 @@ mutual
     row = rowIn 0 line
     place : Position
     place = placeIn 0 line
+    helped : List Tree -> (List Tree, Expression -> Result Expression)
+    helped ts = case cutAt (isLeaf "where") ts of
+      Just (before, _, block) ->
+        (before
+        , \e -> do
+          require
+              (List.all (\t -> (placeOf t).first) (List.take 1 block))
+              "line \(rowIn row block): what where defines begins on the next line"
+          lines <- blockOf block
+          accompanied f e lines)
+      Nothing -> (ts, pure)
     inner : Form -> Form
     inner around = case around of
       Defining x -> Continuing x
@@ -1022,50 +1101,6 @@ constructors f family ps line = case colonOf line of
         "line \(row): the arguments of a constructor come before its points of 𝕀"
     pure (ps ++ qs, is ++ js)
 
-keywords : List String
-keywords =
-  [ "import"
-  , "open"
-  , "namespace"
-  , "data"
-  , "opaque"
-  , "postulate"
-  , "#refuse"
-  , "#normal"
-  , "#write"
-  , "#extract"
-  , "accelerate"
-  ]
-
-fixityWords : List String
-fixityWords = ["order", "left", "right", "none"]
-
-isFixity : List Tree -> Bool
-isFixity line = case line of
-  t :: _ :: _ -> isAny fixityWords t && not (List.any (isAny [":", "=", "=>", "<="]) line)
-  _ -> False
-
-isClause : List Tree -> Bool
-isClause line = case line of
-  t :: _ ->
-    not (isAny keywords t)
-    && not (isFixity line)
-    && (case cutAt (isAny [":", "=", "=>", "<="]) line of
-        Just (_, u, _) -> not (isLeaf ":" u)
-        Nothing -> True)
-  [] -> False
-
-signature : Fixities
-          -> Int
-          -> List Tree
-          -> Result (String, List Parameter, List Tree)
-signature f row ts = case colonOf ts of
-  Just (x :: binders, typ) -> do
-    name <- nameIn x
-    ps <- all (parameters f) binders
-    pure (name, List.concat ps, typ)
-  _ -> bad row "a signature f : A is wanted"
-
 namespaceIn : List Tree -> Maybe (Result (String, List (List Tree)))
 namespaceIn line = case line of
   Leaf p "namespace" :: rest -> Just $ case rest of
@@ -1251,10 +1286,6 @@ mutual
               pure (Inductively x ps sort (List.concat cs))
             _ -> bad row "where is wanted"
         _ -> bad row "data D : Type 0 where is wanted"
-    bodyOf : List Clause -> Body
-    bodyOf cs = case cs of
-      [MkClause _ [] (Gives e)] -> Direct e
-      _ -> Clauses cs
     definition : Bool -> List Tree -> Result (List Located)
     definition hidden ts = do
       (x, ps, typ) <- signature f row ts

@@ -21,6 +21,9 @@
   prove, a hole for each clause.
 - `λ i → ?hole` where a path is wanted leaves a hole, and is no longer
   called wrong.
+- What stands after `where` is a definition: it has a type, may take
+  arguments, is written by clauses, and may call itself. `where x = e` is
+  gone.
 - `append-empty`: a vector followed by nothing is itself.
 - `Cute.Algebra`: monoids, groups, abelian groups, rings and commutative
   rings, with their basic laws. Among them are ℕ, ℤ, lists as the free

@@ -44,6 +44,15 @@ mutual
     Glued ss a -> say "glue" [list side ss, told a]
     Unglued a -> say "unglue" [told a]
     Local x a b c -> say "let" [x, optional told a, told b, told c]
+    Accompanied d a ->
+      say
+        "where"
+        [ d.name
+        , list (\(p : Parameter) -> p.name ^ ":" ^ told p.typ) d.parameters
+        , told d.typ
+        , body d.body
+        , told a
+        ]
     Annotated a b -> say "ann" [told a, told b]
     Match a _ cs -> say "match" [told a, list clause cs]
     Framed _ a -> say "frame" [told a]
@@ -72,6 +81,12 @@ mutual
     Part n -> ".\(n)"
     Beside a -> say "bar" [pattern_ a]
 
+  body : Body -> String
+  body b = case b of
+    Direct e -> told e
+    Clauses cs -> list clause cs
+    Unreadable why -> "UNREADABLE " ^ why
+
 statement : Statement -> String
 statement s = case s of
   Define _ x ps t b ->
@@ -94,12 +109,6 @@ statement s = case s of
   Refuse t -> say "refuse" [statement t]
   Write e _ -> say "write" [told e]
   _ -> "other"
-  where
-  body : Body -> String
-  body b = case b of
-    Direct e -> told e
-    Clauses cs -> list clause cs
-    Unreadable why -> "UNREADABLE " ^ why
 
 type Mark = { at : Int, text : String }
 

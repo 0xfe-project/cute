@@ -164,6 +164,12 @@ mutual
           b <- expression body
           pure (Local x (Just t) u b)
         _ -> bad s "(let (x [: A] e) BODY)"
+      "where" -> case splitLast args of
+        Just (definitions, body) -> do
+          ds <- all accompanying definitions
+          e <- expression body
+          pure (List.foldr Accompanied e ds)
+        Nothing -> bad s "(where DEFINITIONS ... BODY)"
       "the" -> binary s (\a e -> Annotated e a) args
       "match" -> case args of
         e :: cs -> do
@@ -206,6 +212,36 @@ mutual
       e <- expression body
       pure (Framed (make xs) e)
     _ -> bad s "(unfold (NAMES) e)"
+
+  accompanying : Sexp -> Result Helper
+  accompanying s = case s of
+    Nested _ Round (Atom _ "def" :: args) -> definition s args
+    _ -> bad s "(def x (PARAMETERS) A BODY)"
+
+  definition : Sexp -> List Sexp -> Result Helper
+  definition s args = case args of
+    Atom _ x :: Nested _ Round ps :: a :: rest -> do
+      qs <- all parameters ps
+      t <- expression a
+      b <- bodyOf s rest
+      pure
+          { position = on (rowOf s)
+          , name = x
+          , parameters = List.concat qs
+          , typ = t
+          , body = b
+          }
+    _ -> bad s "(def x (PARAMETERS) A BODY)"
+
+  bodyOf : Sexp -> List Sexp -> Result Body
+  bodyOf s rest = case rest of
+    [e] -> do
+      u <- expression e
+      pure (Direct u)
+    Atom _ "by" :: cs -> do
+      ks <- all clause cs
+      pure (Clauses ks)
+    _ -> bad s "a body, or by CLAUSES ..., is wanted"
 
   unary : Sexp -> (Expression -> Expression) -> List Sexp -> Result Expression
   unary s f args = case args of
@@ -426,8 +462,8 @@ mutual
   statement : Sexp -> Result Statement
   statement s = case s of
     Nested _ Round (Atom _ h :: args) -> case h of
-      "def" -> definition False args
-      "opaque" -> definition True args
+      "def" -> defining False args
+      "opaque" -> defining True args
       "postulate" -> case args of
         [Atom _ x, a] -> do
           t <- expression a
@@ -475,23 +511,10 @@ mutual
       _ -> bad s "no statement \(h)"
     _ -> bad s "a statement is wanted"
     where
-    body : List Sexp -> Result Body
-    body rest = case rest of
-      [e] -> do
-        u <- expression e
-        pure (Direct u)
-      Atom _ "by" :: cs -> do
-        ks <- all clause cs
-        pure (Clauses ks)
-      _ -> bad s "a body, or by CLAUSES ..., is wanted"
-    definition : Bool -> List Sexp -> Result Statement
-    definition hidden args = case args of
-      Atom _ x :: Nested _ Round ps :: a :: rest -> do
-        qs <- all parameters ps
-        t <- expression a
-        b <- body rest
-        pure (Define hidden x (List.concatMap (\q -> q) qs) t b)
-      _ -> bad s "(def x (PARAMETERS) A BODY)"
+    defining : Bool -> List Sexp -> Result Statement
+    defining hidden args = do
+      d <- definition s args
+      pure (Define hidden d.name d.parameters d.typ d.body)
 
 read : String -> Result (List Located)
 read text = do

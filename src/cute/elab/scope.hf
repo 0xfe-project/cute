@@ -9,11 +9,12 @@ import cute.kernel.eval as Eval
 import cute.kernel.interval
 import cute.kernel.syntax
 import cute.kernel.value
+import cute.syntax.presyntax
 import std.ordmap as OrdMap
 import string as String
 
 top : Context -> Scope
-top ctx = { kernel = Kernel.topScope ctx, kinds = [], names = [], recursive = Nothing }
+top ctx = { kernel = Kernel.topScope ctx, kinds = [], names = [], recursive = [] }
 
 depth : Scope -> Int
 depth s = List.length s.kinds
@@ -150,6 +151,22 @@ settled s v = do
     now <- context s
     pure (Eval.whnf now v)
   else pure (Eval.whnf ctx v)
+
+entered : Scope -> List Parameter -> Value -> Elab (Scope, Value, List Held)
+entered s [] ty = pure (s, ty, [])
+entered s (p :: rest) ty = do
+  now <- settled s ty
+  case now of
+    VPi _ a b -> do
+      inner <- binding s p.name a
+      ctx <- context inner
+      let h = held inner (Var 0) (Element a)
+      (whole, end, others) <- entered inner rest (Eval.instantiate b ctx (fresh s.kernel.ctx))
+      pure (whole, end, h :: others)
+    _ -> fail "a parameter more than its type takes"
+
+recursing : String -> Scope -> Maybe Recursing
+recursing x s = List.find (\(r : Recursing) -> r.name == x) s.recursive
 
 display : Scope -> Value -> Elab String
 display s v = do

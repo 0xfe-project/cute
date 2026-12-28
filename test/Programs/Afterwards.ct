@@ -1,26 +1,92 @@
 open import Cute.Path
 open import Cute.Data.Nat
+open import Cute.Data.List
 
 open ℕ
 
 twice (n : ℕ) : ℕ
 twice => both + both
-  where both = n
+  where
+    both : ℕ
+    both => n
 
 steps : (n m : ℕ) → ℕ × ℕ
 steps zero m => (m , m)
-steps (suc n) m => (last , first)
+steps (suc n) m => (last , before.1)
   where
-    before : ℕ × ℕ = steps n m
-    (first , second) = before
-    last = suc second
+    before : ℕ × ℕ
+    before => steps n m
+    last : ℕ
+    last => suc before.2
 
 counted : steps 2 5 ≡ (6 , 6)
 counted => refl
+
+reversed {A : Type 0} (xs : List A) : List A
+reversed => onto xs nil
+  where
+    onto : List A → List A → List A
+    onto nil done => done
+    onto (x ∷ rest) done => onto rest (x ∷ done)
+
+turned : reversed {ℕ} (1 ∷ 2 ∷ 3 ∷ nil) ≡ 3 ∷ 2 ∷ 1 ∷ nil
+turned => refl
+
+-- one that goes two down at once
+halved (n : ℕ) : ℕ
+halved => half n
+  where
+    half : ℕ → ℕ
+    half zero => 0
+    half (suc zero) => 0
+    half (suc (suc n)) => suc (half n)
+
+halves : halved 9 ≡ 4
+halves => refl
+
+-- the outer function may be called inside too, on what is smaller
+sums : ℕ → ℕ → ℕ
+sums zero m => m
+sums (suc n) m => around m
+  where
+    around : ℕ → ℕ
+    around zero => sums n 1
+    around (suc k) => around k + sums n k
+
+-- a rule, its own parameters, and one inside another
+apart (n : ℕ) : n ≡ 0 → ℕ
+apart p => chosen {0} n
+  where
+    chosen {from : ℕ} (m : ℕ) : ℕ
+    chosen <= elim m
+      | zero => from
+      | suc k => next k
+          where
+            next : ℕ → ℕ
+            next j => j + m
+
+joined {A : Type 0} {a b c : A} (p : a ≡ b) (q : b ≡ c) : a ≡ c
+joined i <= box
+  i = 0 ↦ refl
+  i = 1 ↦ end
+  ─────────────
+  p i
+  where
+    end : b ≡ c
+    end => q
 
 #refuse
   too-soon : ℕ
   too-soon => first
     where
-      first = second
-      second = 1
+      first : ℕ
+      first => second
+      second : ℕ
+      second => 1
+
+#refuse
+  endless : ℕ → ℕ
+  endless n => again n
+    where
+      again : ℕ → ℕ
+      again n => again (suc n)

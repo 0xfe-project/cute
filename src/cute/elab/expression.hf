@@ -5,11 +5,13 @@ module cute.elab.expression
   , levelMeant
   , lettersType
   , sidesUnder
-  , definedBy
+  , telescope
+  , functionBy
   , dimensionOf
   )
 
 import cute.elab.clauses
+import cute.elab.course
 import cute.elab.linear
 import cute.elab.boxes
 import cute.elab.monad
@@ -444,6 +446,10 @@ mutual
       (inner, make) <- local s x annotation u
       t <- check inner b goal
       pure (make t)
+    Accompanied d b -> do
+      (inner, make) <- accompanied s d
+      t <- check inner b goal
+      pure (make t)
     Match u equation clauses -> do
       (t, a) <- inferred s u
       matching { checks = check, infers = inferred } s t a equation clauses goal
@@ -583,6 +589,68 @@ mutual
     c <- readIn s a
     v <- evaluate s t
     pure (defining s x v a, \b -> Let (explicit x) c t b)
+
+  telescope : Scope -> List Parameter -> Elab (Scope, List (Binder, Term))
+  telescope s [] = pure (s, [])
+  telescope s (p :: rest) = do
+    (t, _) <- typeOf s p.typ
+    v <- evaluate s t
+    inner <- binding s p.name v
+    (whole, others) <- telescope inner rest
+    pure (whole, ({ name = p.name, icit = p.icit }, t) :: others)
+
+  accompanied : Scope -> Helper -> Elab (Scope, Term -> Term)
+  accompanied s d = located d.position $ do
+    (inner, bs) <- telescope s d.parameters
+    (t, _) <- typeOf inner d.typ
+    let typ = List.foldr (\(b, c) e -> Pi b c e) t bs
+    ty <- evaluate s typ
+    let itself = held s (Const d.name []) (Element ty)
+    u <-
+      functionBy
+        pure
+        d.name
+        { s | names = (d.name, itself) :: s.names }
+        d.parameters
+        d.body
+        typ
+    v <- evaluate s u
+    pure (defining s d.name v ty, \b -> Let (explicit d.name) typ u b)
+
+  functionBy : (Term -> Elab Term)
+             -> String
+             -> Scope
+             -> List Parameter
+             -> Body
+             -> Term
+             -> Elab Term
+  functionBy settling x s ps body typ = do
+    ty <- evaluate s typ
+    let recursive : Scope =
+      { s | recursive = { name = x, typ = ty, recursions = [], courses = [] } :: s.recursive }
+    let filled : Term -> Elab Term = \wanted -> do
+      goal <- evaluate s wanted
+      (inner, end, prefix) <- entered recursive ps goal
+      u <- definedBy inner prefix body end
+      settling
+          (List.foldr
+             (\(p : Parameter) d -> Lam { name = p.name, icit = p.icit } d)
+             u
+             ps)
+    firstWorking
+        (filled typ)
+        (case body of
+         Clauses _ -> do
+           level <- universeOf s.kernel typ
+           coursesOf s (List.length ps) (fromMaybe (fixed 0) level) typ
+         _ -> pure [])
+        filled
+
+  definedBy : Scope -> List Held -> Body -> Value -> Elab Term
+  definedBy s prefix body ty = case body of
+    Direct e -> check s e ty
+    Clauses clauses -> compile { checks = check, infers = inferred } s prefix clauses ty
+    Unreadable why -> fail why
 
   typeOf : Scope -> Expression -> Elab (Term, Level)
   typeOf s e = do
@@ -780,6 +848,10 @@ mutual
       (inner, make) <- local s x annotation u
       (t, a) <- inferred inner b
       pure (make t, a)
+    Accompanied d b -> do
+      (inner, make) <- accompanied s d
+      (t, a) <- inferred inner b
+      pure (make t, a)
     Annotated u a -> do
       (c, _) <- typeOf s a
       v <- evaluate s c
@@ -837,11 +909,8 @@ mutual
                 pure (Just ty)
               Nothing -> pure Nothing
             constructed s settledGoal x
-          [y] -> case s.recursive of
-            Just r ->
-              if r.name == y
-              then pure (Const y (identity (List.length st.universes)), r.typ)
-              else global s x y
+          [y] -> case recursing y s of
+            Just r -> pure (Const y (identity (List.length st.universes)), r.typ)
             Nothing -> global s x y
           several -> ambiguous x several
 
@@ -1401,9 +1470,3 @@ mutual
                 p <- settledFrom s atoms facts x zero False
                 stated (called "Cute.Data.Division.cut-downward" [m, a, p]) (-most) 0)
                (stated (called "Cute.Data.Division.cut" [m, a]) (-most) most))
-
-definedBy : Scope -> List Held -> Body -> Value -> Elab Term
-definedBy s prefix body ty = case body of
-  Direct e -> check s e ty
-  Clauses clauses -> compile { checks = check, infers = inferred } s prefix clauses ty
-  Unreadable why -> fail why

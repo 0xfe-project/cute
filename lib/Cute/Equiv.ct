@@ -71,7 +71,9 @@ only-section {A : Type ℓ} {B : Type ℓ'} (f : A → B) (g : B → A) (s : (b 
   (q : f (g b) ≡ y)
   : Path (fiber f y) (g y , s y) (g b , q)
 only-section => (λ i → (g (r (~ i)) , by-way-of s r i)) ∙ (λ i → (g b , retrace (s b) q i))
-  where r = s b ⁻¹ ∙ q
+  where
+    r : b ≡ y
+    r => s b ⁻¹ ∙ q
 
 -- Functions that undo each other are equivalences. Each point $(x, p)$ of the
 -- fibre over $y$ equals $(g(y), s(y))$ in two steps, `only-section` and `move`:

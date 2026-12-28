@@ -6,3 +6,6 @@
 
 (def before ((n : ℕ)) ℕ by (<= () (elim n) (((bar zero)) zero) (((bar (suc m))) m)))
 (normal (before 3))
+
+(def counted ((n : ℕ)) ℕ (where (def up () (-> ℕ ℕ) by ((zero) zero) (((suc m)) (suc (suc (up m))))) (up n)))
+(normal (counted 3))

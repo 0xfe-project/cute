@@ -294,10 +294,10 @@ beforeWhere f = case f of
     let (own, later) = beforeWhere rest in
     (rawsIn inner own, later)
 
-boxedIn : Read_ -> List Raw
+boxedIn : Read_ -> Read_
 boxedIn f = case f of
-  End -> []
-  Leaf e rest -> if starting BlockOpens e then rawsIn rest [] else boxedIn rest
+  End -> End
+  Leaf e rest -> if starting BlockOpens e then rest else boxedIn rest
   Node _ _ rest -> boxedIn rest
 
 regionsIn : Read_ -> List Region -> List Region
@@ -313,7 +313,9 @@ regionsIn f after = case f of
       { due = False, words = own } :: regionsIn later others
     Rule -> case inner of
       Leaf e _ ->
-        if starting BoxWord e then { due = True, words = boxedIn inner } :: others
+        if starting BoxWord e
+        then let (own, later) = beforeWhere (boxedIn inner) in
+             { due = True, words = own } :: regionsIn later others
         else regionsIn inner others
       _ -> regionsIn inner others
     Statement -> if isUnread inner then others else regionsIn inner others

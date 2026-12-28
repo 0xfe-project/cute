@@ -178,15 +178,6 @@ bindingLevels m = do
   modify (\t -> { t | binding = False })
   pure (x, List.length s.universes)
 
-telescope : Scope -> List Parameter -> Elab (Scope, List (Binder, Term))
-telescope s [] = pure (s, [])
-telescope s (p :: rest) = do
-  (t, _) <- typeOf s p.typ
-  v <- evaluate s t
-  inner <- binding s p.name v
-  (whole, others) <- telescope inner rest
-  pure (whole, ({ name = p.name, icit = p.icit }, t) :: others)
-
 admitting : Declaration -> Elab Unit
 admitting d = do
   s <- look
@@ -211,42 +202,6 @@ declaredName x = do
       "\(x) would be hidden by \(nearest), which is open here"
   modify (\t -> offering name [global] (namedAs name [global] t))
   pure global
-
-entered : Scope -> List Parameter -> Value -> Elab (Scope, Value, List Held)
-entered s [] ty = pure (s, ty, [])
-entered s (p :: rest) ty = do
-  now <- settled s ty
-  case now of
-    VPi _ a b -> do
-      inner <- binding s p.name a
-      ctx <- context inner
-      let h = held inner (Var 0) (Element a)
-      (whole, end, others) <- entered inner rest (Eval.instantiate b ctx (fresh s.kernel.ctx))
-      pure (whole, end, h :: others)
-    _ -> fail "a parameter more than its type takes"
-
-firstWorking : Elab Term
-             -> Elab (List CourseOfValues)
-             -> (Term -> Elab Term)
-             -> Elab Term
-firstWorking structural fallback filled = do
-  tried <- attempt structural
-  case tried of
-    Right term -> pure term
-    Left problem ->
-      if problem.unfounded
-      then do
-        courses <- fallback
-        among problem courses
-      else failWith problem
-  where
-  among : Problem -> List CourseOfValues -> Elab Term
-  among problem [] = failWith problem
-  among problem (c :: rest) = do
-    tried <- attempt (filled c.stepType)
-    case tried of
-      Right step -> pure (c.finished step)
-      Left other -> among (if other.unfounded then problem else other) rest
 
 failing : Problem -> Elab Unit
 failing why = modify (\t -> { t | failures = why :: t.failures })
@@ -274,29 +229,7 @@ definition hidden x ps a body = do
       (t, _) <- typeOf inner a
       solved (List.foldr (\(b, c) d -> Pi b c d) t bs))
   forgetting
-  ty <- evaluate scope typ
-  let recursive : Scope =
-    { scope
-    | recursive = Just { name = x, typ = ty, recursions = [], courses = [] }
-    }
-  let filled : Term -> Elab Term = \wanted -> do
-    goal <- evaluate scope wanted
-    (within, end, prefix) <- entered recursive ps goal
-    u <- definedBy within prefix body end
-    term <-
-      solved
-        (List.foldr
-           (\(p : Parameter) d -> Lam { name = p.name, icit = p.icit } d)
-           u
-           ps)
-    forgetting
-    pure term
-  let fallback : Elab (List CourseOfValues) = case body of
-    Clauses _ -> do
-      level <- universeOf scope.kernel typ
-      coursesOf scope (List.length ps) (fromMaybe (fixed 0) level) typ
-    _ -> pure []
-  result <- attempt (firstWorking (filled typ) fallback filled)
+  result <- attempt (functionBy settling x scope ps body typ)
   case result of
     Right term -> admitting (Definition x count typ term)
     Left why -> do
@@ -304,6 +237,12 @@ definition hidden x ps a body = do
       admitting (Postulate x count typ)
       if isRead body then failing why else pure ()
   if hidden then modify (\t -> { t | hidden = x :: t.hidden }) else pure ()
+  where
+  settling : Term -> Elab Term
+  settling t = do
+    done <- solved t
+    forgetting
+    pure done
 
 dimensions : Scope -> List String -> Elab Scope
 dimensions s [] = pure s

@@ -1,4 +1,4 @@
-module cute.elab.course (CourseOfValues, belowName, coursesOf, earlierValue)
+module cute.elab.course (belowName, coursesOf, earlierValue, firstWorking)
 
 import cute.elab.monad
 import cute.elab.scope
@@ -93,7 +93,9 @@ belowType level s =
             s.result)
          below)
     product
-    (\_ -> Pi (explicit "x") s.whole s.whole)
+    (\count ->
+       let here_ = weaken (List.length s.before + 1 + count) s.whole in
+       Pi (explicit "x") here_ (weaken 1 here_))
 
 courseOf : Level -> Split -> CourseOfValues
 courseOf level s = { stepType = stepType, finished = finished }
@@ -141,6 +143,29 @@ courseOf level s = { stepType = stepType, finished = finished }
          (\(b, _) t -> Lam b t)
          (stepAt 0 (Var 0) everything)
          (s.before ++ [(s.binder, itself)]))
+
+firstWorking : Elab Term
+             -> Elab (List CourseOfValues)
+             -> (Term -> Elab Term)
+             -> Elab Term
+firstWorking structural fallback filled = do
+  tried <- attempt structural
+  case tried of
+    Right term -> pure term
+    Left problem ->
+      if problem.unfounded
+      then do
+        courses <- fallback
+        among problem courses
+      else failWith problem
+  where
+  among : Problem -> List CourseOfValues -> Elab Term
+  among problem [] = failWith problem
+  among problem (c :: rest) = do
+    tried <- attempt (filled c.stepType)
+    case tried of
+      Right step -> pure (c.finished step)
+      Left other -> among (if other.unfounded then problem else other) rest
 
 coursesOf : Scope -> Int -> Level -> Term -> Elab (List CourseOfValues)
 coursesOf scope skipped level typ = go scope 0 [] typ
