@@ -1,0 +1,63 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Data.If
+open import Cute.Data.Bool
+open import Cute.Data.List
+open import Cute.Data.Rune
+open import Cute.Data.String
+open import Cute.Data.Integer
+open import Parsing.Signs
+open import Parsing.Characters
+open import Parsing.Reading
+open import Parsing.Rule
+open import Parsing.Parser
+
+-- Sums with brackets: each level of strength is a rule over the one that binds more strongly
+
+data Sum : Type 0 where
+  number : (n : ℕ) → Sum
+  add subtract multiply power : (a b : Sum) → Sum
+  negate factorial : (a : Sum) → Sum
+
+digits-value : List Rune → ℕ → ℕ
+digits-value nil n => n
+digits-value (c ∷ cs) n => digits-value cs (n ℕ.* 10 ℕ.+ (Rune.code c ℕ.∸ 48))
+
+a-number : Rule Sum
+a-number => literal "a number" ((λ cs → number (digits-value cs 0)) <$> many1 digit)
+
+sum : Rule Sum
+sum =>
+  rec "a sum" λ s →
+    infixL [ add <$ key "+" , subtract <$ key "-" ]
+      (infixL [ multiply <$ key "*" ]
+        (prefix [ negate <$ key "-" ]
+          (infixR [ power <$ key "^" ]
+            (postfix [ factorial <$ key "!" ]
+              (a-number ∣ inside "(" ")" (the s))))))
+
+-- one operator on two levels: where it stands, nothing says which of the two is to go on
+#refuse
+  minus-on-two-levels : Rule Sum
+  minus-on-two-levels => infixL [ subtract <$ key "-" ] (infixL [ multiply <$ key "*" , subtract <$ key "-" ] a-number)
+
+space : Rule Token
+space => token "spaces" (many1 (char ' '))
+
+sums : Parser Sum
+sums => parser nearest space sum
+
+value-of {A : Type 0} {ts : List Token} : Done A ts → Maybe A
+value-of (done x ms es kept) => x
+
+read-as (t : String) : Maybe Sum
+read-as => value-of (read sums (λ ts → ts) t)
+
+from-left : read-as "1 - 2 - 3" ≡ just (subtract (subtract (number 1) (number 2)) (number 3))
+from-left => refl
+
+from-right : read-as "2 ^ 3 ^ 4" ≡ just (power (number 2) (power (number 3) (number 4)))
+from-right => refl
+
+by-strength : read-as "1 + -2 * (3 + 4)!" ≡ just (add (number 1) (multiply (negate (number 2)) (factorial (add (number 3) (number 4)))))
+by-strength => refl

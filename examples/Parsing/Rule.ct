@@ -189,6 +189,94 @@ many1-by =>
       side-in-turn ◌∷◌ seek (made-of a seek)
         (side-many seek (side-in-turn (λ x y → y) seek (made-of mark seek) (made-of a seek))))
 
+any-seen {A : Type 0} : List (Rule A) → Seen × List Clash
+any-seen nil => read-one nil , nil
+any-seen (a ∷ as) =>
+  let others : Seen × List Clash = any-seen as in
+  let all : Seen × List Clash = in-choice (seen-of a) others.1 in
+  all.1 , all.2 ++ others.2
+
+any-lexis {A : Type 0} : List (Rule A) → Lexis
+any-lexis nil => no-lexis
+any-lexis (a ∷ as) => of-both (lexis-of a) (any-lexis as)
+
+side-nowhere {A : Type 0} (seek : Seek) : Side A
+side-nowhere =>
+  side true no-signs no-signs false none (λ whole stop s → gives none s) nothing-scanned nothing-skimmed
+
+any-side {A : Type 0} (seek : Seek) : List (Rule A) → Side A
+any-side nil => side-nowhere seek
+any-side (a ∷ nil) => made-of a seek
+any-side (a ∷ b ∷ as) => side-one-or-other seek (made-of a seek) (any-side seek (b ∷ as))
+
+-- one of these
+any-of {A : Type 0} (as : List (Rule A)) : Part A (any-seen as).2
+any-of => part (any-seen as).1 (any-lexis as) (λ seek → any-side seek as)
+
+between-operands {A : Type 0} (ops : List (Rule (A → A → A))) (tm : Rule A) : Seen × List Clash
+between-operands =>
+  let rest : Seen × List Clash = one-or-more-by (any-seen ops).1 (seen-of tm) in
+  rest.1 , (any-seen ops).2 ++ rest.2
+
+from-the-left {A : Type 0} : A → List ((A → A → A) × A) → A
+from-the-left x nil => x
+from-the-left x ((f , y) ∷ rest) => from-the-left (f x y) rest
+
+from-the-right {A : Type 0} : A → List ((A → A → A) × A) → A
+from-the-right x nil => x
+from-the-right x ((f , y) ∷ rest) => f x (from-the-right y rest)
+
+operated {A : Type 0} (put : A → List ((A → A → A) × A) → A) (ops : List (Rule (A → A → A))) (tm : Rule A)
+  : Part A (between-operands ops tm).2
+operated =>
+  part (between-operands ops tm).1 (of-both (any-lexis ops) (lexis-of tm))
+    (λ seek →
+      side-in-turn put seek (made-of tm seek)
+        (side-many seek (side-in-turn (λ f y → f , y) seek (any-side seek ops) (made-of tm seek))))
+
+-- `tm` with these operators between, that are as strong as each other. `a - b - c` is `(a - b) - c`.
+-- What binds more strongly is in `tm`
+infixL {A : Type 0} (ops : List (Rule (A → A → A))) (tm : Rule A) : Part A (between-operands ops tm).2
+infixL => operated from-the-left ops tm
+
+-- the same, but `a ^ b ^ c` is `a ^ (b ^ c)`
+infixR {A : Type 0} (ops : List (Rule (A → A → A))) (tm : Rule A) : Part A (between-operands ops tm).2
+infixR => operated from-the-right ops tm
+
+many-before (op a : Seen) : Seen × List Clash
+many-before =>
+  let ops : Seen × List Clash = again-and-again op in
+  let whole : Seen × List Clash = in-sequence ops.1 a in
+  whole.1 , ops.2 ++ whole.2
+
+many-after (a op : Seen) : Seen × List Clash
+many-after =>
+  let ops : Seen × List Clash = again-and-again op in
+  let whole : Seen × List Clash = in-sequence a ops.1 in
+  whole.1 , ops.2 ++ whole.2
+
+nearest-first {A : Type 0} : List (A → A) → A → A
+nearest-first nil x => x
+nearest-first (f ∷ fs) x => f (nearest-first fs x)
+
+one-after-another {A : Type 0} (x : A) : List (A → A) → A
+one-after-another nil => x
+one-after-another (f ∷ fs) => one-after-another (f x) fs
+
+-- `tm` with any number of these before it
+prefix {A : Type 0} (ops : List (Rule (A → A))) (tm : Rule A)
+  : Part A ((any-seen ops).2 ++ (many-before (any-seen ops).1 (seen-of tm)).2)
+prefix =>
+  part (many-before (any-seen ops).1 (seen-of tm)).1 (of-both (any-lexis ops) (lexis-of tm))
+    (λ seek → side-in-turn nearest-first seek (side-many seek (any-side seek ops)) (made-of tm seek))
+
+-- `tm` with any number of these after it
+postfix {A : Type 0} (ops : List (Rule (A → A))) (tm : Rule A)
+  : Part A ((any-seen ops).2 ++ (many-after (seen-of tm) (any-seen ops).1).2)
+postfix =>
+  part (many-after (seen-of tm) (any-seen ops).1).1 (of-both (lexis-of tm) (any-lexis ops))
+    (λ seek → side-in-turn one-after-another seek (made-of tm seek) (side-many seek (any-side seek ops)))
+
 -- one character of these ranges
 one-rune (ts : List Sign) : Rule Rune
 one-rune =>
