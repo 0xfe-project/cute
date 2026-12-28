@@ -1,12 +1,12 @@
-module cute.elab.print (Style, print)
+module cute.elab.print (Style, print, unusedName, patternText)
 
 import cute.elab.universe
 import cute.kernel.syntax
 import cute.syntax.fixity
 import string as String
 
-naming : List String -> String -> String
-naming names x =
+unusedName : List String -> String -> String
+unusedName names x =
   if x == "_" || x == "" || String.contains " " x then chosen "x" 0
   else chosen x 0
   where
@@ -110,6 +110,9 @@ headed f x ws = case operatorIn f.fixities x of
     [] -> closed x
     _ -> applying (spaced (x :: List.map argument ws))
 
+patternText : Style -> String -> List String -> String
+patternText f c xs = (headed f c (List.map closed xs)).text
+
 mutual
   write : Style -> List String -> Term -> Written
   write f names t = case t of
@@ -120,7 +123,7 @@ mutual
     Univ l -> applying ("Type " ^ levelText f.universes l)
     Pi x a b ->
       if mentionsBelow 1 b || x.icit == Implicit
-      then let y = naming names x.name in
+      then let y = unusedName names x.name in
            builtinly
              f
              "◌→◌"
@@ -133,7 +136,7 @@ mutual
     App i g a -> application (App i g a) []
     Sigma x a b ->
       if mentionsBelow 1 b
-      then let y = naming names x.name in
+      then let y = unusedName names x.name in
            builtinly
              f
              "◌×◌"
@@ -159,7 +162,7 @@ mutual
       applying
         (spaced ["transp", line x a, argument (here r), argument (here u)])
     HComp x a bs u ->
-      let y = naming names x in
+      let y = unusedName names x in
       trailing
         (spaced
            (["box", "{" ^ (here a).text ^ "}", y, "of"]
@@ -182,7 +185,7 @@ mutual
            , String.join " ; " (List.map branch bs)
            ])
     Let x a u b ->
-      let y = naming names x.name in
+      let y = unusedName names x.name in
       trailing
         "let \(y) : \((here a).text) = \((here u).text) in \((write f (y :: names) b).text)"
     where
@@ -193,7 +196,7 @@ mutual
     binder Explicit y a = "(\(y) : \(a))"
     line : String -> Term -> String
     line x a =
-      let y = naming names x in
+      let y = unusedName names x in
       "(λ \(y) → \((write f (y :: names) a).text))"
     components : Term -> String
     components (Tuple a b) = "\(enclosed (here a)) , \(components b)"
@@ -221,9 +224,9 @@ mutual
         _ -> applying (spaced (argument (here g) :: List.map argument args))
     branch : (String, List String, Term) -> String
     branch (c, xs, b) =
-      let inner = List.foldl (\acc x -> naming acc x :: acc) names xs in
+      let inner = List.foldl (\acc x -> unusedName acc x :: acc) names xs in
       let bound = List.reverse (List.take (List.length xs) inner) in
-      "\((headed f c (List.map closed bound)).text) → \(enclosed (write f inner b))"
+      "\(patternText f c bound) → \(enclosed (write f inner b))"
 
   face : Style -> List String -> Term -> Written
   face f names r = case r of
@@ -239,14 +242,14 @@ mutual
   lambda : Style -> List String -> List String -> Term -> Written
   lambda f names bound t = case t of
     Lam x b ->
-      let y = naming names x.name in
+      let y = unusedName names x.name in
       lambda
         f
         (y :: names)
         ((if x.icit == Implicit then "{\(y)}" else y) :: bound)
         b
     PLam x b ->
-      let y = naming names x in
+      let y = unusedName names x in
       lambda f (y :: names) (y :: bound) b
     _ -> trailing "λ \(spaced (List.reverse bound)) → \((write f names t).text)"
 

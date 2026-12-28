@@ -116,6 +116,19 @@ inverted ctx (v :: vs) = case slotOf ctx v of
       _ -> False)
   repeated _ = \_ -> False
 
+isIgnored : Slot -> Bool
+isIgnored slot = case slot of
+  Ignored -> True
+  _ -> False
+
+slotsOf : Context -> Int -> List Value -> Elab (Maybe (List Slot))
+slotsOf ctx m args = do
+  s <- look
+  let isHole = List.elem m s.asked
+  pure (case inverted ctx args of
+    Just slots | isHole && List.any isIgnored slots -> Nothing
+    found -> found)
+
 positionOf : List Slot -> Int -> Maybe Int
 positionOf slots l = go (List.reverse slots) 0
   where
@@ -307,11 +320,13 @@ mutual
     _ -> False
 
   solveStrict : Context -> Int -> List Value -> Value -> Elab Unit
-  solveStrict ctx m args w = case inverted ctx args of
-    Nothing -> fail "not a pattern"
-    Just slots -> case quote (renaming ctx m slots) ctx w of
-      Right t -> assign ctx m (List.length slots) t
-      Left why -> fail why
+  solveStrict ctx m args w = do
+    found <- slotsOf ctx m args
+    case found of
+      Nothing -> fail "not a pattern"
+      Just slots -> case quote (renaming ctx m slots) ctx w of
+        Right t -> assign ctx m (List.length slots) t
+        Left why -> fail why
 
   renaming : Context -> Int -> List Slot -> Renaming
   renaming ctx m slots =
@@ -322,30 +337,32 @@ mutual
     }
 
   solve : Context -> Int -> List Value -> Value -> Elab Unit
-  solve ctx m args w = case inverted ctx args of
-    Nothing ->
-      postpone
-        ctx
-        (VNeutral (List.foldl (\n v -> NApp n Explicit v) (NMeta m) args) Rigid)
-        w
-    Just slots -> case quote (renaming ctx m slots) ctx w of
-      Right t -> assign ctx m (List.length slots) t
-      Left why ->
-        if why == occursIn
-        then postpone
-            ctx
-            (VNeutral
-               (List.foldl (\n v -> NApp n Explicit v) (NMeta m) args)
-               Rigid)
-            w
-        else do
-          progress <- prunedIn ctx slots w
-          if progress
-          then solveAgain ctx m args w
+  solve ctx m args w = do
+    found <- slotsOf ctx m args
+    case found of
+      Nothing ->
+        postpone
+          ctx
+          (VNeutral (List.foldl (\n v -> NApp n Explicit v) (NMeta m) args) Rigid)
+          w
+      Just slots -> case quote (renaming ctx m slots) ctx w of
+        Right t -> assign ctx m (List.length slots) t
+        Left why ->
+          if why == occursIn
+          then postpone
+              ctx
+              (VNeutral
+                 (List.foldl (\n v -> NApp n Explicit v) (NMeta m) args)
+                 Rigid)
+              w
           else do
-            s <- look
-            fail
-                "\(printValue s ctx w) depends on variables its place cannot"
+            progress <- prunedIn ctx slots w
+            if progress
+            then solveAgain ctx m args w
+            else do
+              s <- look
+              fail
+                  "\(printValue s ctx w) depends on variables its place cannot"
 
   solveAgain : Context -> Int -> List Value -> Value -> Elab Unit
   solveAgain old m args w = do

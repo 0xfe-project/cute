@@ -42,6 +42,7 @@ holes, one s-expression for each:
 (type 1 "double-is-sum n")
 (try 1 "refl")
 (try 1 "ap suc ?inner")
+(refine 1 "elim n")
 ```
 
 - `type` answers `(type "double n ≡ n + n")`: the type of a term where
@@ -50,6 +51,8 @@ holes, one s-expression for each:
   differ.
 - `try` with `ap suc ?inner` answers `(fits (hole 2 "inner" …))`: it
   fits, and leaves one hole, which can be tried in turn.
+- `refine` says what `<= elim n` would leave to prove: a hole for `zero`
+  and one for `suc n1`.
 
-`try` does not change the file. An editor can send its text without
-saving it: see [Talking to cute](../reference/server.md).
+`try` and `refine` do not change the file. An editor can send its text
+without saving it: see [Talking to cute](../reference/server.md).

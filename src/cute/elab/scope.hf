@@ -212,6 +212,7 @@ type Seen = { given : List (String, String), goal : String }
 
 seenFrom : Hole -> Elab Seen
 seenFrom (MkHole h) = do
+  relabelled h.scope
   goal <- display h.scope h.goal
   given <- traverse (entryShown h.scope) (List.reverse h.scope.names)
   pure { given = given, goal = goal }

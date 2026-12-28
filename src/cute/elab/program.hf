@@ -11,6 +11,7 @@ module cute.elab.program
   , normalShown
   , globalShown
   , filling
+  , refining
   )
 
 import cute.stamp
@@ -74,6 +75,7 @@ start =
   , frameworks = []
   , drawings = []
   , holes = []
+  , asked = []
   , failures = []
   , owners = (OrdMap.empty : OrdMap.OrdMap String (List String))
   , labels = (OrdMap.empty : OrdMap.OrdMap Int String)
@@ -163,6 +165,7 @@ forgetting =
        , levels = (OrdMap.empty : OrdMap.OrdMap Int Level)
        , reached = []
        , holes = []
+       , asked = []
        , occurrences = []
        , frameworks = []
        })
@@ -687,12 +690,74 @@ globalShown s x = case OrdMap.lookup x s.globals of
   Just (Assumed _ a) -> Just (print (styleOf s) [] a)
   _ -> Nothing
 
+refining : Hole -> Refinement -> Elab Expression
+refining (MkHole h) rule = case rule of
+  Showing frame -> pure (Framed frame (goal h.name))
+  Introducing -> do
+    ty <- settled h.scope h.goal
+    case ty of
+      VPi x _ _ -> introducing x.name
+      VPathP x _ _ _ -> introducing x
+      _ -> unfitting "intro" ty
+  Splitting -> do
+    ty <- settled h.scope h.goal
+    case ty of
+      VSigma _ _ _ -> pure (PairOf (goal ".1") (goal ".2"))
+      _ -> unfitting "split" ty
+  Eliminating e equation -> do
+    (_, a) <- inferred h.scope e
+    ty <- settled h.scope a
+    s <- look
+    case ty of
+      VSigma x _ _ ->
+        let y = unusedName taken x.name in
+        let z = unusedName (y :: taken) "_" in
+        pure (Match e equation [clause s "◌,◌" [y, z] (Paired (Variable y) (Variable z))])
+      VData family _ _ -> case OrdMap.lookup family s.globals of
+        Just (Family d) ->
+          pure
+            (Match
+               e
+               equation
+               (List.map
+                  (\(c : Constructor) ->
+                     let xs =
+                       freshly
+                         (List.map (\(a : Argument) -> a.binder.name) c.arguments ++ c.dimensions)
+                     in
+                     clause s c.name xs (Constructed c.name (List.map Variable xs)))
+                  d.constructors))
+        _ -> unfitting "elim" ty
+      _ -> unfitting "elim" ty
+  where
+  goal : String -> Expression
+  goal name = At h.place (Goal name)
+  taken : List String
+  taken = List.map fst h.scope.names
+  freshly : List String -> List String
+  freshly xs =
+    List.reverse
+      (List.take
+         (List.length xs)
+         (List.foldl (\used x -> unusedName used x :: used) taken xs))
+  introducing : String -> Elab Expression
+  introducing x =
+    let y = unusedName taken x in
+    pure (Abstraction Explicit y Nothing (goal y))
+  clause : State -> String -> List String -> Pattern -> Clause
+  clause s c xs p = MkClause h.place [p] (Gives (goal (patternText (styleOf s) c xs)))
+  unfitting : String -> Value -> Elab Expression
+  unfitting name ty = do
+    shown <- display h.scope ty
+    fail "\(name) does not apply to\n  \(shown)"
+
 filling : Scope -> Value -> Term -> Expression -> Elab (List Hole)
 filling scope goal place e = do
   t <- check scope e goal
   ctx <- context scope
   hole <- evaluate scope place
   v <- evaluate scope t
+  modify (\s -> { s | asked = List.dropIf (\m -> List.elem m (metasIn place)) s.asked })
   unify ctx hole v
   settle
   s <- look

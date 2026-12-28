@@ -78,8 +78,8 @@ holeAs (n, path, hole) =
 numbered : Int -> List (String, Elab.Hole) -> List (Int, String, Elab.Hole)
 numbered from found = List.map (\(i, (p, h)) -> (from + i, p, h)) (List.indexed found)
 
-readIn_ : Elab.Hole -> String -> Either String Expression
-readIn_ hole e = Surface.expressionIn (List.foldr opened state.fixities state.frames) e
+fixitiesAt : Elab.Hole -> Fixities
+fixitiesAt hole = List.foldr opened state.fixities state.frames
   where
   state : Elab.State
   state = around hole
@@ -88,8 +88,16 @@ readIn_ hole e = Surface.expressionIn (List.foldr opened state.fixities state.fr
     Opening space -> opening space f
     _ -> f
 
-tried : Session -> String -> Elab.Hole -> String -> (Session, Sexp)
-tried session path hole e = case readIn_ hole e of
+readIn_ : Elab.Hole -> String -> Either String Expression
+readIn_ hole = Surface.expressionIn (fixitiesAt hole)
+
+ruled : Elab.Hole -> String -> Either String Expression
+ruled hole rule = case Surface.ruleIn (fixitiesAt hole) rule of
+  Left why -> Left why
+  Right r -> asked (around hole) (Program.refining hole r)
+
+filled : Session -> String -> Elab.Hole -> Either String Expression -> (Session, Sexp)
+filled session path hole given = case given of
   Left why -> (session, form "wrong" [text why])
   Right u ->
     let h = Elab.partsOf hole in
@@ -150,7 +158,9 @@ answer session request = case parse request of
         }
         path
     ("holes", []) -> Says session (form "holes" (List.map holeAs session.holes))
-    ("try", [Atom _ n, Text _ e]) -> inside n (\path hole -> tried session path hole e)
+    ("try", [Atom _ n, Text _ e]) -> inside n (\path hole -> filled session path hole (readIn_ hole e))
+    ("refine", [Atom _ n, Text _ rule]) ->
+      inside n (\path hole -> filled session path hole (ruled hole rule))
     ("type", [Atom _ n, Text _ e]) -> inside n (\_ hole -> (session, typed hole e))
     ("normal", [Atom _ n, Text _ e]) -> inside n (\_ hole -> (session, normal hole e))
     ("names", [Text _ path, Text _ part]) -> Says session (names session path part)
@@ -161,7 +171,7 @@ answer session request = case parse request of
   usage : String
   usage =
     "a request is (check \"FILE\"), (check \"FILE\" \"TEXT\"), (holes), (try HOLE \"TERM\"), "
-    ^ "(type HOLE \"TERM\"), (normal HOLE \"TERM\"), (names \"FILE\" \"PART\") or (quit)"
+    ^ "(refine HOLE \"RULE\"), (type HOLE \"TERM\"), (normal HOLE \"TERM\"), (names \"FILE\" \"PART\") or (quit)"
   inside : String -> (String -> Elab.Hole -> (Session, Sexp)) -> Answer
   inside n use = case List.find
       (\(k, _, _) -> "\(k)" == n)

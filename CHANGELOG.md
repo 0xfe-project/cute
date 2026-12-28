@@ -17,6 +17,10 @@
   where it starts.
 - Adding and subtracting in ℤ no longer counts down, in cute and in the heff
   written from it. `m ∸ 0` is `m` by computing.
+- `cute serve` answers `(refine HOLE "elim n")`: what a rule leaves to
+  prove, a hole for each clause.
+- `λ i → ?hole` where a path is wanted leaves a hole, and is no longer
+  called wrong.
 - `append-empty`: a vector followed by nothing is itself.
 - `Cute.Algebra`: monoids, groups, abelian groups, rings and commutative
   rings, with their basic laws. Among them are ℕ, ℤ, lists as the free
