@@ -3,6 +3,7 @@ module cute.elab.print (Style, print, unusedName, patternText, numbered, numbere
 import cute.elab.universe
 import cute.kernel.syntax
 import cute.syntax.fixity
+import cute.syntax.presyntax
 import string as String
 
 unusedName : List String -> String -> String
@@ -40,7 +41,22 @@ data Shape = Closed | Applied | Headed Operator | Trailing
 
 type Written = { shape : Shape, text : String }
 
-type Style = { fixities : Fixities, called : String -> String, universes : List String }
+type Style =
+  { fixities : Fixities
+  , called : String -> String
+  , universes : List String
+  , holdsLists : String -> Bool
+  }
+
+elementsOf : Style -> Term -> Maybe (List Term)
+elementsOf f t = case t of
+  Con d _ c _ args []
+    | f.holdsLists d ->
+      if c == nilNamed && List.null args then Just []
+      else case args of
+        [x, rest] | c == consNamed -> maybeMap (\xs -> x :: xs) (elementsOf f rest)
+        _ -> Nothing
+  _ -> Nothing
 
 closed, applying, trailing : String -> Written
 closed s = { shape = Closed, text = s }
@@ -151,7 +167,10 @@ mutual
       if mentionsBelow 1 a
       then applying
           (spaced ["PathP", line x a, argument (here u), argument (here v)])
-      else builtinly f "◌≡◌" [here u, here v]
+      else case (elementsOf f u, elementsOf f v) of
+        (Just [], Just _) -> builtinly f "◌≡◌" [here u, spelled v]
+        (Just _, Just _) -> builtinly f "◌≡◌" [spelled u, here v]
+        _ -> builtinly f "◌≡◌" [here u, here v]
     PApp p _ _ r -> application p [here r]
     DimZero -> closed "0"
     DimOne -> closed "1"
@@ -176,7 +195,10 @@ mutual
     Data x _ ps -> headed f (f.called x) (List.map here ps)
     Con _ _ c _ args dims -> case firstOf (integer t) (numeral t 0) of
       Just n -> closed (show n)
-      Nothing -> headed f c (List.map here (args ++ dims))
+      Nothing -> case elementsOf f t of
+        Just [] -> closed "[ ]"
+        Just xs -> closed "[ \(String.join " , " (List.map (\x -> enclosed (here x)) xs)) ]"
+        Nothing -> headed f c (List.map here (args ++ dims))
     Elim _ _ _ _ _ bs u ->
       trailing
         (spaced
@@ -188,6 +210,8 @@ mutual
     where
     here : Term -> Written
     here = write f names
+    spelled : Term -> Written
+    spelled = write { f | holdsLists = \_ -> False } names
     binder : Icit -> String -> String -> String
     binder Implicit y a = "{\(y) : \(a)}"
     binder Explicit y a = "(\(y) : \(a))"

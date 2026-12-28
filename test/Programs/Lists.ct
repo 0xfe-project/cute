@@ -30,6 +30,21 @@ pairs => [ (1 , true) , (2 , false) ]
 steps : List (ℕ → ℕ)
 steps => [ (◌+ 1) , (λ n → n + n) , λ n → 0 ]
 
+-- they are shown as they may be written: of two that are equal, one says its constructors
+#normal rows
+
+#normal steps
+
+#normal λ (n : ℕ) (ns : List ℕ) → n ∷ ns
+
+#refuse
+  read-back {A : Type 0} (x y : A) : x ∷ nil ≡ [ y ]
+  read-back => star
+
+#refuse
+  read-back-empty {A : Type 0} (x : A) : [ ] ≡ x ∷ nil
+  read-back-empty => star
+
 -- any type with nil and ◌∷◌ has them
 data Stack : Type 0 where
   nil : Stack
@@ -57,3 +72,12 @@ under-top other => false
 #refuse
   unknown : ℕ
   unknown => let xs = [ 1 , 2 ] in 0
+
+data Sprout : Type 0 where
+  nil : Sprout
+  grown : (from : Sprout) → Sprout
+
+sprout : Sprout
+sprout => nil
+
+#normal sprout

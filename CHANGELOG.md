@@ -30,7 +30,7 @@
 - `<= lemma a` shows the goal by a lemma. What it still asks for is shown
   below, by clauses named after its parameters, `.name x => …`.
 - `[ a , b , c ]` and `[ ]` write lists, and other types with `nil` and
-  `◌∷◌`, in expressions and patterns.
+  `◌∷◌`, in expressions and patterns. Messages and results show them so.
 - What stands after `where` is a definition: it has a type, may take
   arguments, is written by clauses, and may call itself. `where x = e` is
   gone.

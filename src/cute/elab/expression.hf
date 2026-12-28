@@ -505,7 +505,7 @@ mutual
       VData d _ _ -> do
         ctx <- context s
         let family = Eval.familyNamed ctx d
-        if List.all (\c -> maybe False (\_ -> True) (constructorOf c family)) [nilNamed, consNamed]
+        if holdsLists family
         then listed s es ty
         else failAbout d (\y -> "no list in \(y), which has no \(nilNamed) and \(consNamed)")
       _ -> wrong s "a list" ty

@@ -290,6 +290,9 @@ styleOf s =
   { fixities = List.foldr opening s.fixities (spacesOf s.frames)
   , called = calledIn s
   , universes = s.universes
+  , holdsLists = \d -> case OrdMap.lookup d s.globals of
+      Just (Family i) -> holdsLists i
+      _ -> False
   }
 
 failAbout : {a : Type} -> String -> (String -> String) -> Elab a

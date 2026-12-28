@@ -109,6 +109,9 @@ arity p = case p of
 constructorOf : String -> Inductive -> Maybe Constructor
 constructorOf c d = List.find (\(k : Constructor) -> k.name == c) d.constructors
 
+hasConstructor : Inductive -> String -> Bool
+hasConstructor d c = maybe False (\_ -> True) (constructorOf c d)
+
 type Occurrences =
   { variable : Int -> Int -> Bool
   , name : String -> List Level -> Bool
