@@ -28,6 +28,30 @@ unfolds ctx (VNeutral _ (Unfolds h _)) = ctx.visible h
 unfolds ctx (VNeutral _ (Calculates h _ _ _)) = ctx.visible h
 unfolds _ _ = False
 
+unfoldingsOf : Context -> Value -> List Neutral
+unfoldingsOf ctx v = case folded ctx v of
+  VNeutral n (Unfolds h w) -> n :: (if ctx.visible h then unfoldingsOf ctx (force w) else [])
+  VNeutral n _ -> [n]
+  _ -> []
+
+sameDefinition : Neutral -> Neutral -> Bool
+sameDefinition n m = case (n, m) of
+  (NConst x _, NConst y _) -> x == y
+  (NApp f _ _, NApp g _ _) -> sameDefinition f g
+  (NFst p, NFst q) -> sameDefinition p q
+  (NSnd p, NSnd q) -> sameDefinition p q
+  (NPApp p _ _ _, NPApp q _ _ _) -> sameDefinition p q
+  _ -> False
+
+sharedUse : Context -> Value -> Value -> Maybe (Neutral, Neutral)
+sharedUse ctx v w =
+  if ctx.attempts == 0 then Nothing
+  else let others = unfoldingsOf ctx w in
+       List.head
+         (List.concatMap
+            (\n -> List.map (\m -> (n, m)) (List.keepIf (sameDefinition n) others))
+            (unfoldingsOf ctx v))
+
 branchArguments : Context -> Eliminator -> String -> (Context, List Value)
 branchArguments ctx e x =
   let c = constructorNamed ctx e.family x in
@@ -90,11 +114,17 @@ mutual
     VNeutral n _ -> case w of
       VNeutral m _ ->
         if unfolds ctx v || unfolds ctx w
-        then convertNeutral { ctx | visible = \_ -> False } n m
-          || convertRigid ctx (whnf ctx v) (whnf ctx w)
+        then convertNeutral { ctx | visible = \_ -> False } n m || convertUnfolded ctx v w
         else convertNeutral ctx n m
       _ -> convertRigid ctx (whnf ctx v) w
     _ -> convertRigid ctx v (whnf ctx w)
+
+  convertUnfolded : Context -> Value -> Value -> Bool
+  convertUnfolded ctx v w = case sharedUse ctx v w of
+    Just (n, m) ->
+      let after : Context = { ctx | attempts = ctx.attempts - 1 } in
+      convertNeutral after n m || convertRigid after (whnf ctx v) (whnf ctx w)
+    Nothing -> convertRigid ctx (whnf ctx v) (whnf ctx w)
 
   convertAll : Context -> List Value -> List Value -> Bool
   convertAll _ [] [] = True

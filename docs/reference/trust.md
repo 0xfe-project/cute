@@ -25,6 +25,13 @@ condition that was not checked in full. A new shortcut in the kernel
 needs its condition written down, and a case where the condition fails
 in `test/Programs/Refusals.ct` or `test/soundness.hf`.
 
+Two terms that begin with the same definition are equal when what it is
+applied to is equal, so the kernel compares that before it unfolds the
+definition. The other way does not hold: when it fails, both are
+unfolded and compared in full. It is tried twice at most on the way into
+a term, so that unequal terms are not compared again and again. The
+cases are in `test/Programs/Comparing.ct`.
+
 ## Postulates
 
 `cute check` ends by saying which postulates the definitions of each file

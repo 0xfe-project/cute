@@ -56,6 +56,8 @@
   first isomorphism theorem. Free groups, Cayley's theorem, the integers
   modulo a number, and the fundamental group of the circle as ℤ.
 - `Cute.HITs.Quotient`: the quotient of a type by a relation, as a set.
+- Two uses of one definition are compared by their arguments before they
+  are unfolded, so large proofs are checked much faster.
 - `cute check --times` says which definitions took long.
 - `#normal` and `#write` stop at a definition that did not go through, and
   say which, instead of printing all that waits for it.

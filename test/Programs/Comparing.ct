@@ -1,0 +1,47 @@
+open import Cute.Path
+open import Cute.Data.Nat
+
+open ℕ
+
+postulate A : Type 0
+postulate x : A
+postulate y : A
+postulate given : A → A
+
+step : A → A
+step a => given a
+
+same : A → A
+same a => a
+
+first-of : (a b : A) → A
+first-of a b => given a
+
+-- equal once the arguments are unfolded
+arguments : step (same x) ≡ step x
+arguments => refl
+
+-- equal though the arguments are not
+ignored : first-of x y ≡ first-of x x
+ignored => refl
+
+-- step stands below another name on one side
+other-step : A → A
+other-step a => step (same a)
+
+below : other-step (same x) ≡ step x
+below => refl
+
+#refuse
+  different : step x ≡ step y
+  different => refl
+
+#refuse
+  different-below : other-step x ≡ step y
+  different-below => refl
+
+#refuse
+  far-below
+    : step (step (step (step (step (step (step (step (step (step (step (step (step (step (step (step (step (step (step (step (step (step (step (step (step (step (step (step (step (step (x))))))))))))))))))))))))))))))
+      ≡ step (step (step (step (step (step (step (step (step (step (step (step (step (step (step (step (step (step (step (step (step (step (step (step (step (step (step (step (step (step (y))))))))))))))))))))))))))))))
+  far-below => refl
