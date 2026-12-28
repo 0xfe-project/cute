@@ -1,0 +1,39 @@
+open import Cute.Data.Nat
+open import Cute.Data.List
+open import Cute.Path
+
+there : ℕ ≡ ℕ
+there = refl
+
+moved (n : ℕ) : ℕ
+moved = transp (λ i → there i) 0 n
+
+same : zero ≡ zero
+same = refl
+
+data Ring : Type 0 where
+  base : Ring
+  round : (i : 𝕀) → Ring [ i = 0 ↦ base | i = 1 ↦ base ]
+
+turns : Ring → ℕ
+turns base = 0
+turns (round i) = 0
+
+postulate given : ℕ → ℕ
+
+twice (n : ℕ) : ℕ
+twice = given (given n)
+
+data Any : Type 1 where
+  any : (A : Type 0) (a : A) → Any
+
+wrapped (n : ℕ) : Any
+wrapped = any ℕ n
+
+#extract moved as refused to "refused.hf"
+#extract same as refused to "refused.hf"
+#extract turns as refused to "refused.hf"
+#extract twice as refused to "refused.hf"
+#extract wrapped as refused to "refused.hf"
+#extract missing as refused to "refused.hf"
+#extract moved to "refused.hf"

@@ -1,0 +1,70 @@
+module test.extracted
+
+data Tree a
+  = Leaf
+  | Fork (Tree a) a (Tree a)
+
+onto : {a : Type} -> List a -> List a -> List a
+onto xs xs1 =
+  case xs of
+    [] ->
+      xs1
+    a1 :: as_ ->
+      onto as_ (a1 :: xs1)
+
+mapped : {a : Type} -> {b : Type} -> (a -> b) -> List a -> List b
+mapped f xs =
+  case xs of
+    [] ->
+      []
+    a1 :: as_ ->
+      (f a1) :: (mapped f as_)
+
+over : Int -> Int -> Int
+over m n =
+  if n == 0
+  then 0
+  else (max 0 m) / n
+
+below : Int -> List Int
+below n =
+  if n == 0
+  then []
+  else (n - 1) :: (below (n - 1))
+
+halves : Int -> List Int
+halves n =
+  mapped (\k ->
+     over k 2) (below n)
+
+listed : {a : Type} -> Tree a -> List a -> List a
+listed a1 xs =
+  case a1 of
+    Leaf ->
+      xs
+    Fork leftSide value rightSide ->
+      listed leftSide (value :: (listed rightSide xs))
+
+grown : Int -> ~Int -> Tree Int
+grown n n1 =
+  if n == 0
+  then Leaf
+  else if (force n1) <= 0
+    then Leaf
+    else Fork (grown (n - 1) ~(over (force n1) 2)) (force n1) (grown (n - 1) ~(max 0 ((force n1) - 3)))
+
+told : Int -> List Int
+told n =
+  listed (grown 5 ~n) []
+
+kept : Int -> (Int, Int)
+kept n =
+  (n, n + 1)
+
+negated : Int -> Int
+negated a =
+  if a >= 0
+  then if a == 0
+    then 0
+    else 0 - a
+  else 0 - a
