@@ -1,0 +1,152 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Data.Bool
+open import Cute.Data.If
+open import Cute.Data.Integer
+open import Cute.Data.List
+open import Cute.Data.Text
+open import Parsing.Signs
+open import Parsing.Reading
+open import Parsing.Rule
+
+-- the words of a grammar by their letters, with the number and the role of each
+data Words : Type 0 where
+  no-words : Words
+  branch : (letter : ℕ) (here : Maybe (ℕ × Role)) (before inside after : Words) → Words
+
+letters-to : (here : ℕ × Role) → Text → Words
+letters-to here nil => no-words
+letters-to here (c ∷ cs) <= elim cs
+  here (c ∷ nil) => branch c (just here) no-words no-words no-words
+  here (c ∷ d ∷ ds) => branch c none no-words (letters-to here (d ∷ ds)) no-words
+
+with-word (here : ℕ × Role) : Words → Text → Words
+with-word ws nil => ws
+with-word no-words (c ∷ cs) => letters-to here (c ∷ cs)
+with-word (branch d h l i r) (c ∷ cs) =>
+  if c ℕ.≟ d then (if is-nil cs then branch d (just here) l i r else branch d h l (with-word here i cs) r)
+  else if c ℕ.≤? d then branch d h (with-word here l (c ∷ cs)) i r
+  else branch d h l i (with-word here r (c ∷ cs))
+
+found : Words → Text → Maybe (ℕ × Role)
+found ws nil => none
+found no-words (c ∷ cs) => none
+found (branch d h l i r) (c ∷ cs) =>
+  if c ℕ.≟ d then (if is-nil cs then h else found i cs)
+  else if c ℕ.≤? d then found l (c ∷ cs)
+  else found r (c ∷ cs)
+
+role-in : Lexis → Sign → Role
+role-in (lexis ss os cs) t =>
+  if has same-sign t os then opens else if has same-sign t cs then closes else stands
+
+words-of : Lexis → List Sign → Words → Words
+words-of l nil ws => ws
+words-of l (word t ∷ ts) ws => words-of l ts (with-word (word-number t , role-in l (word t)) ws t)
+words-of l (kind n ∷ ts) ws => words-of l ts ws
+words-of l (between a b ∷ ts) ws => words-of l ts ws
+
+kinds-of : Lexis → List Sign → Words → Words
+kinds-of l nil ws => ws
+kinds-of l (word t ∷ ts) ws => kinds-of l ts ws
+kinds-of l (kind n ∷ ts) ws => kinds-of l ts (with-word (kind-number n , role-in l (kind n)) ws n)
+kinds-of l (between a b ∷ ts) ws => kinds-of l ts ws
+
+with-number : Maybe (ℕ × Role) → Token → Numbered
+with-number none t => numbered 0 stands t
+with-number (just (n , r)) t => numbered n r t
+
+-- a token is a word of the grammar where its text is one, and one of its kind otherwise
+answering : (words kinds : Words) → Token → Numbered
+answering words kinds (token text name skipped at first) <= elim found words text
+  words kinds (token text name skipped at first) | none =>
+    with-number (found kinds name) (token text name skipped at first)
+  words kinds (token text name skipped at first) | just x =>
+    with-number (just x) (token text name skipped at first)
+
+all-answering : (words kinds : Words) → List Token → List Numbered
+all-answering words kinds nil => nil
+all-answering words kinds (t ∷ ts) => answering words kinds t ∷ all-answering words kinds ts
+
+plain-numbered (n : Maybe (ℕ × Role)) (t : Token) (ts : List Numbered)
+  : plain (with-number n t ∷ ts) ≡ t ∷ plain ts
+plain-numbered <= elim n
+  | none => refl
+  | just (n , r) => refl
+
+plain-answering (words kinds : Words) (t : Token) (ts : List Numbered)
+  : plain (answering words kinds t ∷ ts) ≡ t ∷ plain ts
+plain-answering <= elim t
+  | token text name skipped at first <= elim found words text
+    | token text name skipped at first | none =>
+      plain-numbered (found kinds name) (token text name skipped at first) ts
+    | token text name skipped at first | just x =>
+      plain-numbered (just x) (token text name skipped at first) ts
+
+plain-all-answering : (words kinds : Words) (ts : List Token) → plain (all-answering words kinds ts) ≡ ts
+plain-all-answering words kinds nil => refl
+plain-all-answering words kinds (t ∷ ts) =>
+  plain-answering words kinds t (all-answering words kinds ts)
+    ∙ ap (t ∷◌) (plain-all-answering words kinds ts)
+
+number-of : Sign → ℕ
+number-of (word t) => word-number t
+number-of (kind n) => kind-number n
+number-of (between a b) => 0
+
+numbered-like : Sign → List Sign → List Clash
+numbered-like t nil => nil
+numbered-like t (u ∷ us) =>
+  when (number-of t ℕ.≟ number-of u) (same-number t u ∷ nil) ++ numbered-like t us
+
+sharing-numbers : List Sign → List Clash
+sharing-numbers nil => nil
+sharing-numbers (t ∷ ts) => numbered-like t ts ++ sharing-numbers ts
+
+all-of : Lexis → List Sign
+all-of (lexis ss os cs) => ss ++ os ++ cs
+
+-- what is wrong with a grammar as a whole, where nothing in it clashes
+faults : Lexis → List Clash
+faults (lexis ss os cs) =>
+  each (λ t → is-a-bracket-elsewhere t) (common ss (os ++ cs) ++ common os cs)
+    ++ sharing-numbers (ss ++ os ++ cs)
+
+-- a whole grammar with what is wrong with it. It is looked at once, here, and serves for many texts
+data Grammar (A : Type 0) (wrong : List Clash) : Type 0 where
+  grammar : (reads : Reader A) (words kinds : Words) (seek : Seek) → Grammar A wrong
+
+Parser : Type 0 → Type 0
+Parser A => Grammar A nil
+
+-- the parser of a rule. `seek` says where to go on after a mistake
+parser {A : Type 0} (seek : Seek) (a : Rule A) : Grammar A (faults (lexis-of a))
+parser =>
+  let l : Lexis = lexis-of a in
+  grammar (reads-of (made-of a seek)) (words-of l (all-of l) no-words) (kinds-of l (all-of l) no-words) seek
+
+-- What a text was read as: the value, if nothing that it needs was absent, the mistakes, and all
+-- that was read, passed over and absent, the last first. The tokens in it are those of the input
+read {A : Type 0} (p : Parser A) (input : List Token) : Done A input
+read <= elim p
+  | grammar reads words kinds seek =>
+    let ts : List Numbered = all-answering words kinds input in
+    completed seek
+      (reads input nil
+        (state nil false nil ts (length ts) (suc (length ts)) (plain-all-answering words kinds input) refl))
+
+is-waited-for : List Sign → Token → Bool
+is-waited-for nil t => false
+is-waited-for (word u ∷ us) (token text name skipped at first) =>
+  if same-text u text then true else is-waited-for us (token text name skipped at first)
+is-waited-for (kind n ∷ us) (token text name skipped at first) =>
+  if same-text n name then true else is-waited-for us (token text name skipped at first)
+is-waited-for (between a b ∷ us) t => is-waited-for us t
+
+waited-for-at : List Sign → List Token → ℕ
+waited-for-at signs nil => 0
+waited-for-at signs (t ∷ ts) => if is-waited-for signs t then 0 else suc (waited-for-at signs ts)
+
+-- goes on at the nearest token that somebody waits for
+nearest : Seek
+nearest (trouble wanted outside ahead) => waited-for-at (wanted ++ outside) ahead

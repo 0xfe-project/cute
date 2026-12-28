@@ -1,0 +1,101 @@
+module test.parsing.marks (bracketed)
+
+import string as String
+import test.parsing.parts
+import test.parsing.text
+
+type Mark = { at : Int, text : String }
+
+startOf : Token -> Int
+startOf (Token1 _ _ _ (Place1 _ _ offset) _) = offset
+
+endOf : Token -> Int
+endOf t = case t of
+  Token1 text _ _ _ _ -> startOf t + List.length text
+
+aComma : List Int
+aComma = [44]
+
+around_ : Span -> List Mark
+around_ s = case s of
+  NowhereRead -> []
+  FromTo first last -> [{ at = startOf first, text = "(" }, { at = endOf last, text = ")" }]
+
+elements : Expression -> List Expression
+elements e = case e of
+  Row first rest -> first :: elements rest
+  _ -> []
+
+isWhole : Expression -> Bool
+isWhole e = case e of
+  Row (At _ inner) Nothing1 -> True
+  Row _ Nothing1 -> True
+  _ -> False
+
+hasComma : Expression -> Bool
+hasComma e = case e of
+  At _ inner -> hasComma inner
+  _ ->
+    List.any
+      (\x -> case x of
+       One (Token1 text _ _ _ _) -> text == aComma
+       _ -> False)
+      (elements e)
+
+mutual
+  withoutItsOwn : Expression -> List Mark
+  withoutItsOwn e = case e of
+    At _ inner -> marksIn inner
+    _ -> marksIn e
+
+  marksIn : Expression -> List Mark
+  marksIn e = case e of
+    Nothing1 -> []
+    One _ -> []
+    At s inner -> (if isWhole inner then [] else around_ s) ++ marksIn inner
+    Row first rest -> marksIn first ++ marksIn rest
+    Round inner -> withoutItsOwn inner
+    Curly inner -> withoutItsOwn inner
+    Faces inner ->
+      List.concatMap
+        (\x -> if hasComma x then withoutItsOwn x else marksIn x)
+        (elements inner)
+    Typed left type_ -> withoutItsOwn left ++ marksIn type_
+    Wall face inner -> marksIn face ++ marksIn inner
+    Function _ inner -> marksIn inner
+    LetIn _ type_ value inner -> marksIn type_ ++ marksIn value ++ marksIn inner
+    Framed _ _ inner -> marksIn inner
+    Boxed _ storeys -> marksIn storeys
+
+marksOf : Statement -> List Mark
+marksOf s = case s of
+  AndThen first rest -> marksOf first ++ marksOf rest
+  DataType _ parameters type_ constructors ->
+    marksIn parameters ++ withoutItsOwn type_ ++ marksOf constructors
+  Signature left type_ -> marksIn left ++ withoutItsOwn type_
+  Marked _ t -> marksOf t
+  Clause _ e -> marksIn e
+  ByRule _ rule _ below -> marksIn rule ++ marksOf below
+  WithWhere t helpers -> marksOf t ++ marksOf helpers
+  NamespaceOf _ within -> marksOf within
+  Refused within -> marksOf within
+  _ -> []
+
+inserted : String -> List Mark -> String
+inserted s marks =
+  let sorted = List.sortOn (\(m : Mark) -> m.at) marks in
+  go 0 sorted
+  where
+  go : Int -> List Mark -> String
+  go i ms = case ms of
+    [] -> String.slice i (String.length s) s
+    m :: rest -> String.slice i m.at s ^ m.text ^ go m.at rest
+
+bracketed : String -> (String, Int)
+bracketed s = case readCute (tokensOf s) of
+  Done1 value mistakes _ ->
+    let read : List Statement = case value of
+      None -> []
+      Just1 ss -> ss
+    in
+    (inserted s (List.concatMap marksOf read), List.length mistakes)

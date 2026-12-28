@@ -1,31 +1,80 @@
-open import Cute.Data.Nat
-open import Cute.Data.Bool
 open import Cute.Data.List
-open import Cute.Path
+open import Cute.Data.Text
+open import Parsing.Signs
 open import Parsing.Reading
-open import Parsing.Language
+open import Parsing.Rule
+open import Parsing.Parser
 
-one-word : Grammar Token Label
-one-word V => named Function (exactly word)
+-- What is refused as ambiguous, and where. Each of these is right but for one thing
 
--- a word is a function or a value, and nothing says which
-either-word : Grammar Token Label
-either-word V => named Function (exactly word) ∣ named Value (exactly word)
+name : Rule Token
+name => one-of [ kind "a name" ]
 
-a-word : List (Piece Token Unit)
-a-word => piece word star ∷ nil
+a-name-or-a-number : Rule Token
+a-name-or-a-number => name ∣ one-of [ kind "a number" ]
 
-read-one : Tree Unit Token Label Unit a-word
-read-one => read language (nearest language) one-word refl star a-word
-
+-- both may be the name that is ahead
 #refuse
-  read-either : Tree Unit Token Label Unit a-word
-  read-either => read language (nearest language) either-word refl star a-word
+  a-name-or-a-name : Rule Token
+  a-name-or-a-name => name ∣ name
 
--- the conflict says in which part it is
-statement-of : Grammar Token Label
-statement-of V =>
-  named Statement (exactly word ⨟ exactly colon ⨟ named Body (exactly word ∣ exactly comma ∣ exactly word))
+-- the type says what clashes, so what is ambiguous may be written down, but is no rule
+two-names : Part Token [ both-start-with (kind "a name") ]
+two-names => name ∣ name
 
-where-it-is : conflicts language statement-of ≡ (found (both-start-with word) (Statement ∷ Body ∷ nil) ∷ nil)
-where-it-is => refl
+-- the alternatives begin alike, though they go on differently
+#refuse
+  a-type-or-a-value : Rule (Token × Token)
+  a-type-or-a-value => name ⨟ key ":" ∣ name ⨟ key "="
+
+-- a name after the names is one of them or the last
+#refuse
+  names-and-a-name : Rule (List Token × Token)
+  names-and-a-name => many name ⨟ name
+
+-- nothing at all is read by either
+#refuse
+  nothing-or-nothing : Rule (Maybe Token)
+  nothing-or-nothing => maybe name ∣ maybe (key "=")
+
+-- as many of nothing as one likes
+#refuse
+  many-of-nothing : Rule (List (Maybe Token))
+  many-of-nothing => many (maybe name)
+
+sum : Rule Token
+sum => rec "a sum" λ s → name <* maybe (key "+" ⨟ the s)
+
+-- the `+` after `a + b` is of the inner sum or of the outer
+#refuse
+  sum-of-sums : Rule Token
+  sum-of-sums => rec "a sum" λ s → name ∣ key "-" *> the s <* maybe (key "+" ⨟ the s)
+
+-- the circle begins again before anything is read
+#refuse
+  sum-first : Rule Token
+  sum-first => rec "a sum" λ s → the s <* key "+" ∣ name
+
+-- what stands in a hole is judged when the circle closes: here it may be empty
+#refuse
+  many-of-what-may-be-empty : Rule (List Token)
+  many-of-what-may-be-empty =>
+    rec "names" λ ns → maybe name ⨟ maybe (key "," *> many (the ns)) *> nothing-but nil
+
+-- the text of a circle tells one from another
+#refuse
+  two-circles : Rule Token
+  two-circles => rec "a sum" λ s → name ∣ key "+" *> (rec "a sum" λ t → key "-" ∣ key "*" *> the t)
+
+in-brackets : Rule Token
+in-brackets => inside "(" ")" name
+
+-- a bracket is always one, so that a mistake inside it stays there
+#refuse
+  a-bracket-alone : Parser Token
+  a-bracket-alone => parser nearest (in-brackets ∣ key ")")
+
+-- a hole is of the type its circle gives
+#refuse
+  another-type : Rule Token
+  another-type => rec "a sum" λ s → name <* (key "+" *> (the s : Rule (List Token)))

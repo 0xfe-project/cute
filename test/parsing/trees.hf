@@ -6,42 +6,28 @@ import std.filesystem
 import std.io
 import std.process
 import string as String
+import uint8 as UInt8
 import test.parsing.parts
 import test.parsing.text
 
-labelled : Label -> String
-labelled l = case l of
-  Statement -> "statement"
-  Constructor -> "constructor"
-  Clause -> "clause"
-  Binding_ -> "binding"
-  Annotation -> "annotation"
-  Body -> "body"
-  Rule -> "rule"
-  Function -> "function"
-  Let_ -> "let"
-  Value -> "value"
-  Side -> "side"
-  Frame -> "frame"
+spelled : List Int -> String
+spelled bs = List.foldl (\s b -> s ^ String.fromByte (UInt8.fromInt b)) "" bs
 
-codes : List Token -> String
-codes ts = String.join "," (List.map (\t -> show (code language t)) ts)
+signOf : Sign -> String
+signOf t = case t of
+  Word_ w -> "`\(spelled w)`"
+  Kind n -> spelled n
+  _ -> "a character"
 
-written : Read_ -> List String -> List String
-written f out = case f of
-  End -> out
-  Leaf e rest ->
-    written
-      rest
-      ((case e of
-        Got (Piece1 t _) -> show (code language t)
-        Skipped (Piece1 t _) -> "-\(code language t)"
-        Absent ts -> "?\(codes ts)")
-       :: out)
-  Node l inner rest -> written rest (")" :: written inner ("(\(labelled l)" :: out))
+standing : Maybe_ Token -> String
+standing t = case t of
+  None -> "the end"
+  Just1 (Token1 text name _ (Place1 row col _) _) ->
+    "\(row + 1):\(col + 1): \(if List.null text then spelled name else spelled text)"
 
-shownAs : Read_ -> String
-shownAs f = String.join " " (List.reverse (written f []))
+said : Mistake -> String
+said (Mistake1 wanted there) =
+  "\(standing there), wanted \(String.join ", " (List.map signOf wanted))"
 
 main : Co (stdio <+> filesystem <+> process) Unit
 main = do
@@ -50,7 +36,8 @@ main = do
     text <- contentsOf p
     case text of
       Left _ -> print "\(p): unreadable"
-      Right s -> do
-        print "\(p) \(shownAs (statementsOf (wordsOf s)))"
-        for g in regionsOf s do
-          print "  \(shownAs (readRegion g))"
+      Right s -> case readCute (tokensOf s) of
+        Done1 _ mistakes _ -> do
+          print "\(p) \(List.length mistakes)"
+          for m in List.take 2 (List.reverse mistakes) do
+            print "  \(said m)"

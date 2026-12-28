@@ -4,6 +4,7 @@ import bench as Bench
 import co
 import custodian
 import exception
+import test.parsing.parts
 import test.parsing.text
 import std.filesystem
 import std.io
@@ -11,27 +12,17 @@ import std.port as Port
 import std.process
 import string as String
 
-type Prepared = List Raw
+type Prepared = List Token
 
 prepared : String -> Prepared
-prepared s = scanned s 0 0 True []
+prepared s = tokensOf s
 
 sized : Prepared -> Int
 sized = List.length
 
-isNothing : Maybe Raw -> Bool
-isNothing r = case r of
-  Nothing -> True
-  Just _ -> False
-
-went : Read_ -> Int -> Int
-went f n = case f of
-  End -> n
-  Leaf e rest -> went rest (if isNothing (heldBy e) then n else n + 1)
-  Node _ inner rest -> went rest (went inner n)
-
 worked : Prepared -> Int
-worked rs = List.foldl (\n g -> went (readRegion g) n) 0 (regionsFrom rs)
+worked ts = case readCute ts of
+  Done1 _ _ events -> List.length events
 
 rounds : {a : Type} -> (a -> Int) -> Int -> List a -> Int -> Int
 rounds work n xs total =

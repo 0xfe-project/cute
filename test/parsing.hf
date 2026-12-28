@@ -9,6 +9,7 @@ import std.path as Path
 import std.process
 import string as String
 import test.parsing.compare
+import test.parsing.marks
 
 home : {e : HFunctor} -> {{sys : process <: e}} -> {{ex : exception ProcessError <: e}} -> Co e Bool
 home = do
@@ -41,12 +42,12 @@ readAlike = integration "each statement is read as cute's own parser reads it, b
       let sources = List.keepIf isCute all_
       let marked = List.map (\(s : Source) -> (s.path, bracketed s.written)) sources
       List.mapMaybe
-          (\(p, (_, troubles, _)) -> if troubles == 0 then Nothing else Just p)
+          (\(p, (_, mistakes)) -> if mistakes == 0 then Nothing else Just p)
           marked
         `assertEqual` []
       again <-
         loadGiven
-          (List.map (\(p, (text, _, _)) -> (p, text)) marked)
+          (List.map (\(p, (text, _)) -> (p, text)) marked)
           (List.map fst marked)
       case again of
         Left why -> failure why

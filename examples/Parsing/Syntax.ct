@@ -1,0 +1,121 @@
+open import Cute.Data.List
+open import Parsing.Signs
+open import Parsing.Reading
+
+-- What the grammar of cute gives: a tree for each expression and each statement, and the functions
+-- that build them from what the parts of a rule give
+
+-- an expression. Its operators stay in the order they are written, for how strong they are is said
+-- by the libraries that declare them
+data Expression : Type 0 where
+  nothing : Expression
+  one : (t : Token) → Expression
+  at : (where-read : Span) (e : Expression) → Expression
+  row : (first rest : Expression) → Expression
+  round curly faces : (within : Expression) → Expression
+  typed : (e type : Expression) → Expression
+  wall : (face e : Expression) → Expression
+  function : (arguments e : Expression) → Expression
+  let-in : (left type value e : Expression) → Expression
+  framed : (how : Token) (names e : Expression) → Expression
+  boxed : (directions storeys : Expression) → Expression
+
+placed : Span × Expression → Expression
+placed (where-read , e) => at where-read e
+
+in-a-row : List Expression → Expression
+in-a-row nil => nothing
+in-a-row (e ∷ es) => row e (in-a-row es)
+
+or-nothing : Maybe Expression → Expression
+or-nothing none => nothing
+or-nothing (just e) => e
+
+with-type : Expression × Maybe Expression → Expression
+with-type (e , none) => e
+with-type (e , just type) => typed e type
+
+with-face : Expression × Maybe Expression → Expression
+with-face (e , none) => e
+with-face (face , just e) => wall face e
+
+some-of : Maybe Expression × List (Maybe Expression) → Expression
+some-of (e , es) => row (or-nothing e) (in-a-row (each or-nothing es))
+
+function-of : List Expression × Expression → Expression
+function-of (xs , e) => function (in-a-row xs) e
+
+let-in-of : List Expression × Maybe (List Expression) × Expression × Expression → Expression
+let-in-of (left , none , value , e) => let-in (in-a-row left) nothing value e
+let-in-of (left , just type , value , e) => let-in (in-a-row left) (in-a-row type) value e
+
+framed-of : Token × List Token × Expression → Expression
+framed-of (how , names , e) => framed how (in-a-row (each one names)) e
+
+ending-with : List Expression × Maybe Expression → Expression
+ending-with (es , none) => in-a-row es
+ending-with (es , just e) => in-a-row (es ++ [ e ])
+
+data Statement : Type 0 where
+  no-statement : Statement
+  unreadable : Statement
+  and-then : (first rest : Statement) → Statement
+  command : (what : Token) (e : Expression) → Statement
+  data-type : (name : Token) (parameters type : Expression) (constructors : Statement) → Statement
+  signature : (left type : Expression) → Statement
+  marked : (how : Token) (of-it : Statement) → Statement
+  clause : (left e : Expression) → Statement
+  by-rule : (left rule : Expression) (equation : Maybe Token) (below : Statement) → Statement
+  only-left : (left : Expression) → Statement
+  with-where : (of-it helpers : Statement) → Statement
+  namespace-of : (name : Token) (within : Statement) → Statement
+  refused : (within : Statement) → Statement
+
+in-lines : List Statement → Statement
+in-lines nil => no-statement
+in-lines (s ∷ ss) => and-then s (in-lines ss)
+
+or-no-statement : Maybe Statement → Statement
+or-no-statement none => no-statement
+or-no-statement (just s) => s
+
+defining : (e left : Expression) → Statement
+defining e left => clause left e
+
+typing : (type left : Expression) → Statement
+typing type left => signature left type
+
+statement-of : List Expression × Maybe (Expression → Statement) → Statement
+statement-of (left , none) => only-left (in-a-row left)
+statement-of (left , just f) => f (in-a-row left)
+
+helped-by : (Expression → Statement) × Maybe Statement → (left : Expression) → Statement
+helped-by (f , none) left => f left
+helped-by (f , just helpers) left => with-where (f left) helpers
+
+boxing : List Expression × Expression × Maybe Statement → (left : Expression) → Statement
+boxing (directions , storeys , below) =>
+  helped-by ((λ left → by-rule left (boxed (in-a-row directions) storeys) none no-statement) , below)
+
+ruled-by : Expression × List Expression × Maybe Token × Maybe Statement → (left : Expression) → Statement
+ruled-by (how , rest , equation , below) left =>
+  by-rule left (row how (in-a-row rest)) equation (or-no-statement below)
+
+of-nothing : (Expression → Statement) → Statement
+of-nothing f => f nothing
+
+data-type-of : Token × List Expression × Expression × Maybe Statement → Statement
+data-type-of (n , ps , type , constructors) =>
+  data-type n (in-a-row ps) type (or-no-statement constructors)
+
+namespace-from : Token × Statement → Statement
+namespace-from (n , within) => namespace-of n within
+
+command-of : Token × List Expression → Statement
+command-of (t , es) => command t (in-a-row es)
+
+command-with : Token × Expression → Statement
+command-with (t , e) => command t e
+
+marked-of : Token × Statement → Statement
+marked-of (t , s) => marked t s

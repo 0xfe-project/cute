@@ -1,0 +1,127 @@
+open import Cute.Data.List
+open import Cute.Data.Text
+open import Parsing.Signs
+open import Parsing.Reading
+open import Parsing.Rule
+open import Parsing.Parser
+open import Parsing.Lines
+open import Parsing.Syntax
+
+-- The grammar of cute, from the names up to a whole file. `a ⨟ b` is `a` and then `b`, `a *> b` the
+-- same but for its value `b` alone counts, `a ∣ b` is one of them, and `f <$> a` is `f` of what `a`
+-- gives. Where one rule is within another it is a hole, `the e`, that `rec` closes
+
+Hole-in-expression : Type 0
+Hole-in-expression => Hole Expression "an expression"
+
+-- a name, a number, a text or a sign: whatever is no word of the grammar. The words that place an
+-- operator are names elsewhere
+name : Rule Token
+name => one-of [ kind "a name" ] ∣ keys [ "left" , "right" , "none" , "order" ]
+
+-- what may stand between brackets: nothing, `e`, or `e : type`
+annotated (e : Hole-in-expression) : Rule Expression
+annotated => or-nothing <$> maybe (with-type <$> the e ⨟ maybe (key ":" *> the e))
+
+-- `i = 0 ↦ e`, or a floor
+a-wall (e : Hole-in-expression) : Rule Expression
+a-wall => with-face <$> the e ⨟ maybe (key "↦" *> the e)
+
+-- `[ i = 0 ↦ a | i = 1 ↦ b ]`
+walls (e : Hole-in-expression) : Rule Expression
+walls => some-of <$> maybe (a-wall e) ⨟ many (key "|" *> maybe (a-wall e))
+
+-- the walls of a box, the lines between its storeys and the floor
+storeys (e : Hole-in-expression) : Rule Expression
+storeys =>
+  some-of <$> maybe (a-wall e) ⨟ many ((new-line ∣ one-of [ kind "a line across" ]) *> maybe (a-wall e))
+
+atom (e : Hole-in-expression) : Rule Expression
+atom =>
+  one <$> name
+  ∣ one <$> key ","
+  ∣ round <$> inside "(" ")" (annotated e)
+  ∣ curly <$> inside "{" "}" (annotated e)
+  ∣ faces <$> inside "[" "]" (walls e)
+
+frame-word : Rule Token
+frame-word => keys [ "open" , "unfold" , "fold" ]
+
+-- what begins with a word of its own and goes on as far as it can
+open-ended (e : Hole-in-expression) : Rule Expression
+open-ended =>
+  function-of <$> key "λ" *> many1 (atom e) ⨟ key "→" *> the e
+  ∣ let-in-of
+    <$> key "let" *> many1 (atom e) ⨟ maybe (key ":" *> many1 (atom e ∣ one <$> key "→"))
+      ⨟ key "=" *> the e ⨟ key "in" *> the e
+  ∣ framed-of <$> frame-word ⨟ many1 name ⨟ key "in" *> the e
+
+expression : Rule Expression
+expression =>
+  rec "an expression" λ e →
+    placed
+      <$> spanned
+        (ending-with
+          <$> many1 (atom e ∣ one <$> (key "→" ∣ key "="))
+            ⨟ maybe (placed <$> spanned (open-ended e))
+        ∣ open-ended e)
+
+piece : Rule Expression
+piece => fill expression atom
+
+Hole-in-statement : Type 0
+Hole-in-statement => Hole Statement "a statement"
+
+statements (s : Hole-in-statement) : Rule Statement
+statements => in-lines <$> block (many1-by new-line (the s))
+
+-- `where`, and below it the definitions the answer before it uses
+helpers (s : Hole-in-statement) : Rule (Maybe Statement)
+helpers => maybe (key "where" *> statements s)
+
+-- what a clause answers: `=> e`, or `<= elim n` and its like with the clauses below it
+answer (s : Hole-in-statement) : Rule (Expression → Statement)
+answer =>
+  helped-by <$> key "=>" *> (defining <$> expression) ⨟ helpers s
+  ∣ key "<="
+    *> (boxing <$> key "box" *> many piece
+          ⨟ block (fill expression storeys ⨟ helpers s)
+        ∣ ruled-by
+          <$> (piece ∣ one <$> frame-word) ⨟ many piece ⨟ maybe (key "in" *> name) ⨟ maybe (statements s))
+
+-- a name and its type, a clause, or how strong an operator is
+definition (s : Hole-in-statement) : Rule Statement
+definition =>
+  statement-of
+    <$> many1 (piece ∣ one <$> key "|")
+      ⨟ maybe
+          (typing <$> key ":" *> expression
+          ∣ answer s
+          ∣ typing <$> key "in" *> (in-a-row <$> many1 piece))
+  ∣ of-nothing <$> answer s
+
+-- `(a ; b)` after `using` and its like
+some-names : Rule Expression
+some-names => in-a-row <$> inside "(" ")" (many (one <$> (name ∣ keys [ ";" , "," ])))
+
+-- a statement that needs something absent is `unreadable`, and those around it are read all the same
+statement : Rule Statement
+statement =>
+  rec "a statement" λ s →
+    instead unreadable
+      (data-type-of
+        <$> key "data" *> name ⨟ many piece ⨟ key ":" *> expression
+          ⨟ helpers s
+      ∣ namespace-from <$> key "namespace" *> name ⨟ key "where" *> statements s
+      ∣ marked-of <$> keys [ "opaque" , "tactic" , "postulate" ] ⨟ the s
+      ∣ command-of
+        <$> keys [ "open" , "import" ] ⨟ many1 (one <$> (name ∣ key "import") ∣ some-names)
+      ∣ command-with <$> keys [ "accelerate" , "#normal" , "#write" , "#extract" ] ⨟ expression
+      ∣ refused <$> key "#refuse" *> (statements s ∣ the s)
+      ∣ definition s)
+
+file : Rule (List Statement)
+file => many (new-line *> statement)
+
+cute : Parser (List Statement)
+cute => parser nearest file
