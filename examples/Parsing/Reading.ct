@@ -41,7 +41,7 @@ data Mistake : Type 0 where
 
 -- `outside` is what the parts around wait for, and `ahead` all the tokens there are still
 data Trouble : Type 0 where
-  trouble : (wanted outside : List Sign) (ahead : List Token) → Trouble
+  trouble : (wanted outside : List ℕ) (ahead : List Token) → Trouble
 
 -- how many tokens ahead to go on, one with all it holds counted once
 Seek : Type 0
@@ -103,9 +103,10 @@ data State (whole : List Token) : Type 0 where
     (remains since : ℕ) (kept : behind done ahead ≡ whole) (counted : length ahead ≡ remains)
     → State whole
 
--- signs with their numbers. In a rule over characters the number of a character is itself
+-- What may stand at a place: `numbers` are those of the signs, and in a rule over characters `ranges`
+-- are the codes. `said` is what a mistake calls it
 data Group : Type 0 where
-  group : (signs : List Sign) (numbers : List ℕ) (ranges : List (ℕ × ℕ)) → Group
+  group : (said : List Sign) (numbers : List ℕ) (ranges : List (ℕ × ℕ)) → Group
 
 hashed : List Rune → ℕ → ℕ
 hashed nil n => n
@@ -150,9 +151,23 @@ grouped ts => group ts (numbers-of ts) (by-width (ranges-of ts))
 signs-in : Group → List Sign
 signs-in (group ts ns rs) => ts
 
-all-signs : List Group → List Sign
-all-signs nil => nil
-all-signs (g ∷ gs) => signs-in g ++ all-signs gs
+both-groups : Group → Group → Group
+both-groups (group ts ns rs) (group us ms qs) => group (ts ++ us) (ns ++ ms) (rs ++ qs)
+
+-- the same, but no mistake says it
+unsaid : Group → Group
+unsaid (group ts ns rs) => group nil ns rs
+
+called (name : String) : Group → Group
+called (group ts ns rs) => group [ kind name ] ns rs
+
+all-said : List Group → List Sign
+all-said nil => nil
+all-said (g ∷ gs) => signs-in g ++ all-said gs
+
+all-numbers : List Group → List ℕ
+all-numbers nil => nil
+all-numbers (group ts ns rs ∷ gs) => ns ++ all-numbers gs
 
 is-one-of : ℕ → List ℕ → Bool
 is-one-of n nil => false
@@ -246,11 +261,11 @@ passing-one {whole : List Token} (s : State whole) : State whole
 passing-one => times passing (extent-ahead s) s
 
 -- the outside is asked once for each mistake, and not again until a token has been read
-asked {whole : List Token} (seek : Seek) (wanted : List Sign) (stop : List Group) : State whole → State whole
+asked {whole : List Token} (seek : Seek) (wanted stop : List Group) : State whole → State whole
 asked (state m true es xs l d kept counted) => state m true es xs l d kept counted
 asked (state m false es xs l d kept counted) =>
-  times passing-one (seek (trouble wanted (all-signs stop) xs))
-    (state (mistake (each-once wanted) (next-token xs) ∷ m) true es xs l d kept counted)
+  times passing-one (seek (trouble (all-numbers wanted) (all-numbers stop) xs))
+    (state (mistake (each-once (all-said wanted)) (next-token xs) ∷ m) true es xs l d kept counted)
 
 token-ahead {whole : List Token} : State whole → Maybe Token
 token-ahead (state m q es xs l d kept counted) => next-token xs
@@ -259,7 +274,7 @@ taken {whole : List Token} (g : Group) (s : State whole) : Outcome Token whole
 taken => if fits g s then gives (token-ahead s) (accepting s) else gives none (lacking (signs-in g) s)
 
 taking (seek : Seek) (g : Group) : Reader Token
-taking whole stop s => if fits g s then taken g s else taken g (asked seek (signs-in g) stop s)
+taking whole stop s => if fits g s then taken g s else taken g (asked seek [ g ] stop s)
 
 given {A B : Type 0} (f : A → B) : Maybe A → Maybe B
 given none => none
@@ -341,9 +356,7 @@ undecided whole stop s =>
   if both empty (either (fits-any stop s) (ended s)) then gives idle s
   else
     let u : State whole =
-      asked seek
-        (wanted-by a b ++ signs-in (late-of a) ++ signs-in (late-of b) ++ when empty (all-signs stop))
-        stop s in
+      asked seek ([ starts-of a , starts-of b , late-of a , late-of b ] ++ when empty stop) stop s in
     let otherwise : Outcome A whole =
       if empty then gives idle u else gives none (lacking (wanted-by a b) u) in
     if fits (starts-of a) u then reads-of a whole stop u
@@ -375,7 +388,7 @@ next-of =>
   if fits (starts-of a) s then one-more s
   else if either (fits-any stop s) (ended s) then no-more s
   else
-    let u : State whole = asked seek (signs-in (starts-of a) ++ signs-in (late-of a) ++ all-signs stop) stop s in
+    let u : State whole = asked seek (starts-of a ∷ late-of a ∷ stop) stop s in
     if fits (starts-of a) u then one-more u
     else if fits-any stop u then no-more u
     else if fits (late-of a) u then one-more u
@@ -429,7 +442,7 @@ enclosed (state m q es ts l d kept counted) <= elim up-to-closing ts 0
 
 between-brackets {A : Type 0} (seek : Seek) (from to : Group) (a : Reader A) : Reader A
 between-brackets whole stop s =>
-  let u : State whole = if fits from s then s else asked seek (signs-in from) stop s in
+  let u : State whole = if fits from s then s else asked seek [ from ] stop s in
   if fits from u then enclosed seek to a stop (accepting u) else gives none (lacking (signs-in from) u)
 
 since {whole : List Token} : State whole → ℕ

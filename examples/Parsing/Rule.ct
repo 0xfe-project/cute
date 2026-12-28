@@ -66,10 +66,10 @@ none ◌but-not◌ in parts
 side-in-turn {A B C : Type 0} (f : A → B → C) (seek : Seek) (a : Side A) (b : Side B) : Side C
 side-in-turn =>
   side false
-    (if is-empty a then grouped (signs-in (starts-of a) ++ signs-in (starts-of b)) else starts-of a)
-    (grouped
-      (signs-in (late-of a)
-        ++ (if is-single a then signs-in (starts-of b) else if is-empty a then signs-in (late-of b) else nil)))
+    (if is-empty a then both-groups (starts-of a) (starts-of b) else starts-of a)
+    (if is-single a then both-groups (late-of a) (unsaid (starts-of b))
+      else if is-empty a then both-groups (late-of a) (late-of b)
+      else late-of a)
     (both (is-empty a) (is-empty b))
     (given-both f (idle-of a) (idle-of b))
     (in-turn f (starts-of b) (reads-of a) (reads-of b))
@@ -125,10 +125,26 @@ spanned => part (seen-of a) (lexis-of a) (λ seek → side-spanned (made-of a se
 instead {A : Type 0} (x : A) (a : Rule A) : Rule A
 instead => changed (given-or x) a
 
+-- where nothing of `a` is there and it needs something, that is said before `a` is read, by one name
+asking-first {A : Type 0} (seek : Seek) (starts : Group) (a : Side A) : Reader A
+asking-first whole stop s =>
+  if either (fits starts s) (both (is-empty a) (either (fits-any stop s) (ended s))) then reads-of a whole stop s
+  else reads-of a whole stop (asked seek (starts ∷ late-of a ∷ when (is-empty a) stop) stop s)
+
+side-named {A : Type 0} (name : String) (seek : Seek) (a : Side A) : Side A
+side-named =>
+  let starts : Group = called name (starts-of a) in
+  side (is-single a) starts (late-of a) (is-empty a) (idle-of a) (asking-first seek starts a) (scans-of a)
+    (skims-of a)
+
+-- `a`, but a mistake says this name where it would tell all that `a` may start with
+named {A : Type 0} (name : String) (a : Rule A) : Rule A
+named => part (seen-of a) (lexis-of a) (λ seek → side-named name seek (made-of a seek))
+
 side-one-or-other {A : Type 0} (seek : Seek) (a b : Side A) : Side A
 side-one-or-other =>
-  side false (grouped (signs-in (starts-of a) ++ signs-in (starts-of b)))
-    (grouped (signs-in (late-of a) ++ signs-in (late-of b)))
+  side false (both-groups (starts-of a) (starts-of b))
+    (both-groups (late-of a) (late-of b))
     (either (is-empty a) (is-empty b))
     (if is-empty a then idle-of a else idle-of b)
     (one-or-other seek a b) (scanning-one-or-other a b) (skimming-one-or-other a b)

@@ -1,5 +1,6 @@
 open import Cute.Data.Bool
 open import Cute.Data.List
+open import Cute.Data.Rune
 open import Cute.Data.String
 open import Parsing.Signs
 open import Parsing.Characters
@@ -13,14 +14,22 @@ open import Parsing.Syntax
 -- same but for its value `b` alone counts, `a ∣ b` is one of them, and `f <$> a` is `f` of what `a`
 -- gives. Where one rule is within another it is a hole, `the e`, that `rec` closes
 
+-- a character that shows nothing, but none of these
+blank-but (those : String) : Rule Rune
+blank-but => coded 0 32 those
+
+-- a character that shows something, but none of these
+visible-but (those : String) : Rule Rune
+visible-but => coded 33 last-code those
+
 space : Rule Token
-space => token "spaces" (many1 (coded 0 32 ""))
+space => token "spaces" (many1 (blank-but ""))
 
 -- from `--` to the end of the line, unless it is a word that begins with `--`
 comment : Rule Token
 comment =>
   token "a comment"
-    (text "--" ⨟ maybe ((coded 0 32 "\n" ∣ char '-') ⨟ many (any-but "\n")))
+    (text "--" ⨟ maybe ((blank-but "\n" ∣ char '-') ⨟ many (any-but "\n")))
 
 -- the line between the storeys of a box and its floor
 line-across : Rule Token
@@ -36,12 +45,11 @@ one-character => token "a character" (char '\'' ⨟ many (any-but "'\\\n" ∣ ch
 -- character does
 plain-name : Rule Token
 plain-name =>
-  token "a name" (coded 33 last-code "()[]{},;\"'" ⨟ many (coded 33 last-code "()[]{},;\""))
+  token "a name" (visible-but "()[]{},;\"'" ⨟ many (visible-but "()[]{},;\""))
     but-not (comment ∣ line-across)
 
--- what is no word of the grammar. The words that place an operator are names elsewhere
 name : Rule Token
-name => plain-name ∣ in-quotes ∣ one-character ∣ keys [ "left" , "right" , "none" , "order" ]
+name => named "a name" (plain-name ∣ in-quotes ∣ one-character)
 
 Hole-in-expression : Type 0
 Hole-in-expression => Hole Expression "an expression"
@@ -65,33 +73,50 @@ storeys =>
 
 atom (e : Hole-in-expression) : Rule Expression
 atom =>
-  one <$> name
-  ∣ one <$> key ","
-  ∣ round <$> inside "(" ")" (annotated e)
-  ∣ curly <$> inside "{" "}" (annotated e)
-  ∣ faces <$> inside "[" "]" (walls e)
+  named "an expression"
+    (one <$> name
+    ∣ one <$> key ","
+    ∣ round <$> inside "(" ")" (annotated e)
+    ∣ curly <$> inside "{" "}" (annotated e)
+    ∣ faces <$> inside "[" "]" (walls e))
 
 frame-word : Rule Token
 frame-word => keys [ "open" , "unfold" , "fold" ]
 
--- what begins with a word of its own and goes on as far as it can
-open-ended (e : Hole-in-expression) : Rule Expression
-open-ended =>
-  function-of <$> key "λ" *> many1 (atom e) ⨟ key "→" *> the e
-  ∣ let-in-of
+-- `λ x y → e`
+function (e : Hole-in-expression) : Rule Expression
+function => function-of <$> key "λ" *> many1 (atom e) ⨟ key "→" *> the e
+
+-- `let x : A = e in e`
+let-in (e : Hole-in-expression) : Rule Expression
+let-in =>
+  let-in-of
     <$> key "let" *> many1 (atom e) ⨟ maybe (key ":" *> many1 (atom e ∣ one <$> key "→"))
       ⨟ key "=" *> the e ⨟ key "in" *> the e
-  ∣ framed-of <$> frame-word ⨟ many1 name ⨟ key "in" *> the e
+
+-- `unfold f in e`
+framed (e : Hole-in-expression) : Rule Expression
+framed => framed-of <$> frame-word ⨟ many1 name ⨟ key "in" *> the e
+
+-- what begins with a word of its own and goes on as far as it can
+open-ended (e : Hole-in-expression) : Rule Expression
+open-ended => named "an expression" (function e ∣ let-in e ∣ framed e)
+
+-- the same with where it stands in the text
+located (a : Rule Expression) : Rule Expression
+located => placed <$> spanned a
+
+-- `→` and `=` are operators like those that a file declares
+operator-of-cute : Rule Expression
+operator-of-cute => one <$> keys [ "→" , "=" ]
+
+-- Names, operators and brackets as they stand, one after the other. How strong an operator is is
+-- declared in the files, so what belongs to which is settled after the reading
+run (e : Hole-in-expression) : Rule Expression
+run => ending-with <$> many1 (atom e ∣ operator-of-cute) ⨟ maybe (located (open-ended e))
 
 expression : Rule Expression
-expression =>
-  rec "an expression" λ e →
-    placed
-      <$> spanned
-        (ending-with
-          <$> many1 (atom e ∣ one <$> (key "→" ∣ key "="))
-            ⨟ maybe (placed <$> spanned (open-ended e))
-        ∣ open-ended e)
+expression => rec "an expression" λ e → located (run e ∣ open-ended e)
 
 piece : Rule Expression
 piece => fill expression atom
