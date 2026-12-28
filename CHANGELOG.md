@@ -21,6 +21,8 @@
   prove, a hole for each clause.
 - `λ i → ?hole` where a path is wanted leaves a hole, and is no longer
   called wrong.
+- `[ a , b , c ]` and `[ ]` write lists, and other types with `nil` and
+  `◌∷◌`, in expressions and patterns.
 - What stands after `where` is a definition: it has a type, may take
   arguments, is written by clauses, and may call itself. `where x = e` is
   gone.

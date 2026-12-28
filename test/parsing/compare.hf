@@ -29,6 +29,7 @@ mutual
     Application _ a b -> say "app" [told a, told b]
     Pairs x a b -> say "sig" [x, told a, told b]
     PairOf a b -> say "pair" [told a, told b]
+    Listed es -> say "list" (List.map told es)
     FirstOf a -> say "fst" [told a]
     SecondOf a -> say "snd" [told a]
     Path a b -> say "path" [told a, told b]
@@ -223,7 +224,7 @@ marksIn g = case g of
         Branch -> maybe [] (\(_, rest) -> part rest) (cutAt_ "→" gs)
         Side -> case cutAt_ "↦" gs of
           Just (before, rest) -> part before ++ part rest
-          Nothing -> part gs
+          Nothing -> if List.any (isTip ",") gs then [] else part gs
         _ -> [])
 
 inserted : String -> List Mark -> String

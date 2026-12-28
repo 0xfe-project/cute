@@ -67,7 +67,7 @@ computes to a file, beside the one that says so. From
 
 ```cute fragment
 searched : List Text
-searched => "xs" ∷ "key" ∷ "lo" ∷ "hi" ∷ "mid" ∷ nil
+searched => [ "xs" , "key" , "lo" , "hi" , "mid" ]
 
 #write to-header "search" searched search to "c/search.h"
 #write to-source "search" searched search to "c/search.c"

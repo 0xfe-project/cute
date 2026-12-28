@@ -89,6 +89,9 @@ mutual
       "pair" -> do
         es <- all expression args
         paired s es
+      "list" -> do
+        es <- all expression args
+        pure (Listed es)
       "fst" -> projected s FirstOf args
       "snd" -> projected s SecondOf args
       "path" -> case args of
@@ -406,6 +409,9 @@ mutual
       p <- pattern a
       q <- pattern b
       pure (Paired p q)
+    Nested _ Round (Atom _ "list" :: ps) -> do
+      qs <- all pattern ps
+      pure (listing qs)
     Nested _ Round [Atom _ "bar", a] -> do
       p <- pattern a
       pure (Beside p)

@@ -64,15 +64,15 @@ extended => (product M f , refl , product-append M f)
 
 only-extension {A : Type ℓ} (h : isSet A) (M : (Monoid : Type (ℓ' + 1)))
   (g : Homomorphism (lists A h) M)
-  : (as : List A) → product M (λ a → g.1 (a ∷ nil)) as ≡ g.1 as
+  : (as : List A) → product M (λ a → g.1 [ a ]) as ≡ g.1 as
 only-extension nil => g.2.1 ⁻¹
 only-extension (a ∷ as) =>
-  ap (g.1 (a ∷ nil) ·◌) (only-extension h M g as) ∙ g.2.2 (a ∷ nil) as ⁻¹
+  ap (g.1 [ a ] ·◌) (only-extension h M g as) ∙ g.2.2 [ a ] as ⁻¹
 
 -- Lists are the free monoid: a homomorphism from the lists over `A` is no more
 -- than a function on `A`.
 lists-are-free {A : Type ℓ} (h : isSet A) (M : (Monoid : Type (ℓ' + 1)))
   : Homomorphism (lists A h) M ≃ (A → Element M)
 lists-are-free =>
-  isoToEquiv (λ g a → g.1 (a ∷ nil)) (extended h M) (λ f → funExt (λ a → unit-right (f a)))
+  isoToEquiv (λ g a → g.1 [ a ]) (extended h M) (λ f → funExt (λ a → unit-right (f a)))
     (λ g → homomorphism-path (only-extension h M g))

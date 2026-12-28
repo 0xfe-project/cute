@@ -472,6 +472,14 @@ mutual
           modify (\u -> { u | holes = hole :: u.holes, asked = m :: u.asked })
         [] -> pure ()
       pure t
+    Listed es -> case ty of
+      VData d _ _ -> do
+        ctx <- context s
+        let family = Eval.familyNamed ctx d
+        if List.all (\c -> maybe False (\_ -> True) (constructorOf c family)) [nilNamed, consNamed]
+        then listed s es ty
+        else failAbout d (\y -> "no list in \(y), which has no \(nilNamed) and \(consNamed)")
+      _ -> wrong s "a list" ty
     Digits n -> case ty of
       VData d _ _ -> do
         ctx <- context s
@@ -512,6 +520,19 @@ mutual
       ctx <- context s
       unify ctx got goal
       pure t
+
+  listed : Scope -> List Expression -> Value -> Elab Term
+  listed s es ty = do
+    (t, a) <- case es of
+      [] -> constructed s (Just ty) nilNamed
+      e :: rest -> do
+        (cons, whole) <- constructed s (Just ty) consNamed
+        (begun, more) <- application s (Just ty) 2 Explicit cons whole e
+        application s (Just ty) 1 Explicit begun more (Listed rest)
+    (u, b) <- inserted s (Just ty) t a
+    ctx <- context s
+    unify ctx b ty
+    pure u
 
   wrong : {a : Type} -> Scope -> String -> Value -> Elab a
   wrong s what ty = do
@@ -719,6 +740,7 @@ mutual
       t <- check s e v
       pure (t, v)
     Digits _ -> fail "a numeral whose type is not known"
+    Listed _ -> fail "a list whose type is not known"
     Letters w -> pure (lettersTerm w, lettersType)
     Meet a b -> infer s expected (calling (Name "◌∧◌") [a, b])
     Join a b -> infer s expected (calling (Name "◌∨◌") [a, b])

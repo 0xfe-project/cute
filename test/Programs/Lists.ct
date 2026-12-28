@@ -1,0 +1,59 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Data.Bool
+open import Cute.Data.List
+
+open ℕ
+
+sum : List ℕ → ℕ
+sum [ ] => 0
+sum (n ∷ ns) => n + sum ns
+
+counted : sum [ 1 , 2 , 3 ] ≡ 6
+counted => refl
+
+the-same : Path (List ℕ) [1, 2 + 3] (1 ∷ 5 ∷ nil)
+the-same => refl
+
+last-of-three : List ℕ → ℕ
+last-of-three [ a , b , c ] => c
+last-of-three other => 0
+
+#normal last-of-three [ 7 , 8 , 9 ]
+
+rows : List (List ℕ)
+rows => [ [ 1 , 2 ] , [ ] , [ 3 ] ]
+
+pairs : List (ℕ × Bool)
+pairs => [ (1 , true) , (2 , false) ]
+
+steps : List (ℕ → ℕ)
+steps => [ (◌+ 1) , (λ n → n + n) , λ n → 0 ]
+
+-- any type with nil and ◌∷◌ has them
+data Stack : Type 0 where
+  nil : Stack
+  ◌∷◌ : (top : Bool) (below : Stack) → Stack
+
+under-top : Stack → Bool
+under-top [ a , b ] => b
+under-top other => false
+
+#normal under-top [ false , true ]
+
+#refuse
+  no-pairs : List (ℕ × Bool)
+  no-pairs => [ 1 , true ]
+
+#refuse
+  no-list : ℕ
+  no-list => [ 1 ]
+
+#refuse
+  no-pattern : ℕ → ℕ
+  no-pattern [ a ] => a
+  no-pattern n => n
+
+#refuse
+  unknown : ℕ
+  unknown => let xs = [ 1 , 2 ] in 0

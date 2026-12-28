@@ -38,6 +38,7 @@ mutual
     | Application Icit Expression Expression
     | Pairs String Expression Expression
     | PairOf Expression Expression
+    | Listed (List Expression)
     | FirstOf Expression
     | SecondOf Expression
     | Path Expression Expression
@@ -110,6 +111,14 @@ type ConstructorSyntax =
   , dimensions : List String
   , boundary : List Side
   }
+
+nilNamed, consNamed : String
+nilNamed = "nil"
+consNamed = "◌∷◌"
+
+listing : List Pattern -> Pattern
+listing =
+  List.foldr (\p rest -> Constructed consNamed [p, rest]) (Constructed nilNamed [])
 
 data Statement
   = Define Bool String (List Parameter) Expression Body

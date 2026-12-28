@@ -26,6 +26,10 @@ repeat them. A recursive call still gives them.
   points of `𝕀`, and truths where a truth is wanted.
 - A string, `"a\n"`, is a `List ℕ` of its bytes in UTF-8. `\n`, `\t`,
   `\"` and `\\` stand for a line feed, a tab, a quote and a backslash.
+- `[ a , b , c ]` is `a ∷ b ∷ c ∷ nil`, and `[ ]` is `nil`, in patterns
+  too. It is of the type wanted where it stands, which may be any with
+  constructors `nil` and `◌∷◌`. An element that is a pair has brackets of
+  its own, and so has a `λ` with more after it.
 - A clause, a `let` and a `λ` take tuples apart:
   `let (a , b , c) = e in`, `λ (x , y) → e`. In a `let` and a `λ` the
   names stand for the parts themselves.

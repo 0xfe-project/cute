@@ -656,7 +656,14 @@ mutual
         pure (At (spot p) (Annotated u b))
       Nothing -> expression f p.row ts
     Group p Curly _ -> bad p.row "an implicit argument out of place"
-    Group p Square _ -> bad p.row "[ … ] is out of place"
+    Group p Square [] -> pure (At (spot p) (Listed []))
+    Group p Square ts -> do
+      let elements = piecesAt (isLeaf ",") ts
+      require
+          (not (List.any (List.any (isAny openers)) (fromMaybe [] (List.init elements))))
+          "line \(p.row): write brackets around an element that has more after it"
+      es <- all (expression f p.row) elements
+      pure (At (spot p) (Listed es))
 
   applied : Fixities -> List Tree -> Result Expression
   applied _ [] = refuse "an empty application"
@@ -977,6 +984,9 @@ mutual
       q <- patternOf row b
       pure (Paired p q)
     (Digits n, []) -> bad row "a pattern of constructors, not the numeral \(n), is wanted"
+    (Listed es, []) -> do
+      ps <- all (patternOf row) es
+      pure (listing ps)
     _ -> bad row "a pattern is wanted"
 
   isImpossible : Pattern -> Bool
