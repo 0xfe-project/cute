@@ -40,3 +40,18 @@ also knows `a / k` and `a % k`, which round down, and `quot a k` and
 
 It rounds, but not completely: some facts that hold only over the
 integers are not found. It multiplies only by numerals.
+
+## The same as a tactic
+
+`arithmetic h1 h2 …` from
+[`Cute.Tactic.Linear`](../api/Cute/Tactic/Linear.md) proves the same, and
+refuses the same. It is a [tactic](tactics.md) written in cute, and takes
+longer than `linear`.
+
+```cute
+open import Cute.Data.Integer
+open import Cute.Tactic.Linear
+
+next-again (x y : ℤ) (below : x < y) : x + 1 ≤ y
+next-again => arithmetic
+```

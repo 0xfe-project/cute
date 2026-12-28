@@ -1,0 +1,1294 @@
+open import Cute.Data.Nat
+open import Cute.Data.Int
+open import Cute.Data.Bool
+open import Cute.Data.If
+open import Cute.Data.Integer
+open import Cute.Data.Linear
+open import Cute.Data.List
+open import Cute.Data.Maybe
+open import Cute.Data.Text
+open import Cute.Quoted
+open import Cute.Tactic
+
+open ℕ
+
+namespace Naming where
+  integers : Name
+  integers => named "Cute.Data.Int.ℤ"
+
+  naturals : Name
+  naturals => named "Cute.Data.Nat.ℕ"
+
+  pos-name : Name
+  pos-name => named "pos"
+
+  negsuc-name : Name
+  negsuc-name => named "negsuc"
+
+  zero-name : Name
+  zero-name => named "zero"
+
+  suc-name : Name
+  suc-name => named "suc"
+
+  plus : Name
+  plus => named "Cute.Data.Integer.ℤ.◌+◌"
+
+  minus : Name
+  minus => named "Cute.Data.Integer.ℤ.◌-◌"
+
+  times : Name
+  times => named "Cute.Data.Integer.ℤ.◌*◌"
+
+  negation : Name
+  negation => named "Cute.Data.Integer.ℤ.-◌"
+
+  quotient : Name
+  quotient => named "Cute.Data.Integer.ℤ.◌/◌"
+
+  remainder : Name
+  remainder => named "Cute.Data.Integer.ℤ.◌%◌"
+
+  cut-quotient : Name
+  cut-quotient => named "Cute.Data.Integer.ℤ.quot"
+
+  cut-remainder : Name
+  cut-remainder => named "Cute.Data.Integer.ℤ.rem"
+
+  natural-plus : Name
+  natural-plus => named "Cute.Data.Nat.ℕ.◌+◌"
+
+  natural-times : Name
+  natural-times => named "Cute.Data.Integer.ℕ.◌*◌"
+
+  at-most-name : Name
+  at-most-name => named "Cute.Data.Integer.◌≤◌"
+
+  below-name : Name
+  below-name => named "Cute.Data.Integer.◌<◌"
+
+  truth : Name
+  truth => named "Cute.Data.Bool.isTrue"
+
+  at-most-test : Name
+  at-most-test => named "Cute.Data.Integer.◌≤?◌"
+
+  below-test : Name
+  below-test => named "Cute.Data.Integer.◌<?◌"
+
+  equal-test : Name
+  equal-test => named "Cute.Data.Integer.◌≟◌"
+
+  conjunction : Name
+  conjunction => named "Cute.Data.Bool.◌∧◌"
+
+  denial : Name
+  denial => named "Cute.Data.Bool.not"
+
+  unit : Name
+  unit => named "Cute.Data.Bool.Unit"
+
+  empty : Name
+  empty => named "Cute.Data.Bool.Empty"
+
+  lists : Name
+  lists => named "Cute.Data.List.List"
+
+  linears : Name
+  linears => named "Cute.Data.Linear.Linear"
+
+namespace Term where
+  pos-made : Quoted
+  pos-made => former (constructor Naming.integers [ ] (named "pos"))
+
+  negsuc-made : Quoted
+  negsuc-made => former (constructor Naming.integers [ ] (named "negsuc"))
+
+  atom-made : Quoted
+  atom-made => former (constructor Naming.linears [ ] (named "atom"))
+
+  constant-made : Quoted
+  constant-made => former (constructor Naming.linears [ ] (named "constant"))
+
+  sum-made : Quoted
+  sum-made => former (constructor Naming.linears [ ] (named "sum"))
+
+  opposite-made : Quoted
+  opposite-made => former (constructor Naming.linears [ ] (named "opposite"))
+
+  scaled-made : Quoted
+  scaled-made => former (constructor Naming.linears [ ] (named "scaled"))
+
+  scaled-by-made : Quoted
+  scaled-by-made => former (constructor Naming.linears [ ] (named "scaled-by"))
+
+  star-made : Quoted
+  star-made => former (constructor Naming.unit [ ] (named "star"))
+
+  nil-made : Quoted
+  nil-made => former (constructor Naming.lists [ fixed 0 ] (named "nil"))
+
+  cons-made : Quoted
+  cons-made => former (constructor Naming.lists [ fixed 0 ] (named "◌∷◌"))
+
+  lt-next : Quoted
+  lt-next => global (named "Cute.Data.Linear.lt-next") [ ]
+
+  not-lt : Quoted
+  not-lt => global (named "Cute.Data.Order.not-lt") [ ]
+
+  eq-le : Quoted
+  eq-le => global (named "Cute.Data.Linear.eq-le") [ ]
+
+  eq-ge : Quoted
+  eq-ge => global (named "Cute.Data.Linear.eq-ge") [ ]
+
+  path-le : Quoted
+  path-le => global (named "Cute.Data.Linear.path-le") [ ]
+
+  path-ge : Quoted
+  path-ge => global (named "Cute.Data.Linear.path-ge") [ ]
+
+  truth : Quoted
+  truth => global (named "Cute.Data.Bool.isTrue") [ ]
+
+  and-left : Quoted
+  and-left => global (named "Cute.Data.Bool.and-left") [ ]
+
+  and-right : Quoted
+  and-right => global (named "Cute.Data.Bool.and-right") [ ]
+
+  fact-type : Quoted
+  fact-type => global (named "Cute.Data.Linear.Fact") [ ]
+
+  linear-absurd : Quoted
+  linear-absurd => global (named "Cute.Data.Linear.linear-absurd") [ ]
+
+  linear-le : Quoted
+  linear-le => global (named "Cute.Data.Linear.linear-le") [ ]
+
+  linear-lt : Quoted
+  linear-lt => global (named "Cute.Data.Linear.linear-lt") [ ]
+
+  by-refutation : Quoted
+  by-refutation => global (named "Cute.Data.Linear.by-refutation") [ ]
+
+  below-test : Quoted
+  below-test => global (named "Cute.Data.Integer.◌<?◌") [ ]
+
+  at-most-test : Quoted
+  at-most-test => global (named "Cute.Data.Integer.◌≤?◌") [ ]
+
+  quotient : Quoted
+  quotient => global (named "Cute.Data.Integer.ℤ.◌/◌") [ ]
+
+  cut-quotient : Quoted
+  cut-quotient => global (named "Cute.Data.Integer.ℤ.quot") [ ]
+
+  remainder : Quoted
+  remainder => global (named "Cute.Data.Integer.ℤ.◌%◌") [ ]
+
+  cut-remainder : Quoted
+  cut-remainder => global (named "Cute.Data.Integer.ℤ.rem") [ ]
+
+  plus : Quoted
+  plus => global (named "Cute.Data.Integer.ℤ.◌+◌") [ ]
+
+  times : Quoted
+  times => global (named "Cute.Data.Integer.ℤ.◌*◌") [ ]
+
+  cut-upward : Quoted
+  cut-upward => global (named "Cute.Data.Division.cut-upward") [ ]
+
+  cut-downward : Quoted
+  cut-downward => global (named "Cute.Data.Division.cut-downward") [ ]
+
+  cut-shares : Quoted
+  cut-shares => global (named "Cute.Data.Division.cut") [ ]
+
+  shares : Quoted
+  shares => global (named "Cute.Data.Division.shares") [ ]
+
+  le-not-lt : Quoted
+  le-not-lt => global (named "Cute.Data.Linear.le-not-lt") [ ]
+
+  le-eq : Quoted
+  le-eq => global (named "Cute.Data.Linear.le-eq") [ ]
+
+  lt-differs : Quoted
+  lt-differs => global (named "Cute.Data.Linear.lt-differs") [ ]
+
+  gt-differs : Quoted
+  gt-differs => global (named "Cute.Data.Linear.gt-differs") [ ]
+
+  le-path : Quoted
+  le-path => global (named "Cute.Data.Linear.le-path") [ ]
+
+  both-true : Quoted
+  both-true => global (named "Cute.Data.Bool.isTrue-and") [ ]
+
+namespace Building where
+  given-to : Quoted → List Quoted → Quoted
+  given-to f nil => f
+  given-to f (a ∷ args) => given-to (application false f a) args
+
+  typed : Name → Quoted
+  typed x => former (family x nil)
+
+  quoted-ℕ : ℕ → Quoted
+  quoted-ℕ => numeral Naming.naturals
+
+  quoted-ℤ : ℤ → Quoted
+  quoted-ℤ (pos n) => given-to Term.pos-made (quoted-ℕ n ∷ nil)
+  quoted-ℤ (negsuc n) => given-to Term.negsuc-made (quoted-ℕ n ∷ nil)
+
+  quoted-list (a : Quoted) : List Quoted → Quoted
+  quoted-list nil => application false Term.nil-made a
+  quoted-list (t ∷ ts) =>
+    given-to Term.cons-made
+      (a ∷ t ∷ quoted-list a ts ∷ nil)
+
+  quoted-Linear : Linear → Quoted
+  quoted-Linear (atom k) => given-to Term.atom-made (quoted-ℕ k ∷ nil)
+  quoted-Linear (constant n) => given-to Term.constant-made (quoted-ℤ n ∷ nil)
+  quoted-Linear (sum a b) =>
+    given-to Term.sum-made (quoted-Linear a ∷ quoted-Linear b ∷ nil)
+  quoted-Linear (opposite a) => given-to Term.opposite-made (quoted-Linear a ∷ nil)
+  quoted-Linear (scaled c a) =>
+    given-to Term.scaled-made (quoted-ℤ c ∷ quoted-Linear a ∷ nil)
+  quoted-Linear (scaled-by a c) =>
+    given-to Term.scaled-by-made (quoted-Linear a ∷ quoted-ℤ c ∷ nil)
+
+  paired : Quoted → Quoted → Quoted
+  paired a b => given-to (former pair) (a ∷ b ∷ nil)
+
+  first-part : Quoted → Quoted
+  first-part t => application false (former first-of) t
+
+  second-part : Quoted → Quoted
+  second-part t => application false (former second-of) t
+
+  star-proof : Quoted
+  star-proof => given-to Term.star-made nil
+
+  weakened (by : ℕ) : ℕ → Quoted → Quoted
+  weakened bound (variable k) => if bound ≤? k then variable (k + by) else variable k
+  weakened bound (numeral d n) => numeral d n
+  weakened bound (global x ls) => global x ls
+  weakened bound (former f) => former f
+  weakened bound (abstraction x b) => abstraction x (weakened by (suc bound) b)
+  weakened bound (application h f a) =>
+    application h (weakened by bound f) (weakened by bound a)
+
+  deeper : Quoted → Quoted
+  deeper => weakened 1 0
+
+  instantiated (u : Quoted) : ℕ → Quoted → Quoted
+  instantiated bound (variable k) =>
+    if k ≟ bound then weakened bound 0 u
+    else if bound ≤? k then variable (k ∸ 1)
+    else variable k
+  instantiated bound (numeral d n) => numeral d n
+  instantiated bound (global x ls) => global x ls
+  instantiated bound (former f) => former f
+  instantiated bound (abstraction x b) => abstraction x (instantiated u (suc bound) b)
+  instantiated bound (application h f a) =>
+    application h (instantiated u bound f) (instantiated u bound a)
+
+namespace Reading where
+  open Naming
+
+  data Headed : Type 0 where
+    called : (x : Name) (args : List Quoted) → Headed
+    built : (x : Name) (args : List Quoted) → Headed
+    typed : (x : Name) → Headed
+    counted : (n : ℕ) → Headed
+    function-of : (a : Quoted) (x : Binder) (b : Quoted) → Headed
+    sum-of : (a b : Quoted) → Headed
+    path-in : (a : Quoted) (u v : Quoted) → Headed
+    other : Headed
+
+  formed : Former → List Quoted → Headed
+  formed function-type (a ∷ abstraction x b ∷ nil) => function-of a x b
+  formed pair-type (a ∷ abstraction x b ∷ nil) => sum-of a b
+  formed path-type (abstraction x a ∷ u ∷ v ∷ nil) => path-in a u v
+  formed (family x ls) parts => typed x
+  formed (constructor d ls x) parts => built x parts
+  formed f parts => other
+
+  spine : Quoted → List Quoted → Headed
+  spine (application hidden f a) args => spine f (a ∷ args)
+  spine (global x ls) args => called x args
+  spine (former f) args => formed f args
+  spine (numeral d n) args => counted n
+  spine (variable k) args => other
+  spine (abstraction x b) args => other
+
+  headed : Quoted → Headed
+  headed t => spine t nil
+
+  -- The digits of a row are the factors of its atoms, the constant first. No
+  -- factor met in practice is near the base, and one that is only makes a
+  -- proof that is refused.
+  base : ℕ
+  base => 1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+
+  data Shape : Type 0 where
+    shape : (l : Linear) (plus minus : ℕ) → Shape
+
+  shape-constant : ℤ → Shape
+  shape-constant (pos n) => shape (constant (pos n)) n 0
+  shape-constant (negsuc n) => shape (constant (negsuc n)) 0 (suc n)
+
+  shape-sum : Shape → Shape → Shape
+  shape-sum (shape a p m) (shape b q n) => shape (sum a b) (p + q) (m + n)
+
+  shape-opposite : Shape → Shape
+  shape-opposite (shape a p m) => shape (opposite a) m p
+
+  rescaled : ℤ → Linear → ℕ → ℕ → Shape
+  rescaled (pos n) l p m => shape l (n * p) (n * m)
+  rescaled (negsuc n) l p m => shape l (suc n * m) (suc n * p)
+
+  shape-scaled : ℤ → Shape → Shape
+  shape-scaled c (shape a p m) => rescaled c (scaled c a) p m
+
+  shape-scaled-by : ℤ → Shape → Shape
+  shape-scaled-by c (shape a p m) => rescaled c (scaled-by a c) p m
+
+  -- a term nothing more is known of, and whether it is `pos` of something
+  Atom : Type 0
+  Atom => Quoted × Bool
+
+  Shaping : Type 0
+  Shaping => List Atom → Quoted → Quoted → (List Atom → Shape → Tactic) → Tactic
+
+  appended {A : Type ℓ} : List A → A → List A
+  appended nil b => b ∷ nil
+  appended (a ∷ as) b => a ∷ appended as b
+
+  -- the atom a term is, among those known
+  sought (atoms : List Atom) (t : Quoted) (natural : Bool) (next : List Atom → Shape → Tactic)
+    : List Atom → ℕ → ℕ → Tactic
+  sought nil k place => next (appended atoms (t , natural)) (shape (atom k) place 0)
+  sought ((u , _) ∷ others) k place =>
+    ask (same u t)
+      (λ yes →
+         if yes then next atoms (shape (atom k) place 0)
+         else sought atoms t natural next others (suc k) (place * base))
+
+  as-atom (atoms : List Atom) (t : Quoted) (natural : Bool)
+    (next : List Atom → Shape → Tactic)
+    : Tactic
+  as-atom => sought atoms t natural next atoms 0 base
+
+  positive : Quoted → Quoted
+  positive n => Building.given-to Term.pos-made (n ∷ nil)
+
+  mapped {A B : Type 0} (f : A → B) : Maybe A → Maybe B
+  mapped none => none
+  mapped (some a) => some (f a)
+
+  natural-literal : Quoted → Maybe ℕ
+  natural-literal (numeral d n) => some n
+  natural-literal (former (constructor d ls x)) => some 0
+  natural-literal (application _ (former (constructor d ls x)) n) =>
+    mapped suc (natural-literal n)
+  natural-literal t => none
+
+  literal-headed : Name → Quoted → Maybe ℤ
+  literal-headed x n =>
+    if x ≟ pos-name then mapped pos (natural-literal n)
+    else if x ≟ negsuc-name then mapped negsuc (natural-literal n)
+    else none
+
+  literal : Quoted → Maybe ℤ
+  literal (application _ (former (constructor d ls x)) n) => literal-headed x n
+  literal t => none
+
+  stepped (stuck : Tactic) (next : Quoted → Tactic) : Maybe Quoted → Tactic
+  stepped none => stuck
+  stepped (some t) => next t
+
+  further (now : Quoted) (stuck : Tactic) (next : Quoted → Tactic) : Tactic
+  further => ask (unfolded now) (stepped stuck next)
+
+  Continued : Type 0
+  Continued => List Atom → Shape → Tactic
+
+  adding (again : Shaping) (atoms : List Atom) (a b : Quoted) (turned : Shape → Shape)
+    (next : Continued)
+    : Tactic
+  adding => again atoms a a (λ some-atoms s → again some-atoms b b (λ more t → next more (shape-sum s (turned t))))
+
+  same-shape : Shape → Shape
+  same-shape s => s
+
+  multiplying (again : Shaping) (atoms : List Atom) (a b : Quoted) (otherwise : Tactic)
+    (next : Continued)
+    : Maybe ℤ → Maybe ℤ → Tactic
+  multiplying (some c) y => again atoms b b (λ more s → next more (shape-scaled c s))
+  multiplying none (some c) => again atoms a a (λ more s → next more (shape-scaled-by c s))
+  multiplying none none => otherwise
+
+  -- the shape of `pos n`, which `given` is
+  counting (again : Shaping) (atoms : List Atom) (given n : Quoted) (next : Continued)
+    : Headed → Tactic
+  counting (counted k) => next atoms (shape-constant (pos k))
+  counting (built x (m ∷ nil)) =>
+    again atoms (positive m) (positive m)
+      (λ more s → next more (shape-sum (shape-constant 1) s))
+  counting (built x args) => next atoms (shape-constant 0)
+  counting (called x (a ∷ b ∷ nil)) =>
+    let onward : Tactic =
+      further n (as-atom atoms given true next) (λ m → again atoms given (positive m) next) in
+    if x ≟ natural-plus
+    then adding again atoms (positive a) (positive b) same-shape next
+    else if x ≟ natural-times
+      then multiplying again atoms (positive a) (positive b) onward next
+        (literal (positive a))
+        (literal (positive b))
+      else onward
+  counting (called x args) =>
+    further n (as-atom atoms given true next) (λ m → again atoms given (positive m) next)
+  counting t => as-atom atoms given true next
+
+  constant-or-atom (atoms : List Atom) (given : Quoted) (next : Continued) : Maybe ℤ → Tactic
+  constant-or-atom none => as-atom atoms given false next
+  constant-or-atom (some n) => next atoms (shape-constant n)
+
+  shaping (again : Shaping) (atoms : List Atom) (given now : Quoted) (next : Continued)
+    : Headed → Tactic
+  shaping (called x (a ∷ b ∷ nil)) =>
+    let onward : Tactic =
+      further now (as-atom atoms given false next) (λ t → again atoms given t next) in
+    if x ≟ plus then adding again atoms a b same-shape next
+    else if x ≟ minus then adding again atoms a b shape-opposite next
+    else if x ≟ times
+      then multiplying again atoms a b onward next (literal a) (literal b)
+      else onward
+  shaping (called x (a ∷ nil)) =>
+    if x ≟ negation then again atoms a a (λ more s → next more (shape-opposite s))
+    else further now (as-atom atoms given false next) (λ t → again atoms given t next)
+  shaping (called x args) =>
+    further now (as-atom atoms given false next) (λ t → again atoms given t next)
+  shaping (built x (n ∷ nil)) =>
+    if x ≟ pos-name then counting again atoms given n next (headed n)
+    else constant-or-atom atoms given next (literal now)
+  shaping t => as-atom atoms given false next
+
+  shaped : ℕ → Shaping
+  shaped zero atoms given now next => as-atom atoms given false next
+  shaped (suc fuel) atoms given now next =>
+    shaping (shaped fuel) atoms given now next (headed now)
+
+  data Relation : Type 0 where
+    at-most below not-below equal different same-point : Relation
+
+  data Proposition : Type 0 where
+    related : (r : Relation) (x y : Quoted) → Proposition
+    conjoined : (a b : Quoted) → Proposition
+    both : (c d : Quoted) → Proposition
+    implied : (a : Quoted) (x : Binder) (b : Quoted) → Proposition
+    trivial impossible-one opaque-one : Proposition
+
+  denied (otherwise : Tactic) (next : Maybe Proposition → Tactic) : Maybe Proposition → Tactic
+  denied (some (related at-most x y)) => next (some (related below y x))
+  denied (some (related below x y)) => next (some (related not-below x y))
+  denied (some (related equal x y)) => next (some (related different x y))
+  denied p => otherwise
+
+  tested (again : Quoted → (Maybe Proposition → Tactic) → Tactic) (b : Quoted)
+    (next : Maybe Proposition → Tactic)
+    : Headed → Tactic
+  tested (called x (c ∷ d ∷ nil)) =>
+    if x ≟ at-most-test then next (some (related at-most c d))
+    else if x ≟ below-test then next (some (related below c d))
+    else if x ≟ equal-test then next (some (related equal c d))
+    else if x ≟ conjunction then next (some (both c d))
+    else further b (next none) (λ w → again w next)
+  tested (called x (c ∷ nil)) =>
+    let onward : Tactic = further b (next none) (λ w → again w next) in
+    if x ≟ denial then again c (denied onward next) else onward
+  tested (called x args) => further b (next none) (λ w → again w next)
+  tested t => next none
+
+  test : ℕ → Quoted → (Maybe Proposition → Tactic) → Tactic
+  test zero b next => next none
+  test (suc fuel) b next => tested (test fuel) b next (headed b)
+
+  known-or (otherwise : Tactic) (next : Proposition → Tactic) : Maybe Proposition → Tactic
+  known-or none => otherwise
+  known-or (some p) => next p
+
+  of-integers (u v : Quoted) : Headed → Proposition
+  of-integers (typed x) => if x ≟ integers then related same-point u v else opaque-one
+  of-integers t => opaque-one
+
+  stating (fuel : ℕ) (again : Quoted → (Proposition → Tactic) → Tactic) (t : Quoted)
+    (next : Proposition → Tactic)
+    : Headed → Tactic
+  stating (called x (a ∷ b ∷ nil)) =>
+    if x ≟ at-most-name then next (related at-most a b)
+    else if x ≟ below-name then next (related below a b)
+    else further t (next opaque-one) (λ w → again w next)
+  stating (called x (b ∷ nil)) =>
+    let onward : Tactic = further t (next opaque-one) (λ w → again w next) in
+    if x ≟ truth then test fuel b (known-or onward next) else onward
+  stating (called x args) => further t (next opaque-one) (λ w → again w next)
+  stating (sum-of a b) => next (conjoined a b)
+  stating (function-of a x b) => next (implied a x b)
+  stating (path-in a u v) => next (of-integers u v (headed a))
+  stating (typed x) =>
+    next (if x ≟ unit then trivial else if x ≟ empty then impossible-one else opaque-one)
+  stating t => next opaque-one
+
+  stated : ℕ → Quoted → (Proposition → Tactic) → Tactic
+  stated zero t next => next opaque-one
+  stated (suc fuel) t next => stating fuel (stated fuel) t next (headed t)
+
+  Proven : Type 0
+  Proven => Linear × Linear × Quoted
+
+  data Fact-known : Type 0 where
+    fact : (it : Proven) (left right : ℕ) (told : List Said) → Fact-known
+
+  Shared : Type 0
+  Shared => Bool × ℕ × Quoted
+
+  data Known : Type 0 where
+    known
+      : (atoms : List Atom) (facts : List Fact-known) (looked : ℕ) (shares : List Shared)
+        (around : Bool)
+      → Known
+
+  atoms-of : Known → List Atom
+  atoms-of (known atoms facts looked shares around) => atoms
+
+  facts-of : Known → List Fact-known
+  facts-of (known atoms facts looked shares around) => facts
+
+  is-around : Known → Bool
+  is-around (known atoms facts looked shares around) => around
+
+  with-atoms : List Atom → Known → Known
+  with-atoms atoms (known _ facts looked shares around) =>
+    known atoms facts looked shares around
+
+  with-fact : Fact-known → Known → Known
+  with-fact f (known atoms facts looked shares around) =>
+    known atoms (f ∷ facts) looked shares around
+
+  depth : ℕ
+  depth => 1000
+
+  comparison : Bool → Quoted → Quoted → List Said
+  comparison strict x y =>
+    term x ∷ words (if strict then " < " else " ≤ ") ∷ term y ∷ nil
+
+  compared (strict : Bool) (proof : Quoted) (told : List Said) : Shape → Shape → Fact-known
+  compared (shape a p m) (shape b q n) =>
+    if strict then fact (sum a (constant 1) , b , proof) (suc (p + n)) (q + m) told
+    else fact (a , b , proof) (p + n) (q + m) told
+
+  record : Type 0
+  record => Bool × Quoted × Quoted × Quoted
+
+  remembering (listed : Bool) (next : Known → Tactic) : List record → Known → Tactic
+  remembering nil k => next k
+  remembering ((strict , x , y , proof) ∷ others) k =>
+    shaped depth (atoms-of k) x x
+      (λ some-atoms s → shaped depth some-atoms y y
+        (λ more t →
+           remembering listed next others
+             (with-fact
+               (compared strict proof (if listed then comparison strict x y else nil) s t)
+               (with-atoms more k))))
+
+  evidence (x y t : Quoted) : Relation → List record
+  evidence at-most => (false , x , y , t) ∷ nil
+  evidence below =>
+    (true , x , y , Building.given-to Term.lt-next (x ∷ y ∷ t ∷ nil)) ∷ nil
+  evidence not-below =>
+    (false , y , x , Building.given-to Term.not-lt (x ∷ y ∷ t ∷ nil)) ∷ nil
+  evidence equal =>
+    (false , x , y , Building.given-to Term.eq-le (x ∷ y ∷ t ∷ nil))
+      ∷ (false , y , x , Building.given-to Term.eq-ge (x ∷ y ∷ t ∷ nil))
+      ∷ nil
+  evidence different => nil
+  evidence same-point =>
+    (false , x , y , Building.given-to Term.path-le (x ∷ y ∷ t ∷ nil))
+      ∷ (false , y , x , Building.given-to Term.path-ge (x ∷ y ∷ t ∷ nil))
+      ∷ nil
+
+  -- what to do with the type of a term that is no fact, given how to pass it by
+  Strange : Type 0
+  Strange => Quoted → Tactic → Tactic
+
+  is-true : Quoted → Quoted
+  is-true c => Building.given-to Term.truth (c ∷ nil)
+
+  learning (again : Known → Quoted → Quoted → (Known → Tactic) → Tactic) (strange : Strange)
+    (k : Known) (t a : Quoted) (next : Known → Tactic)
+    : Proposition → Tactic
+  learning (related different x y) => strange a (next k)
+  learning (related r x y) => remembering true next (evidence x y t r) k
+  learning (conjoined c d) =>
+    let one = Building.first-part t in
+    again k one c
+      (λ more → again more (Building.second-part t) (Building.instantiated one 0 d) next)
+  learning (both c d) =>
+    again k (Building.given-to Term.and-left (c ∷ d ∷ t ∷ nil)) (is-true c)
+      (λ more →
+         again more (Building.given-to Term.and-right (c ∷ d ∷ t ∷ nil)) (is-true d)
+           next)
+  learning trivial => next k
+  learning impossible-one => next k
+  learning p => strange a (next k)
+
+  learned (strange : Strange)
+    : ℕ → Known → Quoted → Quoted → (Known → Tactic) → Tactic
+  learned zero k t a next => strange a (next k)
+  learned (suc fuel) k t a next =>
+    stated depth a (learning (learned strange fuel) strange k t a next)
+
+  all-learned (strange : Strange) (next : Known → Tactic) : List Given → Known → Tactic
+  all-learned nil k => next k
+  all-learned ((t , a) ∷ others) k =>
+    learned strange depth k t a (all-learned strange next others)
+
+namespace Searching where
+  open Reading
+
+  data Origin : Type 0 where
+    fact-at : (weight : ℕ) → Origin
+    combined-from : (m : ℕ) (p : Origin) (n : ℕ) (q : Origin) → Origin
+    cut : (divisor : ℕ) (upper : Linear) (below : Origin) → Origin
+
+  data Row : Type 0 where
+    row : (left right : ℕ) (from : Origin) → Row
+
+  is-flat : Row → Bool
+  is-flat (row l r o) => l / base ≟ r / base
+
+  is-contradiction : Row → Bool
+  is-contradiction (row l r o) => suc (r % base) ≤? l % base ∧ l / base ≟ r / base
+
+  origin-of : Row → Origin
+  origin-of (row l r o) => o
+
+  contradiction-in : List Row → Maybe Origin
+  contradiction-in nil => none
+  contradiction-in (r ∷ rs) =>
+    if is-contradiction r then some (origin-of r) else contradiction-in rs
+
+  length : {A : Type 0} → List A → ℕ
+  length nil => 0
+  length (a ∷ as) => 1 + length as
+
+  data Split : Type 0 where
+    split-by : (lefts rights : List (ℕ × Row)) (level : List Row) → Split
+
+  placed (place : ℕ) : Row → Split → Split
+  placed (row l r o) (split-by lefts rights level) =>
+    let m = l / place % base in
+    let n = r / place % base in
+    if m ≟ n then split-by lefts rights (row l r o ∷ level)
+    else if n ≤? m then split-by ((m ∸ n , row l r o) ∷ lefts) rights level
+    else split-by lefts ((n ∸ m , row l r o) ∷ rights) level
+
+  divided (place : ℕ) : List Row → Split
+  divided nil => split-by nil nil nil
+  divided (r ∷ rs) => placed place r (divided place rs)
+
+  growth : Split → ℕ
+  growth (split-by lefts rights level) =>
+    let m = length lefts in let n = length rights in (m * n) ∸ (m + n)
+
+  data Choice : Type 0 where
+    choice : (place : ℕ) (cost : ℕ) (parts : Split) → Choice
+
+  cheaper (rows : List Row) : List ℕ → Choice → Choice
+  cheaper nil best => best
+  cheaper (p ∷ ps) (choice place cost parts) =>
+    if cost ≟ 0 then choice place cost parts
+    else
+      let other = divided p rows in
+      let least = growth other in
+      if cost ≤? least then cheaper rows ps (choice place cost parts)
+      else cheaper rows ps (choice p least other)
+
+  without (place : ℕ) : List ℕ → List ℕ
+  without nil => nil
+  without (p ∷ ps) => if p ≟ place then ps else (p ∷ without place ps)
+
+  common : ℕ → ℕ → ℕ → ℕ
+  common zero a b => a
+  common (suc fuel) a b => if b ≟ 0 then a else common fuel b (a % b)
+
+  crossed : ℕ → Row → ℕ → Row → Row
+  crossed m (row l r o) n (row l' r' o') =>
+    if m ≟ n then row (l + l') (r + r') (combined-from 1 o 1 o')
+    else
+      let g = common (suc m) m n in
+      let p = n / g in
+      let q = m / g in
+      row (p * l + q * l') (p * r + q * r') (combined-from p o q o')
+
+  telling (tightened : Row → Row) (r : Row) (others : List Row) : List Row
+  telling =>
+    let now = tightened r in
+    if is-flat now then (if is-contradiction now then (now ∷ others) else others)
+    else (now ∷ others)
+
+  crossed-with (tightened : Row → Row) (m : ℕ) (r : Row) : List (ℕ × Row) → List Row → List Row
+  crossed-with nil others => others
+  crossed-with ((n , q) ∷ qs) others =>
+    telling tightened (crossed m r n q) (crossed-with tightened m r qs others)
+
+  all-crossed (tightened : Row → Row) (rights : List (ℕ × Row))
+    : List (ℕ × Row) → List Row → List Row
+  all-crossed nil others => others
+  all-crossed ((m , p) ∷ ps) others =>
+    crossed-with tightened m p rights (all-crossed tightened rights ps others)
+
+  most-rows : ℕ
+  most-rows => 4000
+
+  or-else {A : Type 0} (other : Maybe A) : Maybe A → Maybe A
+  or-else none => other
+  or-else (some a) => some a
+
+  eliminating (again : List ℕ → List Row → Maybe Origin) (tightened : Row → Row)
+    (places : List ℕ)
+    : Choice → Maybe Origin
+  eliminating (choice place cost (split-by lefts rights level)) =>
+    let next = all-crossed tightened rights lefts level in
+    if length next ≤? most-rows then again (without place places) next else none
+
+  eliminated (tightened : Row → Row) : ℕ → List ℕ → List Row → Maybe Origin
+  eliminated zero places rows => contradiction-in rows
+  eliminated (suc fuel) nil rows => contradiction-in rows
+  eliminated (suc fuel) (p ∷ ps) rows =>
+    let first = divided p rows in
+    or-else
+      (eliminating (eliminated tightened fuel) tightened (p ∷ ps)
+        (cheaper rows ps (choice p (growth first) first)))
+      (contradiction-in rows)
+
+  all-telling (tightened : Row → Row) : List Row → List Row
+  all-telling nil => nil
+  all-telling (r ∷ rs) => telling tightened r (all-telling tightened rs)
+
+  refutation (tightened : Row → Row) (places : List ℕ) (rows : List Row) : Maybe Origin
+  refutation =>
+    eliminated tightened (length places) places (all-telling tightened rows)
+
+  places-of : List Atom → ℕ → List ℕ
+  places-of nil place => nil
+  places-of (a ∷ as) place => place ∷ places-of as (place * base)
+
+  rows-of : List Fact-known → ℕ → List Row
+  rows-of nil place => nil
+  rows-of (fact it l r told ∷ fs) place => row l r (fact-at place) ∷ rows-of fs (place * base)
+
+  divisor-of (l r : ℕ) : List ℕ → ℕ
+  divisor-of nil => 0
+  divisor-of (place ∷ places) =>
+    let m = l / place % base in
+    let n = r / place % base in
+    let d = (m ∸ n) + (n ∸ m) in
+    common (suc d) d (divisor-of l r places)
+
+  lowered (l r g : ℕ) (o : Origin) : List ℕ → ℕ → (left right : ℕ) → Linear → Row
+  lowered nil k left right upper => row left right (cut g upper o)
+  lowered (place ∷ places) k left right upper =>
+    let m = l / place % base in
+    let n = r / place % base in
+    if m ≟ n then lowered l r g o places (suc k) left right upper
+    else if n ≤? m
+      then (let f = (m ∸ n) / g in
+        lowered l r g o places (suc k) (left + f * place) right
+          (sum upper (scaled (negNat f) (atom k))))
+      else let f = (n ∸ m) / g in
+        lowered l r g o places (suc k) left (right + f * place)
+          (sum upper (scaled (pos f) (atom k)))
+
+  rounded (places : List ℕ) : Row → Row
+  rounded (row l r o) =>
+    let g = divisor-of l r places in
+    let m = l % base in
+    let n = r % base in
+    if g ≤? 1 then row l r o
+    else if ((m ∸ n) + (n ∸ m)) % g ≟ 0 then row l r o
+    else if m ≤? n
+      then (let c = (n ∸ m) / g in lowered l r g o places 0 0 c (constant (pos c)))
+      else let c = ((m ∸ n) + (g ∸ 1)) / g in lowered l r g o places 0 c 0 (constant (negNat c))
+
+namespace Proving where
+  open Naming
+  open Reading
+  open Searching
+
+  Weighted : Type 0
+  Weighted => ℕ × Proven
+
+  packed : Origin → ℕ
+  packed (fact-at weight) => weight
+  packed (combined-from m p n q) => m * packed p + n * packed q
+  packed (cut d upper beneath) => 0
+
+  multiplied (m : ℕ) : List Weighted → List Weighted → List Weighted
+  multiplied nil others => others
+  multiplied ((n , it) ∷ rest) others => (m * n , it) ∷ multiplied m rest others
+
+  picked : List Fact-known → ℕ → List Weighted → List Weighted
+  picked nil w others => others
+  picked (fact it l r told ∷ fs) w others =>
+    let n = w % base in
+    if n ≟ 0 then picked fs (w / base) others
+    else ((n , it) ∷ picked fs (w / base) others)
+
+  weights-gcd : List Weighted → ℕ → ℕ
+  weights-gcd nil g => g
+  weights-gcd ((n , it) ∷ rest) g => weights-gcd rest (common (suc n) n g)
+
+  side-terms : List Weighted → List Quoted
+  side-terms nil => nil
+  side-terms ((n , a , b , t) ∷ rest) =>
+    Building.paired (Building.quoted-Linear a) (Building.quoted-Linear b) ∷ side-terms rest
+
+  facts-term (used : List Weighted) : Quoted
+  facts-term =>
+    Building.quoted-list (Building.given-to Term.fact-type nil) (side-terms used)
+
+  proofs-term : List Weighted → Quoted
+  proofs-term nil => Building.star-proof
+  proofs-term ((n , a , b , t) ∷ rest) => Building.paired t (proofs-term rest)
+
+  weight-terms (g : ℕ) : List Weighted → List Quoted
+  weight-terms nil => nil
+  weight-terms ((n , it) ∷ rest) => Building.quoted-ℕ (n / g) ∷ weight-terms g rest
+
+  weights-term (ws : List Quoted) : Quoted
+  weights-term => Building.quoted-list (Building.typed naturals) ws
+
+  -- `lemma` at the facts used, where what is refused has the weight `w`
+  refuted-by (lemma : Quoted) (env : Quoted) (a b : Linear) (w : ℕ) (used : List Weighted) : Quoted
+  refuted-by =>
+    let g = weights-gcd used w in
+    Building.given-to lemma
+      (env ∷ facts-term used ∷ Building.quoted-Linear a ∷ Building.quoted-Linear b
+        ∷ weights-term (Building.quoted-ℕ (w / g) ∷ weight-terms g used)
+        ∷ Building.star-proof
+        ∷ proofs-term used
+        ∷ nil)
+
+  absurd-by (env : Quoted) (used : List Weighted) : Quoted
+  absurd-by =>
+    Building.given-to Term.linear-absurd
+      (env ∷ facts-term used ∷ weights-term (weight-terms (weights-gcd used 0) used)
+        ∷ Building.star-proof
+        ∷ proofs-term used
+        ∷ nil)
+
+  cuts (env : Quoted) (facts : List Fact-known) : Origin → List Weighted → List Weighted
+  cuts (fact-at weight) others => others
+  cuts (combined-from m p n q) others =>
+    multiplied m (cuts env facts p nil) (multiplied n (cuts env facts q nil) others)
+  cuts (cut d upper beneath) others =>
+    (1 , constant (pos 0) , upper
+      , refuted-by Term.linear-le env (constant (pos 0)) upper d
+          (picked facts (packed beneath) (cuts env facts beneath nil)))
+      ∷ others
+
+  used-in (env : Quoted) (facts : List Fact-known) (o : Origin) : List Weighted
+  used-in => picked facts (packed o) (cuts env facts o nil)
+
+  terms-of : List Atom → List Quoted
+  terms-of nil => nil
+  terms-of ((t , natural) ∷ rest) => t ∷ terms-of rest
+
+  environment (atoms : List Atom) : Quoted
+  environment => Building.quoted-list (Building.typed integers) (terms-of atoms)
+
+  deeper-said : List Said → List Said
+  deeper-said nil => nil
+  deeper-said (words text ∷ rest) => words text ∷ deeper-said rest
+  deeper-said (term t ∷ rest) => term (Building.deeper t) ∷ deeper-said rest
+
+  deeper-facts : List Fact-known → List Fact-known
+  deeper-facts nil => nil
+  deeper-facts (fact (a , b , t) l r told ∷ rest) =>
+    fact (a , b , Building.deeper t) l r (deeper-said told) ∷ deeper-facts rest
+
+  deeper-atoms : List Atom → List Atom
+  deeper-atoms nil => nil
+  deeper-atoms ((t , natural) ∷ rest) => (Building.deeper t , natural) ∷ deeper-atoms rest
+
+  deeper-shares : List Shared → List Shared
+  deeper-shares nil => nil
+  deeper-shares ((down , m , x) ∷ rest) => (down , m , Building.deeper x) ∷ deeper-shares rest
+
+  deeper-known : Known → Known
+  deeper-known (known atoms facts looked shares around) =>
+    known (deeper-atoms atoms) (deeper-facts facts) looked (deeper-shares shares) around
+
+  as-is : Row → Row
+  as-is r => r
+
+  linear-of : Shape → Linear
+  linear-of (shape a p m) => a
+
+  directly (strict : Bool) (atoms : List Atom) (facts : List Fact-known) (s t : Shape)
+    : Maybe Origin → Maybe Quoted
+  directly none => none
+  directly (some o) =>
+    let w = packed o in
+    some
+      (refuted-by
+        (if strict then Term.linear-lt else Term.linear-le)
+        (environment atoms) (linear-of s) (linear-of t)
+        (w % base)
+        (picked facts (w / base) nil))
+
+  denied-binder : Binder
+  denied-binder => explicit (named "denied")
+
+  by-denial (test-of : Quoted) (atoms : List Atom) (facts : List Fact-known) (x y : Quoted)
+    : Maybe Origin → Maybe Quoted
+  by-denial none => none
+  by-denial (some o) =>
+    let env = Building.deeper (environment atoms) in
+    some
+      (Building.given-to Term.by-refutation
+        (Building.given-to test-of (x ∷ y ∷ nil)
+          ∷ abstraction denied-binder (absurd-by env (used-in env facts o))
+          ∷ nil))
+
+  Attempt : Type 0
+  Attempt => Bool → Known → Maybe Quoted
+
+  comparing (strict : Bool) (x y : Quoted) (s t : Shape) : Attempt
+  comparing rounding (known atoms facts looked shares around) =>
+    let x' = Building.deeper x in
+    let y' = Building.deeper y in
+    let refused : Fact-known =
+      if strict
+      then compared false
+        (Building.given-to Term.not-lt (x' ∷ y' ∷ variable 0 ∷ nil)) nil t s
+      else compared true
+        (Building.given-to Term.lt-next (y' ∷ x' ∷ variable 0 ∷ nil)) nil t s in
+    let places = places-of atoms base in
+    if rounding
+    then
+      (let whole = refused ∷ deeper-facts facts in
+      by-denial
+        (if strict then Term.below-test else Term.at-most-test)
+        atoms whole x y
+        (refutation (rounded places) places (rows-of whole 1)))
+    else
+      directly strict atoms facts s t (refutation as-is places (rows-of (refused ∷ facts) 1))
+
+  absurdly (atoms : List Atom) (facts : List Fact-known) : Maybe Origin → Maybe Quoted
+  absurdly none => none
+  absurdly (some o) =>
+    let env = environment atoms in some (absurd-by env (used-in env facts o))
+
+  contradicting : Attempt
+  contradicting rounding (known atoms facts looked shares around) =>
+    let places = places-of atoms base in
+    absurdly atoms facts
+      (refutation (if rounding then rounded places else as-is) places (rows-of facts 1))
+
+namespace Sharing where
+  open Naming
+  open Reading
+  open Proving
+
+  attempted (win : Quoted → Tactic) (lose : Tactic) : Maybe Quoted → Tactic
+  attempted none => lose
+  attempted (some t) => win t
+
+  atom-at : List Atom → ℕ → Maybe Atom
+  atom-at nil k => none
+  atom-at (a ∷ as) zero => some a
+  atom-at (a ∷ as) (suc k) => atom-at as k
+
+  power : ℕ → ℕ
+  power zero => 1
+  power (suc k) => base * power k
+
+  -- whether a division rounds down, its divisor less one, and what it divides
+  division : Name → Quoted → Maybe ℤ → Maybe Shared
+  division x a (some (pos (suc m))) =>
+    if x ≟ quotient then some (true , m , a)
+    else if x ≟ remainder then some (true , m , a)
+    else if x ≟ cut-quotient then some (false , m , a)
+    else if x ≟ cut-remainder then some (false , m , a)
+    else none
+  division x a divisor => none
+
+  division-in : Headed → Maybe Shared
+  division-in (called x (a ∷ b ∷ nil)) => division x a (literal b)
+  division-in t => none
+
+  shared-already (it : Shared) (yes no : Tactic) : List Shared → Tactic
+  shared-already nil => no
+  shared-already ((down , m , x) ∷ rest) =>
+    if (if down then it.1 else not it.1) ∧ m ≟ it.2.1
+    then ask (same x it.2.2) (λ found → if found then yes else shared-already it yes no rest)
+    else shared-already it yes no rest
+
+  share-records (down : Bool) (m : ℕ) (x t : Quoted) (low high : ℤ) : List record
+  share-records =>
+    let by = Building.quoted-ℤ (pos (suc m)) in
+    let q =
+      Building.given-to
+        (if down then Term.quotient else Term.cut-quotient)
+        (x ∷ by ∷ nil) in
+    let r =
+      Building.given-to
+        (if down then Term.remainder else Term.cut-remainder)
+        (x ∷ by ∷ nil) in
+    let whole =
+      Building.given-to Term.plus
+        (Building.given-to Term.times (by ∷ q ∷ nil) ∷ r ∷ nil) in
+    let equation = Building.first-part t in
+    let bounds = Building.second-part t in
+    (false , x , whole
+      , Building.given-to Term.path-le (x ∷ whole ∷ equation ∷ nil))
+      ∷ (false , whole , x
+          , Building.given-to Term.path-ge (x ∷ whole ∷ equation ∷ nil))
+      ∷ (false , Building.quoted-ℤ low , r , Building.first-part bounds)
+      ∷ (false , r , Building.quoted-ℤ high , Building.second-part bounds)
+      ∷ nil
+
+  sharing (next : Known → Tactic) (k : Known) (m : ℕ) (x : Quoted) (s : Shape) : Tactic
+  sharing =>
+    let nought = Building.quoted-ℤ (pos 0) in
+    let zero-shape = shape-constant (pos 0) in
+    let shares : Quoted → List Quoted → ℤ → ℤ → Tactic =
+      λ lemma more low high →
+        remembering false next
+          (share-records false m x
+            (Building.given-to lemma (Building.quoted-ℕ m ∷ x ∷ more)) low high)
+          k in
+    let settled : Quoted → Quoted → Shape → Shape → (Quoted → Tactic) → Tactic → Tactic =
+      λ a b sa sb win lose →
+        attempted win (attempted win lose (comparing false a b sa sb true k))
+          (comparing false a b sa sb false k) in
+    settled nought x zero-shape s
+      (λ p → shares Term.cut-upward (p ∷ nil) (pos 0) (pos m))
+      (settled x nought s zero-shape
+        (λ p → shares Term.cut-downward (p ∷ nil) (negNat m) (pos 0))
+        (shares Term.cut-shares nil (negNat m) (pos m)))
+
+  when-typed (absent present : Tactic) : Maybe Quoted → Tactic
+  when-typed none => absent
+  when-typed (some a) => present
+
+  with-share : Shared → Known → Known
+  with-share it (known atoms facts looked shares around) =>
+    known atoms facts looked (it ∷ shares) around
+
+  shares-of : Known → List Shared
+  shares-of (known atoms facts looked shares around) => shares
+
+  dividing (next : Known → Tactic) (k : Known) : Maybe Shared → Tactic
+  dividing none => next k
+  dividing (some (down , m , x)) =>
+    let more = with-share (down , m , x) k in
+    let lemma =
+      Building.given-to
+        (if down then Term.shares else Term.cut-shares)
+        (Building.quoted-ℕ m ∷ x ∷ nil) in
+    ask (type-of lemma)
+      (when-typed (next k)
+        (shared-already (down , m , x) (next k)
+          (if down
+          then remembering false next (share-records true m x lemma (pos 0) (pos m)) more
+          else shaped depth (atoms-of k) x x
+            (λ atoms s → sharing next (with-atoms atoms more) m x s))
+          (shares-of k)))
+
+  looked-at (natural : Bool) : Known → Known
+  looked-at (known atoms facts looked shares around) =>
+    known atoms
+      (if natural
+      then
+        (fact (constant (pos 0) , atom looked , Building.star-proof) 0 (power (suc looked)) nil
+          ∷ facts)
+      else facts)
+      (suc looked) shares around
+
+  looking (again : Known → Tactic) (next : Tactic) (k : Known) : Maybe Atom → Tactic
+  looking none => next
+  looking (some (t , natural)) => dividing again (looked-at natural k) (division-in (headed t))
+
+  next-atom : Known → Maybe Atom
+  next-atom (known atoms facts looked shares around) => atom-at atoms looked
+
+  completed (next : Known → Tactic) : ℕ → Known → Tactic
+  completed zero k => next k
+  completed (suc fuel) k => looking (completed next fuel) (next k) k (next-atom k)
+
+namespace Concluding where
+  open Naming
+  open Reading
+  open Proving
+  open Sharing
+
+  Winning : Type 0
+  Winning => Known → Quoted → Tactic
+
+  Losing : Type 0
+  Losing => Known → List Said → Tactic
+
+  extended : List Said → List Said → List Said
+  extended nil others => others
+  extended (s ∷ rest) others => s ∷ extended rest others
+
+  met : List (ℕ × ℕ) → ℕ → ℕ → Bool
+  met nil l r => false
+  met ((m , n) ∷ rest) l r => (l ≟ m ∧ r ≟ n) ∨ met rest l r
+
+  listing : List Fact-known → List (ℕ × ℕ) → List Said
+  listing nil seen => nil
+  listing (fact it l r nil ∷ rest) seen => listing rest seen
+  listing (fact it l r (s ∷ told) ∷ rest) seen =>
+    if met seen l r then listing rest seen
+    else (words "\n    " ∷ extended (s ∷ told) (listing rest ((l , r) ∷ seen)))
+
+  turned : List Fact-known → List Fact-known → List Fact-known
+  turned nil done-so-far => done-so-far
+  turned (f ∷ fs) done-so-far => turned fs (f ∷ done-so-far)
+
+  from-facts : List Said → List Said
+  from-facts nil => words "\n  from no hypothesis" ∷ nil
+  from-facts (s ∷ rest) => words "\n  from" ∷ s ∷ rest
+
+  unsettled (wanted : List Said) (k : Known) : List Said
+  unsettled =>
+    words
+      "neither the hypotheses given nor those in scope settle this by linear arithmetic\n  to show\n    "
+      ∷ extended wanted (from-facts (listing (turned (facts-of k) nil) nil))
+
+  surrounded : Known → Known
+  surrounded (known atoms facts looked shares around) => known atoms facts looked shares true
+
+  passing-by : Strange
+  passing-by a next => next
+
+  settling (attempt : Attempt) (wanted : List Said) (win : Winning) (lose : Losing) (k : Known)
+    : Tactic
+  settling =>
+    let harder : Known → Tactic =
+      λ more → attempted (win more) (lose more (unsettled wanted more)) (attempt true more) in
+    let wider : Known → Tactic =
+      λ more → attempted (win more) (harder more) (attempt false more) in
+    attempted (win k)
+      (if is-around k then harder k
+      else ask hypotheses
+        (λ given → all-learned passing-by (completed wider depth) given (surrounded k)))
+      (attempt false k)
+
+  settled (strict : Bool) (x y : Quoted) (win : Winning) (lose : Losing) (k : Known) : Tactic
+  settled =>
+    shaped depth (atoms-of k) x x
+      (λ some-atoms s → shaped depth some-atoms y y
+        (λ more t →
+          completed
+            (settling (comparing strict x y s t) (comparison strict x y) win lose)
+            depth
+            (with-atoms more k)))
+
+  settled-both (lemma : Quoted) (x y : Quoted) (win : Winning) (lose : Losing) (k : Known) : Tactic
+  settled-both =>
+    settled false x y
+      (λ more t →
+        settled false y x
+          (λ most u → win most (Building.given-to lemma (x ∷ y ∷ t ∷ u ∷ nil)))
+          lose more)
+      lose k
+
+  concluding-relation (x y : Quoted) (win : Winning) (lose : Losing) (k : Known)
+    : Relation → Tactic
+  concluding-relation at-most => settled false x y win lose k
+  concluding-relation below => settled true x y win lose k
+  concluding-relation not-below =>
+    settled false y x
+      (λ more t → win more (Building.given-to Term.le-not-lt (x ∷ y ∷ t ∷ nil)))
+      lose k
+  concluding-relation equal => settled-both Term.le-eq x y win lose k
+  concluding-relation different =>
+    settled true x y
+      (λ more t → win more (Building.given-to Term.lt-differs (x ∷ y ∷ t ∷ nil)))
+      (λ more why →
+        settled true y x
+          (λ most t → win most (Building.given-to Term.gt-differs (x ∷ y ∷ t ∷ nil)))
+          lose more)
+      k
+  concluding-relation same-point => settled-both Term.le-path x y win lose k
+
+  absurdity (a t : Quoted) : Maybe Quoted → Quoted
+  absurdity (some (former (universe l))) =>
+    application false (application true (global (named "Cute.Data.Bool.absurd") (l ∷ nil)) a) t
+  absurdity unsorted => t
+
+  contradicted (win : Winning) (lose : Losing) (k : Known) : Tactic
+  contradicted => settling contradicting (words "a contradiction" ∷ nil) win lose k
+
+  Concluding : Type 0
+  Concluding => Quoted → Winning → Losing → Known → Tactic
+
+  gave-up : Losing
+  gave-up k why => failed why
+
+  concluding (again : Concluding) (a : Quoted) (win : Winning) (lose : Losing) (k : Known)
+    : Proposition → Tactic
+  concluding (related r x y) => concluding-relation x y win lose k r
+  concluding (conjoined b c) =>
+    again b
+      (λ more t →
+        again (Building.instantiated t 0 c) (λ most u → win most (Building.paired t u)) lose more)
+      lose k
+  concluding (both c d) =>
+    again (is-true c)
+      (λ more t →
+        again (is-true d)
+          (λ most u →
+            win most (Building.given-to Term.both-true (c ∷ d ∷ t ∷ u ∷ nil)))
+          lose more)
+      lose k
+  concluding (implied b x c) =>
+    under x b
+      (learned passing-by depth (deeper-known k) (variable 0) (Building.deeper b)
+        (again c (λ more t → done t) gave-up))
+      (win k)
+  concluding trivial => win k Building.star-proof
+  concluding impossible-one => contradicted win lose k
+  concluding opaque-one =>
+    contradicted (λ more t → ask (type-of a) (λ l → win more (absurdity a t l))) lose k
+
+  concluded : ℕ → Concluding
+  concluded zero a win lose k => contradicted win lose k
+  concluded (suc fuel) a win lose k =>
+    stated depth a (concluding (concluded fuel) a win lose k)
+
+  refusing : Strange
+  refusing a next =>
+    failed
+      (words "a fact of linear arithmetic where an element of\n  "
+        ∷ term a ∷ words "\nis wanted" ∷ nil)
+
+open Reading
+open Concluding
+
+tactic arithmetic : List Given → Tactic
+arithmetic given =>
+  ask goal
+    (λ a →
+      all-learned refusing
+        (λ k → concluded depth a (λ more t → done t) gave-up k)
+        given (known nil nil 0 nil false))

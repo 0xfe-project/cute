@@ -41,6 +41,8 @@
 - `tactic f : List Given → Tactic` makes a tactic of a function in cute. It
   asks about the goal and what is in scope, and gives a proof as data. See
   `Cute.Tactic`, and `Cute.Tactic.Assumption` for a small one.
+- `arithmetic` from `Cute.Tactic.Linear` proves what `linear` does, and is
+  a tactic written in cute.
 - A verified method can call another one, by `call` and `callable`, and is
   proved from the contract of what it calls.
 - `cute check` says which postulates each file rests on, by name, file and
