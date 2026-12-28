@@ -13,17 +13,43 @@ open ℤ
 
 -- The natural numbers under addition.
 nat-sum : Monoid 0
-nat-sum => (ℕ , isSet-Nat , ℕ.◌+◌ , 0 , add-assoc , (λ n → refl) , add-zero)
+nat-sum <= split
+  .Element => ℕ
+  .isSet-Element => isSet-Nat
+  .◌·◌ => ℕ.◌+◌
+  .unit => 0
+  .assoc => add-assoc
+  .unit-left n => refl
+  .unit-right => add-zero
 
 -- The natural numbers under multiplication.
 nat-product : Monoid 0
-nat-product =>
-  (ℕ , isSet-Nat , ℕ.◌*◌ , 1 , mul-assoc , add-zero , (λ n → mul-comm n 1 ∙ add-zero n))
+nat-product <= split
+  .Element => ℕ
+  .isSet-Element => isSet-Nat
+  .◌·◌ => ℕ.◌*◌
+  .unit => 1
+  .assoc => mul-assoc
+  .unit-left => add-zero
+  .unit-right n => mul-comm n 1 ∙ add-zero n
 
 -- The integers under addition.
 integer-sum : Group 0
-integer-sum =>
-  ((ℤ , isSet-Int , ◌+◌ , 0 , plus-assoc , zero-plus , plus-zero) , left-inverses -◌ neg-plus)
+integer-sum <= split
+  .monoid <= split
+    .monoid .Element => ℤ
+    .monoid .isSet-Element => isSet-Int
+    .monoid .◌·◌ => ◌+◌
+    .monoid .unit => 0
+    .monoid .assoc => plus-assoc
+    .monoid .unit-left => zero-plus
+    .monoid .unit-right => plus-zero
+  .inverses => left-inverses -◌ neg-plus
+
+additive-integers : AbelianGroup 0
+additive-integers <= split
+  .group => integer-sum
+  .commutes => plus-comm
 
 minus-plus (a b : ℤ) : - (a + b) ≡ - a + - b
 minus-plus => inverse-product {integer-sum} a b ∙ plus-comm (- b) (- a)
@@ -45,7 +71,7 @@ plus-times =>
 
 minus-times (a b : ℤ) : - a * b ≡ - (a * b)
 minus-times =>
-  inverse-unique {integer-sum.1} (plus-times (- a) a b ⁻¹ ∙ ap (◌* b) (neg-plus a) ∙ times-pos 0 b)
+  inverse-unique {integer-sum .monoid} (plus-times (- a) a b ⁻¹ ∙ ap (◌* b) (neg-plus a) ∙ times-pos 0 b)
     (inverse-right {integer-sum} (a * b))
 
 many-times : (n : ℕ) (b c : ℤ) → many n b * c ≡ many n (b * c)
@@ -66,8 +92,13 @@ one-times => times-pos 1 a ∙ plus-zero a
 
 -- The integers under addition and multiplication.
 integers : CommutativeRing 0
-integers =>
-  (((integer-sum , plus-comm)
-    , (◌*◌ , 1 , times-assoc , one-times , λ a → times-comm a 1 ∙ one-times a)
-    , (times-plus , plus-times))
-   , times-comm)
+integers <= split
+  .ring <= split
+    .ring .sum => additive-integers
+    .ring .times => ◌*◌
+    .ring .identity => 1
+    .ring .times-assoc => times-assoc
+    .ring .identity-times => one-times
+    .ring .times-identity a => times-comm a 1 ∙ one-times a
+    .ring .distributes => (times-plus , plus-times)
+  .commutes => times-comm

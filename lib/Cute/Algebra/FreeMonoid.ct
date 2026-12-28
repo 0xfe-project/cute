@@ -46,7 +46,14 @@ append-nil (a ∷ as) => ap (a ∷◌) (append-nil as)
 
 -- The lists over a set, one after another.
 lists (A : Type ℓ) (h : isSet A) : Monoid ℓ
-lists => (List A , isSet-List h , ◌++◌ , nil , append-assoc , (λ as → refl) , append-nil)
+lists <= split
+  .Element => List A
+  .isSet-Element => isSet-List h
+  .◌·◌ => ◌++◌
+  .unit => nil
+  .assoc => append-assoc
+  .unit-left as => refl
+  .unit-right => append-nil
 
 product {A : Type ℓ} (M : Monoid ℓ') (f : A → Element M) : List A → Element M
 product nil => unit M

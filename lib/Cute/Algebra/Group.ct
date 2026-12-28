@@ -1,23 +1,24 @@
 open import Cute.Path
 open import Cute.Algebra.Monoid
 
--- A monoid in which every element has an inverse. The elements of a group `G`
--- are those of its monoid, `Element G.1`.
-Group : Type (ℓ + 1)
-Group => (M : Monoid) × Inverses M
+-- A monoid in which every element has an inverse.
+record Group ℓ : Type (ℓ + 1) where
+  monoid : Monoid ℓ
+  inverses : Inverses monoid
 
 -- A group whose operation does not mind the order.
-AbelianGroup : Type (ℓ + 1)
-AbelianGroup => (G : Group) × Commutative G.1
+record AbelianGroup ℓ : Type (ℓ + 1) where
+  group : Group ℓ
+  commutes : Commutative (group .monoid)
 
-inverse {G : Group ℓ} (x : Element G.1) : Element G.1
-inverse => (G.2 x).1
+inverse {G : Group ℓ} (x : Element G .monoid) : Element G .monoid
+inverse => (G .inverses x).1
 
-inverse-left {G : Group ℓ} (x : Element G.1) : inverse x · x ≡ unit G.1
-inverse-left => (G.2 x).2.1
+inverse-left {G : Group ℓ} (x : Element G .monoid) : inverse x · x ≡ unit G .monoid
+inverse-left => (G .inverses x).2.1
 
-inverse-right {G : Group ℓ} (x : Element G.1) : x · inverse x ≡ unit G.1
-inverse-right => (G.2 x).2.2
+inverse-right {G : Group ℓ} (x : Element G .monoid) : x · inverse x ≡ unit G .monoid
+inverse-right => (G .inverses x).2.2
 
 -- Inverses on the left are enough: `inv (inv x)` is a left inverse of `inv x`,
 -- and `x` a right one, so they are the same.
@@ -27,34 +28,34 @@ left-inverses {M : Monoid ℓ} (inv : Element M → Element M)
 left-inverses x =>
   (inv x , p x , ap (◌· inv x) (inverse-unique (p (inv x)) (p x)) ⁻¹ ∙ p (inv x))
 
-undo-left {G : Group ℓ} (x y : Element G.1) : inverse x · (x · y) ≡ y
+undo-left {G : Group ℓ} (x y : Element G .monoid) : inverse x · (x · y) ≡ y
 undo-left => assoc (inverse x) x y ⁻¹ ∙ ap (◌· y) (inverse-left x) ∙ unit-left y
 
-redo-left {G : Group ℓ} (x y : Element G.1) : x · (inverse x · y) ≡ y
+redo-left {G : Group ℓ} (x y : Element G .monoid) : x · (inverse x · y) ≡ y
 redo-left => assoc x (inverse x) y ⁻¹ ∙ ap (◌· y) (inverse-right x) ∙ unit-left y
 
-undo-right {G : Group ℓ} (x y : Element G.1) : x · y · inverse y ≡ x
+undo-right {G : Group ℓ} (x y : Element G .monoid) : x · y · inverse y ≡ x
 undo-right => assoc x y (inverse y) ∙ ap (x ·◌) (inverse-right y) ∙ unit-right x
 
-redo-right {G : Group ℓ} (x y : Element G.1) : x · inverse y · y ≡ x
+redo-right {G : Group ℓ} (x y : Element G .monoid) : x · inverse y · y ≡ x
 redo-right => assoc x (inverse y) y ∙ ap (x ·◌) (inverse-left y) ∙ unit-right x
 
-cancel-left {G : Group ℓ} (x : Element G.1) {y z : Element G.1} (p : x · y ≡ x · z)
+cancel-left {G : Group ℓ} (x : Element G .monoid) {y z : Element G .monoid} (p : x · y ≡ x · z)
   : y ≡ z
 cancel-left => undo-left x y ⁻¹ ∙ ap (inverse x ·◌) p ∙ undo-left x z
 
-cancel-right {G : Group ℓ} {x y : Element G.1} (z : Element G.1) (p : x · z ≡ y · z)
+cancel-right {G : Group ℓ} {x y : Element G .monoid} (z : Element G .monoid) (p : x · z ≡ y · z)
   : x ≡ y
 cancel-right => undo-right x z ⁻¹ ∙ ap (◌· inverse z) p ∙ undo-right y z
 
-inverse-unit (G : Group ℓ) : inverse (unit G.1) ≡ unit G.1
-inverse-unit => unit-right (inverse (unit G.1)) ⁻¹ ∙ inverse-left (unit G.1)
+inverse-unit (G : Group ℓ) : inverse (unit G .monoid) ≡ unit G .monoid
+inverse-unit => unit-right (inverse (unit G .monoid)) ⁻¹ ∙ inverse-left (unit G .monoid)
 
-inverse-inverse {G : Group ℓ} (x : Element G.1) : inverse (inverse x) ≡ x
+inverse-inverse {G : Group ℓ} (x : Element G .monoid) : inverse (inverse x) ≡ x
 inverse-inverse => inverse-unique (inverse-left (inverse x)) (inverse-left x)
 
 -- The inverse of a product is the product of the inverses, in the other order.
-inverse-product {G : Group ℓ} (x y : Element G.1)
+inverse-product {G : Group ℓ} (x y : Element G .monoid)
   : inverse (x · y) ≡ inverse y · inverse x
 inverse-product =>
   inverse-unique (inverse-left (x · y))

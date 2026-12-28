@@ -17,9 +17,16 @@ compPath-assoc =>
 
 -- The loops at a point, one after another, where they make a set.
 loops {A : Type ℓ} (a : A) (h : isSet (a ≡ a)) : Group ℓ
-loops =>
-  ((a ≡ a , h , ◌∙◌ , refl , compPath-assoc , (λ p → left-unit p ⁻¹) , λ p → right-unit p ⁻¹)
-   , left-inverses ◌⁻¹ cancel)
+loops <= split
+  .monoid <= split
+    .monoid .Element => a ≡ a
+    .monoid .isSet-Element => h
+    .monoid .◌·◌ => ◌∙◌
+    .monoid .unit => refl
+    .monoid .assoc => compPath-assoc
+    .monoid .unit-left p => left-unit p ⁻¹
+    .monoid .unit-right p => right-unit p ⁻¹
+  .inverses => left-inverses ◌⁻¹ cancel
 
 set-map-both {A : Type ℓ} {B : Type ℓ'} {C : Type ℓ''} (f : A → B → C)
   : SetTrunc A → SetTrunc B → SetTrunc C
@@ -27,21 +34,24 @@ set-map-both => set-rec (isSet-pi (λ _ → trunc)) (λ a → set-map (f a))
 
 -- The loops at a point of any space, where those that a path joins are the same.
 fundamental-group {A : Type ℓ} (a : A) : Group ℓ
-fundamental-group =>
-  ((SetTrunc (a ≡ a)
-    , trunc
-    , set-map-both ◌∙◌
-    , el refl
-    , set-prop (λ x → isProp-pi (λ y → isProp-pi (λ z → trunc _ _)))
+fundamental-group <= split
+  .monoid <= split
+    .monoid .Element => SetTrunc (a ≡ a)
+    .monoid .isSet-Element => trunc
+    .monoid .◌·◌ => set-map-both ◌∙◌
+    .monoid .unit => el refl
+    .monoid .assoc =>
+      set-prop (λ x → isProp-pi (λ y → isProp-pi (λ z → trunc _ _)))
         (λ p → set-prop (λ y → isProp-pi (λ z → trunc _ _))
           (λ q → set-prop (λ z → trunc _ _) (λ r → ap el (compPath-assoc p q r))))
-    , set-prop (λ x → trunc _ _) (λ p → ap el (left-unit p ⁻¹))
-    , set-prop (λ x → trunc _ _) (λ p → ap el (right-unit p ⁻¹)))
-   , left-inverses (set-map ◌⁻¹) (set-prop (λ x → trunc _ _) (λ p → ap el (cancel p))))
+    .monoid .unit-left => set-prop (λ x → trunc _ _) (λ p → ap el (left-unit p ⁻¹))
+    .monoid .unit-right => set-prop (λ x → trunc _ _) (λ p → ap el (right-unit p ⁻¹))
+  .inverses =>
+    left-inverses (set-map ◌⁻¹) (set-prop (λ x → trunc _ _) (λ p → ap el (cancel p)))
 
 -- Where the loops make a set already, they are the same group.
 fundamental-group-of-loops {A : Type ℓ} (a : A) (h : isSet (a ≡ a))
-  : Isomorphism (fundamental-group a).1 (loops a h).1
+  : Isomorphism (fundamental-group a) .monoid (loops a h) .monoid
 fundamental-group-of-loops =>
   (isoToEquiv (set-rec h (λ p → p)) el (λ p → refl) (set-prop (λ x → trunc _ _) (λ p → refl))
    , refl

@@ -32,6 +32,8 @@
 - `record Monoid ℓ : Type (ℓ + 1) where` names the fields of a type.
   `M .unit` takes one, and `<= split` builds a record by a clause for each.
   `#extract` writes heff's record types for them.
+- `Monoid`, `Group`, `AbelianGroup`, `Ring`, `CommutativeRing` and
+  `Subgroup` are records: `G .monoid` instead of `G.1`.
 - `[ a , b , c ]` and `[ ]` write lists, and other types with `nil` and
   `◌∷◌`, in expressions and patterns. Messages and results show them so.
 - What stands after `where` is a definition: it has a type, may take

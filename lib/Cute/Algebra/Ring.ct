@@ -10,28 +10,40 @@ Distributes =>
 -- An abelian group with a second operation, associative with a unit, that
 -- distributes over the first one. The first is written `◌+◌` and the second
 -- `◌*◌`, both under the namespace `Ring`.
-Ring : Type (ℓ + 1)
-Ring =>
-  (A : AbelianGroup) × (M : MonoidOn (Element A.1.1)) × Distributes (◌·◌ {A.1.1}) M.1
+record Ring ℓ : Type (ℓ + 1) where
+  sum : AbelianGroup ℓ
+  times : (x y : Element sum .group .monoid) → Element sum .group .monoid
+  identity : Element sum .group .monoid
+  times-assoc : (x y z : Element sum .group .monoid) → times (times x y) z ≡ times x (times y z)
+  identity-times : (x : Element sum .group .monoid) → times identity x ≡ x
+  times-identity : (x : Element sum .group .monoid) → times x identity ≡ x
+  distributes : Distributes (◌·◌ {sum .group .monoid}) times
 
 namespace Ring where
   additive (R : Ring ℓ) : Group ℓ
-  additive => R.1.1
+  additive => R .sum .group
 
   Number (R : Ring ℓ) : Type ℓ
-  Number => Element (additive R).1
+  Number => Element (additive R) .monoid
 
   multiplicative (R : Ring ℓ) : Monoid ℓ
-  multiplicative => (Number R , isSet-Element (additive R).1 , R.2.1)
+  multiplicative <= split
+    .Element => Number R
+    .isSet-Element => isSet-Element (additive R) .monoid
+    .◌·◌ => R .times
+    .unit => R .identity
+    .assoc => R .times-assoc
+    .unit-left => R .identity-times
+    .unit-right => R .times-identity
 
   zero (R : Ring ℓ) : Number R
-  zero => unit (additive R).1
+  zero => unit (additive R) .monoid
 
   one (R : Ring ℓ) : Number R
   one => unit (multiplicative R)
 
   ◌+◌ {R : Ring ℓ} (x y : Number R) : Number R
-  ◌+◌ => ◌·◌ {(additive R).1} x y
+  ◌+◌ => ◌·◌ {(additive R) .monoid} x y
 
   -◌ {R : Ring ℓ} (x : Number R) : Number R
   -◌ => inverse {additive R} x
@@ -46,17 +58,18 @@ namespace Ring where
 open Ring
 
 -- A ring in which products do not mind the order.
-CommutativeRing : Type (ℓ + 1)
-CommutativeRing => (R : Ring) × Commutative (multiplicative R)
+record CommutativeRing ℓ : Type (ℓ + 1) where
+  ring : Ring ℓ
+  commutes : Commutative (multiplicative ring)
 
 add-commutes {R : Ring ℓ} (x y : Number R) : x + y ≡ y + x
-add-commutes => R.1.2 x y
+add-commutes => R .sum .commutes x y
 
 distribute-left {R : Ring ℓ} (x y z : Number R) : x * (y + z) ≡ x * y + x * z
-distribute-left => R.2.2.1 x y z
+distribute-left => R .distributes.1 x y z
 
 distribute-right {R : Ring ℓ} (x y z : Number R) : (x + y) * z ≡ x * z + y * z
-distribute-right => R.2.2.2 x y z
+distribute-right => R .distributes.2 x y z
 
 times-zero {R : Ring ℓ} (x : Number R) : x * zero R ≡ zero R
 times-zero =>
@@ -74,13 +87,13 @@ zero-times =>
 
 times-negative {R : Ring ℓ} (x y : Number R) : x * - y ≡ - (x * y)
 times-negative =>
-  inverse-unique {(additive R).1}
+  inverse-unique {(additive R) .monoid}
     (distribute-left x (- y) y ⁻¹ ∙ ap (x *◌) (inverse-left {additive R} y) ∙ times-zero x)
     (inverse-right {additive R} (x * y))
 
 negative-times {R : Ring ℓ} (x y : Number R) : - x * y ≡ - (x * y)
 negative-times =>
-  inverse-unique {(additive R).1}
+  inverse-unique {(additive R) .monoid}
     (distribute-right (- x) x y ⁻¹ ∙ ap (◌* y) (inverse-left {additive R} x) ∙ zero-times y)
     (inverse-right {additive R} (x * y))
 

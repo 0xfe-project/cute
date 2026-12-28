@@ -22,10 +22,16 @@ data Word (A : Type ℓ) : Type ℓ where
           → Word A [ i = 0 ↦ p j | i = 1 ↦ q j | j = 0 ↦ x | j = 1 ↦ y ]
 
 free-group (A : Type ℓ) : Group ℓ
-free-group =>
-  ((Word A , words , join , none , (λ x y z i → join-assoc x y z i) , (λ x i → none-join x i)
-    , λ x i → join-none x i)
-   , left-inverses flipped (λ x i → join-flipped x i))
+free-group <= split
+  .monoid <= split
+    .monoid .Element => Word A
+    .monoid .isSet-Element => words
+    .monoid .◌·◌ => join
+    .monoid .unit => none
+    .monoid .assoc x y z i => join-assoc x y z i
+    .monoid .unit-left x i => none-join x i
+    .monoid .unit-right x i => join-none x i
+  .inverses => left-inverses flipped (λ x i → join-flipped x i)
 
 word-prop {A : Type ℓ} {P : Word A → Type ℓ'} (h : (x : Word A) → isProp (P x))
   (on-letter : (a : A) → P (letter a))
@@ -60,9 +66,9 @@ word-prop => go
         (λ n → go (q n))
         i j
 
-spelled {A : Type ℓ} (G : Group ℓ') (f : A → Element G.1) : Word A → Element G.1
+spelled {A : Type ℓ} (G : Group ℓ') (f : A → Element G .monoid) : Word A → Element G .monoid
 spelled (letter a) => f a
-spelled none => unit G.1
+spelled none => unit G .monoid
 spelled (join x y) => spelled G f x · spelled G f y
 spelled (flipped x) => inverse {G} (spelled G f x)
 spelled (join-assoc x y z i) => assoc (spelled G f x) (spelled G f y) (spelled G f z) i
@@ -70,21 +76,21 @@ spelled (none-join x i) => unit-left (spelled G f x) i
 spelled (join-none x i) => unit-right (spelled G f x) i
 spelled (join-flipped x i) => inverse-left {G} (spelled G f x) i
 spelled (words x y p q i j) =>
-  isSet-Element G.1 (spelled G f x) (spelled G f y) (λ k → spelled G f (p k))
+  isSet-Element G .monoid (spelled G f x) (spelled G f y) (λ k → spelled G f (p k))
     (λ k → spelled G f (q k))
     i j
 
 -- The free group: a homomorphism from the group of words over `A` is no more
 -- than a function on `A`.
 words-are-free {A : Type ℓ} (G : Group ℓ')
-  : Homomorphism (free-group A).1 G.1 ≃ (A → Element G.1)
+  : Homomorphism (free-group A) .monoid G .monoid ≃ (A → Element G .monoid)
 words-are-free =>
   isoToEquiv (λ g a → g.1 (letter a)) (λ f → (spelled G f , refl , λ x y → refl)) (λ f → refl)
     (λ g → homomorphism-path (only g))
   where
-    only : (g : Homomorphism (free-group A).1 G.1) (x : Word A)
+    only : (g : Homomorphism (free-group A) .monoid G .monoid) (x : Word A)
       → spelled G (λ a → g.1 (letter a)) x ≡ g.1 x
     only g =>
-      word-prop (λ x → isSet-Element G.1 _ (g.1 x)) (λ a → refl) (g.2.1 ⁻¹)
+      word-prop (λ x → isSet-Element G .monoid _ (g.1 x)) (λ a → refl) (g.2.1 ⁻¹)
         (λ x y p q → (λ i → p i · q i) ∙ g.2.2 x y ⁻¹)
         (λ x p → ap (inverse {G}) p ∙ preserves-inverse {free-group A} {G} g x ⁻¹)

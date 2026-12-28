@@ -21,7 +21,7 @@ open import Cute.Algebra.Modulo
 open Ring
 
 -- the ring of the integers computes
-#normal ◌*◌ {integers.1} (-3) (◌+◌ {integers.1} 5 (one integers.1))
+#normal ◌*◌ {integers .ring} (-3) (◌+◌ {integers .ring} 5 (one integers .ring))
 
 -- the sum and the product of a list are the homomorphisms that keep its elements
 #normal (undo (lists-are-free isSet-Nat nat-sum) (λ n → n)).1 [ 2 , 3 , 4 ]
@@ -35,7 +35,7 @@ open Ring
 #normal (undo (remainders 6) (inverse {integers-modulo 7} (class 1))).1
 
 -- a loop of the circle, seen as an integer over the path that joins the two groups
-#normal transport (λ i → Element (circle-group i).1) (el (loop ∙ loop ∙ loop ⁻¹ ∙ loop))
+#normal transport (λ i → Element (circle-group i) .monoid) (el (loop ∙ loop ∙ loop ⁻¹ ∙ loop))
 
 -- multiplying by 2, back from the image under Cayley's embedding
 #normal undo (cayley integer-sum).1 ((cayley integer-sum).1.1 2)
@@ -43,4 +43,6 @@ open Ring
 -- the natural numbers under addition have no inverses to be a group by
 #refuse
   no-group : Group 0
-  no-group => (nat-sum , left-inverses (λ n → n) (λ n → refl))
+  no-group <= split
+    .monoid => nat-sum
+    .inverses => left-inverses (λ n → n) (λ n → refl)

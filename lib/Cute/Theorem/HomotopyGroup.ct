@@ -35,7 +35,7 @@ homotopy-group (n : ℕ) (X : Pointed ℓ) : Group ℓ
 homotopy-group => fundamental-group (loops-of X n).2
 
 -- From dimension two on, the order does not matter.
-homotopy-group-commutes (n : ℕ) (X : Pointed ℓ) : Commutative (homotopy-group (suc n) X).1
+homotopy-group-commutes (n : ℕ) (X : Pointed ℓ) : Commutative (homotopy-group (suc n) X) .monoid
 homotopy-group-commutes =>
   set-prop (λ x → isProp-pi (λ y → trunc _ _))
     (λ p → set-prop (λ y → trunc _ _) (λ q → ap el (eckmann-hilton p q)))
@@ -77,7 +77,7 @@ loops-of-map (suc n) => loops-map (loops-of-map f n)
 
 -- What a function does to the homotopy groups.
 homotopy-map {X : Pointed ℓ} {Y : Pointed ℓ'} (n : ℕ) (f : X ⇒ Y)
-  : Homomorphism (homotopy-group n X).1 (homotopy-group n Y).1
+  : Homomorphism (homotopy-group n X) .monoid (homotopy-group n Y) .monoid
 homotopy-map =>
   group-homomorphism {homotopy-group n X} {homotopy-group n Y}
     (set-map (loops-map (loops-of-map f n)).1)
@@ -99,16 +99,16 @@ raise => (loop-over X.2 , undone X.2)
 
 -- The suspension takes each dimension to the next.
 suspend (X : Pointed ℓ) (n : ℕ)
-  : Homomorphism (homotopy-group n X).1 (homotopy-group (suc n) (Suspended X)).1
+  : Homomorphism (homotopy-group n X) .monoid (homotopy-group (suc n) (Suspended X)) .monoid
 suspend =>
   subst
     (λ (Y : Pointed ℓ) →
-       Homomorphism (homotopy-group n X).1 (fundamental-group {Y.1} Y.2).1)
+       Homomorphism (homotopy-group n X) .monoid (fundamental-group {Y.1} Y.2) .monoid)
     (loops-first (Suspended X) n) (homotopy-map n (raise X))
 
 -- The suspension from the third homotopy group of the two-sphere to the
 -- fourth of the three-sphere.
 third-to-fourth
   : let S² : Pointed 0 = Suspended (S1 , base) in
-    Homomorphism (homotopy-group 2 S²).1 (homotopy-group 3 (Suspended S²)).1
+    Homomorphism (homotopy-group 2 S²) .monoid (homotopy-group 3 (Suspended S²)) .monoid
 third-to-fourth => suspend (Suspended (S1 , base)) 2

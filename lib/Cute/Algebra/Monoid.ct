@@ -3,46 +3,37 @@ open import Cute.HLevel
 
 left ◌·◌ stronger than ◌≡◌ ◌∙◌
 
--- The laws of a monoid: the operation is associative and `one` is its unit.
-Lawful {A : Type ℓ} (◌·◌ : A → A → A) (one : A) : Type ℓ
-Lawful =>
-  ((x y z : A) → x · y · z ≡ x · (y · z)) × ((x : A) → one · x ≡ x) × ((x : A) → x · one ≡ x)
-
-isProp-Lawful {A : Type ℓ} (h : isSet A) (◌·◌ : A → A → A) (one : A) : isProp (Lawful ◌·◌ one)
-isProp-Lawful =>
-  isProp-sigma (isProp-pi (λ x → isProp-pi (λ y → isProp-pi (λ z → h (x · y · z) (x · (y · z))))))
-    (λ _ →
-      isProp-sigma (isProp-pi (λ x → h (one · x) x)) (λ _ → isProp-pi (λ x → h (x · one) x)))
-
--- An associative operation on `A` with a unit.
-MonoidOn (A : Type ℓ) : Type ℓ
-MonoidOn => (◌·◌ : A → A → A) × (one : A) × Lawful ◌·◌ one
-
--- A set with an associative operation and a unit. Its parts have names below:
--- `Element`, `◌·◌`, `unit`, and the laws `assoc`, `unit-left` and `unit-right`.
-Monoid : Type (ℓ + 1)
-Monoid => (A : Type ℓ) × isSet A × MonoidOn A
+-- A set with an associative operation and a unit.
+record Monoid ℓ : Type (ℓ + 1) where
+  left ◌·◌ stronger than ◌≡◌
+  Element : Type ℓ
+  isSet-Element : isSet Element
+  ◌·◌ : Element → Element → Element
+  unit : Element
+  assoc : (x y z : Element) → x · y · z ≡ x · (y · z)
+  unit-left : (x : Element) → unit · x ≡ x
+  unit-right : (x : Element) → x · unit ≡ x
 
 Element (M : Monoid ℓ) : Type ℓ
-Element => M.1
+Element => M .Element
 
 isSet-Element (M : Monoid ℓ) : isSet (Element M)
-isSet-Element => M.2.1
+isSet-Element => M .isSet-Element
 
 ◌·◌ {M : Monoid ℓ} (x y : Element M) : Element M
-◌·◌ => M.2.2.1 x y
+◌·◌ => M .◌·◌ x y
 
 unit (M : Monoid ℓ) : Element M
-unit => M.2.2.2.1
+unit => M .unit
 
 assoc {M : Monoid ℓ} (x y z : Element M) : x · y · z ≡ x · (y · z)
-assoc => M.2.2.2.2.1 x y z
+assoc => M .assoc x y z
 
 unit-left {M : Monoid ℓ} (x : Element M) : unit M · x ≡ x
-unit-left => M.2.2.2.2.2.1 x
+unit-left => M .unit-left x
 
 unit-right {M : Monoid ℓ} (x : Element M) : x · unit M ≡ x
-unit-right => M.2.2.2.2.2.2 x
+unit-right => M .unit-right x
 
 -- Whatever leaves every element as it is, on the left, is the unit.
 unit-unique {M : Monoid ℓ} (e : Element M) (p : (x : Element M) → e · x ≡ x) : e ≡ unit M

@@ -12,18 +12,18 @@ open import Cute.Algebra.Subgroup
 
 -- A subgroup that has with `x` all its conjugates.
 Normal {G : Group ℓ} (S : Subgroup ℓ ℓ' G) : Type (ℓ ⊔ ℓ')
-Normal => (g x : Element G.1) → x ∈ S → inverse g · x · g ∈ S
+Normal => (g x : Element G .monoid) → x ∈ S → inverse g · x · g ∈ S
 
 -- The normal subgroups of a group. The elements of one are those of `S.1`.
 NormalSubgroup (G : Group ℓ) : Type (ℓ ⊔ (ℓ' + 1))
 NormalSubgroup => (S : Subgroup ℓ ℓ' G) × Normal S
 
 -- In an abelian group a conjugate of `x` is `x`, so every subgroup is normal.
-abelian-normal (A : AbelianGroup ℓ) (S : Subgroup ℓ ℓ' A.1) : NormalSubgroup ℓ ℓ' A.1
+abelian-normal (A : AbelianGroup ℓ) (S : Subgroup ℓ ℓ' A .group) : NormalSubgroup ℓ ℓ' A .group
 abelian-normal =>
-  (S , λ g x → subst (◌∈ S) (redo-right x g ⁻¹ ∙ ap (◌· g) (A.2 x (inverse g))))
+  (S , λ g x → subst (◌∈ S) (redo-right x g ⁻¹ ∙ ap (◌· g) (A .commutes x (inverse g))))
 
-kernel-normal {G : Group ℓ} {H : Group ℓ'} (f : Homomorphism G.1 H.1)
+kernel-normal {G : Group ℓ} {H : Group ℓ'} (f : Homomorphism G .monoid H .monoid)
   : NormalSubgroup ℓ ℓ' G
 kernel-normal =>
   (kernel f
@@ -39,13 +39,13 @@ kernel-normal =>
 
 -- `x` and `y` are in the same class when what leads from one to the other is in
 -- the subgroup.
-Alike {G : Group ℓ} (N : NormalSubgroup ℓ ℓ' G) (x y : Element G.1) : Type ℓ'
+Alike {G : Group ℓ} (N : NormalSubgroup ℓ ℓ' G) (x y : Element G .monoid) : Type ℓ'
 Alike => inverse x · y ∈ N.1
 
 Class {G : Group ℓ} (N : NormalSubgroup ℓ ℓ' G) : Type (ℓ ⊔ ℓ')
-Class => Quotient (Element G.1) (Alike N)
+Class => Quotient (Element G .monoid) (Alike N)
 
-alike-product-right {G : Group ℓ} (N : NormalSubgroup ℓ ℓ' G) (a x y : Element G.1)
+alike-product-right {G : Group ℓ} (N : NormalSubgroup ℓ ℓ' G) (a x y : Element G .monoid)
   (p : Alike N x y)
   : Alike N (a · x) (a · y)
 alike-product-right =>
@@ -55,7 +55,7 @@ alike-product-right =>
         ∙ ap (inverse x ·◌) (undo-left a y)) ⁻¹)
     p
 
-alike-product-left {G : Group ℓ} (N : NormalSubgroup ℓ ℓ' G) (x y a : Element G.1)
+alike-product-left {G : Group ℓ} (N : NormalSubgroup ℓ ℓ' G) (x y a : Element G .monoid)
   (p : Alike N x y)
   : Alike N (x · a) (y · a)
 alike-product-left =>
@@ -77,47 +77,53 @@ class-product =>
 
 -- A group with the elements of a normal subgroup taken for the unit.
 quotient-group (G : Group ℓ) (N : NormalSubgroup ℓ ℓ' G) : Group (ℓ ⊔ ℓ')
-quotient-group => (classes , quotient-prop isProp-Inverse class-inverse)
+quotient-group <= split
+  .monoid => classes
+  .inverses => quotient-prop isProp-Inverse class-inverse
   where
     classes : Monoid (ℓ ⊔ ℓ')
-    classes =>
-      (Class N , flat , class-product N , class (unit G.1)
-       , quotient-prop (λ x → isProp-pi (λ y → isProp-pi (λ z → flat _ _)))
-           (λ a → quotient-prop (λ y → isProp-pi (λ z → flat _ _))
-             (λ b → quotient-prop (λ z → flat _ _) (λ c → ap class (assoc a b c))))
-       , quotient-prop (λ x → flat _ _) (λ a → ap class (unit-left a))
-       , quotient-prop (λ x → flat _ _) (λ a → ap class (unit-right a)))
-    class-inverse : (a : Element G.1) → Inverse {classes} (class a)
+    classes <= split
+      .Element => Class N
+      .isSet-Element => flat
+      .◌·◌ => class-product N
+      .unit => class (unit G .monoid)
+      .assoc =>
+        quotient-prop (λ x → isProp-pi (λ y → isProp-pi (λ z → flat _ _)))
+          (λ a → quotient-prop (λ y → isProp-pi (λ z → flat _ _))
+            (λ b → quotient-prop (λ z → flat _ _) (λ c → ap class (assoc a b c))))
+      .unit-left => quotient-prop (λ x → flat _ _) (λ a → ap class (unit-left a))
+      .unit-right => quotient-prop (λ x → flat _ _) (λ a → ap class (unit-right a))
+    class-inverse : (a : Element G .monoid) → Inverse {classes} (class a)
     class-inverse a =>
       (class (inverse a) , ap class (inverse-left a) , ap class (inverse-right a))
 
 projection {G : Group ℓ} (N : NormalSubgroup ℓ ℓ' G)
-  : Homomorphism G.1 (quotient-group G N).1
+  : Homomorphism G .monoid (quotient-group G N) .monoid
 projection => (class , refl , λ x y → refl)
 
 -- The projection takes nothing else to the same than what is in one class.
-same-class-alike {G : Group ℓ} (N : NormalSubgroup ℓ ℓ' G) (x y : Element G.1)
+same-class-alike {G : Group ℓ} (N : NormalSubgroup ℓ ℓ' G) (x y : Element G .monoid)
   (p : (projection N).1 x ≡ (projection N).1 y)
   : Alike N x y
 same-class-alike =>
   same-class (λ a b → isProp-member N.1 (inverse a · b))
-    (λ a → subst (◌∈ N.1) (inverse-left a ⁻¹) N.1.2.2.1)
+    (λ a → subst (◌∈ N.1) (inverse-left a ⁻¹) N.1 .has-unit)
     (λ a b r →
       subst (◌∈ N.1) (inverse-product (inverse a) b ∙ ap (inverse b ·◌) (inverse-inverse a))
-        (N.1.2.2.2.2 (inverse a · b) r))
+        (N.1 .has-inverses (inverse a · b) r))
     (λ a b c r s →
       subst (◌∈ N.1) (assoc (inverse a) b (inverse b · c) ∙ ap (inverse a ·◌) (redo-left b c))
-        (N.1.2.2.2.1 (inverse a · b) (inverse b · c) r s))
+        (N.1 .has-products (inverse a · b) (inverse b · c) r s))
     x y p
 
 -- A homomorphism that takes a normal subgroup to the unit goes through the
 -- quotient by it.
 through-quotient {G : Group ℓ} {H : Group ℓ''} (N : NormalSubgroup ℓ ℓ' G)
-  (f : Homomorphism G.1 H.1)
-  (p : (x : Element G.1) → x ∈ N.1 → f.1 x ≡ unit H.1)
-  : Homomorphism (quotient-group G N).1 H.1
+  (f : Homomorphism G .monoid H .monoid)
+  (p : (x : Element G .monoid) → x ∈ N.1 → f.1 x ≡ unit H .monoid)
+  : Homomorphism (quotient-group G N) .monoid H .monoid
 through-quotient =>
-  (quotient-rec (isSet-Element H.1) f.1
+  (quotient-rec (isSet-Element H .monoid) f.1
      (λ x y r →
        cancel-left {H} (f.1 (inverse x))
          (f.2.2 (inverse x) x ⁻¹
@@ -126,18 +132,18 @@ through-quotient =>
            ∙ p (inverse x · y) r ⁻¹
            ∙ f.2.2 (inverse x) y))
    , f.2.1
-   , quotient-prop (λ x → isProp-pi (λ y → isSet-Element H.1 _ _))
-       (λ a → quotient-prop (λ y → isSet-Element H.1 _ _) (f.2.2 a)))
+   , quotient-prop (λ x → isProp-pi (λ y → isSet-Element H .monoid _ _))
+       (λ a → quotient-prop (λ y → isSet-Element H .monoid _ _) (f.2.2 a)))
 
 -- The first isomorphism theorem: the image of a homomorphism is the group it
 -- comes from, by its kernel.
-first-isomorphism {G : Group ℓ} {H : Group ℓ'} (f : Homomorphism G.1 H.1)
-  : Isomorphism (quotient-group G (kernel-normal f)).1 (subgroup (image f)).1
-first-isomorphism => ((through.1 , bijection (isSet-Element im.1) through.1 injective onto) , through.2)
+first-isomorphism {G : Group ℓ} {H : Group ℓ'} (f : Homomorphism G .monoid H .monoid)
+  : Isomorphism (quotient-group G (kernel-normal f)) .monoid (subgroup (image f)) .monoid
+first-isomorphism => ((through.1 , bijection (isSet-Element im .monoid) through.1 injective onto) , through.2)
   where
     im : Group (ℓ ⊔ ℓ')
     im => subgroup (image f)
-    through : Homomorphism (quotient-group G (kernel-normal f)).1 im.1
+    through : Homomorphism (quotient-group G (kernel-normal f)) .monoid im .monoid
     through =>
       through-quotient {G} {im} (kernel-normal f) (onto-image f)
         (λ x → member-path (image f))
@@ -146,6 +152,6 @@ first-isomorphism => ((through.1 , bijection (isSet-Element im.1) through.1 inje
       quotient-prop (λ x → isProp-pi (λ y → isProp-pi (λ _ → flat x y)))
         (λ a → quotient-prop (λ y → isProp-pi (λ _ → flat (class a) y))
           (λ b p i → related a b (same-in-kernel f a b (λ j → (p j).1)) i))
-    onto : (y : Element im.1) → Trunc (fiber through.1 y)
+    onto : (y : Element im .monoid) → Trunc (fiber through.1 y)
     onto y =>
       rec squash (λ (a : fiber f.1 y.1) → inc (class a.1 , member-path (image f) a.2)) y.2

@@ -11,27 +11,27 @@ open import Cute.Algebra.Automorphism
 
 -- A homomorphism that takes no two elements to the same is an isomorphism onto
 -- its image.
-embedding {G : Group ℓ} {H : Group ℓ'} (f : Homomorphism G.1 H.1)
-  (injective : (x y : Element G.1) → f.1 x ≡ f.1 y → x ≡ y)
-  : Isomorphism G.1 (subgroup (image f)).1
+embedding {G : Group ℓ} {H : Group ℓ'} (f : Homomorphism G .monoid H .monoid)
+  (injective : (x y : Element G .monoid) → f.1 x ≡ f.1 y → x ≡ y)
+  : Isomorphism G .monoid (subgroup (image f)) .monoid
 embedding =>
   (((onto-image f).1
-    , bijection (isSet-Element (subgroup (image f)).1) (onto-image f).1
+    , bijection (isSet-Element (subgroup (image f)) .monoid) (onto-image f).1
         (λ x y p → injective x y (λ i → (p i).1))
         (λ y → map (λ (a : fiber f.1 y.1) → (a.1 , member-path (image f) a.2)) y.2))
    , (onto-image f).2)
 
 translation (G : Group ℓ)
-  : Homomorphism G.1 (automorphisms (Element G.1) (isSet-Element G.1)).1
+  : Homomorphism G .monoid (automorphisms (Element G .monoid) (isSet-Element G .monoid)) .monoid
 translation =>
-  group-homomorphism {G} {automorphisms (Element G.1) (isSet-Element G.1)}
+  group-homomorphism {G} {automorphisms (Element G .monoid) (isSet-Element G .monoid)}
     (λ x → isoToEquiv (x ·◌) (inverse x ·◌) (redo-left x) (undo-left x))
     (λ x y → equiv-path (funExt (assoc x y)))
 
 -- Cayley's theorem: every group is one of automorphisms, those of its own
 -- elements that multiply by one of them.
-cayley (G : Group ℓ) : Isomorphism G.1 (subgroup
-         (image {G} {automorphisms (Element G.1) (isSet-Element G.1)} (translation G))).1
+cayley (G : Group ℓ) : Isomorphism G .monoid (subgroup
+         (image {G} {automorphisms (Element G .monoid) (isSet-Element G .monoid)} (translation G))) .monoid
 cayley =>
-  embedding {G} {automorphisms (Element G.1) (isSet-Element G.1)} (translation G)
-    (λ x y p → cancel-right (unit G.1) (λ i → (p i).1 (unit G.1)))
+  embedding {G} {automorphisms (Element G .monoid) (isSet-Element G .monoid)} (translation G)
+    (λ x y p → cancel-right (unit G .monoid) (λ i → (p i).1 (unit G .monoid)))

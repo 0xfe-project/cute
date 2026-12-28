@@ -9,7 +9,7 @@ Preserves (M : Monoid ℓ) (N : Monoid ℓ') (f : Element M → Element N) : Typ
 Preserves => f (unit M) ≡ unit N × ((x y : Element M) → f (x · y) ≡ f x · f y)
 
 -- The homomorphisms of monoids, and of groups: those are the homomorphisms
--- `Homomorphism G.1 H.1` of their monoids, see `group-homomorphism`.
+-- `Homomorphism G .monoid H .monoid` of their monoids, see `group-homomorphism`.
 Homomorphism (M : Monoid ℓ) (N : Monoid ℓ') : Type (ℓ ⊔ ℓ')
 Homomorphism => (f : Element M → Element N) × Preserves M N f
 
@@ -40,17 +40,17 @@ right ◌∘◌
    , λ x y → ap g.1 (f.2.2 x y) ∙ g.2.2 (f.1 x) (f.1 y))
 
 -- Between groups it is enough to preserve products.
-group-homomorphism {G : Group ℓ} {H : Group ℓ'} (f : Element G.1 → Element H.1)
-  (p : (x y : Element G.1) → f (x · y) ≡ f x · f y)
-  : Homomorphism G.1 H.1
+group-homomorphism {G : Group ℓ} {H : Group ℓ'} (f : Element G .monoid → Element H .monoid)
+  (p : (x y : Element G .monoid) → f (x · y) ≡ f x · f y)
+  : Homomorphism G .monoid H .monoid
 group-homomorphism =>
   (f
-   , cancel-left {H} (f (unit G.1))
-       (p (unit G.1) (unit G.1) ⁻¹ ∙ ap f (unit-left (unit G.1)) ∙ unit-right (f (unit G.1)) ⁻¹)
+   , cancel-left {H} (f (unit G .monoid))
+       (p (unit G .monoid) (unit G .monoid) ⁻¹ ∙ ap f (unit-left (unit G .monoid)) ∙ unit-right (f (unit G .monoid)) ⁻¹)
    , p)
 
-preserves-inverse {G : Group ℓ} {H : Group ℓ'} (f : Homomorphism G.1 H.1)
-  (x : Element G.1)
+preserves-inverse {G : Group ℓ} {H : Group ℓ'} (f : Homomorphism G .monoid H .monoid)
+  (x : Element G .monoid)
   : f.1 (inverse x) ≡ inverse (f.1 x)
 preserves-inverse =>
   inverse-unique (f.2.2 (inverse x) x ⁻¹ ∙ ap f.1 (inverse-left x) ∙ f.2.1) (inverse-right (f.1 x))

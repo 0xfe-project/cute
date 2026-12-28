@@ -8,7 +8,7 @@ open import Cute.Algebra.Group
 open import Cute.Algebra.Homomorphism
 
 -- A homomorphism that is an equivalence. The isomorphisms of groups are those
--- of their monoids, `Isomorphism G.1 H.1`.
+-- of their monoids, `Isomorphism G .monoid H .monoid`.
 Isomorphism (M : Monoid ℓ) (N : Monoid ℓ') : Type (ℓ ⊔ ℓ')
 Isomorphism => (e : Element M ≃ Element N) × Preserves M N e.1
 
@@ -60,24 +60,52 @@ unit-line i =>
       ────────────────
       unit N
 
+-- The laws of a monoid, as the later parts of one.
+Lawful {A : Type ℓ} (◌·◌ : A → A → A) (one : A) : Type ℓ
+Lawful =>
+  ((x y z : A) → x · y · z ≡ x · (y · z)) × ((x : A) → one · x ≡ x) × ((x : A) → x · one ≡ x)
+
+isProp-Lawful {A : Type ℓ} (h : isSet A) (◌·◌ : A → A → A) (one : A) : isProp (Lawful ◌·◌ one)
+isProp-Lawful =>
+  isProp-sigma (isProp-pi (λ x → isProp-pi (λ y → isProp-pi (λ z → h (x · y · z) (x · (y · z))))))
+    (λ _ →
+      isProp-sigma (isProp-pi (λ x → h (one · x) x)) (λ _ → isProp-pi (λ x → h (x · one) x)))
+
+laws (M : Monoid ℓ) : Lawful (M .◌·◌) (M .unit)
+laws => (M .assoc , M .unit-left , M .unit-right)
+
+laws-line {M N : Monoid ℓ} (e : Isomorphism M N)
+  : PathP (λ i → Lawful (product-line e i) (unit-line e i)) (laws M) (laws N)
+laws-line =>
+  prop-line (λ i → Lawful (product-line e i) (unit-line e i))
+    (isProp-Lawful (isSet-Element M) (◌·◌ {M}) (unit M))
+    (laws M) (laws N)
+
 -- Isomorphic monoids are equal.
 monoid-path {M N : Monoid ℓ} (e : Isomorphism M N) : M ≡ N
-monoid-path i =>
-  (ua e.1 i
-   , isProp-over {Type ℓ} {λ A → isSet A} (λ _ → isProp-isSet) (ua e.1) (isSet-Element M) (isSet-Element N) i
-   , product-line e i
-   , unit-line e i
-   , prop-line (λ j → Lawful (product-line e j) (unit-line e j))
-       (isProp-Lawful (isSet-Element M) (◌·◌ {M}) (unit M))
-       M.2.2.2.2 N.2.2.2.2 i)
+monoid-path i <= split
+  i .Element => ua e.1 i
+  i .isSet-Element =>
+    isProp-over {Type ℓ} {λ A → isSet A} (λ _ → isProp-isSet) (ua e.1) (isSet-Element M)
+      (isSet-Element N)
+      i
+  i .◌·◌ => product-line e i
+  i .unit => unit-line e i
+  i .assoc => (laws-line e i).1
+  i .unit-left => (laws-line e i).2.1
+  i .unit-right => (laws-line e i).2.2
 
 -- Isomorphic groups are equal.
-group-path (G H : Group ℓ) (e : Isomorphism G.1 H.1) : G ≡ H
-group-path i =>
-  (monoid-path e i
-   , isProp-over {Monoid} {λ M → Inverses M} isProp-Inverses (monoid-path e) G.2 H.2 i)
+group-path (G H : Group ℓ) (e : Isomorphism G .monoid H .monoid) : G ≡ H
+group-path i <= split
+  i .monoid => monoid-path e i
+  i .inverses =>
+    isProp-over {Monoid ℓ} {λ M → Inverses M} isProp-Inverses (monoid-path e) (G .inverses)
+      (H .inverses)
+      i
 
-isSet-structure {A : Type ℓ} (h : isSet A) : isSet (isSet A × MonoidOn A)
+isSet-structure {A : Type ℓ} (h : isSet A)
+  : isSet (isSet A × ((◌·◌ : A → A → A) × (one : A) × Lawful ◌·◌ one))
 isSet-structure =>
   isSet-sigma (isProp->isSet isProp-isSet)
     (λ _ →
@@ -94,8 +122,8 @@ isomorphism-of-monoid-path =>
 
 monoid-path-isomorphism-of {M N : Monoid ℓ} (p : M ≡ N)
   : monoid-path (isomorphism-of p) ≡ p
-monoid-path-isomorphism-of =>
-  pair-paths (isSet-structure (isSet-Element M)) (ua-eta (ap Element p))
+monoid-path-isomorphism-of <= unfolding Monoid
+  => pair-paths (isSet-structure (isSet-Element M)) (ua-eta (ap Element p))
 
 -- For monoids, to be equal and to be isomorphic are the same.
 monoid-univalence {M N : Monoid ℓ} : (M ≡ N) ≃ Isomorphism M N
@@ -103,8 +131,11 @@ monoid-univalence =>
   isoToEquiv isomorphism-of monoid-path isomorphism-of-monoid-path monoid-path-isomorphism-of
 
 -- And for groups.
-group-univalence {G H : Group ℓ} : (G ≡ H) ≃ Isomorphism G.1 H.1
-group-univalence =>
-  isoToEquiv (λ p → isomorphism-of (λ i → (p i).1)) (group-path G H) isomorphism-of-monoid-path
-    (λ p →
-      pair-paths (isProp->isSet (isProp-Inverses G.1)) (monoid-path-isomorphism-of (λ i → (p i).1)))
+group-univalence {G H : Group ℓ} : (G ≡ H) ≃ Isomorphism G .monoid H .monoid
+group-univalence <= unfolding Group
+  =>
+    isoToEquiv (λ p → isomorphism-of (λ i → (p i) .monoid)) (group-path G H)
+      isomorphism-of-monoid-path
+      (λ p →
+        pair-paths (isProp->isSet (isProp-Inverses G .monoid))
+          (monoid-path-isomorphism-of (λ i → (p i) .monoid)))
