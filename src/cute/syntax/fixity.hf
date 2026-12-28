@@ -48,11 +48,14 @@ type Operator =
 
 type Relations = List (Relation, String)
 
+type Words = OrdMap.OrdMap String (List String)
+
 type Fixities =
   { home : String
   , groups : OrdMap.OrdMap String Relations
   , members : OrdMap.OrdMap String Operator
   , operators : OrdMap.OrdMap String Operator
+  , words : Words
   , places : OrdMap.OrdMap String String
   , orders : OrdMap.OrdMap String String
   }
@@ -90,6 +93,25 @@ operatorNamed name group direction =
   , isConstructor = False
   }
 
+withWords : String -> Operator -> Words -> Words
+withWords x o words =
+  List.foldl
+    (\known w ->
+       let names = fromMaybe [] (OrdMap.lookup w known) in
+       if List.elem x names then known else OrdMap.insert w (x :: names) known)
+    words
+    o.parts
+
+withOperator : String -> Operator -> Fixities -> Fixities
+withOperator x o f =
+  { f
+  | operators = OrdMap.insert x o f.operators
+  , words = withWords x o f.words
+  }
+
+withOperators : List (String, Operator) -> Fixities -> Fixities
+withOperators named_ f = List.foldl (\g (x, o) -> withOperator x o g) f named_
+
 pairing, arrow, product, equality : String
 pairing = "◌,◌"
 arrow = "◌→◌"
@@ -101,50 +123,52 @@ formers = [arrow, product, equality]
 
 builtin : Fixities
 builtin =
-  { home = ""
-  , groups =
-      OrdMap.fromList
-        [ (pairing, [])
-        , (arrow, [])
-        , (product, [(Stronger, arrow)])
-        , (equality, [(Stronger, arrow), (Stronger, product)])
-        , ("◌∨◌", [])
-        , ("◌∧◌", [(Stronger, "◌∨◌")])
-        , ("◌=◌", [(Stronger, "◌∧◌"), (Stronger, "◌∨◌")])
-        , ("~◌", [(Stronger, "◌∧◌"), (Stronger, "◌∨◌")])
-        ]
-  , members = operators
-  , operators = operators
-  , places = (OrdMap.empty : OrdMap.OrdMap String String)
-  , orders = (OrdMap.empty : OrdMap.OrdMap String String)
-  }
+  withOperators
+    operators
+    { home = ""
+    , groups =
+        OrdMap.fromList
+          [ (pairing, [])
+          , (arrow, [])
+          , (product, [(Stronger, arrow)])
+          , (equality, [(Stronger, arrow), (Stronger, product)])
+          , ("◌∨◌", [])
+          , ("◌∧◌", [(Stronger, "◌∨◌")])
+          , ("◌=◌", [(Stronger, "◌∧◌"), (Stronger, "◌∨◌")])
+          , ("~◌", [(Stronger, "◌∧◌"), (Stronger, "◌∨◌")])
+          ]
+    , members = OrdMap.fromList operators
+    , operators = (OrdMap.empty : OrdMap.OrdMap String Operator)
+    , words = (OrdMap.empty : Words)
+    , places = (OrdMap.empty : OrdMap.OrdMap String String)
+    , orders = (OrdMap.empty : OrdMap.OrdMap String String)
+    }
   where
-  operators : OrdMap.OrdMap String Operator
+  operators : List (String, Operator)
   operators =
-    OrdMap.fromList
-      (List.map
-         (\(x, d) -> (x, operatorNamed x x d))
-         [ (pairing, Rightward)
-         , (arrow, Rightward)
-         , (product, Rightward)
-         , (equality, Undirected)
-         , ("◌∨◌", Rightward)
-         , ("◌∧◌", Rightward)
-         , ("◌=◌", Undirected)
-         , ("~◌", Rightward)
-         ])
+    List.map
+      (\(x, d) -> (x, operatorNamed x x d))
+      [ (pairing, Rightward)
+      , (arrow, Rightward)
+      , (product, Rightward)
+      , (equality, Undirected)
+      , ("◌∨◌", Rightward)
+      , ("◌∧◌", Rightward)
+      , ("◌=◌", Undirected)
+      , ("~◌", Rightward)
+      ]
 
 opening : String -> Fixities -> Fixities
 opening space f =
-  { f
-  | operators =
-      List.foldl
-        (\ops (x, o) -> case memberOf space x of
-         Just y -> OrdMap.insert y o ops
-         Nothing -> ops)
-        f.operators
-        (OrdMap.toList f.members)
-  , orders =
+  let g =
+    withOperators
+      (List.mapMaybe
+         (\(x, o) -> maybeMap (\y -> (y, o)) (memberOf space x))
+         (OrdMap.toList f.members))
+      f
+  in
+  { g
+  | orders =
       List.foldl
         (\os (x, g) -> case memberOf space x of
          Just y -> OrdMap.insert y g os
@@ -162,14 +186,15 @@ topmost : Fixities -> Fixities
 topmost f =
   opening
     ""
-    { f
-    | operators =
-        OrdMap.fromList
-          (List.mapMaybe
-             (\(x, o) -> if isQualified x then Just (x, spelledOut x o) else Nothing)
-             (OrdMap.toList f.members))
-    , orders = (OrdMap.empty : OrdMap.OrdMap String String)
-    }
+    (withOperators
+       (List.mapMaybe
+          (\(x, o) -> if isQualified x then Just (x, spelledOut x o) else Nothing)
+          (OrdMap.toList f.members))
+       { f
+       | operators = (OrdMap.empty : OrdMap.OrdMap String Operator)
+       , words = (OrdMap.empty : Words)
+       , orders = (OrdMap.empty : OrdMap.OrdMap String String)
+       })
 
 introduce : Bool -> String -> String -> Fixities -> Fixities
 introduce isConstructor space x f =
@@ -177,11 +202,13 @@ introduce isConstructor space x f =
   if OrdMap.member name f.members then f
   else let group = qualified f.home name in
        let operator = { operatorNamed x group Undirected | isConstructor = isConstructor } in
-       { f
-       | groups = OrdMap.insert group [] f.groups
-       , members = OrdMap.insert name operator f.members
-       , operators = OrdMap.insert x operator f.operators
-       }
+       withOperator
+         x
+         operator
+         { f
+         | groups = OrdMap.insert group [] f.groups
+         , members = OrdMap.insert name operator f.members
+         }
 
 groupNamed : Fixities -> String -> Result String
 groupNamed f x = case OrdMap.lookup x f.operators of
@@ -276,10 +303,10 @@ declareOperators space direction names order rs f = case names of
       Nothing -> False
     in
     let operator = { operatorNamed y group direction | isConstructor = isConstructor } in
-    { g
-    | members = OrdMap.insert (placeOf y) operator g.members
-    , operators = OrdMap.insert y operator g.operators
-    }
+    withOperator
+      y
+      operator
+      { g | members = OrdMap.insert (placeOf y) operator g.members }
   known : List String -> Result Unit
   known [] = pure ()
   known (x :: xs) =
@@ -422,17 +449,17 @@ fits f side parent child =
       && toward side child.direction
     Nothing -> False
 
+withWord : Fixities -> String -> List Operator
+withWord f p =
+  List.mapMaybe
+    (\x -> OrdMap.lookup x f.operators)
+    (List.sort (fromMaybe [] (OrdMap.lookup p f.words)))
+
 startingWith : Fixities -> String -> List Operator
-startingWith f p =
-  List.keepIf
-    (\(o : Operator) -> List.head o.parts == Just p)
-    (List.map snd (OrdMap.toList f.operators))
+startingWith f p = List.keepIf (\(o : Operator) -> List.head o.parts == Just p) (withWord f p)
 
 isPart : Fixities -> String -> Bool
-isPart f p =
-  List.any
-    (\(o : Operator) -> List.elem p o.parts)
-    (List.map snd (OrdMap.toList f.operators))
+isPart f p = not (List.null (withWord f p))
 
 isKnown : Fixities -> String -> Bool
 isKnown f x = OrdMap.member x f.operators || isQualified x

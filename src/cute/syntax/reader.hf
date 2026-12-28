@@ -1,0 +1,445 @@
+module cute.syntax.reader
+  ( Piece(..)
+  , Faced
+  , Line
+  , Stated(..)
+  , linesOf
+  , expressionOf
+  , ruleOf
+  , wellRead
+  , placeOf
+  , rowOf
+  , isLeaf
+  , piecesAt
+  )
+
+import cute.syntax.parts
+import cute.syntax.presyntax as Presyntax
+import cute.syntax.word
+import cute.util.result
+import rune as Rune
+import string as String
+
+type Position = Presyntax.Position
+
+mutual
+  data Piece
+    = Leaf Position String
+    | Quoted Position String
+    | Single Position String
+    | Grouped Position (List Piece) (Maybe (List Piece))
+    | Braced Position (List Piece) (Maybe (List Piece))
+    | Squared Position (List Faced)
+    | Taken Position String Piece
+    | Binding Position (List Piece) (List Piece)
+    | Letting Position (List Piece) (Maybe (List Piece)) (List Piece) (List Piece)
+    | Seeing Position String (List Piece) (List Piece)
+
+  type Faced = { face : Maybe (List Piece), value : List Piece }
+
+mutual
+  type Line =
+    { position : Position
+    , startsRow : Bool
+    , mistake : Maybe (Position, String)
+    , stated : Stated
+    }
+
+  data Stated
+    = Unread
+    | Commanding String (List Piece)
+    | Declaring String (List Piece) (List Piece) (List Line)
+    | Signed (List Piece) (List Piece)
+    | Marking String Line
+    | Answered (List Piece) (List Piece)
+    | Ruled (List Piece) (List Piece) (Maybe Piece) (List Line)
+    | Drawn (List Piece) (List Piece) (List (List Faced))
+    | Alone (List Piece)
+    | Helped Stated (List Line)
+    | Helping (List Line)
+    | Spaced (List Piece) (List Line)
+    | Refusing (List Line)
+
+placeOf : Piece -> Position
+placeOf t = case t of
+  Leaf p _ -> p
+  Quoted p _ -> p
+  Single p _ -> p
+  Grouped p _ _ -> p
+  Braced p _ _ -> p
+  Squared p _ -> p
+  Taken p _ _ -> p
+  Binding p _ _ -> p
+  Letting p _ _ _ _ -> p
+  Seeing p _ _ _ -> p
+
+rowOf : Piece -> Int
+rowOf t = (placeOf t).row
+
+isLeaf : String -> Piece -> Bool
+isLeaf w t = case t of
+  Leaf _ v -> v == w
+  _ -> False
+
+cutAt : (Piece -> Bool) -> List Piece -> Maybe (List Piece, Piece, List Piece)
+cutAt wanted ts = case List.span (\t -> not (wanted t)) ts of
+  (before, t :: after) -> Just (before, t, after)
+  _ -> Nothing
+
+piecesAt : (Piece -> Bool) -> List Piece -> List (List Piece)
+piecesAt wanted ts = case cutAt wanted ts of
+  Just (before, _, after) -> before :: piecesAt wanted after
+  Nothing -> [ts]
+
+width : String -> Int
+width = String.foldBytes (\n b -> if b >= 128 && b < 192 then n else n + 1) 0
+
+pointOf : Place -> Presyntax.Point
+pointOf (Place1 row column _) = { row = row + 1, column = column + 1 }
+
+between_ : Token -> Token -> Position
+between_ (Lexed _ _ _ _ _ from _) (Lexed _ _ text _ _ to _) =
+  let start = pointOf from in
+  let end = pointOf to in
+  { row = start.row
+  , column = start.column
+  , until = { end | column = end.column + width text }
+  }
+
+positionOf : Span -> Position
+positionOf s = case s of
+  NowhereRead -> Presyntax.wholeRow 1
+  FromTo from to -> between_ from to
+
+textOf : Token -> String
+textOf (Lexed _ _ text _ _ _ _) = text
+
+elementsOf : Expression -> List Expression
+elementsOf e = case e of
+  Nothing1 -> []
+  Row first rest -> first :: elementsOf rest
+  _ -> [e]
+
+flattened : Expression -> List Expression
+flattened e = case e of
+  At _ inner -> case inner of
+    Row _ _ -> flattened inner
+    At _ _ -> flattened inner
+    One _ -> [inner]
+    Nothing1 -> []
+    _ -> [e]
+  Row first rest -> flattened first ++ flattened rest
+  Nothing1 -> []
+  _ -> [e]
+
+mutual
+  piecesIn : Expression -> List Piece
+  piecesIn e = List.reverse (List.foldl with_ [] (flattened e))
+
+  with_ : List Piece -> Expression -> List Piece
+  with_ before e = case e of
+    One t -> withToken before t
+    At s inner -> pieceAt (positionOf s) inner :: before
+    _ -> pieceAt (Presyntax.wholeRow 1) e :: before
+
+  withToken : List Piece -> Token -> List Piece
+  withToken before t =
+    let (Lexed _ _ text _ skipped _ _) = t in
+    let p : Position = between_ t t in
+    if String.startsWith "\"" text
+    then Quoted p (String.slice 1 (String.length text - 1) text) :: before
+    else if String.startsWith "'" text then Single p text :: before
+    else let (base, projections) = projectionsOf text in
+         let from = p.column + width base in
+         let taking : List Piece -> List Piece = \given_ ->
+             List.foldl
+               (\found (i, x) -> takenOf { p.until | column = from + 2 * (i + 1) } x found)
+               given_
+               (List.indexed projections)
+         in
+         if base /= ""
+         then taking (Leaf { p | until = { p.until | column = from } } base :: before)
+         else case before of
+           Grouped _ _ _ :: _ | skipped == "" -> taking before
+           _ -> List.foldl (\found x -> Leaf p x :: found) before projections
+
+  takenOf : Presyntax.Point -> String -> List Piece -> List Piece
+  takenOf until x found = case found of
+    owner :: others -> Taken { placeOf owner | until = until } x owner :: others
+    [] -> []
+
+  pieceAt : Position -> Expression -> Piece
+  pieceAt p e = case e of
+    Round inner -> let (ts, typ) = annotatedIn inner in Grouped p ts typ
+    Curly inner -> let (ts, typ) = annotatedIn inner in Braced p ts typ
+    Faces inner -> Squared p (List.concatMap facedIn (elementsOf inner))
+    Function names body -> Binding p (piecesIn names) (piecesIn body)
+    LetIn left typ value body ->
+      Letting
+        p
+        (piecesIn left)
+        (case typ of
+         Nothing1 -> Nothing
+         _ -> Just (piecesIn typ))
+        (piecesIn value)
+        (piecesIn body)
+    Framed how names body -> Seeing p (textOf how) (piecesIn names) (piecesIn body)
+    _ -> Grouped p (piecesIn e) Nothing
+
+  annotatedIn : Expression -> (List Piece, Maybe (List Piece))
+  annotatedIn e = case e of
+    Typed inner typ -> (piecesIn inner, Just (piecesIn typ))
+    _ -> (piecesIn e, Nothing)
+
+  facedIn : Expression -> List Faced
+  facedIn e = case e of
+    Nothing1 -> []
+    Wall face value -> [{ face = Just (piecesIn face), value = piecesIn value }]
+    _ -> [{ face = Nothing, value = piecesIn e }]
+
+storeysIn : List (List Faced) -> List Faced -> List Expression -> List (List Faced)
+storeysIn done walls es = case es of
+  [] -> List.reverse (List.reverse walls :: done)
+  One _ :: rest -> storeysIn (List.reverse walls :: done) [] rest
+  e :: rest -> storeysIn done (List.reverse (facedIn e) ++ walls) rest
+
+leafOf : Token -> Piece
+leafOf t = Leaf (between_ t t) (textOf t)
+
+equationIn : Maybe_ Token -> Maybe Piece
+equationIn t = case t of
+  None -> Nothing
+  Just1 x -> Just (leafOf x)
+
+beginsRow : Span -> Bool
+beginsRow s = case s of
+  FromTo (Lexed _ _ _ _ _ _ first) _ -> first
+  NowhereRead -> False
+
+mutual
+  linesIn : Statement -> List Line
+  linesIn s = case s of
+    NoStatement -> []
+    AndThen first rest -> lineIn_ first :: linesIn rest
+    _ -> [lineIn_ s]
+
+  lineIn_ : Statement -> Line
+  lineIn_ s = case s of
+    Stated where_ inner ->
+      { position = positionOf where_
+      , startsRow = beginsRow where_
+      , mistake = Nothing
+      , stated = statedIn inner
+      }
+    _ ->
+      { position = Presyntax.wholeRow 1
+      , startsRow = False
+      , mistake = Nothing
+      , stated = statedIn s
+      }
+
+  statedIn : Statement -> Stated
+  statedIn s = case s of
+    Command what e -> Commanding (textOf what) (piecesIn e)
+    DataType how name parameters typ within_ ->
+      Declaring (textOf how) (leafOf name :: piecesIn parameters) (piecesIn typ) (linesIn within_)
+    Signature left typ -> Signed (piecesIn left) (piecesIn typ)
+    Marked how inner -> Marking (textOf how) (lineIn_ inner)
+    Clause left e -> Answered (piecesIn left) (piecesIn e)
+    ByRule left (Boxed directions storeys) _ _ ->
+      Drawn (piecesIn left) (piecesIn directions) (storeysIn [] [] (elementsOf storeys))
+    ByRule left rule equation below ->
+      Ruled (piecesIn left) (piecesIn rule) (equationIn equation) (linesIn below)
+    OnlyLeft left -> Alone (piecesIn left)
+    WithWhere inner helpers -> Helped (statedIn inner) (linesIn helpers)
+    ForTheAbove helpers -> Helping (linesIn helpers)
+    NamespaceOf name within_ -> Spaced [leafOf name] (linesIn within_)
+    Refused within_ -> Refusing (linesIn within_)
+    _ -> Unread
+
+type Fault =
+  { at : Presyntax.Point
+  , place : Maybe Position
+  , beginsRow : Bool
+  , message : String
+  }
+
+character : Int -> String
+character n = String.fromRunes [Rune.fromInt n]
+
+signShown : Sign -> String
+signShown t = case t of
+  Word_ w -> w
+  Kind name -> name
+  Range_ a b -> if a == b then character a else "a character from \(character a) to \(character b)"
+
+marks : List String
+marks = ["a new line", "the beginning of a block", "the end of a block", "the end of the lines"]
+
+oneOfThese : List String -> String
+oneOfThese ws = case List.reverse ws of
+  last :: before@(_ :: _) -> "\(String.join ", " (List.reverse before)) or \(last)"
+  _ -> String.join "" ws
+
+missing : List Sign -> (List String, Bool)
+missing wanted =
+  let named = List.unique (List.map signShown wanted) in
+  let (made, others) = List.partition (\w -> List.elem w marks) named in
+  (others, not (List.null made))
+
+pointAlone : Presyntax.Point -> Position
+pointAlone p = { row = p.row, column = p.column, until = { p | column = p.column + 1 } }
+
+endedEarly : List Sign -> String
+endedEarly wanted = case fst (missing wanted) of
+  [] -> "there is nothing to read"
+  others -> "this ends where \(oneOfThese others) is wanted"
+
+closingBrackets : List String
+closingBrackets = [")", "}", "]"]
+
+closesNothing : List String -> String -> Bool
+closesNothing wanted text =
+  List.elem text closingBrackets && not (List.any (\w -> List.elem w closingBrackets) wanted)
+
+outOfPlace : List Sign -> Bool -> String -> String
+outOfPlace wanted first text = case missing wanted of
+  (others, _) | closesNothing others text -> "\(text) closes no bracket"
+  ([], _) | first -> "this line is indented as none of the blocks it may be in"
+  ([], _) -> "\(text) is out of place"
+  (others, True) -> "\(text) is out of place, where \(oneOfThese others) may stand"
+  (others, False) -> "\(oneOfThese others) is wanted, not \(text)"
+
+bytesShown : String -> String
+bytesShown s =
+  let bytes = List.map (\i -> show (String.byteAt i s)) (List.range 0 (String.length s - 1)) in
+  if String.length s == 1 then "the byte \(String.join " " bytes) is"
+  else "the bytes \(String.join " " bytes) are"
+
+afterAll : Presyntax.Point
+afterAll = { row = 1000000000, column = 1 }
+
+faultOf : Bool -> Mistake -> Fault
+faultOf mayEnd m = case m of
+  Mistake1 wanted None ->
+    { at = afterAll, place = Nothing, beginsRow = False, message = endedEarly wanted }
+  Mistake1 wanted (Just1 t) ->
+    let (Lexed _ _ text name _ there first) = t in
+    let at = pointOf there in
+    if text == ""
+    then { at = if at.row == 1 then afterAll else { at | column = at.column - 1 }
+         , place = Nothing
+         , beginsRow = False
+         , message =
+             if name == "the beginning of a block"
+             then "\(oneOfThese (fst (missing wanted))) is wanted before the lines below"
+             else endedEarly wanted
+         }
+    else { at = at
+         , place = Just (between_ t t)
+         , beginsRow = first
+         , message =
+             outOfPlace
+               (if mayEnd then Kind "the end of the lines" :: wanted else wanted)
+               first
+               text
+         }
+  Unfinished wanted name at ->
+    { at = pointOf at
+    , place = Just (pointAlone (pointOf at))
+    , beginsRow = False
+    , message = "\(name) that is not finished: \(oneOfThese (fst (missing wanted))) is wanted"
+    }
+  NoCharacter bytes at ->
+    { at = pointOf at
+    , place = Just (pointAlone (pointOf at))
+    , beginsRow = False
+    , message = "\(bytesShown bytes) no character"
+    }
+
+isBefore : Presyntax.Point -> Presyntax.Point -> Bool
+isBefore a b = a.row < b.row || a.row == b.row && a.column < b.column
+
+startOf : Line -> Presyntax.Point
+startOf l = { row = l.position.row, column = l.position.column }
+
+faultsOf : Bool -> List Mistake -> List Fault
+faultsOf mayEnd ms =
+  List.sortBy
+    (\(f : Fault) (g : Fault) ->
+       if isBefore f.at g.at then LT else if isBefore g.at f.at then GT else EQ)
+    (List.map (faultOf mayEnd) (List.reverse ms))
+
+alone : Fault -> Line
+alone f =
+  let place : Position = fromMaybe (Presyntax.wholeRow 1) f.place in
+  { position = place, startsRow = True, mistake = Just (place, f.message), stated = Unread }
+
+marked_ : List Fault -> Line -> Line
+marked_ found line = case found of
+  [] -> line
+  f :: _ ->
+    let goesOn : String =
+      if f.beginsRow && f.at.column > line.position.column
+      then "; by its indentation this line goes on with the one above"
+      else ""
+    in
+    { line | mistake = Just (fromMaybe line.position f.place, f.message ^ goesOn) }
+
+mutual
+  hung : List Fault -> List Line -> List Line
+  hung faults ls = case (faults, ls) of
+    ([], _) -> ls
+    (_, []) -> List.map alone faults
+    (_, l :: rest) ->
+      let (mine, others) =
+        List.span
+          (\(f : Fault) -> case rest of
+           [] -> True
+           next :: _ -> isBefore f.at (startOf next))
+          faults
+      in
+      withFaults mine l :: hung others rest
+
+  withFaults : List Fault -> Line -> Line
+  withFaults found line = case line.stated of
+    Spaced name inner -> apart found line inner (\ls -> Spaced name ls)
+    Refusing inner -> apart found line inner (\ls -> Refusing ls)
+    _ -> marked_ found line
+
+  apart : List Fault -> Line -> List Line -> (List Line -> Stated) -> Line
+  apart found line inner make = case inner of
+    [] -> marked_ found line
+    first :: _ ->
+      let (own, below) = List.span (\(f : Fault) -> isBefore f.at (startOf first)) found in
+      marked_ own { line | stated = make (hung below inner) }
+
+linesOf : String -> List Line
+linesOf text = case readCute text of
+  Done1 value mistakes _ ->
+    let (broken, others) = List.partition isOfBytes mistakes in
+    List.map alone (faultsOf False broken)
+    ++ hung
+      (faultsOf False others) (case value of
+        None -> []
+        Just1 ss -> List.map lineIn_ ss)
+  where
+  isOfBytes : Mistake -> Bool
+  isOfBytes m = case m of
+    NoCharacter _ _ -> True
+    _ -> False
+
+wellRead : {a b : Type} -> (a -> b) -> Done a -> Result b
+wellRead f (Done1 value mistakes _) = case (value, faultsOf True mistakes) of
+  (Just1 x, []) -> pure (f x)
+  (Just1 _, first :: _) -> refuse (told first)
+  (None, _) -> refuse (maybe "there is nothing to read" told (List.head (faultsOf False mistakes)))
+  where
+  told : Fault -> String
+  told f = "line \(maybe 1 (\(p : Position) -> p.row) f.place): \(f.message)"
+
+expressionOf : String -> Result (List Piece)
+expressionOf text = wellRead piecesIn (readExpression text)
+
+ruleOf : String -> Result (List Piece, Maybe Piece)
+ruleOf text = wellRead (\(rule, equation) -> (piecesIn rule, equationIn equation)) (readRule text)

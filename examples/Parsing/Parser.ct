@@ -300,7 +300,7 @@ read-tokens <= elim p
 read {A : Type 0} (p : Parser A) (arranged : List Token → List Token) (input : String)
   : Done A (arranged (tokens-in (tokens-of p input)))
 read =>
-  read-tokens p (mistakes-in (tokens-of p input)) (arranged (tokens-in (tokens-of p input)))
+  let ts : Tokens = tokens-of p input in read-tokens p (mistakes-in ts) (arranged (tokens-in ts))
 
 number-in : Token → ℕ
 number-in (lexed n r text name skipped at first) => n

@@ -1,11 +1,8 @@
-module test.parsing.damage (Read_, readBack, damaged)
+module test.parsing.damage (isKept, damaged)
 
+import cute.syntax.parts
 import string as String
-import test.parsing.messages
-import test.parsing.parts
 import uint8 as UInt8
-
-type Read_ = { kept : Bool, mistakes : List String }
 
 heldBy : Event -> String
 heldBy e = case e of
@@ -13,12 +10,9 @@ heldBy e = case e of
   PassedOver (Lexed _ _ text _ skipped _ _) -> skipped ^ text
   Absent _ -> ""
 
-readBack : String -> Read_
-readBack s = case readCute s of
-  Done1 _ mistakes events ->
-    { kept = String.join "" (List.map heldBy (List.reverse events)) ^ leftByCute s == s
-    , mistakes = List.map said (List.reverse mistakes)
-    }
+isKept : String -> Bool
+isKept s = case readCute s of
+  Done1 _ _ events -> String.join "" (List.map heldBy (List.reverse events)) ^ leftByCute s == s
 
 next_ : Int -> Int
 next_ seed = (seed * 48271) % 2147483647

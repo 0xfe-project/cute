@@ -6,6 +6,7 @@ module cute.syntax.word
   , levelWord
   , wordOf
   , primitives
+  , projectionsOf
   )
 
 import cute.kernel.syntax
@@ -65,3 +66,10 @@ primitives =
   , ("order", Compares)
   , ("sameness", Matches)
   ]
+
+projectionsOf : String -> (String, List String)
+projectionsOf w =
+  let ending : Maybe String = List.head (List.keepIf (\p -> String.endsWith p w) [".1", ".2"]) in
+  case ending of
+  Nothing -> (w, [])
+  Just p -> let (base, inner) = projectionsOf (String.trimSuffix p w) in (base, inner ++ [p])

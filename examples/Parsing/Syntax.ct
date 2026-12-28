@@ -27,6 +27,9 @@ in-a-row : List Expression → Expression
 in-a-row nil => nothing
 in-a-row (e ∷ es) => row e (in-a-row es)
 
+one-and-more : Expression × List Expression → List Expression
+one-and-more (e , es) => e ∷ es
+
 or-nothing : Maybe Expression → Expression
 or-nothing none => nothing
 or-nothing (just e) => e
@@ -60,8 +63,9 @@ data Statement : Type 0 where
   no-statement : Statement
   unreadable : Statement
   and-then : (first rest : Statement) → Statement
+  stated : (where-read : Span) (s : Statement) → Statement
   command : (what : Token) (e : Expression) → Statement
-  data-type : (name : Token) (parameters type : Expression) (constructors : Statement) → Statement
+  data-type : (how name : Token) (parameters type : Expression) (constructors : Statement) → Statement
   signature : (left type : Expression) → Statement
   marked : (how : Token) (of-it : Statement) → Statement
   clause : (left e : Expression) → Statement
@@ -71,6 +75,9 @@ data Statement : Type 0 where
   for-the-above : (helpers : Statement) → Statement
   namespace-of : (name : Token) (within : Statement) → Statement
   refused : (within : Statement) → Statement
+
+said-at : Span × Statement → Statement
+said-at (where-read , s) => stated where-read s
 
 in-lines : List Statement → Statement
 in-lines nil => no-statement
@@ -82,6 +89,10 @@ or-no-statement (just s) => s
 
 defining : (e left : Expression) → Statement
 defining e left => clause left e
+
+-- what is left of a clause whose answer cannot be read
+unanswered : (left : Expression) → Statement
+unanswered left => clause left nothing
 
 typing : (type left : Expression) → Statement
 typing type left => signature left type
@@ -98,16 +109,18 @@ boxing : List Expression × Expression × Maybe Statement → (left : Expression
 boxing (directions , storeys , below) =>
   helped-by ((λ left → by-rule left (boxed (in-a-row directions) storeys) none no-statement) , below)
 
-ruled-by : Expression × List Expression × Maybe Token × Maybe Statement → (left : Expression) → Statement
-ruled-by (how , rest , equation , below) left =>
-  by-rule left (row how (in-a-row rest)) equation (or-no-statement below)
+rule-of : Expression × List Expression × Maybe Token → Expression × Maybe Token
+rule-of (how , rest , equation) => row how (in-a-row rest) , equation
+
+ruled-by : (Expression × Maybe Token) × Maybe Statement → (left : Expression) → Statement
+ruled-by (rule , below) left => by-rule left rule.1 rule.2 (or-no-statement below)
 
 of-nothing : (Expression → Statement) → Statement
 of-nothing f => f nothing
 
-data-type-of : Token × List Expression × Expression × Maybe Statement → Statement
-data-type-of (n , ps , type , constructors) =>
-  data-type n (in-a-row ps) type (or-no-statement constructors)
+data-type-of : Token × Token × List Expression × Expression × Maybe Statement → Statement
+data-type-of (how , n , ps , type , constructors) =>
+  data-type how n (in-a-row ps) type (or-no-statement constructors)
 
 namespace-from : Token × Statement → Statement
 namespace-from (n , within) => namespace-of n within

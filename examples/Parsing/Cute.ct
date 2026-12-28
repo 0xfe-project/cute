@@ -69,29 +69,48 @@ walls => some-of <$> maybe (a-wall e) ⨟ many (key "|" *> maybe (a-wall e))
 -- the walls of a box, the lines between its storeys and the floor
 storeys (e : Hole-in-expression) : Rule Expression
 storeys =>
-  some-of <$> maybe (a-wall e) ⨟ many ((new-line ∣ line-across) *> maybe (a-wall e))
+  some-of
+    <$> maybe (a-wall e) ⨟ many (new-line *> maybe (a-wall e) ∣ (λ t → just (one t)) <$> line-across)
 
-atom (e : Hole-in-expression) : Rule Expression
-atom =>
+-- the same with where it stands in the text
+located (a : Rule Expression) : Rule Expression
+located => placed <$> spanned a
+
+-- what an expression may begin with where a word may begin something else
+first-atom (e : Hole-in-expression) : Rule Expression
+first-atom =>
   named "an expression"
     (one <$> name
     ∣ one <$> key ","
-    ∣ round <$> inside "(" ")" (annotated e)
-    ∣ curly <$> inside "{" "}" (annotated e)
-    ∣ faces <$> inside "[" "]" (walls e))
+    ∣ located
+        (round <$> inside "(" ")" (annotated e)
+        ∣ curly <$> inside "{" "}" (annotated e)
+        ∣ faces <$> inside "[" "]" (walls e)))
+
+-- words that mean something at the beginning of a statement or a rule, and are names elsewhere
+beginning-word : Rule Token
+beginning-word =>
+  keys
+    [ "data" , "record" , "namespace" , "opaque" , "tactic" , "postulate" , "import" , "accelerate" , "box" ]
+
+atom (e : Hole-in-expression) : Rule Expression
+atom => named "an expression" (first-atom e ∣ one <$> beginning-word)
+
+bound (e : Hole-in-expression) : Rule Expression
+bound => named "a name or a pattern" (atom e)
 
 frame-word : Rule Token
 frame-word => keys [ "open" , "unfold" , "fold" ]
 
 -- `λ x y → e`
 function (e : Hole-in-expression) : Rule Expression
-function => function-of <$> key "λ" *> many1 (atom e) ⨟ key "→" *> the e
+function => function-of <$> key "λ" *> many1 (bound e) ⨟ key "→" *> the e
 
 -- `let x : A = e in e`
 let-in (e : Hole-in-expression) : Rule Expression
 let-in =>
   let-in-of
-    <$> key "let" *> many1 (atom e) ⨟ maybe (key ":" *> many1 (atom e ∣ one <$> key "→"))
+    <$> key "let" *> many1 (bound e) ⨟ maybe (key ":" *> many1 (atom e ∣ one <$> key "→"))
       ⨟ key "=" *> the e ⨟ key "in" *> the e
 
 -- `unfold f in e`
@@ -101,10 +120,6 @@ framed => framed-of <$> frame-word ⨟ many1 name ⨟ key "in" *> the e
 -- what begins with a word of its own and goes on as far as it can
 open-ended (e : Hole-in-expression) : Rule Expression
 open-ended => named "an expression" (function e ∣ let-in e ∣ framed e)
-
--- the same with where it stands in the text
-located (a : Rule Expression) : Rule Expression
-located => placed <$> spanned a
 
 -- `→` and `=` are operators like those that a file declares
 operator-of-cute : Rule Expression
@@ -121,6 +136,9 @@ expression => rec "an expression" λ e → located (run e ∣ open-ended e)
 piece : Rule Expression
 piece => fill expression atom
 
+first-piece : Rule Expression
+first-piece => fill expression first-atom
+
 Hole-in-statement : Type 0
 Hole-in-statement => Hole Statement "a statement"
 
@@ -131,6 +149,10 @@ statements => in-lines <$> block (many1-by new-line (the s))
 helpers (s : Hole-in-statement) : Rule (Maybe Statement)
 helpers => maybe (key "where" *> statements s)
 
+-- `elim n in p`, `intro`, `f x`: how the goal is taken apart, or what is applied
+rule-alone : Rule (Expression × Maybe Token)
+rule-alone => rule-of <$> named "a rule" (first-piece ∣ one <$> frame-word) ⨟ many piece ⨟ maybe (key "in" *> name)
+
 -- what a clause answers: `=> e`, or `<= elim n` and its like with the clauses below it
 answer (s : Hole-in-statement) : Rule (Expression → Statement)
 answer =>
@@ -138,32 +160,32 @@ answer =>
   ∣ key "<="
     *> (boxing <$> key "box" *> many piece
           ⨟ block (fill expression storeys ⨟ helpers s)
-        ∣ ruled-by
-          <$> (piece ∣ one <$> frame-word) ⨟ many piece ⨟ maybe (key "in" *> name) ⨟ maybe (statements s))
+        ∣ ruled-by <$> rule-alone ⨟ maybe (statements s))
+
+bar-or-in : Rule Token
+bar-or-in => keys [ "|" , "in" ]
 
 -- a name and its type, a clause, how strong an operator is, or what the clauses above it use
 definition (s : Hole-in-statement) : Rule Statement
 definition =>
   statement-of
-    <$> many1 (piece ∣ one <$> key "|")
-      ⨟ maybe
-          (typing <$> key ":" *> expression
-          ∣ answer s
-          ∣ typing <$> key "in" *> (in-a-row <$> many1 piece))
+    <$> (one-and-more <$> (first-piece ∣ one <$> bar-or-in) ⨟ many (piece ∣ one <$> bar-or-in))
+      ⨟ maybe (typing <$> instead nothing (key ":" *> expression) ∣ instead unanswered (answer s))
   ∣ of-nothing <$> answer s
   ∣ for-the-above <$> key "where" *> statements s
 
 -- `(a ; b)` after `using` and its like
 some-names : Rule Expression
-some-names => in-a-row <$> inside "(" ")" (many (one <$> (name ∣ keys [ ";" , "," ])))
+some-names =>
+  located (round <$> inside "(" ")" (in-a-row <$> many (one <$> (name ∣ keys [ ";" , "," ]))))
 
 -- a statement that needs something absent is `unreadable`, and those around it are read all the same
 statement : Rule Statement
 statement =>
   rec "a statement" λ s →
-    instead unreadable
+    said-at <$> spanned (instead unreadable
       (data-type-of
-        <$> keys [ "data" , "record" ] *> name ⨟ many piece ⨟ key ":" *> expression
+        <$> keys [ "data" , "record" ] ⨟ name ⨟ many piece ⨟ key ":" *> expression
           ⨟ helpers s
       ∣ namespace-from <$> key "namespace" *> name ⨟ key "where" *> statements s
       ∣ marked-of <$> keys [ "opaque" , "tactic" , "postulate" ] ⨟ the s
@@ -171,10 +193,17 @@ statement =>
         <$> keys [ "open" , "import" ] ⨟ many1 (one <$> (name ∣ key "import") ∣ some-names)
       ∣ command-with <$> keys [ "accelerate" , "#normal" , "#write" , "#extract" ] ⨟ expression
       ∣ refused <$> key "#refuse" *> (statements s ∣ the s)
-      ∣ definition s)
+      ∣ definition s))
 
 file : Rule (List Statement)
 file => many (new-line *> statement)
 
 cute : Parser (List Statement)
 cute => parser nearest (space ∣ comment) file
+
+-- an expression and a rule by themselves, as one answers a hole with
+an-expression : Parser Expression
+an-expression => parser nearest (space ∣ comment) (new-line *> expression)
+
+a-rule : Parser (Expression × Maybe Token)
+a-rule => parser nearest (space ∣ comment) (new-line *> rule-alone)

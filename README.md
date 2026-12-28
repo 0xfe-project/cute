@@ -29,6 +29,25 @@ heff build
 
 This makes `.heff/bin/cute`.
 
+## The grammar
+
+cute reads its own files by a parser written in cute. `examples/Parsing/Cute.ct`
+is the grammar of `.ct` files and `examples/Parsing/Package.ct` that of
+`package.hf`. `examples/Parsing/Extract.ct` writes both as heff to
+`src/cute/syntax/parts.hf`, which is kept here so that heff alone can build cute.
+To change the grammar:
+
+```sh
+.heff/bin/cute check examples/Parsing/Extract.ct
+heff build
+```
+
+The first line is the present cute checking the new grammar and writing it, so
+the grammar must be written in what the present cute reads. A new way to write
+something takes two steps: add it to the grammar and build, then use it in the
+grammar. If a build no longer reads the grammar, take `parts.hf` back from git
+and build again. CI checks by `cute check --kept` that `parts.hf` is up to date.
+
 ## Example
 
 `Double.ct`:

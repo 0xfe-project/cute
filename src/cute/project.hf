@@ -106,15 +106,14 @@ readingOf place text =
         { imports = Clause.imports
         , finish = \_ -> Right (brought ++ ls, Fixity.builtin, Fixity.builtin)
         }
-  else case Surface.outlineOf text of
-    Left why -> Left why
-    Right o -> case Surface.modulesIn o of
-      Left why -> Left why
-      Right imports ->
-        Right
-          { imports = imports
-          , finish = \fs -> Surface.read place.name fs o
-          }
+  else let o = Surface.outlineOf text in
+       case Surface.modulesIn o of
+       Left why -> Left why
+       Right imports ->
+         Right
+           { imports = imports
+           , finish = \fs -> Surface.read place.name fs o
+           }
 
 contentsOf : {e : HFunctor}
            -> {{disk : Filesystem.filesystem <: e}}

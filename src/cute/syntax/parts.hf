@@ -1,7 +1,7 @@
 -- Written by cute 0.1.0; to change it, change what it is written from.
--- sha256 83795d3cab1d3919d1875f193b58829c63754c21f97691bae8a1deb9deda21c1
+-- sha256 0aac7425357f85de0f91a83b23d2017b61386e678fedc71c5a268992a3fa2d20
 
-module test.parsing.parts
+module cute.syntax.parts
 
 data Role
   = Opens
@@ -159,8 +159,9 @@ data Statement
   = NoStatement
   | Unreadable
   | AndThen Statement Statement
+  | Stated Span Statement
   | Command Token Expression
-  | DataType Token Expression Expression Statement
+  | DataType Token Token Expression Expression Statement
   | Signature Expression Expression
   | Marked Token Statement
   | Clause Expression Expression
@@ -197,6 +198,15 @@ data Effect_
 
 data Laid
   = Laid1 (List Awaited) (List Ended) Bool Bool
+
+data Value
+  = NoValue
+  | Beside Value Value
+  | WordValue Token
+  | TextValue Token
+  | ListValue Value
+  | RecordValue Value
+  | FieldValue Token Value
 
 leftIn : Tokens -> String
 leftIn a =
@@ -2031,6 +2041,73 @@ changed : {a : Type} -> {b : Type} -> ((Maybe_ a) -> Maybe_ b) -> Part a -> Part
 changed f a1 =
   givenFrom f ~[] a1
 
+belowX24x3e : {a : Type} -> {b : Type} -> (a -> b) -> Part a -> Part b
+belowX24x3e f a1 =
+  changed (given ~f) a1
+
+saidAt : (Span, Statement) -> Statement
+saidAt a =
+  ((\x x1 ->
+     Stated x x1) : Span -> Statement -> Statement) (fst a) (snd a)
+
+spanOf : Maybe_ Token -> ~(Maybe_ Token) -> Span
+spanOf a a1 =
+  case a of
+    None ->
+      NowhereRead
+    Just1 a2 ->
+      case force a1 of
+        None ->
+          NowhereRead
+        Just1 a3 ->
+          FromTo a2 a3
+
+lastGot : List Event -> Maybe_ Token
+lastGot xs =
+  case xs of
+    [] ->
+      None
+    a :: as_ ->
+      case a of
+        Got t ->
+          case t of
+            Lexed number role text name_ skipped at beginsALine ->
+              if sameText text ""
+              then lastGot as_
+              else Just1 (Lexed number role text name_ skipped at beginsALine)
+        PassedOver t ->
+          lastGot as_
+        Absent wanted ->
+          lastGot as_
+
+lastRead : List Token -> State -> Maybe_ Token
+lastRead whole a =
+  case a of
+    State1 mistakes sought done ahead remains since ->
+      lastGot done
+
+spanning : {a : Type} -> ((List Token) -> (List Group) -> State -> Outcome a) -> List Token -> List Group -> State -> Outcome (Span, a)
+spanning a1 whole stop s =
+  case a1 whole stop s of
+    Gives value s1 ->
+      let read : ~Span =
+          ~((if (remaining whole s) == (remaining whole s1)
+             then NowhereRead
+             else spanOf (tokenAhead whole s) ~(lastRead whole s1)) : Span) in
+      Gives (given ~((\x ->
+            (force read, x)) : a -> (Span, a)) value) s1
+
+sideSpanned : {a : Type} -> Side a -> Side (Span, a)
+sideSpanned a1 =
+  Side1 (isSingle a1) (startsOf a1) (lateOf a1) (isEmpty a1) (given ~((\x ->
+        (NowhereRead, x)) : a -> (Span, a)) (idleOf a1)) (spanning (readsOf a1)) (scanningGiving (given ~((\x ->
+         (NowhereRead, x)) : a -> (Span, a))) (scansOf a1)) (skimsOf a1)
+
+spanned : {a : Type} -> Part a -> Part (Span, a)
+spanned a1 =
+  Part1 (seenOf a1) (lexisOf a1) (\seek ->
+     sideSpanned (madeOf a1 seek))
+
 givenOr : {a : Type} -> a -> Maybe_ a -> Maybe_ a
 givenOr otherwise a1 =
   case a1 of
@@ -2042,10 +2119,6 @@ givenOr otherwise a1 =
 instead : {a : Type} -> a -> Part a -> Part a
 instead x a1 =
   changed (givenOr x) a1
-
-belowX24x3e : {a : Type} -> {b : Type} -> (a -> b) -> Part a -> Part b
-belowX24x3e f a1 =
-  changed (given ~f) a1
 
 inARow : List Expression -> Expression
 inARow xs =
@@ -2063,12 +2136,13 @@ orNoStatement a =
     Just1 a1 ->
       a1
 
-dataTypeOf : (Token, (List Expression, (Expression, Maybe_ Statement))) -> Statement
+dataTypeOf : (Token, (Token, (List Expression, (Expression, Maybe_ Statement)))) -> Statement
 dataTypeOf a =
   ((\x x1 ->
      ((\x2 x3 ->
         ((\x4 x5 ->
-           DataType x (inARow x2) x4 (orNoStatement x5)) : Expression -> (Maybe_ Statement) -> Statement) (fst x3) (snd x3)) : (List Expression) -> (Expression, Maybe_ Statement) -> Statement) (fst x1) (snd x1)) : Token -> (List Expression, (Expression, Maybe_ Statement)) -> Statement) (fst a) (snd a)
+           ((\x6 x7 ->
+              DataType x x2 (inARow x4) x6 (orNoStatement x7)) : Expression -> (Maybe_ Statement) -> Statement) (fst x5) (snd x5)) : (List Expression) -> (Expression, Maybe_ Statement) -> Statement) (fst x3) (snd x3)) : Token -> (List Expression, (Expression, Maybe_ Statement)) -> Statement) (fst x1) (snd x1)) : Token -> (Token, (List Expression, (Expression, Maybe_ Statement))) -> Statement) (fst a) (snd a)
 
 keys : List String -> Part Token
 keys ts =
@@ -2192,64 +2266,6 @@ placed : (Span, Expression) -> Expression
 placed a =
   ((\x x1 ->
      At x x1) : Span -> Expression -> Expression) (fst a) (snd a)
-
-spanOf : Maybe_ Token -> ~(Maybe_ Token) -> Span
-spanOf a a1 =
-  case a of
-    None ->
-      NowhereRead
-    Just1 a2 ->
-      case force a1 of
-        None ->
-          NowhereRead
-        Just1 a3 ->
-          FromTo a2 a3
-
-lastGot : List Event -> Maybe_ Token
-lastGot xs =
-  case xs of
-    [] ->
-      None
-    a :: as_ ->
-      case a of
-        Got t ->
-          case t of
-            Lexed number role text name_ skipped at beginsALine ->
-              if sameText text ""
-              then lastGot as_
-              else Just1 (Lexed number role text name_ skipped at beginsALine)
-        PassedOver t ->
-          lastGot as_
-        Absent wanted ->
-          lastGot as_
-
-lastRead : List Token -> State -> Maybe_ Token
-lastRead whole a =
-  case a of
-    State1 mistakes sought done ahead remains since ->
-      lastGot done
-
-spanning : {a : Type} -> ((List Token) -> (List Group) -> State -> Outcome a) -> List Token -> List Group -> State -> Outcome (Span, a)
-spanning a1 whole stop s =
-  case a1 whole stop s of
-    Gives value s1 ->
-      let read : ~Span =
-          ~((if (remaining whole s) == (remaining whole s1)
-             then NowhereRead
-             else spanOf (tokenAhead whole s) ~(lastRead whole s1)) : Span) in
-      Gives (given ~((\x ->
-            (force read, x)) : a -> (Span, a)) value) s1
-
-sideSpanned : {a : Type} -> Side a -> Side (Span, a)
-sideSpanned a1 =
-  Side1 (isSingle a1) (startsOf a1) (lateOf a1) (isEmpty a1) (given ~((\x ->
-        (NowhereRead, x)) : a -> (Span, a)) (idleOf a1)) (spanning (readsOf a1)) (scanningGiving (given ~((\x ->
-         (NowhereRead, x)) : a -> (Span, a))) (scansOf a1)) (skimsOf a1)
-
-spanned : {a : Type} -> Part a -> Part (Span, a)
-spanned a1 =
-  Part1 (seenOf a1) (lexisOf a1) (\seek ->
-     sideSpanned (madeOf a1 seek))
 
 located : Part Expression -> Part Expression
 located a =
@@ -2399,14 +2415,23 @@ walls : Hole Expression -> Part Expression
 walls e =
   belowX24x3e someOf (then_ (maybe_ (aWall e)) (many (timesX3e (key "|") (maybe_ (aWall e)))))
 
-atom : Hole Expression -> Part Expression
-atom e =
+firstAtom : Hole Expression -> Part Expression
+firstAtom e =
   named_ "an expression" (or_ (belowX24x3e (\t ->
        One t) name_2) (or_ (belowX24x3e (\t ->
-        One t) (key ",")) (or_ (belowX24x3e (\within ->
-         Round within) (inside1 "(" ")" (annotated e))) (or_ (belowX24x3e (\within ->
-          Curly within) (inside1 "{" "}" (annotated e))) (belowX24x3e (\within ->
-          Faces within) (inside1 "[" "]" (walls e)))))))
+        One t) (key ",")) (located (or_ (belowX24x3e (\within ->
+          Round within) (inside1 "(" ")" (annotated e))) (or_ (belowX24x3e (\within ->
+           Curly within) (inside1 "{" "}" (annotated e))) (belowX24x3e (\within ->
+           Faces within) (inside1 "[" "]" (walls e))))))))
+
+beginningWord : Part Token
+beginningWord =
+  keys ("data" :: ("record" :: ("namespace" :: ("opaque" :: ("tactic" :: ("postulate" :: ("import" :: ("accelerate" :: ("box" :: [])))))))))
+
+atom : Hole Expression -> Part Expression
+atom e =
+  named_ "an expression" (or_ (firstAtom e) (belowX24x3e (\t ->
+       One t) beginningWord))
 
 operatorOfCute : Part Expression
 operatorOfCute =
@@ -2418,9 +2443,13 @@ functionOf a =
   ((\x x1 ->
      Function (inARow x) x1) : (List Expression) -> Expression -> Expression) (fst a) (snd a)
 
+bound : Hole Expression -> Part Expression
+bound e =
+  named_ "a name or a pattern" (atom e)
+
 function : Hole Expression -> Part Expression
 function e =
-  belowX24x3e functionOf (timesX3e (key "λ") (then_ (many1 (atom e)) (timesX3e (key "→") (the "an expression" e))))
+  belowX24x3e functionOf (timesX3e (key "λ") (then_ (many1 (bound e)) (timesX3e (key "→") (the "an expression" e))))
 
 letInOf : (List Expression, (Maybe_ (List Expression), (Expression, Expression))) -> Expression
 letInOf a =
@@ -2436,7 +2465,7 @@ letInOf a =
 
 letIn : Hole Expression -> Part Expression
 letIn e =
-  belowX24x3e letInOf (timesX3e (key "let") (then_ (many1 (atom e)) (then_ (maybe_ (timesX3e (key ":") (many1 (or_ (atom e) (belowX24x3e (\t ->
+  belowX24x3e letInOf (timesX3e (key "let") (then_ (many1 (bound e)) (then_ (maybe_ (timesX3e (key ":") (many1 (or_ (atom e) (belowX24x3e (\t ->
              One t) (key "→")))))) (timesX3e (key "=") (then_ (the "an expression" e) (timesX3e (key "in") (the "an expression" e)))))))
 
 framedOf : (Token, (List Token, Expression)) -> Expression
@@ -2525,8 +2554,9 @@ commandOf a =
 
 someNames : Part Expression
 someNames =
-  belowX24x3e inARow (inside1 "(" ")" (many (belowX24x3e (\t ->
-        One t) (or_ name_2 (keys (";" :: ("," :: [])))))))
+  located (belowX24x3e (\within ->
+      Round within) (inside1 "(" ")" (belowX24x3e inARow (many (belowX24x3e (\t ->
+          One t) (or_ name_2 (keys (";" :: ("," :: [])))))))))
 
 commandWith : (Token, Expression) -> Statement
 commandWith a =
@@ -2542,9 +2572,26 @@ statementOf a =
        Just1 a1 ->
          a1 (inARow x)) : (List Expression) -> (Maybe_ (Expression -> Statement)) -> Statement) (fst a) (snd a)
 
+oneAndMore : (Expression, List Expression) -> List Expression
+oneAndMore a =
+  ((\x x1 ->
+     x :: x1) : Expression -> (List Expression) -> List Expression) (fst a) (snd a)
+
+firstPiece : Part Expression
+firstPiece =
+  fill "an expression" expression firstAtom
+
+barOrIn : Part Token
+barOrIn =
+  keys ("|" :: ("in" :: []))
+
 typing : Expression -> Expression -> Statement
 typing type_ left =
   Signature left type_
+
+unanswered : Expression -> Statement
+unanswered left =
+  Clause left Nothing1
 
 helpedBy : (Expression -> Statement, Maybe_ Statement) -> Expression -> Statement
 helpedBy a left =
@@ -2570,19 +2617,28 @@ boxing a left =
 
 storeys : Hole Expression -> Part Expression
 storeys e =
-  belowX24x3e someOf (then_ (maybe_ (aWall e)) (many (timesX3e (or_ newLine lineAcross) (maybe_ (aWall e)))))
+  belowX24x3e someOf (then_ (maybe_ (aWall e)) (many (or_ (timesX3e newLine (maybe_ (aWall e))) (belowX24x3e (\t ->
+         Just1 (One t)) lineAcross))))
 
-ruledBy : (Expression, (List Expression, (Maybe_ Token, Maybe_ Statement))) -> Expression -> Statement
+ruledBy : ((Expression, Maybe_ Token), Maybe_ Statement) -> Expression -> Statement
 ruledBy a left =
+  ((\x x1 left1 ->
+     ByRule left1 (fst x) (snd x) (orNoStatement x1)) : (Expression, Maybe_ Token) -> (Maybe_ Statement) -> Expression -> Statement) (fst a) (snd a) left
+
+ruleOf : (Expression, (List Expression, Maybe_ Token)) -> (Expression, Maybe_ Token)
+ruleOf a =
   ((\x x1 ->
      ((\x2 x3 ->
-        ((\x4 x5 left1 ->
-           ByRule left1 (Row x (inARow x2)) x4 (orNoStatement x5)) : (Maybe_ Token) -> (Maybe_ Statement) -> Expression -> Statement) (fst x3) (snd x3)) : (List Expression) -> (Maybe_ Token, Maybe_ Statement) -> Expression -> Statement) (fst x1) (snd x1)) : Expression -> (List Expression, (Maybe_ Token, Maybe_ Statement)) -> Expression -> Statement) (fst a) (snd a) left
+        (Row x (inARow x2), x3)) : (List Expression) -> (Maybe_ Token) -> (Expression, Maybe_ Token)) (fst x1) (snd x1)) : Expression -> (List Expression, Maybe_ Token) -> (Expression, Maybe_ Token)) (fst a) (snd a)
+
+ruleAlone : Part (Expression, Maybe_ Token)
+ruleAlone =
+  belowX24x3e ruleOf (then_ (named_ "a rule" (or_ firstPiece (belowX24x3e (\t ->
+         One t) frameWord))) (then_ (many piece) (maybe_ (timesX3e (key "in") name_2))))
 
 answer : Hole Statement -> Part (Expression -> Statement)
 answer s =
-  or_ (belowX24x3e helpedBy (timesX3e (key "=>") (then_ (belowX24x3e defining expression) (helpers1 s)))) (timesX3e (key "<=") (or_ (belowX24x3e boxing (timesX3e (key "box") (then_ (many piece) (block (then_ (fill "an expression" expression storeys) (helpers1 s)))))) (belowX24x3e ruledBy (then_ (or_ piece (belowX24x3e (\t ->
-           One t) frameWord)) (then_ (many piece) (then_ (maybe_ (timesX3e (key "in") name_2)) (maybe_ (statements s))))))))
+  or_ (belowX24x3e helpedBy (timesX3e (key "=>") (then_ (belowX24x3e defining expression) (helpers1 s)))) (timesX3e (key "<=") (or_ (belowX24x3e boxing (timesX3e (key "box") (then_ (many piece) (block (then_ (fill "an expression" expression storeys) (helpers1 s)))))) (belowX24x3e ruledBy (then_ ruleAlone (maybe_ (statements s))))))
 
 ofNothing : (Expression -> Statement) -> Statement
 ofNothing f =
@@ -2590,16 +2646,17 @@ ofNothing f =
 
 definition_ : Hole Statement -> Part Statement
 definition_ s =
-  or_ (belowX24x3e statementOf (then_ (many1 (or_ piece (belowX24x3e (\t ->
-          One t) (key "|")))) (maybe_ (or_ (belowX24x3e typing (timesX3e (key ":") expression)) (or_ (answer s) (belowX24x3e typing (timesX3e (key "in") (belowX24x3e inARow (many1 piece))))))))) (or_ (belowX24x3e ofNothing (answer s)) (belowX24x3e (\helpers ->
+  or_ (belowX24x3e statementOf (then_ (belowX24x3e oneAndMore (then_ (or_ firstPiece (belowX24x3e (\t ->
+           One t) barOrIn)) (many (or_ piece (belowX24x3e (\t ->
+            One t) barOrIn))))) (maybe_ (or_ (belowX24x3e typing (instead Nothing1 (timesX3e (key ":") expression))) (instead unanswered (answer s)))))) (or_ (belowX24x3e ofNothing (answer s)) (belowX24x3e (\helpers ->
        ForTheAbove helpers) (timesX3e (key "where") (statements s))))
 
 statement : Part Statement
 statement =
   rec "a statement" (\s ->
-     instead Unreadable (or_ (belowX24x3e dataTypeOf (timesX3e (keys ("data" :: ("record" :: []))) (then_ name_2 (then_ (many piece) (timesX3e (key ":") (then_ expression (helpers1 s))))))) (or_ (belowX24x3e namespaceFrom (timesX3e (key "namespace") (then_ name_2 (timesX3e (key "where") (statements s))))) (or_ (belowX24x3e markedOf (then_ (keys ("opaque" :: ("tactic" :: ("postulate" :: [])))) (the "a statement" s))) (or_ (belowX24x3e commandOf (then_ (keys ("open" :: ("import" :: []))) (many1 (or_ (belowX24x3e (\t ->
-                 One t) (or_ name_2 (key "import"))) someNames)))) (or_ (belowX24x3e commandWith (then_ (keys ("accelerate" :: ("#normal" :: ("#write" :: ("#extract" :: []))))) expression)) (or_ (belowX24x3e (\within ->
-               Refused within) (timesX3e (key "#refuse") (or_ (statements s) (the "a statement" s)))) (definition_ s))))))))
+     belowX24x3e saidAt (spanned (instead Unreadable (or_ (belowX24x3e dataTypeOf (then_ (keys ("data" :: ("record" :: []))) (then_ name_2 (then_ (many piece) (timesX3e (key ":") (then_ expression (helpers1 s))))))) (or_ (belowX24x3e namespaceFrom (timesX3e (key "namespace") (then_ name_2 (timesX3e (key "where") (statements s))))) (or_ (belowX24x3e markedOf (then_ (keys ("opaque" :: ("tactic" :: ("postulate" :: [])))) (the "a statement" s))) (or_ (belowX24x3e commandOf (then_ (keys ("open" :: ("import" :: []))) (many1 (or_ (belowX24x3e (\t ->
+                   One t) (or_ name_2 (key "import"))) someNames)))) (or_ (belowX24x3e commandWith (then_ (keys ("accelerate" :: ("#normal" :: ("#write" :: ("#extract" :: []))))) expression)) (or_ (belowX24x3e (\within ->
+                 Refused within) (timesX3e (key "#refuse") (or_ (statements s) (the "a statement" s)))) (definition_ s))))))))))
 
 file : Part (List Statement)
 file =
@@ -2635,7 +2692,9 @@ tokensIn a =
 
 read1 : {a : Type} -> Grammar a -> ((List Token) -> List Token) -> String -> Done a
 read1 p arranged input =
-  readTokens p (mistakesIn (tokensOf p input)) (arranged (tokensIn (tokensOf p input)))
+  let ts : Tokens =
+      tokensOf p input in
+  readTokens p (mistakesIn ts) (arranged (tokensIn ts))
 
 madeUp : Int -> Role -> String -> Token -> Token
 madeUp number role name_ a =
@@ -2785,7 +2844,7 @@ tellsFrom a after depth =
       then True
       else (force after) depth
     BeginsAtOnce ->
-      (force after) depth
+      False
     NothingSpecial ->
       (force after) depth
 
@@ -3160,3 +3219,74 @@ readTokensOfCute ts =
 tokensOfCute : String -> List Token
 tokensOfCute input =
   tokensIn (tokensOf cute input)
+
+anExpression : Grammar Expression
+anExpression =
+  parser nearest (or_ space comment) (timesX3e newLine expression)
+
+readExpression : String -> Done Expression
+readExpression input =
+  read1 anExpression lined input
+
+aRule : Grammar (Expression, Maybe_ Token)
+aRule =
+  parser nearest (or_ space comment) (timesX3e newLine ruleAlone)
+
+readRule : String -> Done (Expression, Maybe_ Token)
+readRule input =
+  read1 aRule lined input
+
+allBeside : List Value -> Value
+allBeside xs =
+  case xs of
+    [] ->
+      NoValue
+    a :: as_ ->
+      Beside a (allBeside as_)
+
+those1 : List (Maybe_ Value) -> List Value
+those1 xs =
+  case xs of
+    [] ->
+      []
+    a :: as_ ->
+      case a of
+        None ->
+          those1 as_
+        Just1 a1 ->
+          a1 :: (those1 as_)
+
+within1 : (Maybe_ Value, List (Maybe_ Value)) -> Value
+within1 a =
+  ((\x x1 ->
+     allBeside (those1 (x :: x1))) : (Maybe_ Value) -> (List (Maybe_ Value)) -> Value) (fst a) (snd a)
+
+fieldOf : (Token, Value) -> Value
+fieldOf a =
+  ((\x x1 ->
+     FieldValue x x1) : Token -> Value -> Value) (fst a) (snd a)
+
+aField : Hole Value -> Part Value
+aField v =
+  belowX24x3e fieldOf (then_ plainName (timesX3e (key "=") (the "a value" v)))
+
+value2 : Part Value
+value2 =
+  rec "a value" (\v ->
+     or_ (belowX24x3e (\t ->
+         TextValue t) inQuotes) (or_ (belowX24x3e (\within ->
+          ListValue within) (inside1 "[" "]" (belowX24x3e within1 (then_ (maybe_ (the "a value" v)) (many (timesX3e (key ",") (maybe_ (the "a value" v)))))))) (belowX24x3e (\within ->
+          RecordValue within) (inside1 "{" "}" (belowX24x3e within1 (then_ (maybe_ (aField v)) (many (timesX3e (key ",") (maybe_ (aField v))))))))))
+
+line1 : Part Value
+line1 =
+  belowX24x3e allBeside (many (or_ value2 (belowX24x3e (\t ->
+        WordValue t) (or_ plainName (or_ oneCharacter (keys ("=" :: ("," :: (";" :: [])))))))))
+
+package : Grammar (List Value)
+package =
+  parser nearest (or_ space comment) (many (timesX3e newLine line1))
+
+readPackage : String -> Done (List Value)
+readPackage input =
+  read1 package lined input

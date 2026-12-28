@@ -241,7 +241,8 @@ is-told (Closing ∷ rest) => false
 is-told (In ∷ rest) => false
 is-told (Below ∷ rest) => false
 
--- whether this or what comes after it is a `:`, `=>` or `<=`, but not within a bracket or a `let`
+-- whether this or what comes after it is a `:`, `=>` or `<=`, but not within a bracket, a `let` or the
+-- block of a `where`
 tells-from : Effect → (after : (depth : ℕ) → Bool) → (depth : ℕ) → Bool
 tells-from opens-bracket after d => after (suc d)
 tells-from closes-bracket after d => after (one-less d)
@@ -250,7 +251,7 @@ tells-from is-in after d => after d
 tells-from is-bar after d => after d
 tells-from tells after d => either (d ℕ.≟ 0) (after d)
 tells-from begins-below after d => either (d ℕ.≟ 0) (after d)
-tells-from begins-at-once after d => after d
+tells-from begins-at-once after d => false
 tells-from nothing-special after d => after d
 
 -- the same of what is left of a line

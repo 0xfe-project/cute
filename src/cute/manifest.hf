@@ -1,6 +1,7 @@
 module cute.manifest (Require, Replace, Package, read, isNewer)
 
-import cute.syntax.tree
+import cute.syntax.parts
+import cute.syntax.reader
 import cute.util.result
 import string as String
 
@@ -22,29 +23,27 @@ all f (x :: xs) = do
   ys <- all f xs
   pure (y :: ys)
 
-separated : List Tree -> List (List Tree)
-separated ts = List.dropIf List.null (piecesAt (isLeaf ",") ts)
+besides : Value -> List Value
+besides v = case v of
+  NoValue -> []
+  Beside first rest -> first :: besides rest
+  _ -> [v]
+
+textOf : Token -> String
+textOf (Lexed _ _ text _ _ _ _) = text
 
 mutual
-  literal : List Tree -> Result Literal
-  literal ts = case ts of
-    [Quoted _ text] -> pure (Text text)
-    [Group _ Square items] -> do
-      xs <- all literal (separated items)
-      pure (Items xs)
-    [Group _ Curly fields] -> do
-      xs <- all field (separated fields)
-      pure (Fields xs)
-    t :: _ -> refuse "line \(rowOf t): a string, [ … ] or { … } is wanted"
-    [] -> refuse "a value is wanted"
+  literal : Value -> Literal
+  literal v = case v of
+    TextValue t -> let text = textOf t in Text (String.slice 1 (String.length text - 1) text)
+    RecordValue within_ -> Fields (List.concatMap field (besides within_))
+    ListValue within_ -> Items (List.map literal (besides within_))
+    _ -> Items []
 
-  field : List Tree -> Result (String, Literal)
-  field ts = case ts of
-    Leaf _ name :: Leaf _ "=" :: value -> do
-      v <- literal value
-      pure (name, v)
-    t :: _ -> refuse "line \(rowOf t): NAME = VALUE is wanted"
-    [] -> refuse "NAME = VALUE is wanted"
+  field : Value -> List (String, Literal)
+  field v = case v of
+    FieldValue name is -> [(textOf name, literal is)]
+    _ -> []
 
 textAt : String -> List (String, Literal) -> Result String
 textAt name fields = case List.lookup name fields of
@@ -77,10 +76,11 @@ replaceOf fields = do
 
 read : String -> Result Package
 read text = do
-  ts <- trees text
-  lines <- blockOf ts
-  value <- case List.mapMaybe definition lines of
-    [value] -> literal value
+  given_ <- wellRead id (readPackage text)
+  value <- case List.mapMaybe definition given_ of
+    [[value]] -> pure (literal value)
+    [[]] -> refuse "a value is wanted"
+    [_ :: _] -> refuse "one value of package is wanted"
     _ -> refuse "one package = { … } is wanted"
   case value of
     Fields fields -> do
@@ -92,9 +92,10 @@ read text = do
       pure { path = path, require = require, replace = replace }
     _ -> refuse "package is a record { … }"
   where
-  definition : List Tree -> Maybe (List Tree)
-  definition line = case line of
-    Leaf _ "package" :: Leaf _ "=" :: value -> Just value
+  definition : Value -> Maybe (List Value)
+  definition line = case besides line of
+    WordValue name :: WordValue is :: value
+      | textOf name == "package" && textOf is == "=" -> Just value
     _ -> Nothing
 
 orderOf : String -> (List Int, String)

@@ -1,6 +1,7 @@
 module cute.syntax.literal
   ( bytesMeant
-  , runeFrom
+  , literalEnd
+  , runeAlone
   , stringShown
   , runeShown
   , runeMeant
@@ -74,9 +75,15 @@ runeFrom s i = do
   literally : Int -> Escape
   literally at = let r = String.runeAt at s in single (Rune.toInt r.rune) (at + r.width)
 
+runeAlone : String -> Result Int
+runeAlone w = do
+  (code, end) <- runeFrom w 0
+  require (end == String.length w) "a ' begins a rune: one character or an escape, and a '"
+  pure code
+
 runeMeant : String -> Maybe Int
-runeMeant w = case runeFrom w 0 of
-  Right (code, end) | String.byteAt 0 w == 39 && end == String.length w -> Just code
+runeMeant w = case runeAlone w of
+  Right code | String.byteAt 0 w == 39 -> Just code
   _ -> Nothing
 
 escaped : Int -> Int -> String
@@ -109,3 +116,17 @@ stringShown s = "\"\(String.join "" (List.reverse (Rune.foldl piece [] s)))\""
          taken
      else escaped 34 (Rune.toInt r))
     :: done
+
+quoteEnd : String -> Int -> Int
+quoteEnd s i =
+  if i >= String.length s || List.elem (String.byteAt i s) [34, 10] then i
+  else if String.byteAt i s == 92 && String.byteAt (i + 1) s /= 10 then quoteEnd s (i + 2)
+  else quoteEnd s (i + 1)
+
+literalEnd : String -> Int -> Maybe Int
+literalEnd s i = case String.byteAt i s of
+  34 -> Just (min (String.length s) (quoteEnd s (i + 1) + 1))
+  39 -> case runeFrom s i of
+    Right (_, end) -> Just end
+    Left _ -> Nothing
+  _ -> Nothing

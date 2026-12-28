@@ -1,0 +1,32 @@
+open import Cute.Data.List
+open import Cute.Data.String
+open import Parsing.Signs
+open import Parsing.Reading
+open import Parsing.Parser
+open import Parsing.Lines
+open import Parsing.Syntax
+open import Parsing.Cute
+open import Parsing.Package
+
+read-cute (input : String) : Done (List Statement) (lined (tokens-in (tokens-of cute input)))
+read-cute => read cute lined input
+
+read-tokens-of-cute (ts : List Token) : Done (List Statement) (lined ts)
+read-tokens-of-cute => read-tokens cute nil (lined ts)
+
+tokens-of-cute (input : String) : List Token
+tokens-of-cute => tokens-in (tokens-of cute input)
+
+left-by-cute (input : String) : String
+left-by-cute => left-in (tokens-of cute input)
+
+read-expression (input : String) : Done Expression (lined (tokens-in (tokens-of an-expression input)))
+read-expression => read an-expression lined input
+
+read-rule (input : String) : Done (Expression × Maybe Token) (lined (tokens-in (tokens-of a-rule input)))
+read-rule => read a-rule lined input
+
+read-package (input : String) : Done (List Value) (lined (tokens-in (tokens-of package input)))
+read-package => read package lined input
+
+#extract left-by-cute read-cute read-tokens-of-cute tokens-of-cute read-expression read-rule read-package as cute.syntax.parts to "../../src/cute/syntax/parts.hf"

@@ -4,6 +4,9 @@
 
 - `cute check` and `cute doc` read Markdown: the examples in it are
   checked, and shown with links, types and drawings.
+- cute reads its files by a parser written and checked in cute itself. All
+  lines that cannot be read are reported at once, not only the first, and a
+  bracket never closed costs its definition, not the file.
 - `#extract NAMES as MODULE to "FILE"` writes functions, and all they
   call, as a module of heff. It starts with a stamp of the cute that wrote
   it, and `cute check --kept` fails when it is not up to date.

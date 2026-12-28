@@ -10,13 +10,11 @@ import std.process
 import string as String
 
 outcome : String -> String
-outcome text = case outlineOf text of
+outcome text = case read "Here" [] (outlineOf text) of
   Left why -> why
-  Right o -> case read "Here" [] o of
-    Left why -> why
-    Right (ls, _, _) -> case List.concatMap unread ls of
-      [] -> "\(List.length ls) statements"
-      whys -> String.join "; " whys
+  Right (ls, _, _) -> case List.concatMap unread ls of
+    [] -> "\(List.length ls) statements"
+    whys -> String.join "; " whys
   where
   unread : Located -> List String
   unread l = case l.statement of
@@ -109,6 +107,10 @@ cases =
   , ("a name that ends like a rune", "f : A → A\nf os' => os'")
   , ("a let of a constructor", "f : A\nf => let (suc m) = n in m")
   , ("a bracket never closed", "f : A\nf => (a")
+  , ( "each mistake at its own line"
+    , "f : A\nf => (a\n\ng : A\ng => b)\n\ndata D : Type 0\n  c : D\n\nh : A\nh => b"
+    )
+  , ("a type that cannot be read", "f : )\nf => a\ng = b")
   , ("a function in a list before others", "f : A\nf => [ λ x → x , b ]")
   , ("a list with nothing after its comma", "f : A\nf => [ a , ]")
   , ("a side in a list", "f : A\nf => [ i = 0 ↦ a ]")
@@ -136,8 +138,8 @@ cases =
   , ("a level raised by a level", "f : Type (ℓ + ℓ')\nf => a")
   , ("a join of nothing", "f : Type (ℓ ⊔ )\nf => a")
   , ("a data type at a level", "data D (A : Type ℓ) : Type (ℓ + 1) where\n  c : D A")
-  , ("a box without a floor", "f : A\nf i <= box\n  i => 0 ↦ a")
-  , ("a box with two floors", "f : A\nf i <= box\n  i => 0 ↦ a\n  ___\n  a\n  b")
+  , ("a box without a floor", "f : A\nf i <= box\n  i = 0 ↦ a")
+  , ("a box with two floors", "f : A\nf i <= box\n  i = 0 ↦ a\n  ___\n  a\n  b")
   , ("a box with nothing beside its floor", "f : A\nf <= box\n  ───\n  a")
   , ("a wall that is no face", "f : A\nf i <= box\n  a\n  ___\n  b")
   , ("a box over two directions", "f : A\nf <= box i j\n  ___\n  a")

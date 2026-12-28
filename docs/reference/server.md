@@ -75,6 +75,6 @@ A file that exists only as TEXT can be checked, but not imported.
 
 A definition that does not check is still known by its type to what
 comes after it, so one mistake is reported once. A line that cannot be
-read costs only the definition it is in; a bracket never closed costs
-the file. While FILE is `unread`, its holes and names stay those of when
+read costs only the definition it is in, also where a bracket is never
+closed. While FILE is `unread`, its holes and names stay those of when
 it last could be read.
