@@ -111,7 +111,26 @@ shifted as => go as (k ℕ.+ 2)
         again zero => n ∷ nil
         again (suc m) => g a ∷ again m
 
-#extract onto halves told kept negated filled search sold moved summed shifted as test.extracted to "../extracted.hf"
+ends : ℕ → ℕ × ℕ
+ends zero => 0 , 1
+ends (suc n) => n , n
+
+-- what is taken apart is computed once
+ends-added (n : ℕ) : ℕ
+ends-added <= elim ends n
+  | a , b => a ℕ.+ b
+
+nested (n : ℕ) (f : ℕ → (ℕ × ℕ) × ℕ) : ℕ
+nested <= elim f n
+  | (a , b) , c <= elim b
+    | (a , zero) , c => a
+    | (a , suc b) , c => c ℕ.+ b
+
+-- and the terms are those they were
+ends-same (n : ℕ) : ends-added n ≡ (ends n).1 ℕ.+ (ends n).2
+ends-same => refl
+
+#extract onto halves told kept negated filled search sold moved summed shifted ends-added nested as test.extracted to "../extracted.hf"
 
 #normal onto {ℕ} [ 1 , 2 , 3 ] [ 4 ]
 #normal halves 7

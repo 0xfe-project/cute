@@ -32,6 +32,7 @@
 - `record Monoid ℓ : Type (ℓ + 1) where` names the fields of a type.
   `M .unit` takes one, and `<= split` builds a record by a clause for each.
   `#extract` writes heff's record types for them.
+- `<= elim e` on a pair computes `e` once, not once for each part.
 - `<= intro` works below a clause with `|`: `x | zero => …`.
 - `#extract` writes a recursive definition after `where` as a function of
   its own. What it wrote before was not accepted by heff.

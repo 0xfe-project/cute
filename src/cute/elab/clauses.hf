@@ -1199,15 +1199,15 @@ mutual
     require (not (isEquated p.equation)) "in names the equation of an element of an inductive type"
     ctx <- context s
     let u = here s t
-    let first = Eval.first ctx (Eval.eval ctx s.kernel.env u)
     case scrutinee of
-      Whole _ -> do
-        let parts : List Held =
-          [ held s (Fst u) (Element a)
-          , held s (Snd u) (Element (Eval.instantiate b ctx first))
-          ]
-        rows <- traverse (pairedRow t) p.rows
-        step leaf s { p | targets = parts ++ p.targets, rows = rows } goal
+      Whole _ ->
+        if isPlace u then halved s t
+        else do
+          let ty : Value = VSigma (explicit x) a b
+          typ <- readIn s ty
+          let inner = defining s "_" (Eval.eval ctx s.kernel.env u) ty
+          body <- halved inner (heldVariable inner 0)
+          pure (Let (explicit "the pair taken apart") typ u body)
       Variable i -> do
         moved <- dependents s [i]
         motive <- motiveOver s [i] moved goal
@@ -1271,6 +1271,24 @@ mutual
                      (App Explicit (Var 0) (Fst (weaken 1 u)))
                      (Snd (weaken 1 u)))
                   moved))
+    where
+    isPlace : Term -> Bool
+    isPlace u = case u of
+      Var _ -> True
+      Fst v -> isPlace v
+      Snd v -> isPlace v
+      _ -> False
+    halved : Scope -> Held -> Elab Term
+    halved inner whole = do
+      ctx <- context inner
+      let u = here inner whole
+      let first = Eval.first ctx (Eval.eval ctx inner.kernel.env u)
+      let parts : List Held =
+        [ held inner (Fst u) (Element a)
+        , held inner (Snd u) (Element (Eval.instantiate b ctx first))
+        ]
+      rows <- traverse (pairedRow whole) p.rows
+      step leaf inner { p | targets = parts ++ p.targets, rows = rows } goal
 
   branch : Leaf
          -> Scope
