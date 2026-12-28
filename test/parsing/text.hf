@@ -8,6 +8,10 @@ type Raw = { kind : Token, text : String, col : Int, fresh : Bool, start : Int, 
 
 type Spelled = { kind : Token, raw : Maybe Raw }
 
+type Word = Piece (Maybe Raw)
+
+type Read_ = Forest Label (Maybe Raw)
+
 textOf : Spelled -> String
 textOf w = maybe "" (\(r : Raw) -> r.text) w.raw
 
@@ -189,7 +193,7 @@ isCommand ts depth = case ts of
       if depth == 0 && (textOf t == ":" || textOf t == "=" || textOf t == "<=") then False
       else isCommand rest depth
 
-named : List Spelled -> Bool -> String -> List Token -> List Token
+named : List Spelled -> Bool -> String -> List Word -> List Word
 named ts begin last done = case ts of
   [] -> List.reverse done
   t :: rest ->
@@ -199,7 +203,7 @@ named ts begin last done = case ts of
       BlockOpens -> True
       _ -> False
     in
-    named rest next (if textOf t == "" then last else textOf t) (kind :: done)
+    named rest next (if textOf t == "" then last else textOf t) (Piece1 kind t.raw :: done)
   where
   plain : String -> String -> Token
   plain w before = case w of
@@ -236,80 +240,83 @@ named ts begin last done = case ts of
 wordsOf : String -> List Spelled
 wordsOf s = indented (scanned s 0 0 True []) [] []
 
-counted : Forest -> Int -> Int
-counted f n = case f of
+troubles : Read_ -> Int -> Int
+troubles f n = case f of
   End -> n
-  Leaf (Absent _) rest -> counted rest (n + 1000000)
-  Leaf (Skipped _) rest -> counted rest (n + 1000000)
-  Leaf (Got _) rest -> counted rest (n + 1)
-  Node _ inner rest -> counted rest (counted inner n)
+  Leaf e rest ->
+    troubles rest (case e of
+      Got _ -> n
+      _ -> n + 1)
+  Node _ inner rest -> troubles rest (troubles inner n)
 
-forestOf : Tree Unit -> Forest
+forestOf : Tree Unit Label (Maybe Raw) -> Read_
 forestOf t = case t of
   Tree1 _ f -> f
 
 type Region = { due : Bool, words : List Raw }
 
-data Grown
-  = Tip Spelled
-  | Bough Label (List Grown)
+heldBy : Event (Maybe Raw) -> Maybe Raw
+heldBy e = case e of
+  Got (Piece1 _ r) -> r
+  Skipped (Piece1 _ r) -> r
+  Absent _ -> Nothing
 
-grown : Forest -> List Spelled -> (List Grown, List Spelled)
-grown f ws = case f of
-  End -> ([], ws)
+starting : Token -> Event (Maybe Raw) -> Bool
+starting t e = case e of
+  Got (Piece1 u _) -> code u == code t
+  Skipped (Piece1 u _) -> code u == code t
+  Absent _ -> False
+
+rawsIn : Read_ -> List Raw -> List Raw
+rawsIn f after = case f of
+  End -> after
+  Leaf e rest -> case heldBy e of
+    Just r -> r :: rawsIn rest after
+    Nothing -> rawsIn rest after
+  Node _ inner rest -> rawsIn inner (rawsIn rest after)
+
+beforeWhere : Read_ -> (List Raw, Read_)
+beforeWhere f = case f of
+  End -> ([], End)
+  Leaf e rest ->
+    if starting WhereWord e then ([], f)
+    else let (own, later) = beforeWhere rest in
+         (maybe own (\r -> r :: own) (heldBy e), later)
+  Node _ inner rest ->
+    let (own, later) = beforeWhere rest in
+    (rawsIn inner own, later)
+
+boxedIn : Read_ -> List Raw
+boxedIn f = case f of
+  End -> []
+  Leaf e rest -> if starting BlockOpens e then rawsIn rest [] else boxedIn rest
+  Node _ _ rest -> boxedIn rest
+
+regionsIn : Read_ -> List Region -> List Region
+regionsIn f after = case f of
+  End -> after
+  Leaf _ rest -> regionsIn rest after
   Node l inner rest ->
-    let (these, after) = grown inner ws in
-    let (those, left) = grown rest after in
-    (Bough l these :: those, left)
-  Leaf e rest -> case e of
-    Absent _ -> grown rest ws
-    _ -> case ws of
-      w :: more ->
-        let (those, left) = grown rest more in
-        (Tip w :: those, left)
-      [] -> grown rest []
-
-rawsIn : Grown -> List Raw
-rawsIn g = case g of
-  Tip w -> maybe [] (\r -> [r]) w.raw
-  Bough _ gs -> List.concatMap rawsIn gs
-
-isTip : String -> Grown -> Bool
-isTip w g = case g of
-  Tip s -> textOf s == w
-  Bough _ _ -> False
-
-isVirtual : Grown -> Bool
-isVirtual g = case g of
-  Tip s -> maybe True (\_ -> False) s.raw
-  Bough _ _ -> False
-
-regionsIn : Grown -> List Region
-regionsIn g = case g of
-  Tip _ -> []
-  Bough l gs -> case l of
-    Annotation -> [{ due = False, words = List.concatMap rawsIn gs }]
+    let others = regionsIn rest after in
+    case l of
+    Annotation -> { due = False, words = rawsIn inner [] } :: others
     Body ->
-      let (own, later) = List.span (\x -> not (isTip "where" x)) gs in
-      { due = False, words = List.concatMap rawsIn own } :: List.concatMap regionsIn later
-    Rule -> case List.span (\x -> not (isOpening x)) gs of
-      (first :: _, block) ->
-        if isTip "box" first then [{ due = True, words = List.concatMap rawsIn block }]
-        else List.concatMap regionsIn gs
-      _ -> []
-    Statement ->
-      if List.any (\w -> maybe False (isTip w) (List.head gs)) unread then []
-      else List.concatMap regionsIn gs
-    _ -> List.concatMap regionsIn gs
+      let (own, later) = beforeWhere inner in
+      { due = False, words = own } :: regionsIn later others
+    Rule -> case inner of
+      Leaf e _ ->
+        if starting BoxWord e then { due = True, words = boxedIn inner } :: others
+        else regionsIn inner others
+      _ -> regionsIn inner others
+    Statement -> if isUnread inner then others else regionsIn inner others
+    _ -> regionsIn inner others
   where
-  unread : List String
-  unread = ["open", "import", "accelerate", "order", "left", "right", "none"]
-  isOpening : Grown -> Bool
-  isOpening x = case x of
-    Tip s -> case s.kind of
-      BlockOpens -> True
-      _ -> False
-    Bough _ _ -> False
+  isUnread : Read_ -> Bool
+  isUnread g = case g of
+    Leaf e _ ->
+      starting Command e
+      && maybe False (\r -> not (List.elem r.text ["#normal", "#write"])) (heldBy e)
+    _ -> False
 
 finer : Raw -> Token
 finer r = case r.text of
@@ -332,42 +339,19 @@ finer r = case r.text of
   "box" -> BoxWord
   _ -> if isWord r.kind then (if isRule r.text then RuleLine else Word_) else r.kind
 
-respelled : List Token -> List Raw -> List Spelled
-respelled ts rs = case ts of
-  [] -> []
-  t :: rest -> case t of
-    NextLine -> virtual t :: respelled rest rs
-    BlockOpens -> virtual t :: respelled rest rs
-    BlockCloses -> virtual t :: respelled rest rs
-    _ -> case rs of
-      r :: more -> { kind = t, raw = Just r } :: respelled rest more
-      [] -> []
-
-placedAs : Raw -> Placed
-placedAs r = Placed1 (finer r) r.col r.fresh
-
-type Read_ = { trees : List Grown, trouble : Int, words : List Raw }
+placedAs : Raw -> Placed (Maybe Raw)
+placedAs r = Placed1 (Piece1 (finer r) (Just r)) r.col r.fresh
 
 readRegion : Region -> Read_
 readRegion g =
-  let ts = laidOut g.due (List.map placedAs g.words) in
-  let f = forestOf (if g.due then readBox ts else readExpression ts) in
-  { trees = fst (grown f (respelled ts g.words))
-  , trouble = counted f 0 / 1000000
-  , words = g.words
-  }
+  let ts = laidOut Nothing g.due (List.map placedAs g.words) in
+  forestOf (if g.due then readBox ts else readExpression ts)
 
-statementsOf : List Spelled -> Forest
-statementsOf ws =
-  let firsts = List.map (\w -> w.kind) ws in
-  if counted (forestOf (readBlocks firsts)) 0 == List.length ws
-  then forestOf (readStatements (named ws True "" []))
-  else End
+statementsOf : List Spelled -> Read_
+statementsOf ws = forestOf (readStatements (named ws True "" []))
 
 regionsFrom : List Raw -> List Region
-regionsFrom rs =
-  let ws = indented rs [] [] in
-  List.concatMap regionsIn (fst (grown (statementsOf ws) ws))
+regionsFrom rs = regionsIn (statementsOf (indented rs [] [])) []
 
 regionsOf : String -> List Region
 regionsOf s = regionsFrom (scanned s 0 0 True [])

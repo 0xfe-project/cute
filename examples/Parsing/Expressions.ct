@@ -5,9 +5,10 @@ open import Cute.Data.If
 open import Cute.Data.Integer
 open import Cute.Data.List
 open import Parsing.Reading
+open import Parsing.Labels
 
-data Placed : Type 0 where
-  placed : (t : Token) (column : ℕ) (begins-a-line : Bool) → Placed
+data Placed (A : Type 0) : Type 0 where
+  placed : (p : Piece A) (column : ℕ) (begins-a-line : Bool) → Placed A
 
 -- what is not closed yet: a block with its column, a bracket, a `let` before its `in`,
 -- and a `<=` whose clauses begin on the next line
@@ -99,30 +100,37 @@ after-it t waiting =
   else if is t leads-to then (Below ∷ waiting)
   else waiting
 
+put-in {A : Type 0} (none : A) : List Token → List (Piece A) → List (Piece A)
+put-in nil ps = ps
+put-in (t ∷ ts) ps = piece t none ∷ put-in none ts ps
+
 -- blocks only after `of`, whose column is that of the first token in it, and on the line below
--- a `<=`. A line that starts anywhere else goes on with the one before
-laid : List Placed → (waiting : List Awaited) → (due : Bool) → List Token
-laid nil waiting due = joined (if due then (block-opens ∷ block-closes ∷ nil) else nil) (ended-blocks waiting)
-laid (placed t column first ∷ rest) waiting due =
+-- a `<=`. A line that starts anywhere else goes on with the one before.
+-- `none` is the value of the tokens put in
+laid {A : Type 0} (none : A) : List (Placed A) → (waiting : List Awaited) → (due : Bool) → List (Piece A)
+laid nil waiting due =
+  put-in none (if due then (block-opens ∷ block-closes ∷ nil) else nil) (put-in none (ended-blocks waiting) nil)
+laid (placed (piece t a) column first ∷ rest) waiting due =
   let line : Laid =
     if due then ((Margin column ∷ waiting) , (block-opens ∷ nil))
     else if first then at-a-line column waiting
     else (waiting , nil) in
   let before : Laid = before-it t line.1 in
-  joined line.2 (joined before.2 (t ∷ laid rest (after-it t before.1) (is t of-word)))
+  put-in none line.2
+    (put-in none before.2 (piece t a ∷ laid none rest (after-it t before.1) (is t of-word)))
 
 pieces : List Token
 pieces = semicolon ∷ next-line ∷ rule-line ∷ nil
 
 -- the walls of a box, the lines between storeys and the floor
-storeys {V : Type 0} (e : Shape V) : Shape V
+storeys {V : Type 0} (e : Shape Label V) : Shape Label V
 storeys =
   rec λ more →
     ε
     ∣ any-of pieces ⨟ more
     ∣ named Side (e ⨟ (ε ∣ exactly maps-to ⨟ e)) ⨟ (ε ∣ any-of pieces ⨟ more)
 
-alternatives {V : Type 0} (atom e : Shape V) : Shape V
+alternatives {V : Type 0} (atom e : Shape Label V) : Shape Label V
 alternatives =
   rec λ more →
     ε
@@ -137,21 +145,21 @@ alternatives =
                     ∣ (exactly match-word ∣ exactly frame-word ∣ atom) ⨟ many atom ⨟ (ε ∣ inside block more))))
       ⨟ (ε ∣ any-of (semicolon ∷ next-line ∷ nil) ⨟ more)
 
-sides {V : Type 0} (e : Shape V) : Shape V
+sides {V : Type 0} (e : Shape Label V) : Shape Label V
 sides =
   rec λ more →
     ε
     ∣ exactly bar ⨟ more
     ∣ named Side (e ⨟ (ε ∣ exactly maps-to ⨟ e)) ⨟ (ε ∣ exactly bar ⨟ more)
 
-group {V : Type 0} (e : Shape V) : Shape V
+group {V : Type 0} (e : Shape Label V) : Shape Label V
 group =
   inside round (ε ∣ e ⨟ (ε ∣ exactly colon ⨟ named Annotation e))
   ∣ inside curly (ε ∣ e ⨟ (ε ∣ exactly colon ⨟ named Annotation e))
   ∣ inside square (sides e)
 
 -- what begins with a word of its own, and goes on as far as it can
-opened {V : Type 0} (atom e tail : Shape V) : Shape V
+opened {V : Type 0} (atom e tail : Shape Label V) : Shape Label V
 opened =
   named Function (exactly function-word ⨟ some atom ⨟ exactly arrow ⨟ e)
   ∣ named Let
@@ -163,7 +171,7 @@ opened =
   ∣ named Box (exactly box-word ⨟ many atom ⨟ exactly of-word ⨟ inside block (storeys e)) ⨟ tail
 
 -- operators are left in the order they are written, for their fixities are declared elsewhere
-term {V : Type 0} : Shape V
+term {V : Type 0} : Shape Label V
 term =
   rec λ e →
   shared (exactly word ∣ exactly comma ∣ group e) λ atom →
@@ -171,14 +179,14 @@ term =
   shared (rec λ tail → ε ∣ item ⨟ tail ∣ opened atom e tail) λ tail →
     item ⨟ tail ∣ opened atom e tail
 
-expression : Grammar
+expression : Grammar Label
 expression V = ε ∣ term
 
-box-rule : Grammar
+box-rule : Grammar Label
 box-rule V = shared term λ e → inside block (storeys e)
 
-fine : Parser
+fine : Parser Label
 fine = parser expression refl
 
-fine-too : Parser
+fine-too : Parser Label
 fine-too = parser box-rule refl

@@ -130,8 +130,28 @@ around_ rs = case (rs, List.last rs) of
     x :: more -> maybe False (\_ -> closesLast more 1) (bracketOf x.kind)
     [] -> False
 
+data Grown
+  = Tip (Maybe Raw)
+  | Bough Label (List Grown)
+
+grown : Read_ -> List Grown
+grown f = case f of
+  End -> []
+  Leaf e rest -> case e of
+    Absent _ -> grown rest
+    _ -> Tip (heldBy e) :: grown rest
+  Node l inner rest -> Bough l (grown inner) :: grown rest
+
 rawsOf : List Grown -> List Raw
-rawsOf = List.concatMap rawsIn
+rawsOf =
+  List.concatMap (\g -> case g of
+    Tip r -> maybe [] (\x -> [x]) r
+    Bough _ gs -> rawsOf gs)
+
+isTip : String -> Grown -> Bool
+isTip w g = case g of
+  Tip r -> maybe False (\x -> x.text == w) r
+  Bough _ _ -> False
 
 cutAt_ : String -> List Grown -> Maybe (List Grown, List Grown)
 cutAt_ w gs = case List.span (\g -> not (isTip w g)) gs of
@@ -172,9 +192,9 @@ inserted s marks =
 bracketed : String -> (String, Int, Int)
 bracketed s =
   let reads = List.map readRegion (regionsOf s) in
-  let marks = List.concatMap (\(r : Read_) -> List.concatMap marksIn r.trees) reads in
+  let marks = List.concatMap (\f -> List.concatMap marksIn (grown f)) reads in
   ( inserted s marks
-  , List.foldl (\n (r : Read_) -> n + r.trouble) 0 reads
+  , List.foldl (\n f -> troubles f n) 0 reads
   , List.length marks / 2
   )
 

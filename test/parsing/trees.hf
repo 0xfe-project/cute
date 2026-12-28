@@ -1,0 +1,59 @@
+module test.parsing.trees
+
+import co
+import cute.project
+import std.filesystem
+import std.io
+import std.process
+import string as String
+import test.parsing.parts
+import test.parsing.text
+
+labelled : Label -> String
+labelled l = case l of
+  Statement -> "statement"
+  Constructor -> "constructor"
+  Clause -> "clause"
+  Binding_ -> "binding"
+  Annotation -> "annotation"
+  Body -> "body"
+  Rule -> "rule"
+  Function -> "function"
+  Let_ -> "let"
+  Value -> "value"
+  Match_ -> "match"
+  Branch -> "branch"
+  Box -> "box"
+  Side -> "side"
+  Frame -> "frame"
+
+codes : List Token -> String
+codes ts = String.join "," (List.map (\t -> show (code t)) ts)
+
+written : Read_ -> List String -> List String
+written f out = case f of
+  End -> out
+  Leaf e rest ->
+    written
+      rest
+      ((case e of
+        Got (Piece1 t _) -> show (code t)
+        Skipped (Piece1 t _) -> "-\(code t)"
+        Absent ts -> "?\(codes ts)")
+       :: out)
+  Node l inner rest -> written rest (")" :: written inner ("(\(labelled l)" :: out))
+
+shownAs : Read_ -> String
+shownAs f = String.join " " (List.reverse (written f []))
+
+main : Co (stdio <+> filesystem <+> process) Unit
+main = do
+  argv <- args
+  for p in argv do
+    text <- contentsOf p
+    case text of
+      Left _ -> print "\(p): unreadable"
+      Right s -> do
+        print "\(p) \(shownAs (statementsOf (wordsOf s)))"
+        for g in regionsOf s do
+          print "  \(shownAs (readRegion g))"

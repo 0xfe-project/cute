@@ -19,14 +19,19 @@ prepared s = scanned s 0 0 True []
 sized : Prepared -> Int
 sized = List.length
 
+isNothing : Maybe Raw -> Bool
+isNothing r = case r of
+  Nothing -> True
+  Just _ -> False
+
+went : Read_ -> Int -> Int
+went f n = case f of
+  End -> n
+  Leaf e rest -> went rest (if isNothing (heldBy e) then n else n + 1)
+  Node _ inner rest -> went rest (went inner n)
+
 worked : Prepared -> Int
-worked rs =
-  List.foldl
-    (\n g ->
-       let r = readRegion g in
-       n + 1000000 * r.trouble + List.length (List.concatMap rawsIn r.trees))
-    0
-    (regionsFrom rs)
+worked rs = List.foldl (\n g -> went (readRegion g) n) 0 (regionsFrom rs)
 
 rounds : {a : Type} -> (a -> Int) -> Int -> List a -> Int -> Int
 rounds work n xs total =
