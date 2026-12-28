@@ -1,0 +1,51 @@
+open import Cute.Data.Nat
+open import Cute.Data.Bool
+open import Cute.Data.List
+open import Cute.Data.Integer
+open import Cute.Data.Text
+
+open ℕ
+
+-- The bytes of a text as the digits of one number, so that telling two names
+-- apart is one step.
+Name : Type 0
+Name => ℕ
+
+named : Text → Name
+named nil => 0
+named (byte ∷ bytes) => byte + 256 * named bytes
+
+data Level : Type 0 where
+  fixed parameter undetermined : (n : ℕ) → Level
+  raised : (n : ℕ) (l : Level) → Level
+  highest : (l k : Level) → Level
+
+data Binder : Type 0 where
+  explicit implicit : (x : Name) → Binder
+
+data Former : Type 0 where
+  universe : (l : Level) → Former
+  function-type pair-type : Former
+  pair first-of second-of : Former
+  path-type path path-point : Former
+  start end meeting joining negated : Former
+  transport : Former
+  composition : (along : Name) (sides : ℕ) → Former
+  glue-type : (l : Level) (sides : ℕ) → Former
+  glued : (sides : ℕ) → Former
+  unglued : Former
+  family : (x : Name) (ls : List Level) → Former
+  constructor : (family : Name) (ls : List Level) (x : Name) → Former
+  eliminator : (family : Name) (ls : List Level) (over : ℕ) → Former
+  local : Former
+  unsolved : (n : ℕ) → Former
+
+-- A term of cute as data. A former is applied to its parts like a function,
+-- and a part in which names are bound begins with their abstractions.
+data Quoted : Type 0 where
+  variable : (k : ℕ) → Quoted
+  numeral : (family : Name) (n : ℕ) → Quoted
+  global : (x : Name) (ls : List Level) → Quoted
+  former : (f : Former) → Quoted
+  abstraction : (x : Binder) (body : Quoted) → Quoted
+  application : (hidden : Bool) (f a : Quoted) → Quoted

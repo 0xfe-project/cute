@@ -1,0 +1,67 @@
+module test.quoted
+
+import check
+import co
+import cute.elab.monad as Elab
+import cute.elab.print
+import cute.elab.quoted
+import cute.elab.terms
+import cute.kernel.syntax
+import cute.kernel.value
+import cute.project
+import cute.syntax.fixity
+import std.filesystem as Filesystem
+import std.ordmap as OrdMap
+import std.path as Path
+import std.process
+import string as String
+
+style : Style
+style = { fixities = builtin, called = \x -> x, universes = [] }
+
+both : Context -> Term -> Either String Bool
+both ctx t = case unquoted ctx (quoted t) of
+  Right u -> Right (alike t u && print style [] t == print style [] u)
+  Left why -> Left why
+
+termsOf : Global -> List Term
+termsOf g = case g of
+  Defined _ _ a t _ -> [a, t]
+  Assumed _ a -> [a]
+  Family d ->
+    List.map snd d.parameters
+    ++ List.concatMap
+      (\(c : Constructor) ->
+         List.map (\(a : Argument) -> a.typ) c.arguments
+         ++ List.concatMap (\(r, u) -> [r, u]) c.boundary)
+      d.constructors
+
+changed : Context -> List String
+changed ctx =
+  List.concatMap
+    (\(x, g) ->
+       List.mapMaybe
+         (\t -> case both ctx t of
+          Right True -> Nothing
+          Right False -> Just "\(x) comes back as another term"
+          Left why -> Just "\(x): \(why)")
+         (termsOf g))
+    (OrdMap.toList ctx.globals)
+
+library : Test
+library = withinTime 300000 $ integration "every term of the library goes to data and back" $ do
+  root <- getEnv "HEFF_TEST_ROOT"
+  setWorkingDir (Path.parse (fromMaybe "." root))
+  found <- Filesystem.findFiles (Path.parse "lib") (\p _ -> String.endsWith ".ct" (Path.render p))
+  loaded <- load (List.map Path.render found)
+  case loaded of
+    Left why -> failure why
+    Right sources -> do
+      let r = elaborate sources
+      let globals =
+        List.foldl
+          (\gs (_, c) -> OrdMap.union (c : Checked).state.globals gs)
+          (OrdMap.empty : OrdMap.OrdMap String Global)
+          (OrdMap.toList r.modules)
+      assertEqual (OrdMap.size globals > 500) True
+      assertEqual (changed { emptyContext | globals = globals }) []

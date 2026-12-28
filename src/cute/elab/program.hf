@@ -22,6 +22,7 @@ import cute.elab.monad
 import cute.elab.print
 import cute.elab.readback
 import cute.elab.scope
+import cute.elab.tactic as Tactic
 import cute.elab.terms
 import cute.elab.unify
 import cute.elab.universe
@@ -82,6 +83,7 @@ start =
   , reached = []
   , hidden = []
   , unfinished = []
+  , tactics = []
   , frames = []
   , closed = False
   , fixities = builtin
@@ -219,8 +221,8 @@ unread body = case body of
     failing { place = s.place, message = why, unfounded = False }
   _ -> pure ()
 
-definition : Bool -> String -> List Parameter -> Expression -> Body -> Elab Unit
-definition hidden x ps a body = do
+definition : Manner -> String -> List Parameter -> Expression -> Body -> Elab Unit
+definition manner x ps a body = do
   unread body
   s <- look
   let scope = top (elaborating s)
@@ -238,7 +240,10 @@ definition hidden x ps a body = do
       admitting (Postulate x count typ)
       modify (\t -> { t | unfinished = x :: t.unfinished })
       if isRead body then failing why else pure ()
-  if hidden then modify (\t -> { t | hidden = x :: t.hidden }) else pure ()
+  case manner of
+    Plain -> pure ()
+    Opaque -> modify (\t -> { t | hidden = x :: t.hidden })
+    Tactic -> Tactic.declared x
   where
   settling : Term -> Elab Term
   settling t = do
@@ -504,9 +509,9 @@ lettersIn t = go [] t
 
 statement : Statement -> Elab Unit
 statement st = case st of
-  Define hidden short ps a body -> do
+  Define manner short ps a body -> do
     x <- declaredName short
-    definition hidden x ps a body
+    definition manner x ps a body
   Assume short a -> do
     x <- declaredName short
     s <- look

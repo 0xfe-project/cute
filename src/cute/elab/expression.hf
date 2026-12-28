@@ -17,6 +17,7 @@ import cute.elab.boxes
 import cute.elab.monad
 import cute.elab.readback
 import cute.elab.scope
+import cute.elab.tactic as Tactic
 import cute.elab.terms
 import cute.elab.unify
 import cute.kernel.check as Kernel
@@ -67,6 +68,26 @@ spineHead e = case e of
   At _ f -> spineHead f
   Application _ f _ -> spineHead f
   _ -> e
+
+tacticIn : Scope -> Expression -> Elab (Maybe (String, List Expression))
+tacticIn s e = go e []
+  where
+  go : Expression -> List Expression -> Elab (Maybe (String, List Expression))
+  go f arguments = case f of
+    At _ g -> go g arguments
+    Application Explicit g u -> go g (u :: arguments)
+    Name x -> do
+      st <- look
+      if List.any (\t -> String.endsWith x t) st.tactics
+         && not (List.any (\(y, _) -> y == x) s.names)
+      then case meaningsIn st x of
+        [global]
+          | List.elem global st.tactics -> do
+            noticed s x
+            pure (Just (global, arguments))
+        _ -> pure Nothing
+      else pure Nothing
+    _ -> pure Nothing
 
 calling : Expression -> List Expression -> Expression
 calling = List.foldl (Application Explicit)
@@ -409,17 +430,26 @@ mutual
     At place f -> located place (check s f expected)
     Arithmetic hypotheses -> arithmetic s hypotheses expected
     _ -> do
-      ty <- settled s expected
-      case ty of
-        VPi x a b ->
-          if x.icit == Implicit && not (hiddenAbstraction e)
-          then do
-            inner <- bindingUnnamed s x.name a
-            ctx <- context inner
-            t <- check inner e (Eval.instantiate b ctx (fresh s.kernel.ctx))
-            pure (Lam x t)
-          else checked s e expected ty
-        _ -> checked s e expected ty
+      tactic <- tacticIn s e
+      case tactic of
+        Just (x, arguments) -> do
+          given <- traverse (\u -> inferred s u) arguments
+          Tactic.provedBy s x given expected
+        Nothing -> checkedHere s e expected
+
+  checkedHere : Scope -> Expression -> Value -> Elab Term
+  checkedHere s e expected = do
+    ty <- settled s expected
+    case ty of
+      VPi x a b ->
+        if x.icit == Implicit && not (hiddenAbstraction e)
+        then do
+          inner <- bindingUnnamed s x.name a
+          ctx <- context inner
+          t <- check inner e (Eval.instantiate b ctx (fresh s.kernel.ctx))
+          pure (Lam x t)
+        else checked s e expected ty
+      _ -> checked s e expected ty
 
   bindingUnnamed : Scope -> String -> Value -> Elab Scope
   bindingUnnamed s x a = do
@@ -728,7 +758,11 @@ mutual
   infer : Scope -> Maybe Value -> Expression -> Elab (Term, Value)
   infer s expected e = case e of
     At place f -> located place (infer s expected f)
-    Name x -> named s expected x
+    Name x -> do
+      tactic <- tacticIn s e
+      case tactic of
+        Just _ -> fail "a proof by \(x) of what is not known"
+        Nothing -> named s expected x
     Unknown -> do
       a <- unknown s
       t <- unknown s

@@ -1,0 +1,36 @@
+open import Cute.Data.Nat
+open import Cute.Data.Bool
+open import Cute.Data.List
+open import Cute.Data.Maybe
+open import Cute.Data.Text
+open import Cute.Quoted
+
+-- A term and its type.
+Given : Type 0
+Given => Quoted × Quoted
+
+-- What a tactic may ask where it is used. `unfolded t` is none when no
+-- definition at the head of `t` gets further.
+data Question : Type 0 where
+  goal hypotheses : Question
+  type-of unfolded : (t : Quoted) → Question
+  same : (a b : Quoted) → Question
+
+Answer : Question → Type 0
+Answer goal => Quoted
+Answer hypotheses => List Given
+Answer (type-of t) => Maybe Quoted
+Answer (unfolded t) => Maybe Quoted
+Answer (same a b) => Bool
+
+data Said : Type 0 where
+  words : (text : Text) → Said
+  term : (t : Quoted) → Said
+
+-- `under x a inner next` goes on as `inner` with one more variable, of type
+-- `a`, and gives what `inner` proves to `next` as a function of it.
+data Tactic : Type 0 where
+  done : (proof : Quoted) → Tactic
+  failed : (why : List Said) → Tactic
+  ask : (q : Question) (next : Answer q → Tactic) → Tactic
+  under : (x : Binder) (a : Quoted) (inner : Tactic) (next : Quoted → Tactic) → Tactic

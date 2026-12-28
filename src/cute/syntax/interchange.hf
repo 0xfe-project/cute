@@ -480,8 +480,9 @@ mutual
   statement : Sexp -> Result Statement
   statement s = case s of
     Nested _ Round (Atom _ h :: args) -> case h of
-      "def" -> defining False args
-      "opaque" -> defining True args
+      "def" -> defining Plain args
+      "opaque" -> defining Opaque args
+      "tactic" -> defining Tactic args
       "postulate" -> case args of
         [Atom _ x, a] -> do
           t <- expression a
@@ -529,10 +530,10 @@ mutual
       _ -> bad s "no statement \(h)"
     _ -> bad s "a statement is wanted"
     where
-    defining : Bool -> List Sexp -> Result Statement
-    defining hidden args = do
+    defining : Manner -> List Sexp -> Result Statement
+    defining manner args = do
       d <- definition s args
-      pure (Define hidden d.name d.parameters d.typ d.body)
+      pure (Define manner d.name d.parameters d.typ d.body)
 
 read : String -> Result (List Located)
 read text = do

@@ -125,8 +125,11 @@ listing : List Pattern -> Pattern
 listing =
   List.foldr (\p rest -> Constructed consNamed [p, rest]) (Constructed nilNamed [])
 
+data Manner = Plain | Opaque | Tactic
+  deriving (Equality)
+
 data Statement
-  = Define Bool String (List Parameter) Expression Body
+  = Define Manner String (List Parameter) Expression Body
   | Assume String Expression
   | Inductively String (List Parameter) LevelSyntax (List ConstructorSyntax)
   | Import Importing

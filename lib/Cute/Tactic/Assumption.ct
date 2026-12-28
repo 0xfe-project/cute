@@ -1,0 +1,17 @@
+open import Cute.Data.Nat
+open import Cute.Data.Bool
+open import Cute.Data.List
+open import Cute.Data.Text
+open import Cute.Quoted
+open import Cute.Tactic
+
+-- The first of these givens whose type is the goal.
+found-among : List Given → Quoted → Tactic
+found-among [ ] a => failed [ words "nothing in scope is of type\n  " , term a ]
+found-among ((t , b) ∷ others) a =>
+  ask (same a b) (λ found → choose found (done t) (found-among others a))
+
+-- Proves what one of the terms given, or else a hypothesis in scope, says.
+tactic assumption : List Given → Tactic
+assumption given =>
+  ask goal (λ a → ask hypotheses (λ around → found-among (given ++ around) a))

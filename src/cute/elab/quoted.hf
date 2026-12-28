@@ -1,0 +1,478 @@
+module cute.elab.quoted
+  ( quoted
+  , unquoted
+  , unquotedList
+  , nameOf
+  , listOf
+  , truthOf
+  , wordsIn
+  , truthIn
+  , binderIn
+  , abstracted
+  , applying
+  , formed
+  )
+
+import cute.kernel.eval as Eval
+import cute.kernel.level
+import cute.kernel.syntax
+import cute.kernel.value
+import cute.util.result
+import std.ordmap as OrdMap
+import string as String
+import uint8 as UInt8
+
+number : Int -> Value
+number n = VNumeral "Cute.Data.Nat.ℕ" n
+
+nameOf : String -> Value
+nameOf x = number (go 0)
+  where
+  go : Int -> Int
+  go i = if i >= String.length x then 0 else String.byteAt i x + 256 * go (i + 1)
+
+made : String -> String -> List Value -> Value
+made family x args = VCon ("Cute.Quoted." ^ family) [] x [] args []
+
+listOf : Value -> List Value -> Value
+listOf a =
+  List.foldr
+    (\v rest -> VCon "Cute.Data.List.List" [fixed 0] "◌∷◌" [a] [v, rest] [])
+    (VCon "Cute.Data.List.List" [fixed 0] "nil" [a] [] [])
+
+truthOf : Bool -> Value
+truthOf b = VCon "Cute.Data.Bool.Bool" [] (if b then "true" else "false") [] [] []
+
+levelOf : Level -> Value
+levelOf l =
+  let least : List Value =
+    if leastOf l > 0 || List.null (variablesIn l) then [made "Level" "fixed" [number (leastOf l)]]
+    else []
+  in
+  case List.map atom (List.zip (variablesIn l) (offsetsIn l)) ++ least of
+  [] -> made "Level" "fixed" [number 0]
+  part :: parts -> List.foldl (\m k -> made "Level" "highest" [m, k]) part parts
+  where
+  atom : (Int, Int) -> Value
+  atom (v, k) =
+    let bare : Value =
+      if v < 0 then made "Level" "undetermined" [number (-1 - v)]
+      else made "Level" "parameter" [number v]
+    in
+    if k == 0 then bare else made "Level" "raised" [number k, bare]
+
+levelsOf : List Level -> Value
+levelsOf ls = listOf (VData "Cute.Quoted.Level" [] []) (List.map levelOf ls)
+
+binderOf : Binder -> Value
+binderOf b = made "Binder" (if b.icit == Explicit then "explicit" else "implicit") [nameOf b.name]
+
+abstracted : Binder -> Value -> Value
+abstracted b body = made "Quoted" "abstraction" [binderOf b, body]
+
+applying : Icit -> Value -> Value -> Value
+applying i f u = made "Quoted" "application" [truthOf (i == Implicit), f, u]
+
+formed : String -> List Value -> List Value -> Value
+formed x args parts =
+  List.foldl (applying Explicit) (made "Quoted" "former" [made "Former" x args]) parts
+
+mutual
+  quoted : Term -> Value
+  quoted t = case t of
+    Var i -> made "Quoted" "variable" [number i]
+    Numeral d n -> made "Quoted" "numeral" [nameOf d, number n]
+    Const x ls -> made "Quoted" "global" [nameOf x, levelsOf ls]
+    Lam x b -> under x b
+    App i f u -> applying i (later f) (later u)
+    Meta m -> formed "unsolved" [number m] []
+    Univ l -> formed "universe" [levelOf l] []
+    Pi x a b -> formed "function-type" [] [later a, under x b]
+    Sigma x a b -> formed "pair-type" [] [later a, under x b]
+    Tuple a b -> formed "pair" [] [later a, later b]
+    Fst a -> formed "first-of" [] [later a]
+    Snd a -> formed "second-of" [] [later a]
+    PathP x a u v -> formed "path-type" [] [along x a, later u, later v]
+    PLam x b -> formed "path" [] [along x b]
+    PApp p u v r -> formed "path-point" [] [later p, later u, later v, later r]
+    DimZero -> formed "start" [] []
+    DimOne -> formed "end" [] []
+    DimMeet r s -> formed "meeting" [] [later r, later s]
+    DimJoin r s -> formed "joining" [] [later r, later s]
+    DimNegate r -> formed "negated" [] [later r]
+    Transp x a r u -> formed "transport" [] [along x a, later r, later u]
+    HComp x a sides u ->
+      formed
+        "composition"
+        [nameOf x, count sides]
+        (later a :: later u :: pieces (along x) sides)
+    Glue l a sides -> formed "glue-type" [levelOf l, count sides] (later a :: pieces later sides)
+    GlueElement a sides u -> formed "glued" [count sides] (later a :: later u :: pieces later sides)
+    Unglue a u -> formed "unglued" [] [later a, later u]
+    Data x ls ps -> formed "family" [nameOf x, levelsOf ls] (List.map later ps)
+    Con x ls c ps args dims ->
+      formed
+        "constructor"
+        [nameOf x, levelsOf ls, nameOf c]
+        (List.map later (ps ++ args ++ dims))
+    Elim x ls ps names motive branches u ->
+      formed
+        "eliminator"
+        [nameOf x, levelsOf ls, count names]
+        (List.map later ps
+         ++ [underAll names motive]
+         ++ List.map (\(_, xs, b) -> underAll xs b) branches
+         ++ [later u])
+    Let x a u b -> formed "local" [] [later a, later u, under x b]
+
+  later : Term -> Value
+  later t = VLazy ~(quoted t)
+
+  count : {a : Type} -> List a -> Value
+  count xs = number (List.length xs)
+
+  under : Binder -> Term -> Value
+  under x b = abstracted x (later b)
+
+  along : String -> Term -> Value
+  along x b = under (explicit x) b
+
+  underAll : List String -> Term -> Value
+  underAll xs b = List.foldr (\x v -> abstracted (explicit x) v) (later b) xs
+
+  pieces : (Term -> Value) -> List (Term, Term) -> List Value
+  pieces side = List.concatMap (\(r, u) -> [later r, side u])
+
+taken : Context -> Value -> Result (String, List Value)
+taken ctx v = case Eval.whnf ctx v of
+  VCon _ _ c _ args _ -> pure (c, args)
+  _ -> refuse "a tactic that does not compute"
+
+every : {a b : Type} -> (a -> Result b) -> List a -> Result (List b)
+every _ [] = pure []
+every f (x :: xs) = do
+  y <- f x
+  ys <- every f xs
+  pure (y :: ys)
+
+malformed : {a : Type} -> Result a
+malformed = refuse "a quoted term with parts too few or of the wrong kind"
+
+numberIn : Context -> Value -> Result Int
+numberIn ctx v = case Eval.numeral ctx v of
+  Just (_, n) -> pure n
+  Nothing -> refuse "a tactic that does not compute"
+
+textFrom : List Int -> String
+textFrom bytes = String.join "" (List.map (\b -> String.fromByte (UInt8.fromInt b)) bytes)
+
+nameIn : Context -> Value -> Result String
+nameIn ctx v = do
+  n <- numberIn ctx v
+  pure (textFrom (bytes n))
+  where
+  bytes : Int -> List Int
+  bytes n = if n == 0 then [] else n % 256 :: bytes (n / 256)
+
+unquotedList : Context -> Value -> Result (List Value)
+unquotedList ctx v = do
+  (c, args) <- taken ctx v
+  case (c, args) of
+    ("◌∷◌", [x, rest]) -> do
+      xs <- unquotedList ctx rest
+      pure (x :: xs)
+    _ -> pure []
+
+wordsIn : Context -> Value -> Result String
+wordsIn ctx v = do
+  letters <- unquotedList ctx v
+  bytes <- every (numberIn ctx) letters
+  pure (textFrom bytes)
+
+truthIn : Context -> Value -> Result Bool
+truthIn ctx v = do
+  (c, _) <- taken ctx v
+  pure (c == "true")
+
+levelIn : Context -> Value -> Result Level
+levelIn ctx v = do
+  (c, args) <- taken ctx v
+  case (c, args) of
+    ("fixed", [n]) -> do
+      k <- numberIn ctx n
+      pure (fixed k)
+    ("parameter", [n]) -> do
+      k <- numberIn ctx n
+      pure (variable k)
+    ("undetermined", [n]) -> do
+      k <- numberIn ctx n
+      pure (variable (-1 - k))
+    ("raised", [n, l]) -> do
+      k <- numberIn ctx n
+      m <- levelIn ctx l
+      pure (raised k m)
+    ("highest", [l, k]) -> do
+      m <- levelIn ctx l
+      n <- levelIn ctx k
+      pure (highest m n)
+    _ -> malformed
+
+levelsIn : Context -> Value -> Result (List Level)
+levelsIn ctx v = do
+  ls <- unquotedList ctx v
+  every (levelIn ctx) ls
+
+binderIn : Context -> Value -> Result Binder
+binderIn ctx v = do
+  (c, args) <- taken ctx v
+  case args of
+    [x] -> do
+      name <- nameIn ctx x
+      pure { name = name, icit = if c == "explicit" then Explicit else Implicit }
+    _ -> malformed
+
+familyIn : Context -> String -> Result Inductive
+familyIn ctx x = case OrdMap.lookup x ctx.globals of
+  Just (Family d) -> pure d
+  _ -> refuse "no inductive type \(x)"
+
+mutual
+  unquoted : Context -> Value -> Result Term
+  unquoted ctx v = spine ctx v []
+
+  spine : Context -> Value -> List (Icit, Value) -> Result Term
+  spine ctx v parts = do
+    (c, args) <- taken ctx v
+    case (c, args) of
+      ("application", [hidden, f, u]) -> do
+        h <- truthIn ctx hidden
+        spine ctx f ((if h then Implicit else Explicit, u) :: parts)
+      ("variable", [n]) -> do
+        k <- numberIn ctx n
+        appliedTo ctx (Var k) parts
+      ("numeral", [d, n]) -> do
+        x <- nameIn ctx d
+        k <- numberIn ctx n
+        appliedTo ctx (Numeral x k) parts
+      ("global", [x, ls]) -> do
+        name <- nameIn ctx x
+        levels <- levelsIn ctx ls
+        appliedTo ctx (Const name levels) parts
+      ("abstraction", [_, _]) -> do
+        (x, b) <- opened ctx v
+        appliedTo ctx (Lam x b) parts
+      ("former", [f]) -> do
+        (former, fields) <- taken ctx f
+        (t, rest) <- formedBy ctx former fields (List.map snd parts)
+        appliedTo ctx t (List.drop (List.length parts - List.length rest) parts)
+      _ -> malformed
+
+  appliedTo : Context -> Term -> List (Icit, Value) -> Result Term
+  appliedTo _ t [] = pure t
+  appliedTo ctx t ((i, v) :: rest) = do
+    u <- unquoted ctx v
+    appliedTo ctx (App i t u) rest
+
+  opened : Context -> Value -> Result (Binder, Term)
+  opened ctx v = do
+    (c, args) <- taken ctx v
+    case (c, args) of
+      ("abstraction", [x, b]) -> do
+        binder <- binderIn ctx x
+        body <- unquoted ctx b
+        pure (binder, body)
+      _ -> malformed
+
+  openedAll : Context -> Int -> Value -> Result (List String, Term)
+  openedAll ctx n v =
+    if n == 0
+    then do
+      t <- unquoted ctx v
+      pure ([], t)
+    else do
+      (c, args) <- taken ctx v
+      case (c, args) of
+        ("abstraction", [x, b]) -> do
+          binder <- binderIn ctx x
+          (xs, body) <- openedAll ctx (n - 1) b
+          pure (binder.name :: xs, body)
+        _ -> malformed
+
+  sidesOf : (Value -> Result Term) -> Context -> Int -> List Value -> Result (List (Term, Term))
+  sidesOf side ctx n parts =
+    if n == 0 then pure []
+    else case parts of
+      r :: u :: rest -> do
+        s <- unquoted ctx r
+        t <- side u
+        others <- sidesOf side ctx (n - 1) rest
+        pure ((s, t) :: others)
+      _ -> malformed
+
+  firstOf : Context -> Int -> List Value -> Result (List Term, List Value)
+  firstOf ctx n parts = do
+    require (List.length parts >= n) "a quoted term with parts too few or of the wrong kind"
+    ts <- every (unquoted ctx) (List.take n parts)
+    pure (ts, List.drop n parts)
+
+  formedBy : Context
+           -> String
+           -> List Value
+           -> List Value
+           -> Result (Term, List Value)
+  formedBy ctx former fields parts = case (former, fields) of
+    ("universe", [l]) -> do
+      k <- levelIn ctx l
+      pure (Univ k, parts)
+    ("unsolved", [n]) -> do
+      m <- numberIn ctx n
+      pure (Meta m, parts)
+    ("function-type", _) -> bindingPair Pi
+    ("pair-type", _) -> bindingPair Sigma
+    ("pair", _) -> two Tuple
+    ("first-of", _) -> one Fst
+    ("second-of", _) -> one Snd
+    ("path-type", _) -> case parts of
+      line :: rest -> do
+        (x, a) <- opened ctx line
+        (us, after) <- firstOf ctx 2 rest
+        case us of
+          [u, v] -> pure (PathP x.name a u v, after)
+          _ -> malformed
+      _ -> malformed
+    ("path", _) -> case parts of
+      line :: rest -> do
+        (x, b) <- opened ctx line
+        pure (PLam x.name b, rest)
+      _ -> malformed
+    ("path-point", _) -> do
+      (us, after) <- firstOf ctx 4 parts
+      case us of
+        [p, u, v, r] -> pure (PApp p u v r, after)
+        _ -> malformed
+    ("start", _) -> pure (DimZero, parts)
+    ("end", _) -> pure (DimOne, parts)
+    ("meeting", _) -> two DimMeet
+    ("joining", _) -> two DimJoin
+    ("negated", _) -> one DimNegate
+    ("transport", _) -> case parts of
+      line :: rest -> do
+        (x, a) <- opened ctx line
+        (us, after) <- firstOf ctx 2 rest
+        case us of
+          [r, u] -> pure (Transp x.name a r u, after)
+          _ -> malformed
+      _ -> malformed
+    ("composition", [x, n]) -> do
+      name <- nameIn ctx x
+      k <- numberIn ctx n
+      (us, rest) <- firstOf ctx 2 parts
+      sides <-
+        sidesOf
+          (\v -> do
+           (_, b) <- opened ctx v
+           pure b)
+          ctx
+          k
+          rest
+      case us of
+        [a, u] -> pure (HComp name a sides u, List.drop (2 * k) rest)
+        _ -> malformed
+    ("glue-type", [l, n]) -> do
+      level <- levelIn ctx l
+      k <- numberIn ctx n
+      (us, rest) <- firstOf ctx 1 parts
+      sides <- sidesOf (unquoted ctx) ctx k rest
+      case us of
+        [a] -> pure (Glue level a sides, List.drop (2 * k) rest)
+        _ -> malformed
+    ("glued", [n]) -> do
+      k <- numberIn ctx n
+      (us, rest) <- firstOf ctx 2 parts
+      sides <- sidesOf (unquoted ctx) ctx k rest
+      case us of
+        [a, u] -> pure (GlueElement a sides u, List.drop (2 * k) rest)
+        _ -> malformed
+    ("unglued", _) -> two Unglue
+    ("family", [x, ls]) -> do
+      name <- nameIn ctx x
+      levels <- levelsIn ctx ls
+      d <- familyIn ctx name
+      (ps, rest) <- firstOf ctx (List.length d.parameters) parts
+      pure (Data name levels ps, rest)
+    ("constructor", [x, ls, c]) -> do
+      name <- nameIn ctx x
+      levels <- levelsIn ctx ls
+      called <- nameIn ctx c
+      d <- familyIn ctx name
+      case constructorOf called d of
+        Nothing -> refuse "\(name) has no constructor \(called)"
+        Just k -> do
+          (ps, afterParameters) <- firstOf ctx (List.length d.parameters) parts
+          (args, afterArguments) <- firstOf ctx (List.length k.arguments) afterParameters
+          (dims, rest) <- firstOf ctx (List.length k.dimensions) afterArguments
+          pure (Con name levels called ps args dims, rest)
+    ("eliminator", [x, ls, over]) -> do
+      name <- nameIn ctx x
+      levels <- levelsIn ctx ls
+      n <- numberIn ctx over
+      d <- familyIn ctx name
+      (ps, afterParameters) <- firstOf ctx (List.length d.parameters) parts
+      case afterParameters of
+        motive :: afterMotive -> do
+          (names, m) <- openedAll ctx n motive
+          (branches, afterBranches) <- branchesFrom n d d.constructors afterMotive
+          case afterBranches of
+            u :: rest -> do
+              t <- unquoted ctx u
+              pure (Elim name levels ps names m branches t, rest)
+            _ -> malformed
+        _ -> malformed
+    ("local", _) -> case parts of
+      a :: u :: line :: rest -> do
+        ty <- unquoted ctx a
+        t <- unquoted ctx u
+        (x, b) <- opened ctx line
+        pure (Let x ty t b, rest)
+      _ -> malformed
+    _ -> malformed
+    where
+    one : (Term -> Term) -> Result (Term, List Value)
+    one make = do
+      (us, rest) <- firstOf ctx 1 parts
+      case us of
+        [a] -> pure (make a, rest)
+        _ -> malformed
+    two : (Term -> Term -> Term) -> Result (Term, List Value)
+    two make = do
+      (us, rest) <- firstOf ctx 2 parts
+      case us of
+        [a, b] -> pure (make a b, rest)
+        _ -> malformed
+    bindingPair : (Binder -> Term -> Term -> Term) -> Result (Term, List Value)
+    bindingPair make = case parts of
+      a :: line :: rest -> do
+        ty <- unquoted ctx a
+        (x, b) <- opened ctx line
+        pure (make x ty b, rest)
+      _ -> malformed
+    boundIn : Int -> Inductive -> Constructor -> Int
+    boundIn over d c =
+      let recursive : List Argument =
+        if over == d.indices + 1
+        then List.keepIf (\(a : Argument) -> a.shape /= NonRecursive) c.arguments
+        else []
+      in
+      over - 1 + List.length c.arguments + List.length recursive + List.length c.dimensions
+    branchesFrom : Int
+                 -> Inductive
+                 -> List Constructor
+                 -> List Value
+                 -> Result (List (String, List String, Term), List Value)
+    branchesFrom _ _ [] rest = pure ([], rest)
+    branchesFrom over d (c :: cs) vs = case vs of
+      v :: rest -> do
+        (xs, b) <- openedAll ctx (boundIn over d c) v
+        (others, after) <- branchesFrom over d cs rest
+        pure ((c.name, xs, b) :: others, after)
+      _ -> malformed

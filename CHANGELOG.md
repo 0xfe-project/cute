@@ -32,6 +32,9 @@
   array held when the method started.
 - A loop of a method may leave out `decreases`, and then need not end. The
   C of such a method says `terminates \false`.
+- `tactic f : List Given → Tactic` makes a tactic of a function in cute. It
+  asks about the goal and what is in scope, and gives a proof as data. See
+  `Cute.Tactic`, and `Cute.Tactic.Assumption` for a small one.
 - `append-empty`: a vector followed by nothing is itself.
 - `Cute.Algebra`: monoids, groups, abelian groups, rings and commutative
   rings, with their basic laws. Among them are ℕ, ℤ, lists as the free

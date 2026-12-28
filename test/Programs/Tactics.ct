@@ -1,0 +1,88 @@
+open import Cute.Data.Nat
+open import Cute.Data.Bool
+open import Cute.Data.List
+open import Cute.Data.Maybe
+open import Cute.Data.Text
+open import Cute.Data.Integer
+open import Cute.Quoted
+open import Cute.Tactic
+open import Cute.Tactic.Assumption
+
+open ℕ
+
+from-scope {A B : Type 0} (a : A) (b : B) : A
+from-scope => assumption
+
+given-first {A : Type 0} (a b : A) : A
+given-first => assumption a
+
+#refuse
+  not-there {A B : Type 0} (a : A) (n : ℕ) : B
+  not-there => assumption a
+
+computed (n : ℕ) (p : isTrue (2 ≤? n)) : isTrue (suc 1 ≤? n)
+computed => assumption
+
+within (P : ℕ → Type 0) (p : (n : ℕ) → P n) : ℕ × ((n : ℕ) → P n)
+within => (3 , assumption)
+
+#refuse
+  unknown : ℕ
+  unknown => let n = assumption in n
+
+introducing : Quoted → Tactic
+introducing (application _ (application _ (former function-type) a) (abstraction x b)) =>
+  under x a (ask hypotheses (λ around → found-among around b)) done
+introducing a => failed [ words "no function: " , term a ]
+
+tactic introduced : List Given → Tactic
+introduced given => ask goal introducing
+
+itself (A : Type 0) : A → A
+itself => introduced
+
+ignoring {A B : Type 0} (b : B) : A → B
+ignoring => introduced
+
+#refuse
+  no-function (A : Type 0) (a : A) : A × A
+  no-function => introduced
+
+#refuse
+  tactic nothing : ℕ
+  nothing => 0
+
+tactic wrong : List Given → Tactic
+wrong given => done (numeral (named "Cute.Data.Nat.ℕ") 3)
+
+#refuse
+  no-number : Bool
+  no-number => wrong
+
+a-number : ℕ
+a-number => wrong
+
+tactic lost : List Given → Tactic
+lost given => ask (unfolded (variable 7)) (λ found → failed [ ])
+
+#refuse
+  out-of-scope (n : ℕ) : ℕ
+  out-of-scope => lost
+
+asking : ℕ → Tactic
+asking zero => failed [ words "done asking" ]
+asking (suc n) => ask goal (λ a → asking n)
+
+tactic patient : List Given → Tactic
+patient given => asking 10000
+
+#refuse
+  just-enough : ℕ
+  just-enough => patient
+
+tactic endless : List Given → Tactic
+endless given => asking 10001
+
+#refuse
+  too-many : ℕ
+  too-many => endless

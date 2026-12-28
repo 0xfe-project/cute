@@ -64,6 +64,7 @@ export default defineConfig({
             'reference/syntax',
             'reference/theory',
             'reference/linear',
+            'reference/tactics',
             'reference/contracts',
             'reference/programs',
             'reference/extraction',

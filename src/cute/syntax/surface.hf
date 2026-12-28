@@ -309,6 +309,7 @@ keywords =
   , "namespace"
   , "data"
   , "opaque"
+  , "tactic"
   , "postulate"
   , "#refuse"
   , "#normal"
@@ -1311,8 +1312,9 @@ mutual
     Leaf _ "data" :: ts -> do
       d <- inductive ts
       alone d
-    Leaf _ "opaque" :: ts -> definition True ts
-    _ -> if isFixity line then statements space f rest else definition False line
+    Leaf _ "opaque" :: ts -> definition Opaque ts
+    Leaf _ "tactic" :: ts -> definition Tactic ts
+    _ -> if isFixity line then statements space f rest else definition Plain line
     where
     row : Int
     row = rowIn 0 line
@@ -1334,15 +1336,15 @@ mutual
               pure (Inductively x ps sort (List.concat cs))
             _ -> bad row "where is wanted"
         _ -> bad row "data D : Type 0 where is wanted"
-    definition : Bool -> List Tree -> Result (List Located)
-    definition hidden ts = do
+    definition : Manner -> List Tree -> Result (List Located)
+    definition manner ts = do
       (x, ps, typ) <- signature f row ts
       a <- expression f row typ
       let (mine, others) = List.span isClause rest
       require (not (List.null mine)) "line \(row): \(x) has no body"
       more <- statements space f others
       let named_ : Position -> Body -> Located = \p b ->
-          { position = p, statement = Define hidden x ps a b }
+          { position = p, statement = Define manner x ps a b }
       pure (case all (clause f (Defining x)) mine of
         Right cs -> named_ (placeIn 0 line) (bodyOf cs) :: more
         Left why ->
