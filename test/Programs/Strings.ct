@@ -1,0 +1,78 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Data.Int
+open import Cute.Data.Integer
+open import Cute.Data.Bool
+open import Cute.Data.Sum
+open import Cute.Data.List
+open import Cute.Data.Rune
+open import Cute.Data.String
+
+open String
+
+#normal "a\"b\n\t\r\\\'\q\u{1b}\u{1F600}\x41\xff"
+#normal 'a' ∷ 'é' ∷ '\n' ∷ '\'' ∷ '"' ∷ ' ' ∷ '(' ∷ '◌' ∷ '\u{1F600}' ∷ nil
+
+joins : joined ", " ("x1" ∷ "x2" ∷ nil) ≡ "x1, x2"
+joins => refl
+
+counts : decimal 1048576 ≡ "1048576"
+counts => refl
+
+#refuse
+  same : "a" ≡ "b"
+  same => refl
+
+#refuse
+  same : 'a' ∷ nil ≡ 'b' ∷ nil
+  same => refl
+
+#refuse
+  same (s : String) : "(" ++ s ++ ")" ≡ "(" ++ s ++ "]"
+  same => refl
+
+#refuse
+  number : List ℕ
+  number => "a"
+
+#refuse
+  number : ℕ
+  number => 'a'
+
+#refuse
+  surrogate : Rune
+  surrogate => rune 55296 star
+
+#normal Rune.from-code 55295
+#normal Rune.from-code 55296
+#normal Rune.from-code 1114112
+
+-- bytes and runes are counted apart, and places are of bytes
+#normal count-bytes "aé😀"
+#normal count-runes "aé😀"
+#normal rune-at 1 "aé😀"
+#normal rune-at 2 "aé😀"
+#normal rune-at 7 "aé😀"
+#normal byte-at 1 "aé😀"
+#normal byte-at 7 "aé😀"
+#normal slice 1 3 "aé😀"
+#normal slice 2 99 "aé😀"
+#normal slice 3 1 "aé😀"
+
+#normal "é" ≟ "e\u{301}"
+#normal "ab" <? "abc"
+#normal "Z" <? "a"
+#normal "\u{FFFD}" <? "\u{10000}"
+#normal repeated 3 "ab"
+#normal signed -20
+
+-- what is open stays as it was written
+#normal λ (s : String) (c : Rune) → ("a" ++ "b") ++ s ++ of-rune c ++ "c"
+#normal λ (s : String) → 'a' ∷ runes s
+
+left-open (s : String) : 'a' ∷ runes ("abc" ++ s) ≡ runes "λ"
+left-open => ?here
+
+postulate unknown : String
+
+#write "known" ++ unknown to "unknown.txt"

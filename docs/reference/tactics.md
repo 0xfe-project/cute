@@ -9,6 +9,7 @@ marked by `tactic` where it is made:
 ```cute
 open import Cute.Data.Bool
 open import Cute.Data.List
+open import Cute.Data.String
 open import Cute.Quoted
 open import Cute.Tactic
 
@@ -54,7 +55,7 @@ but proves nothing false.
 
 [`Quoted`](../api/Cute/Quoted.md) is a term as data. Variables are counted
 from the nearest. A definition is `global` with its full name, such as
-`named "Cute.Path.ap"`, and its levels. Everything else is a `former`
+`"Cute.Path.ap"`, and its levels. Everything else is a `former`
 applied to its parts: `a × b` is `pair-type` applied to `a` and to an
 abstraction over `b`. A constructor takes the parameters of its type, then
 its arguments. Hidden arguments are written out.

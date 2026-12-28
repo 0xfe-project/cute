@@ -13,6 +13,7 @@ module cute.elab.quoted
   , formed
   )
 
+import cute.elab.text
 import cute.kernel.eval as Eval
 import cute.kernel.level
 import cute.kernel.syntax
@@ -20,16 +21,12 @@ import cute.kernel.value
 import cute.util.result
 import std.ordmap as OrdMap
 import string as String
-import uint8 as UInt8
 
 number : Int -> Value
 number n = VNumeral "Cute.Data.Nat.ℕ" n
 
 nameOf : String -> Value
-nameOf x = number (go 0)
-  where
-  go : Int -> Int
-  go i = if i >= String.length x then 0 else String.byteAt i x + 256 * go (i + 1)
+nameOf x = VCon stringName [] "packed" [] [number (numberOf x)] []
 
 made : String -> String -> List Value -> Value
 made family x args = VCon ("Cute.Quoted." ^ family) [] x [] args []
@@ -163,17 +160,6 @@ numberIn ctx v = case Eval.numeral ctx v of
   Just (_, n) -> pure n
   Nothing -> refuse "a tactic that does not compute"
 
-textFrom : List Int -> String
-textFrom bytes = String.join "" (List.map (\b -> String.fromByte (UInt8.fromInt b)) bytes)
-
-nameIn : Context -> Value -> Result String
-nameIn ctx v = do
-  n <- numberIn ctx v
-  pure (textFrom (bytes n))
-  where
-  bytes : Int -> List Int
-  bytes n = if n == 0 then [] else n % 256 :: bytes (n / 256)
-
 unquotedList : Context -> Value -> Result (List Value)
 unquotedList ctx v = do
   (c, args) <- taken ctx v
@@ -185,9 +171,12 @@ unquotedList ctx v = do
 
 wordsIn : Context -> Value -> Result String
 wordsIn ctx v = do
-  letters <- unquotedList ctx v
-  bytes <- every (numberIn ctx) letters
-  pure (textFrom bytes)
+  (_, args) <- taken ctx v
+  case args of
+    [bytes] -> do
+      n <- numberIn ctx bytes
+      pure (bytesOf n)
+    _ -> malformed
 
 truthIn : Context -> Value -> Result Bool
 truthIn ctx v = do
@@ -227,7 +216,7 @@ binderIn ctx v = do
   (c, args) <- taken ctx v
   case args of
     [x] -> do
-      name <- nameIn ctx x
+      name <- wordsIn ctx x
       pure { name = name, icit = if c == "explicit" then Explicit else Implicit }
     _ -> malformed
 
@@ -251,11 +240,11 @@ mutual
         k <- numberIn ctx n
         appliedTo ctx (Var k) parts
       ("numeral", [d, n]) -> do
-        x <- nameIn ctx d
+        x <- wordsIn ctx d
         k <- numberIn ctx n
         appliedTo ctx (Numeral x k) parts
       ("global", [x, ls]) -> do
-        name <- nameIn ctx x
+        name <- wordsIn ctx x
         levels <- levelsIn ctx ls
         appliedTo ctx (Const name levels) parts
       ("abstraction", [_, _]) -> do
@@ -364,7 +353,7 @@ mutual
           _ -> malformed
       _ -> malformed
     ("composition", [x, n]) -> do
-      name <- nameIn ctx x
+      name <- wordsIn ctx x
       k <- numberIn ctx n
       (us, rest) <- firstOf ctx 2 parts
       sides <-
@@ -395,15 +384,15 @@ mutual
         _ -> malformed
     ("unglued", _) -> two Unglue
     ("family", [x, ls]) -> do
-      name <- nameIn ctx x
+      name <- wordsIn ctx x
       levels <- levelsIn ctx ls
       d <- familyIn ctx name
       (ps, rest) <- firstOf ctx (List.length d.parameters) parts
       pure (Data name levels ps, rest)
     ("constructor", [x, ls, c]) -> do
-      name <- nameIn ctx x
+      name <- wordsIn ctx x
       levels <- levelsIn ctx ls
-      called <- nameIn ctx c
+      called <- wordsIn ctx c
       d <- familyIn ctx name
       case constructorOf called d of
         Nothing -> refuse "\(name) has no constructor \(called)"
@@ -413,7 +402,7 @@ mutual
           (dims, rest) <- firstOf ctx (List.length k.dimensions) afterArguments
           pure (Con name levels called ps args dims, rest)
     ("eliminator", [x, ls, over]) -> do
-      name <- nameIn ctx x
+      name <- wordsIn ctx x
       levels <- levelsIn ctx ls
       n <- numberIn ctx over
       d <- familyIn ctx name

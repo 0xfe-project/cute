@@ -10,10 +10,10 @@ module cute.syntax.surface
 import cute.kernel.syntax
 import cute.syntax.fixity
 import cute.syntax.fixity as Fixity
+import cute.syntax.literal
 import cute.syntax.namespace
 import cute.syntax.presyntax
 import cute.syntax.rule
-import cute.syntax.sexp as Sexp
 import cute.syntax.tree
 import cute.syntax.word
 import cute.util.result
@@ -107,6 +107,7 @@ wordsIn : Tree -> List String
 wordsIn t = case t of
   Leaf _ w -> [w]
   Quoted _ _ -> []
+  Single _ _ -> []
   Group _ _ ts -> List.concatMap wordsIn ts
 
 isPlainName : Tree -> Bool
@@ -633,7 +634,10 @@ mutual
       then bad p.row "\(w) follows at once what it is taken of, as in p\(w)"
       else if List.elem w structural then bad p.row "\(w) is out of place"
       else pure (At (spot p) (wordOf w))
-    Quoted p w -> pure (At (spot p) (Letters (Sexp.unescaped w)))
+    Quoted p w -> do
+      s <- at p.row (bytesMeant w)
+      pure (At (spot p) (Letters s))
+    Single p code -> pure (At (spot p) (Letter code))
     Group p Round [] -> pure (At (spot p) (Name impossible))
     Group p Round ts -> case colonOf ts of
       Just (e, a) -> do

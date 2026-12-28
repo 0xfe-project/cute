@@ -1,0 +1,70 @@
+module cute.elab.text
+  ( stringName
+  , runeName
+  , stringTerm
+  , runeTerm
+  , numberOf
+  , bytesOf
+  , bytesIn
+  , runeIn
+  , shownText
+  , natural
+  )
+
+import cute.kernel.syntax
+import cute.syntax.literal
+import string as String
+import uint8 as UInt8
+
+stringName, runeName, naturalName : String
+stringName = "Cute.Data.String.String"
+runeName = "Cute.Data.Rune.Rune"
+naturalName = "Cute.Data.Nat.ℕ"
+
+numberOf : String -> Int
+numberOf s =
+  let before : Int -> Int -> Int = \n i -> n * 256 + String.byteAt i s + 1 in
+  let last = String.length s - 1 in
+  List.foldl before 0 (List.generate (last + 1) (\i -> last - i))
+
+stringTerm : String -> Term
+stringTerm s = Con stringName [] "packed" [] [Numeral naturalName (numberOf s)] []
+
+runeTerm : Int -> Term
+runeTerm code =
+  Con
+    runeName
+    []
+    "rune"
+    []
+    [Numeral naturalName code, Con "Cute.Data.Bool.Unit" [] "star" [] [] []]
+    []
+
+natural : Term -> Int -> Maybe Int
+natural (Con _ _ "zero" [] [] []) n = Just n
+natural (Numeral _ k) n = Just (n + k)
+natural (Con _ _ "suc" [] [t] []) n = natural t (n + 1)
+natural _ _ = Nothing
+
+bytesOf : Int -> String
+bytesOf n = String.join "" (go n [])
+  where
+  go : Int -> List String -> List String
+  go m done =
+    if m == 0 then List.reverse done
+    else go ((m - 1) / 256) (String.fromByte (UInt8.fromInt ((m - 1) % 256)) :: done)
+
+bytesIn : Term -> Maybe String
+bytesIn t = case t of
+  Con x _ _ _ [n] _ | x == stringName -> maybeMap bytesOf (natural n 0)
+  _ -> Nothing
+
+runeIn : Term -> Maybe Int
+runeIn t = case t of
+  Con x _ _ _ [n, _] _ | x == runeName -> natural n 0
+  _ -> Nothing
+
+shownText : Term -> Maybe String
+shownText t = case bytesIn t of
+  Just s -> Just (stringShown s)
+  Nothing -> maybeMap runeShown (runeIn t)

@@ -3,7 +3,6 @@ module cute.elab.expression
   , inferred
   , typeOf
   , levelMeant
-  , lettersType
   , sidesUnder
   , telescope
   , functionBy
@@ -21,6 +20,7 @@ import cute.elab.readback
 import cute.elab.scope
 import cute.elab.tactic as Tactic
 import cute.elab.terms
+import cute.elab.text
 import cute.elab.unify
 import cute.kernel.check as Kernel
 import cute.kernel.conversion
@@ -298,19 +298,11 @@ listTerm a ts =
     (Con "Cute.Data.List.List" [fixed 0] "nil" [a] [] [])
     ts
 
-natural : Term
-natural = Data "Cute.Data.Nat.ℕ" [] []
-
-lettersTerm : String -> Term
-lettersTerm w =
-  listTerm
-    natural
-    (List.generate
-       (String.length w)
-       (\i -> Numeral "Cute.Data.Nat.ℕ" (String.byteAt i w)))
-
-lettersType : Value
-lettersType = VData "Cute.Data.List.List" [fixed 0] [VData "Cute.Data.Nat.ℕ" [] []]
+literal : String -> String -> String -> Term -> Elab (Term, Value)
+literal what home family t = do
+  s <- look
+  require (OrdMap.member family s.globals) "\(what) is of \(home), which is not imported"
+  pure (t, VData family [] [])
 
 shapeTerm : Combination -> Term
 shapeTerm s = case s of
@@ -770,7 +762,8 @@ mutual
       pure (t, v)
     Digits _ -> fail "a numeral whose type is not known"
     Listed _ -> fail "a list whose type is not known"
-    Letters w -> pure (lettersTerm w, lettersType)
+    Letters w -> literal "a string" "Cute.Data.String" stringName (stringTerm w)
+    Letter code -> literal "a rune" "Cute.Data.Rune" runeName (runeTerm code)
     Meet a b -> infer s expected (calling (Name "◌∧◌") [a, b])
     Join a b -> infer s expected (calling (Name "◌∨◌") [a, b])
     Universe written_ -> do

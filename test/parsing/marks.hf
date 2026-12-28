@@ -11,10 +11,7 @@ startOf (Token1 _ _ _ (Place1 _ _ offset) _) = offset
 
 endOf : Token -> Int
 endOf t = case t of
-  Token1 text _ _ _ _ -> startOf t + List.length text
-
-aComma : List Int
-aComma = [44]
+  Token1 text _ _ _ _ -> startOf t + String.length text
 
 around_ : Span -> List Mark
 around_ s = case s of
@@ -38,7 +35,7 @@ hasComma e = case e of
   _ ->
     List.any
       (\x -> case x of
-       One (Token1 text _ _ _ _) -> text == aComma
+       One (Token1 text _ _ _ _) -> text == ","
        _ -> False)
       (elements e)
 

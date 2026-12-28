@@ -65,6 +65,11 @@
   the goal no longer ends `cute` with `out of scope`.
 - A level that nothing settles is an error where it was left out. It was
   taken to be 0.
+- `String` and `Rune` are types of their own. A string is bytes, as in heff,
+  and no longer a list of numbers; `'a'` is a rune, and strings have the
+  escapes `\r`, `\xNN` and `\u{…}`. `Cute.Data.String` takes the place of
+  `Cute.Data.Text`, and `#write` wants a `String`. `#extract` writes them
+  as the `String` and `Rune` of heff.
 
 ## 0.1.0
 

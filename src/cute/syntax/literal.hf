@@ -1,0 +1,111 @@
+module cute.syntax.literal
+  ( bytesMeant
+  , runeFrom
+  , stringShown
+  , runeShown
+  , runeMeant
+  )
+
+import cute.util.result
+import rune as Rune
+import string as String
+import uint8 as UInt8
+
+type Escape = { meant : String, code : Int, after : Int }
+
+hexadecimal : String -> Bool
+hexadecimal w = w /= "" && String.foldBytes (\fine b -> fine && isDigit b) True w
+  where
+  isDigit : Int -> Bool
+  isDigit b = b >= 48 && b <= 57 || b >= 65 && b <= 70 || b >= 97 && b <= 102
+
+numberIn : String -> Int
+numberIn w = fromMaybe 0 (String.parseIntBase w 16)
+
+single : Int -> Int -> Escape
+single code after = { meant = String.fromRunes [Rune.fromInt code], code = code, after = after }
+
+escapeAt : String -> Int -> Result Escape
+escapeAt s i = case String.byteAt i s of
+  117 ->
+    let end = fromMaybe i (String.indexOf "}" i s) in
+    let digits = String.slice (i + 2) end s in
+    if String.byteAt (i + 1) s == 123 && end > i && hexadecimal digits
+    then do
+      let code = numberIn digits
+      require
+          (Rune.validCode code)
+          "a \\u{…} is a Unicode scalar value: U+\(String.toUpper digits) is \(if code > 1114111 then "beyond U+10FFFF" else "a surrogate")"
+      pure (single code (end + 1))
+    else plain
+  110 -> pure (single 10 (i + 1))
+  116 -> pure (single 9 (i + 1))
+  114 -> pure (single 13 (i + 1))
+  _ -> plain
+  where
+  plain : Result Escape
+  plain = let r = String.runeAt i s in pure (single (Rune.toInt r.rune) (i + r.width))
+
+bytesMeant : String -> Result String
+bytesMeant s = go 0 []
+  where
+  go : Int -> List String -> Result String
+  go i done =
+    let next = fromMaybe (String.length s) (String.indexOf "\\" i s) in
+    let before = String.slice i next s :: done in
+    if next >= String.length s then pure (String.join "" (List.reverse before))
+    else let digits = String.slice (next + 2) (next + 4) s in
+         if String.byteAt (next + 1) s == 120 && String.length digits == 2 && hexadecimal digits
+         then go (next + 4) (String.fromByte (UInt8.fromInt (numberIn digits)) :: before)
+         else if String.byteAt (next + 1) s == 40
+         then refuse "\\( puts nothing into a string in cute"
+         else do
+           e <- escapeAt s (next + 1)
+           go e.after (e.meant :: before)
+
+runeFrom : String -> Int -> Result (Int, Int)
+runeFrom s i = do
+  e <- if String.byteAt (i + 1) s == 92 then escapeAt s (i + 2) else pure (literally (i + 1))
+  require
+      (String.byteAt e.after s == 39 && not (List.elem (String.byteAt (i + 1) s) [39, 10]))
+      "a ' begins a rune: one character or an escape, and a '"
+  pure (e.code, e.after + 1)
+  where
+  literally : Int -> Escape
+  literally at = let r = String.runeAt at s in single (Rune.toInt r.rune) (at + r.width)
+
+runeMeant : String -> Maybe Int
+runeMeant w = case runeFrom w 0 of
+  Right (code, end) | String.byteAt 0 w == 39 && end == String.length w -> Just code
+  _ -> Nothing
+
+escaped : Int -> Int -> String
+escaped quote code =
+  if code == quote || code == 92 then "\\" ^ literally
+  else case code of
+    10 -> "\\n"
+    9 -> "\\t"
+    13 -> "\\r"
+    _ ->
+      if Rune.isControl (Rune.fromInt code) then "\\u{\(String.showIntBase code 16)}"
+      else literally
+  where
+  literally : String
+  literally = String.fromRunes [Rune.fromInt code]
+
+runeShown : Int -> String
+runeShown code = "'\(escaped 39 code)'"
+
+stringShown : String -> String
+stringShown s = "\"\(String.join "" (List.reverse (Rune.foldl piece [] s)))\""
+  where
+  piece : List String -> Int -> Rune -> List String
+  piece done i r =
+    let taken = String.slice i (i + (String.runeAt i s).width) s in
+    (if r == Rune.replacement && taken /= "\u{FFFD}"
+     then String.foldBytes
+         (\w b -> w ^ "\\x" ^ String.padStart 2 '0' (String.showIntBase b 16))
+         ""
+         taken
+     else escaped 34 (Rune.toInt r))
+    :: done

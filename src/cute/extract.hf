@@ -1,10 +1,12 @@
 module cute.extract (extracted)
 
+import cute.elab.text
 import cute.kernel.check
 import cute.kernel.eval as Eval
 import cute.kernel.level
 import cute.kernel.syntax
 import cute.kernel.value
+import cute.syntax.literal
 import cute.util.result
 import std.ordmap as OrdMap
 import string as String
@@ -28,6 +30,8 @@ data Code
   | Looping String String Code
   | Number Int
   | Operation String Code Code
+  | Literal String
+  | Native String (List Code)
   | Couple Code Code
   | Half String Code
   | Erased
@@ -519,7 +523,10 @@ plainName x =
   let parts =
     List.dropIf
       (\p -> p == "")
-      (String.split "-" (spelled (spoken (String.replace "_" "" (String.replace "◌" "" x)))))
+      (String.split
+         "-"
+         (spelled
+            (spoken (String.replace " " "-" (String.replace "_" "" (String.replace "◌" "" x))))))
   in
   case parts of
   [] -> "x"
@@ -549,6 +556,7 @@ isAtom c = case c of
   Ascribed _ b -> isAtom b
   Local _ -> True
   Number _ -> True
+  Literal _ -> True
   Erased -> True
   Operation "-" (Local _) (Number _) -> True
   Operation "-" (Number _) (Local _) -> True
@@ -694,6 +702,65 @@ operation p args = case (p, args) of
     else Nothing
   _ -> Nothing
 
+natives : List (String, Int)
+natives =
+  List.map
+    (\(x, n) -> (stringName ^ "." ^ x, n))
+    [ ("◌++◌", 2)
+    , ("◌≟◌", 2)
+    , ("◌<?◌", 2)
+    , ("◌≤?◌", 2)
+    , ("count-bytes", 1)
+    , ("count-runes", 1)
+    , ("byte-at", 2)
+    , ("rune-at", 2)
+    , ("slice", 3)
+    , ("of-byte", 1)
+    , ("of-rune", 1)
+    , ("runes", 1)
+    , ("from-runes", 1)
+    , ("valid", 1)
+    , ("joined", 2)
+    , ("repeated", 2)
+    , ("decimal", 1)
+    , ("signed", 1)
+    ]
+  ++ [(runeName ^ ".◌≟◌", 2), (runeName ^ ".code", 1)]
+
+native : String -> List Code -> Code
+native x args = case (lastPart x, args) of
+  ("◌++◌", [s, t]) -> Operation "^" s t
+  ("◌≟◌", [s, t]) -> Operation "==" s t
+  ("◌<?◌", [s, t]) -> Operation "<" s t
+  ("◌≤?◌", [s, t]) -> Operation "<=" s t
+  ("count-bytes", [s]) -> Native "strLength" [s]
+  ("count-runes", [s]) -> Native "Rune.count" [s]
+  ("byte-at", [i, s]) -> Native "strByteAt" [s, i]
+  ("rune-at", [i, s]) -> Couple (Native "strRuneAt" [s, i]) (Native "strRuneWidth" [s, i])
+  ("slice", [i, j, s]) -> Native "strSlice" [s, i, j]
+  ("of-byte", [b]) -> Native "strFromByte" [b]
+  ("of-rune", [c]) -> Native "strOfRunes" [Make "◌∷◌" [c, Make "nil" []]]
+  ("runes", [s]) -> Native "strRunes" [s]
+  ("from-runes", [cs]) -> Native "strOfRunes" [cs]
+  ("valid", [s]) -> Native "Rune.validString" [s]
+  ("joined", [between, ss]) -> Native "String.join" [between, ss]
+  ("repeated", [n, s]) -> Native "String.repeat" [n, s]
+  ("code", [c]) -> Native "runeToInt" [c]
+  _ -> Native "show" args
+
+isQuick : String -> Bool
+isQuick x =
+  List.elem
+    x
+    [ "strLength"
+    , "strByteAt"
+    , "strRuneAt"
+    , "strRuneWidth"
+    , "strFromByte"
+    , "runeToInt"
+    , "runeFromInt"
+    ]
+
 isImpossible : Term -> Bool
 isImpossible t = case t of
   Lam _ b -> isImpossible b
@@ -771,6 +838,47 @@ bound x t r b = case b of
   Local y -> if x == y then r else b
   _ -> Bound x t r b
 
+partsOf : Code -> List Code
+partsOf c = case c of
+  Call _ args -> args
+  Make _ args -> args
+  Apply g args -> g :: args
+  Function _ b -> [b]
+  Branching s alts -> s :: List.map (\(_, _, b) -> b) alts
+  Conditional s a b -> [s, a, b]
+  Bound _ _ r b -> [r, b]
+  Looping _ _ b -> [b]
+  Operation _ a b -> [a, b]
+  Couple a b -> [a, b]
+  Half _ a -> [a]
+  Forced a -> [a]
+  Delayed a -> [a]
+  Ascribed _ a -> [a]
+  Native _ args -> args
+  _ -> []
+
+occurs : String -> Code -> Bool
+occurs x c = case c of
+  Local y -> x == y
+  _ -> List.any (occurs x) (partsOf c)
+
+localsOf : Code -> List String
+localsOf c = case c of
+  Local x -> [x]
+  _ -> List.concatMap localsOf (partsOf c)
+
+settled : List String -> String -> Shown -> Code -> (Code, Code -> Code)
+settled used wanted t c = case (c, t) of
+  (Ascribed _ (Couple a b), _) -> settled used wanted t (Couple a b)
+  (Couple a b, Couples s r) ->
+    let (first, atFirst) = settled used wanted s a in
+    let (second, atSecond) = settled (localsOf first ++ used) wanted r b in
+    (Couple first second, \body -> atFirst (atSecond body))
+  _ ->
+    if isAtom c then (c, \body -> body)
+    else let name = freshName used wanted in
+         (Local name, \body -> if occurs name body then bound name t c body else body)
+
 mutual
   compile : Frame -> Term -> Value -> List Given -> Result Code
   compile f t goal args =
@@ -790,17 +898,17 @@ mutual
             if isAtom arg.code || timesUsed 0 b <= 1
             then compile (entering f arg.value (Element a) (Known arg.code)) b goal' rest
             else do
-              let name = freshName f.used x.name
+              typ <- shownType f.scope.ctx f.types a
+              let (code, around) = settled f.used x.name typ arg.code
               body <-
                 compile
-                  { entering f arg.value (Element a) (Known (Local name))
-                  | used = name :: f.used
+                  { entering f arg.value (Element a) (Known code)
+                  | used = localsOf code ++ f.used
                   }
                   b
                   goal'
                   rest
-              typ <- shownType f.scope.ctx f.types a
-              pure (bound name typ arg.code body)
+              pure (around body)
           [] -> do
             let ctx = f.scope.ctx
             let v = fresh ctx
@@ -831,20 +939,20 @@ mutual
       Let x a u b -> do
         let ty = evaluated f a
         arg <- given f u ty
-        let name = freshName f.used x.name
-        let short = isAtom arg.code || timesUsed 0 b <= 1
-        body <-
-          compile
-            { entering f arg.value (Element ty) (Known (if short then arg.code else Local name))
-            | used = if short then f.used else name :: f.used
-            }
-            b
-            goal
-            args
-        if short then pure body
+        if isAtom arg.code || timesUsed 0 b <= 1
+        then compile (entering f arg.value (Element ty) (Known arg.code)) b goal args
         else do
           typ <- shownType f.scope.ctx f.types ty
-          pure (bound name typ arg.code body)
+          let (code, around) = settled f.used x.name typ arg.code
+          body <-
+            compile
+              { entering f arg.value (Element ty) (Known code)
+              | used = localsOf code ++ f.used
+              }
+              b
+              goal
+              args
+          pure (around body)
       Var i -> do
         slot <- typeAt i f.slots
         case slot of
@@ -906,9 +1014,10 @@ mutual
       let quick : Maybe Code = case (p, codes args) of
         (Just q, given_) -> operation q given_
         _ -> Nothing
-      case quick of
-        Just c -> pure c
-        Nothing ->
+      case (quick, List.lookup x natives) of
+        (Just c, _) -> pure c
+        (Nothing, Just n) -> nativeCall f x n (called f.used kinds x args)
+        (Nothing, Nothing) ->
           if isImpossible body then pure Unreachable
           else if isSmall body && List.length args >= List.length kinds
           then compile
@@ -923,6 +1032,30 @@ mutual
           else pure (called f.used kinds x args)
     Just (Assumed _ _) -> refuse "\(x) is postulated, and has nothing to compute"
     _ -> refuse "\(x) is no definition"
+
+  nativeCall : Frame -> String -> Int -> Code -> Result Code
+  nativeCall f x n call = case call of
+    Function names (Call _ kept) -> do
+      inner <- nativeCall { f | used = names ++ f.used } x n (Call x kept)
+      pure (case inner of
+        Function more b -> Function (names ++ more) b
+        _ -> Function names inner)
+    Call _ kept -> pure (whole f.used [] kept)
+    _ -> refuse "\(lastPart x) given more than it takes"
+    where
+    written_ : List String -> List Code -> Code
+    written_ used kept = case (lastPart x, kept) of
+      ("rune-at", [i, s]) ->
+        let (place, atPlace) = settled used "i" (Named "Int" []) i in
+        let (text, atText) = settled (localsOf place ++ used) "s" (Named stringName []) s in
+        atPlace (atText (native x [place, text]))
+      _ -> native x kept
+    whole : List String -> List String -> List Code -> Code
+    whole used names kept =
+      if List.length kept < n
+      then let a = freshName used "a" in whole (a :: used) (names ++ [a]) (kept ++ [Local a])
+      else if List.null names then written_ used kept
+      else Function names (written_ used kept)
 
   fromMinusOne : Code -> Code
   fromMinusOne a = case a of
@@ -939,9 +1072,18 @@ mutual
       VData _ ks ps -> pure (Eval.environmentOf ks ps)
       _ -> refuse "a constructor where none is wanted"
     let kinds = List.map snd (fieldsOf f.scope.ctx d con)
-    args <- fields f env (List.zip con.arguments kinds) us
+    require
+        (x /= stringName || bytesIn (Con x [] c [] us []) /= Nothing)
+        "it puts a String together from the number inside it"
+    args <- if x == stringName then pure [] else fields f env (List.zip con.arguments kinds) us
     pure
-        (if isNumeric d
+        (if x == stringName
+         then Literal (fromMaybe "" (shownText (Con x [] c [] us [])))
+         else if x == runeName
+         then case args of
+           [Number n] -> Literal (runeShown n)
+           _ -> Native "runeFromInt" args
+         else if isNumeric d
          then case args of
            [Number n] -> Number (n + 1)
            [a] -> Operation "+" a (Number 1)
@@ -977,6 +1119,7 @@ mutual
     d <- familyIn ctx x
     require (not d.higher) "it takes apart \(x), which has paths among its constructors"
     require (d.indices == 0) "it takes apart \(x), a type with indices"
+    require (x /= stringName) "it looks at the number inside a String, which heff has not"
     if List.null d.constructors then pure Unreachable
     else do
       ty <- synthesized f u
@@ -1022,7 +1165,7 @@ mutual
               []
               (\c more -> pure (applied (Local go) (c :: realCodes f more)))
           pure (applied (Looping go at body) (subject :: realCodes f args))
-      else if isAtom subject || not (isNumeric d || x == integerName)
+      else if isAtom subject || not (isNumeric d || x == integerName || x == runeName)
       then branches f d e bs subject args (\_ _ -> refuse "a recursive call out of place")
       else do
         let name = freshName f.used "n"
@@ -1035,7 +1178,7 @@ mutual
             (Local name)
             args
             (\_ _ -> refuse "a recursive call out of place")
-        pure (Bound name (Named "Int" []) subject body)
+        pure (Bound name (Named (if x == runeName then x else "Int") []) subject body)
     where
     levelOf : Value -> Maybe Int
     levelOf v = case Eval.whnf f.scope.ctx v of
@@ -1076,6 +1219,7 @@ mutual
             (Operation ">=" subject (Number 0))
             (alternative "pos" alts)
             (alternative "negsuc" alts)
+        else if d.name == runeName then alternative "rune" alts
         else case alts of
           [(_, [], only)] -> only
           _ -> Branching subject alts)
@@ -1118,6 +1262,7 @@ mutual
         if isNumeric d && not (List.null names) then [Operation "-" subject (Number 1)]
         else if d.name == integerName
         then [if c.name == "pos" then subject else fromMinusOne subject]
+        else if d.name == runeName then [Native "runeToInt" [subject], Erased]
         else List.map
             (\n -> case n of
              Just x -> Local x
@@ -1139,24 +1284,6 @@ mutual
           args
       pure (c.name, own, code)
 
-partsOf : Code -> List Code
-partsOf c = case c of
-  Call _ args -> args
-  Make _ args -> args
-  Apply g args -> g :: args
-  Function _ b -> [b]
-  Branching s alts -> s :: List.map (\(_, _, b) -> b) alts
-  Conditional s a b -> [s, a, b]
-  Bound _ _ r b -> [r, b]
-  Looping _ _ b -> [b]
-  Operation _ a b -> [a, b]
-  Couple a b -> [a, b]
-  Half _ a -> [a]
-  Forced a -> [a]
-  Delayed a -> [a]
-  Ascribed _ a -> [a]
-  _ -> []
-
 rebuilt : (Code -> Code) -> Code -> Code
 rebuilt f c = case c of
   Call x args -> Call x (List.map f args)
@@ -1173,12 +1300,14 @@ rebuilt f c = case c of
   Forced a -> Forced (f a)
   Delayed a -> Delayed (f a)
   Ascribed t a -> Ascribed t (f a)
+  Native x args -> Native x (List.map f args)
   _ -> c
 
 isSame : Code -> Code -> Bool
 isSame a b = case (a, b) of
   (Local x, Local y) -> x == y
   (Number m, Number n) -> m == n
+  (Literal x, Literal y) -> x == y
   (Operation o a1 b1, Operation p a2 b2) -> o == p && isSame a1 a2 && isSame b1 b2
   _ -> False
 
@@ -1210,6 +1339,8 @@ parameterFor ctx a wanted = case Eval.whnf ctx a of
     in
     if wanted /= "_" && not (List.elem wanted made_) then wanted
     else if x == listName then "xs"
+    else if x == stringName then "s"
+    else if x == runeName then "c"
     else if made_ == ["zero", "suc"] then "n"
     else "a"
   VPi _ _ _ -> if wanted == "_" then "f" else wanted
@@ -1223,7 +1354,8 @@ functionOf taken ctx x = within x $ case OrdMap.lookup x ctx.globals of
         "it is a type or a proof, and has nothing to compute"
     let frame : Frame =
       { scope = topScope ctx, slots = [], used = taken, types = [], self = Nothing }
-    f <- opened frame (Eval.eval ctx empty ty) body []
+    let opaque_ = maybe body (\_ -> Const x []) (List.lookup x natives)
+    f <- opened frame (Eval.eval ctx empty ty) opaque_ []
     let quick : Maybe Code = case built of
       Just q -> operation q (List.map (\(p : Parameter) -> Local p.name) f.parameters)
       Nothing -> Nothing
@@ -1395,6 +1527,8 @@ works quick c = case c of
   Call x (_ :: _) -> not (List.elem x quick) || List.any (works quick) (partsOf c)
   Apply _ _ -> True
   Looping _ _ _ -> True
+  Operation "^" _ _ -> True
+  Native x args -> not (isQuick x) || List.any (works quick) args
   _ -> List.any (works quick) (partsOf c)
 
 quickOf : List Function_ -> List String
@@ -1511,6 +1645,8 @@ written n depth c = case c of
   Delayed a -> "~\(tight a)"
   Ascribed _ a -> written n depth a
   Local x -> x
+  Literal x -> x
+  Native x args -> spread x args
   Number i -> if i < 0 then "(\(i))" else show i
   Erased -> "()"
   Unreachable -> "abandonWith \"a case that cannot be\""
@@ -1529,6 +1665,7 @@ written n depth c = case c of
   isClosed a = case a of
     Local _ -> True
     Number _ -> True
+    Literal _ -> True
     Erased -> True
     Couple _ _ -> True
     Call _ [] -> True
@@ -1599,10 +1736,34 @@ familyWritten n d =
   "data \(String.join " " (looked n.families d.name :: d.variables))\n  = \(String.join "\n  | " (List.map one d.constructors))\n"
 
 builtinFamilies : List (String, String)
-builtinFamilies = [(listName, "List"), (boolName, "Bool"), (unitName, "Unit"), (integerName, "Int")]
+builtinFamilies =
+  [ (listName, "List")
+  , (boolName, "Bool")
+  , (unitName, "Unit")
+  , (integerName, "Int")
+  , (stringName, "String")
+  , (runeName, "Rune")
+  ]
 
 builtinMakers : List (String, String)
 builtinMakers = [("nil", "[]"), ("true", "True"), ("false", "False"), ("star", "()")]
+
+nativesIn : Code -> List String
+nativesIn c =
+  let here : List String = case c of
+    Native x _ -> [x]
+    _ -> []
+  in
+  here ++ List.concatMap nativesIn (partsOf c)
+
+importsOf : List String -> List String
+importsOf used =
+  let lines =
+    List.mapMaybe
+      (\(prefix, line) -> if List.any (String.startsWith prefix) used then Just line else Nothing)
+      [("Rune.", "import rune as Rune\n"), ("String.", "import string as String\n")]
+  in
+  if List.null lines then [] else [String.join "" lines]
 
 extracted : Context -> String -> List String -> Result String
 extracted ctx name roots = do
@@ -1640,6 +1801,7 @@ extracted ctx name roots = do
       (String.join
          "\n"
          (["module \(name)\n"]
+          ++ importsOf (List.concatMap (\(f : Function_) -> nativesIn f.body) fs)
           ++ List.map (familyWritten names) ds
           ++ List.map (functionWritten names quick lazy) fs))
   where

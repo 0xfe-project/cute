@@ -1,5 +1,6 @@
 module cute.elab.print (Style, print, unusedName, patternText, numbered, numberedTogether)
 
+import cute.elab.text
 import cute.elab.universe
 import cute.kernel.syntax
 import cute.syntax.fixity
@@ -16,15 +17,9 @@ unusedName names x =
     let z : String = if n == 0 then y else y ^ show n in
     if List.elem z names then chosen y (n + 1) else z
 
-numeral : Term -> Int -> Maybe Int
-numeral (Con _ _ "zero" [] [] []) n = Just n
-numeral (Numeral _ k) n = Just (n + k)
-numeral (Con _ _ "suc" [] [t] []) n = numeral t (n + 1)
-numeral _ _ = Nothing
-
 integer : Term -> Maybe Int
-integer (Con "Cute.Data.Int.ℤ" _ "pos" [] [n] []) = numeral n 0
-integer (Con "Cute.Data.Int.ℤ" _ "negsuc" [] [n] []) = case numeral n 0 of
+integer (Con "Cute.Data.Int.ℤ" _ "pos" [] [n] []) = natural n 0
+integer (Con "Cute.Data.Int.ℤ" _ "negsuc" [] [n] []) = case natural n 0 of
   Just k -> Just (-k - 1)
   Nothing -> Nothing
 integer _ = Nothing
@@ -193,8 +188,10 @@ mutual
     GlueElement _ bs u -> applying (spaced ["glue", system names bs, argument (here u)])
     Unglue _ u -> applying ("unglue " ^ argument (here u))
     Data x _ ps -> headed f (f.called x) (List.map here ps)
-    Con _ _ c _ args dims -> case firstOf (integer t) (numeral t 0) of
-      Just n -> closed (show n)
+    Con _ _ c _ args dims -> case firstOf
+        (shownText t)
+        (maybeMap show (firstOf (integer t) (natural t 0))) of
+      Just w -> closed w
       Nothing -> case elementsOf f t of
         Just [] -> closed "[ ]"
         Just xs -> closed "[ \(String.join " , " (List.map (\x -> enclosed (here x)) xs)) ]"

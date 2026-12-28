@@ -2,7 +2,7 @@ open import Cute.Data.Nat
 open import Cute.Data.Bool
 open import Cute.Data.If
 open import Cute.Data.List
-open import Cute.Data.Text
+open import Cute.Data.String
 open import Parsing.Signs
 open import Parsing.Reading
 
@@ -172,11 +172,11 @@ one-of =>
     (λ seek → side true (grouped ts) no-signs false none (taking seek (grouped ts)))
 
 -- the token that is this very word
-key (t : Text) : Rule Token
+key (t : String) : Rule Token
 key => one-of (word t ∷ nil)
 
 -- one of these words
-keys (ts : List Text) : Rule Token
+keys (ts : List String) : Rule Token
 keys => one-of (each (λ t → word t) ts)
 
 enclosing {A : Type 0} (from to : Sign) (a : Rule A) : Rule A
@@ -188,18 +188,18 @@ enclosing =>
         (between-brackets seek (grouped (from ∷ nil)) (grouped (to ∷ nil)) (reads-of (made-of a seek))))
 
 -- `a` between two brackets. A mistake in it does not get out, and for what is around it is one token
-inside {A : Type 0} (from to : Text) (a : Rule A) : Rule A
+inside {A : Type 0} (from to : String) (a : Rule A) : Rule A
 inside => enclosing (word from) (word to) a
 
 -- a circle that is not closed yet, of a rule that gives an `A`
-data Hole (A : Type 0) (name : Text) : Type 0 where
+data Hole (A : Type 0) (name : String) : Type 0 where
   hole : (made : Side A) → Hole A name
 
-side-of-hole {A : Type 0} {name : Text} : Hole A name → Side A
+side-of-hole {A : Type 0} {name : String} : Hole A name → Side A
 side-of-hole (hole m) => m
 
 -- the rule that this circle is of
-the {A : Type 0} {name : Text} (h : Hole A name) : Rule A
+the {A : Type 0} {name : String} (h : Hole A name) : Rule A
 the => part (at-circle name) no-lexis (λ seek → side-of-hole h)
 
 unread-yet {A : Type 0} : Side A
@@ -233,13 +233,13 @@ side-turned =>
 
 -- A rule that has itself within: `rec "expression" λ e → …`, where `the e` is the whole again. The
 -- name is told by a mistake and by a clash
-rec {A : Type 0} (name : Text) (f : Hole A name → Rule A) : Part A (in-circle name (seen-of (f (hole unread-yet)))).2
+rec {A : Type 0} (name : String) (f : Hole A name → Rule A) : Part A (in-circle name (seen-of (f (hole unread-yet)))).2
 rec =>
   part (in-circle name (seen-of (f (hole unread-yet)))).1 (lexis-of (f (hole unread-yet)))
     (λ seek → side-turned (λ h → made-of (f (hole h)) seek))
 
 -- what `f` makes of a hole, with `a` in it. So a rule that `rec` closes elsewhere is used outside
-fill {A B : Type 0} {name : Text} (a : Rule A) (f : Hole A name → Rule B)
+fill {A B : Type 0} {name : String} (a : Rule A) (f : Hole A name → Rule B)
   : Part B (in-filling name (seen-of a) (seen-of (f (hole unread-yet)))).2
 fill =>
   part (in-filling name (seen-of a) (seen-of (f (hole unread-yet)))).1

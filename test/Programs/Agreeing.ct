@@ -1,0 +1,118 @@
+open import Cute.Data.Nat
+open import Cute.Data.Int
+open import Cute.Data.Bool
+open import Cute.Data.If
+open import Cute.Data.List
+open import Cute.Data.Integer
+open import Cute.Data.Rune
+open import Cute.Data.String
+
+open String
+
+-- overlong, a surrogate, beyond U+10FFFF, cut short, and a byte that starts nothing
+texts : List String
+texts =>
+  [ ""
+  , "a"
+  , "ab"
+  , "b"
+  , "héllo"
+  , "\u{0}\u{7f}\u{80}\u{7ff}\u{800}\u{ffff}\u{10000}\u{10ffff}"
+  , "\u{d7ff}\u{e000}\u{fffd}"
+  , "é"
+  , "e\u{301}"
+  , "\"\\\n\t\r'\q\u{1b}("
+  , "\xc0\xaf\xc1\xbf"
+  , "\xe0\x80\x80\xe0\x9f\xbf"
+  , "\xf0\x80\x80\x80\xf0\x8f\xbf\xbf"
+  , "\xed\xa0\x80\xed\xbf\xbf"
+  , "\xf4\x90\x80\x80\xf5\x80\x80\x80"
+  , "\xc3"
+  , "\xe2\x82"
+  , "\xe2\x82z"
+  , "\xf0\x9f\x98"
+  , "\xf0\x9f\x98\xf0\x9f\x98\x80"
+  , "\xf0\x9fé"
+  , "\x80\xbf"
+  , "\xff\xfe"
+  , "a\xc3\xa9\xe9"
+  ]
+
+mapped {A B : Type 0} (f : A → B) : List A → List B
+mapped nil => nil
+mapped (a ∷ as) => f a ∷ mapped f as
+
+below : ℕ → List ℕ → List ℕ
+below zero done => done
+below (suc n) done => below n (n ∷ done)
+
+truth (b : Bool) : String
+truth => if b then "T" else "F"
+
+number-of (c : Rune) : String
+number-of => decimal (Rune.code c)
+
+-- what stands at each byte, and past the last
+place-in (s : String) (i : ℕ) : String
+place-in =>
+  let (c , width) = rune-at i s in
+  joined "/" [ number-of c , decimal width , signed (byte-at i s) , slice i (i ℕ.+ width) s ]
+
+places (s : String) : List String
+places => mapped (place-in s) (below (count-bytes s ℕ.+ 2) nil)
+
+slices (s : String) : List String
+slices => [ slice 0 1 s , slice 1 3 s , slice 2 1 s , slice 1 99 s , slice 98 99 s ]
+
+against (s t : String) : String
+against => truth (s ≟ t) ++ truth (s <? t) ++ truth (s ≤? t)
+
+along : ℕ → ℕ → String → List Rune → List Rune
+along zero i s done => done
+along (suc fuel) i s done =>
+  let (c , width) = rune-at i s in
+  if width ℕ.≟ 0 then done else along fuel (i ℕ.+ width) s (c ∷ done)
+
+told (s : String) : String
+told =>
+  joined " "
+    [ s
+    , decimal (count-bytes s)
+    , decimal (count-runes s)
+    , truth (valid s)
+    , joined "," (mapped number-of (runes s))
+    , from-runes (runes s)
+    , from-runes (along (count-bytes s) 0 s nil)
+    , joined ";" (places s)
+    , joined ";" (slices s)
+    , joined "" (mapped (against s) texts)
+    , repeated 3 s
+    , joined s [ "x" , "y" , "z" ]
+    , joined s nil
+    ]
+
+made : List String
+made =>
+  [ of-byte 0 star
+  , of-byte 128 star
+  , of-byte 255 star
+  , of-rune 'é'
+  , of-rune '\''
+  , signed -120
+  , signed 7
+  , decimal 0
+  , truth ('a' Rune.≟ 'a')
+  , truth ('a' Rune.<? 'b')
+  , truth ('b' Rune.≤? 'a')
+  ]
+
+both : List String → List String → List String
+both nil ts => ts
+both (s ∷ ss) ts => s ∷ both ss ts
+
+report : String
+report => joined "\n" (both (mapped told texts) made)
+
+#extract report as test.agreed to "../agreed.hf"
+
+#normal report

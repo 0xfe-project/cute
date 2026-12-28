@@ -1,6 +1,7 @@
 module cute.elab.readback (Renaming, quote, quoteLine, escaped, occursIn)
 
 import cute.elab.terms
+import cute.elab.text
 import cute.kernel.conversion
 import cute.kernel.eval as Eval
 import cute.kernel.interval
@@ -9,6 +10,7 @@ import cute.kernel.syntax
 import cute.kernel.value
 import cute.util.result
 import std.ordmap as OrdMap
+import string as String
 
 type Renaming =
   { base : Int
@@ -64,8 +66,18 @@ folded ctx v = case v of
     VNeutral _ _ -> w
     _ -> folded ctx w
 
+isOpenText : Context -> Value -> Bool
+isOpenText ctx v = case folded ctx v of
+  VNeutral _ (Unfolds h _) ->
+    String.startsWith (stringName ^ ".") h
+    && (case Eval.whnf ctx v of
+        VNeutral _ _ -> True
+        VCon x _ _ _ [n] _ -> x == stringName && Eval.numeral ctx n == Nothing
+        _ -> False)
+  _ -> False
+
 headOf : Renaming -> Context -> Value -> Value
-headOf n ctx v = if n.eager then Eval.whnf ctx v else folded ctx v
+headOf n ctx v = if n.eager && not (isOpenText ctx v) then Eval.whnf ctx v else folded ctx v
 
 settledIn : Context -> List Level -> List Level
 settledIn ctx ls = List.map (settledLevel ctx) ls

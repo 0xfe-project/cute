@@ -8,13 +8,13 @@ open import Cute.Data.List
 open import Cute.Data.Order
 open import Cute.Data.Integer renaming (◌<◌ to ◌<ᶻ◌; ◌≤◌ to ◌≤ᶻ◌)
 open import Cute.Data.Scalar
-open import Cute.Data.Text
+open import Cute.Data.String
 open import Cute.Program.Language
 open import Cute.Program.Meaning
 
 -- a call of a verified method: its name in C, its contract, what it does, and with what
 data Call (V : Kind → Type 0) (r : Scalar) : Type 0 where
-  calling : (ks : List Kind) (name : Text) (asks : Claim Here) (gives : Term Here r → Claim Here)
+  calling : (ks : List Kind) (name : String) (asks : Claim Here) (gives : Term Here r → Claim Here)
     (spared : ℕ → Bool) (may-go-on : Bool) (go : ℕ → State → Outcome)
     (promised : Promised ks asks gives spared may-go-on go)
     (given : Arguments V ks)

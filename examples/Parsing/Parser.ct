@@ -4,7 +4,8 @@ open import Cute.Data.Bool
 open import Cute.Data.If
 open import Cute.Data.Integer
 open import Cute.Data.List
-open import Cute.Data.Text
+open import Cute.Data.Rune
+open import Cute.Data.String
 open import Parsing.Signs
 open import Parsing.Reading
 open import Parsing.Rule
@@ -12,29 +13,35 @@ open import Parsing.Rule
 -- the words of a grammar by their letters, with the number and the role of each
 data Words : Type 0 where
   no-words : Words
-  branch : (letter : ℕ) (here : Maybe (ℕ × Role)) (before inside after : Words) → Words
+  branch : (letter : Rune) (here : Maybe (ℕ × Role)) (before inside after : Words) → Words
 
-letters-to : (here : ℕ × Role) → Text → Words
+letters-to : (here : ℕ × Role) → List Rune → Words
 letters-to here nil => no-words
 letters-to here (c ∷ cs) <= elim cs
   here (c ∷ nil) => branch c (just here) no-words no-words no-words
   here (c ∷ d ∷ ds) => branch c none no-words (letters-to here (d ∷ ds)) no-words
 
-with-word (here : ℕ × Role) : Words → Text → Words
+with-word (here : ℕ × Role) : Words → List Rune → Words
 with-word ws nil => ws
 with-word no-words (c ∷ cs) => letters-to here (c ∷ cs)
 with-word (branch d h l i r) (c ∷ cs) =>
-  if c ℕ.≟ d then (if is-nil cs then branch d (just here) l i r else branch d h l (with-word here i cs) r)
-  else if c ℕ.≤? d then branch d h (with-word here l (c ∷ cs)) i r
+  if c Rune.≟ d then (if is-nil cs then branch d (just here) l i r else branch d h l (with-word here i cs) r)
+  else if c Rune.≤? d then branch d h (with-word here l (c ∷ cs)) i r
   else branch d h l i (with-word here r (c ∷ cs))
 
-found : Words → Text → Maybe (ℕ × Role)
-found ws nil => none
-found no-words (c ∷ cs) => none
-found (branch d h l i r) (c ∷ cs) =>
-  if c ℕ.≟ d then (if is-nil cs then h else found i cs)
-  else if c ℕ.≤? d then found l (c ∷ cs)
-  else found r (c ∷ cs)
+-- what the rest of a text, from the byte `at` on, is among the words
+found-from (text : String) : Words → (at : ℕ) → Maybe (ℕ × Role)
+found-from no-words at => none
+found-from (branch d h l i r) at =>
+  let (c , width) = String.rune-at at text in
+  if width ℕ.≟ 0 then none
+  else if c Rune.≟ d then
+    (if at ℕ.+ width ℕ.≟ String.count-bytes text then h else found-from text i (at ℕ.+ width))
+  else if c Rune.≤? d then found-from text l at
+  else found-from text r at
+
+found (ws : Words) (text : String) : Maybe (ℕ × Role)
+found => found-from text ws 0
 
 role-in : Lexis → Sign → Role
 role-in (lexis ss os cs) t =>
@@ -42,14 +49,14 @@ role-in (lexis ss os cs) t =>
 
 words-of : Lexis → List Sign → Words → Words
 words-of l nil ws => ws
-words-of l (word t ∷ ts) ws => words-of l ts (with-word (word-number t , role-in l (word t)) ws t)
+words-of l (word t ∷ ts) ws => words-of l ts (with-word (word-number t , role-in l (word t)) ws (String.runes t))
 words-of l (kind n ∷ ts) ws => words-of l ts ws
 words-of l (between a b ∷ ts) ws => words-of l ts ws
 
 kinds-of : Lexis → List Sign → Words → Words
 kinds-of l nil ws => ws
 kinds-of l (word t ∷ ts) ws => kinds-of l ts ws
-kinds-of l (kind n ∷ ts) ws => kinds-of l ts (with-word (kind-number n , role-in l (kind n)) ws n)
+kinds-of l (kind n ∷ ts) ws => kinds-of l ts (with-word (kind-number n , role-in l (kind n)) ws (String.runes n))
 kinds-of l (between a b ∷ ts) ws => kinds-of l ts ws
 
 with-number : Maybe (ℕ × Role) → Token → Numbered
@@ -57,12 +64,14 @@ with-number none t => numbered 0 stands t
 with-number (just (n , r)) t => numbered n r t
 
 -- a token is a word of the grammar where its text is one, and one of its kind otherwise
-answering : (words kinds : Words) → Token → Numbered
-answering words kinds (token text name skipped at first) <= elim found words text
-  words kinds (token text name skipped at first) | none =>
-    with-number (found kinds name) (token text name skipped at first)
-  words kinds (token text name skipped at first) | just x =>
-    with-number (just x) (token text name skipped at first)
+answered (kinds : Words) : Maybe (ℕ × Role) → Token → Numbered
+answered none (token text name skipped at first) =>
+  with-number (found kinds name) (token text name skipped at first)
+answered (just x) t => with-number (just x) t
+
+answering (words kinds : Words) : Token → Numbered
+answering (token text name skipped at first) =>
+  answered kinds (found words text) (token text name skipped at first)
 
 all-answering : (words kinds : Words) → List Token → List Numbered
 all-answering words kinds nil => nil
@@ -74,14 +83,16 @@ plain-numbered <= elim n
   | none => refl
   | just (n , r) => refl
 
-plain-answering (words kinds : Words) (t : Token) (ts : List Numbered)
-  : plain (answering words kinds t ∷ ts) ≡ t ∷ plain ts
-plain-answering <= elim t
-  | token text name skipped at first <= elim found words text
-    | token text name skipped at first | none =>
-      plain-numbered (found kinds name) (token text name skipped at first) ts
-    | token text name skipped at first | just x =>
-      plain-numbered (just x) (token text name skipped at first) ts
+plain-answered (kinds : Words)
+  : (n : Maybe (ℕ × Role)) (t : Token) (ts : List Numbered) → plain (answered kinds n t ∷ ts) ≡ t ∷ plain ts
+plain-answered none (token text name skipped at first) ts =>
+  plain-numbered (found kinds name) (token text name skipped at first) ts
+plain-answered (just x) t ts => plain-numbered (just x) t ts
+
+plain-answering (words kinds : Words) : (t : Token) (ts : List Numbered)
+  → plain (answering words kinds t ∷ ts) ≡ t ∷ plain ts
+plain-answering (token text name skipped at first) ts =>
+  plain-answered kinds (found words text) (token text name skipped at first) ts
 
 plain-all-answering : (words kinds : Words) (ts : List Token) → plain (all-answering words kinds ts) ≡ ts
 plain-all-answering words kinds nil => refl

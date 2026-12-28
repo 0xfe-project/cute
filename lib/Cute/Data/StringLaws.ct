@@ -1,0 +1,34 @@
+open import Cute.Path
+open import Cute.HLevel
+open import Cute.Data.Nat
+open import Cute.Data.Bool
+open import Cute.Data.List
+open import Cute.Data.Order
+open import Cute.Data.Discrete
+open import Cute.Data.Rune
+open import Cute.Data.String
+open import Cute.Data.Utf8Laws
+
+open String
+
+string-≟-path : (s t : String) → isTrue (s ≟ t) → s ≡ t
+string-≟-path (packed m) (packed n) p => ap packed (eqNat-path m n p)
+
+string-≟-refl : (s : String) → isTrue (s ≟ s)
+string-≟-refl (packed n) => eqNat-refl n
+
+isSet-String : isSet String
+isSet-String => hedberg (discrete-by ◌≟◌ string-≟-path string-≟-refl)
+
+-- Runes made a string are read again as they were.
+runes-from-runes (cs : List Rune) : runes (from-runes cs) ≡ cs
+runes-from-runes => runes-of-runes cs
+
+-- The way back holds of the strings that are UTF-8.
+from-runes-runes (s : String) (p : isTrue (valid s)) : from-runes (runes s) ≡ s
+from-runes-runes => string-≟-path (from-runes (runes s)) s p
+
+valid-from-runes (cs : List Rune) : isTrue (valid (from-runes cs))
+valid-from-runes =>
+  subst (λ ds → isTrue (from-runes ds ≟ from-runes cs)) (runes-from-runes cs ⁻¹)
+    (string-≟-refl (from-runes cs))

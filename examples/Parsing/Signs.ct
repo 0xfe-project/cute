@@ -3,7 +3,7 @@ open import Cute.Data.Bool
 open import Cute.Data.If
 open import Cute.Data.Integer
 open import Cute.Data.List
-open import Cute.Data.Text
+open import Cute.Data.String
 
 both : Bool → Bool → Bool
 both true b => b
@@ -17,11 +17,8 @@ is-not : Bool → Bool
 is-not true => false
 is-not false => true
 
-same-text : Text → Text → Bool
-same-text nil nil => true
-same-text nil (y ∷ ys) => false
-same-text (x ∷ xs) nil => false
-same-text (x ∷ xs) (y ∷ ys) => if x ℕ.≟ y then same-text xs ys else false
+same-text (s t : String) : Bool
+same-text => s String.≟ t
 
 each {A B : Type 0} (f : A → B) : List A → List B
 each nil => nil
@@ -38,8 +35,8 @@ is-nil (x ∷ xs) => false
 -- what a rule asks of the next token: to be this very word, or of this kind.
 -- A rule over characters asks for one between two
 data Sign : Type 0 where
-  word : (t : Text) → Sign
-  kind : (name : Text) → Sign
+  word : (t : String) → Sign
+  kind : (name : String) → Sign
   between : (from to : ℕ) → Sign
 
 same-sign : Sign → Sign → Bool
@@ -83,16 +80,16 @@ data Clash : Type 0 where
   both-start-with : (t : Sign) → Clash
   unclear-whether-to-go-on-at : (t : Sign) → Clash
   both-may-be-empty : Clash
-  goes-round-before-reading : (name : Text) → Clash
-  both-start-with-what-is-not-read-yet : (one other : Text) → Clash
-  may-be-empty : (name : Text) → Clash
-  two-circles-called : (name : Text) → Clash
+  goes-round-before-reading : (name : String) → Clash
+  both-start-with-what-is-not-read-yet : (one other : String) → Clash
+  may-be-empty : (name : String) → Clash
+  two-circles-called : (name : String) → Clash
   is-a-bracket-elsewhere : (t : Sign) → Clash
   same-number : (one other : Sign) → Clash
 
 -- what a part may start with: these signs, and whatever the circles of these names start with
 data Start : Type 0 where
-  start : (signs : List Sign) (names : List Text) → Start
+  start : (signs : List Sign) (names : List String) → Start
 
 no-start : Start
 no-start => start nil nil
@@ -106,35 +103,35 @@ if-start false s => no-start
 
 -- what a circle must keep to, from before all of it was known
 data Owed : Type 0 where
-  not-starting-with : (name : Text) (blame : Sign → Clash) (signs : List Sign) → Owed
-  not-going-on-at : (name : Text) (signs : List Sign) → Owed
-  not-empty : (name : Text) → Owed
+  not-starting-with : (name : String) (blame : Sign → Clash) (signs : List Sign) → Owed
+  not-going-on-at : (name : String) (signs : List Sign) → Owed
+  not-empty : (name : String) → Owed
 
 -- of a part: whether it may be empty, what it starts with, what it may go on with where it could
 -- also end, the circles it may end in, the circles within it, and what is owed
 data Seen : Type 0 where
-  seen : (empty : Bool) (starts goes-on : Start) (ends circles : List Text) (owed : List Owed) → Seen
+  seen : (empty : Bool) (starts goes-on : Start) (ends circles : List String) (owed : List Owed) → Seen
 
 owed-of : Seen → List Owed
 owed-of (seen e s g n c o) => o
 
-circles-of : Seen → List Text
+circles-of : Seen → List String
 circles-of (seen e s g n c o) => c
 
 Judged : Type 0
 Judged => List Clash × List Owed
 
-apart-from : (Sign → Clash) → List Text → List Sign → List Owed
+apart-from : (Sign → Clash) → List String → List Sign → List Owed
 apart-from blame nil signs => nil
 apart-from blame (n ∷ ns) nil => nil
 apart-from blame (n ∷ ns) (t ∷ ts) => not-starting-with n blame (t ∷ ts) ∷ apart-from blame ns (t ∷ ts)
 
-ending-before : List Text → List Sign → List Owed
+ending-before : List String → List Sign → List Owed
 ending-before nil signs => nil
 ending-before (n ∷ ns) nil => nil
 ending-before (n ∷ ns) (t ∷ ts) => not-going-on-at n (t ∷ ts) ∷ ending-before ns (t ∷ ts)
 
-both-unknown : List Text → List Text → List Clash
+both-unknown : List String → List String → List Clash
 both-unknown nil ms => nil
 both-unknown (n ∷ ns) nil => nil
 both-unknown (n ∷ ns) (m ∷ ms) => both-start-with-what-is-not-read-yet n m ∷ nil
@@ -145,7 +142,7 @@ meeting blame (start xs ns) (start ys ms) =>
   each blame (common xs ys) ++ both-unknown ns ms
   , apart-from blame ns ys ++ apart-from blame ms xs
 
-following : List Text → Start → Judged
+following : List String → Start → Judged
 following ends (start ys ms) => both-unknown ends ms , ending-before ends ys
 
 read-one : List Sign → Seen
@@ -182,7 +179,7 @@ again-and-again (seen e s g n c o) =>
   seen true s (or-start g s) n c (here.2 ++ after.2 ++ o)
   , when e (both-may-be-empty ∷ nil) ++ here.1 ++ after.1
 
-at-circle : Text → Seen
+at-circle : String → Seen
 at-circle n => seen false (start nil (n ∷ nil)) no-start (n ∷ nil) nil (not-empty n ∷ nil)
 
 may-end-empty : Seen → Bool
@@ -194,7 +191,7 @@ starts-seen (seen e s g n c o) => s
 goes-on-seen : Seen → Start
 goes-on-seen (seen e s g n c o) => g
 
-ends-of : Seen → List Text
+ends-of : Seen → List String
 ends-of (seen e s g n c o) => n
 
 apart : (Sign → Clash) → List Sign → Start → Judged
@@ -204,7 +201,7 @@ judged-too : Judged → Judged → Judged
 judged-too (cs , os) (cs' , os') => cs ++ cs' , os ++ os'
 
 -- what is owed by the circle of this name, now that all of it is known
-settled (name : Text) (s : Seen) : List Owed → Judged
+settled (name : String) (s : Seen) : List Owed → Judged
 settled nil => nil , nil
 settled (not-starting-with m blame ts ∷ ds) =>
   judged-too
@@ -224,11 +221,11 @@ settled (not-empty m ∷ ds) =>
 owing : List Owed → Seen → Seen
 owing o (seen e s g n c nothing-yet) => seen e s g n c o
 
-started-by : Seen → List Text
+started-by : Seen → List String
 started-by (seen e (start xs ns) g n c o) => ns
 
 -- a circle as it is once all of it is known
-rounded : Text → Seen → Seen
+rounded : String → Seen → Seen
 rounded n (seen e (start xs ns) (start ys ms) ends c o) =>
   seen e (start xs ns)
     (or-start (start ys (without same-text n ms)) (if-start (has same-text n ms) (start xs ns)))
@@ -236,7 +233,7 @@ rounded n (seen e (start xs ns) (start ys ms) ends c o) =>
     (n ∷ c)
     nil
 
-in-circle : Text → Seen → Seen × List Clash
+in-circle : String → Seen → Seen × List Clash
 in-circle n s =>
   let whole : Seen = rounded n s in
   let judged : Judged = settled n whole (owed-of s) in
@@ -245,18 +242,18 @@ in-circle n s =>
     ++ when (has same-text n (circles-of s)) (two-circles-called n ∷ nil)
     ++ judged.1
 
-start-filled : Text → Start → Start → Start
+start-filled : String → Start → Start → Start
 start-filled n known (start xs ns) =>
   if has same-text n ns then or-start known (start xs (without same-text n ns)) else start xs ns
 
 -- a part with a hole of this name, once the hole is a part that is known
-filled : Text → Seen → Seen → Seen
+filled : String → Seen → Seen → Seen
 filled n (seen e' s' g' ends' c' o') (seen e s g ends c o) =>
   let ends-in : Bool = has same-text n ends in
   seen e (start-filled n s' s) (or-start (if-start ends-in g') (start-filled n s' g))
     (union same-text (when ends-in ends') (without same-text n ends)) (union same-text c c') nil
 
-in-filling : Text → Seen → Seen → Seen × List Clash
+in-filling : String → Seen → Seen → Seen × List Clash
 in-filling n known s =>
   let judged : Judged = settled n known (owed-of s) in
   owing (judged.2 ++ owed-of known) (filled n known s) , judged.1

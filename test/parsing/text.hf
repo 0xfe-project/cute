@@ -23,13 +23,13 @@ endOfWord s i =
 endOfLine : String -> Int -> Int
 endOfLine s i = let b = String.byteAt i s in if b == 10 || b < 0 then i else endOfLine s (i + 1)
 
-endOfQuote : String -> Int -> Int
-endOfQuote s i = case String.byteAt i s of
-  34 -> i + 1
-  10 -> i
-  -1 -> i
-  92 -> endOfQuote s (i + 2)
-  _ -> endOfQuote s (i + 1)
+endOfQuote : Int -> String -> Int -> Int
+endOfQuote quote s i =
+  let b = String.byteAt i s in
+  if b == quote then i + 1
+  else if b == 10 || b < 0 then i
+  else if b == 92 then endOfQuote quote s (i + 2)
+  else endOfQuote quote s (i + 1)
 
 runesIn : String -> Int -> Int -> Int -> Int
 runesIn s i end n =
@@ -42,19 +42,6 @@ isRemark s i =
   && String.byteAt (i + 1) s == 45
   && (let b = String.byteAt (i + 2) s in b < 0 || b == 32 || b == 10 || b == 45)
 
-bytesOf : String -> Int -> Int -> List Int -> List Int
-bytesOf s from i done =
-  if i <= from then done else bytesOf s from (i - 1) (String.byteAt (i - 1) s :: done)
-
-letters : String -> List Int
-letters s = bytesOf s 0 (String.length s) []
-
-aName : List Int
-aName = letters "a name"
-
-aLineAcross : List Int
-aLineAcross = letters "a line across"
-
 scanned : String -> Int -> Int -> Int -> Bool -> Int -> List Token -> List Token
 scanned s i row col fresh skipped done =
   let b = String.byteAt i s in
@@ -63,7 +50,7 @@ scanned s i row col fresh skipped done =
   else if b <= 32 then scanned s (i + 1) row (col + 1) fresh skipped done
   else if isRemark s i then scanned s (endOfLine s i) row col fresh skipped done
   else let end : Int =
-         if b == 34 then endOfQuote s (i + 1)
+         if b == 34 || b == 39 then endOfQuote b s (i + 1)
          else if b == 40
                  || b == 41
                  || b == 123
@@ -75,8 +62,9 @@ scanned s i row col fresh skipped done =
          then i + 1
          else endOfWord s i
        in
-       let kind : List Int =
-         if (b == 95 || b == 226) && isRule (String.slice i end s) then aLineAcross else aName
+       let kind : String =
+         if (b == 95 || b == 226) && isRule (String.slice i end s) then "a line across"
+         else "a name"
        in
        scanned
          s
@@ -85,7 +73,7 @@ scanned s i row col fresh skipped done =
          (col + runesIn s i end 0)
          False
          end
-         (Token1 (bytesOf s i end []) kind (bytesOf s skipped i []) (Place1 row col i) fresh
+         (Token1 (String.slice i end s) kind (String.slice skipped i s) (Place1 row col i) fresh
           :: done)
 
 tokensOf : String -> List Token

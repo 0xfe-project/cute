@@ -3,7 +3,7 @@ open import Cute.Data.Bool
 open import Cute.Data.If
 open import Cute.Data.Integer
 open import Cute.Data.List
-open import Cute.Data.Text
+open import Cute.Data.String
 open import Parsing.Signs
 open import Parsing.Reading
 open import Parsing.Rule
@@ -17,8 +17,8 @@ new-line => one-of (kind "a new line" ∷ nil)
 block {A : Type 0} (a : Rule A) : Rule A
 block => enclosing (kind "the beginning of a block") (kind "the end of a block") a
 
-made-up (name : Text) : Token → Token
-made-up (token text name' skipped at first) => token nil name nil at false
+made-up (name : String) : Token → Token
+made-up (token text name' skipped at first) => token "" name "" at false
 
 -- what is not closed yet: a block with its column, a bracket, a `let` before its `in`, and a `<=`
 -- whose block begins on the next line
@@ -102,7 +102,7 @@ is-first (token text name skipped at first) => first
 data Effect : Type 0 where
   opens-bracket closes-bracket awaits-its-in is-in is-bar begins-below begins-at-once nothing-special : Effect
 
-effect-of : Text → Effect
+effect-of : String → Effect
 effect-of t =>
   if has same-text t [ "(" , "{" , "[" ] then opens-bracket
   else if has same-text t [ ")" , "}" , "]" ] then closes-bracket
@@ -165,7 +165,7 @@ empty-block : Token → List Token → List Token
 empty-block t ts => made-up "the beginning of a block" t ∷ made-up "the end of a block" t ∷ ts
 
 nowhere : Token
-nowhere => token nil nil nil (place 0 0 0) false
+nowhere => token "" "" "" (place 0 0 0) false
 
 margins : List Awaited → ℕ
 margins nil => 0

@@ -1,0 +1,24 @@
+module test.strings
+
+import check
+import co
+import cute.project
+import cute.syntax.literal
+import std.path as Path
+import std.process
+import test.agreed
+
+computed : String
+computed = "test/Programs/Agreeing.ct"
+
+agreeing : Test
+agreeing = integration "a string computed by cute is the one computed by heff" $ do
+  root <- getEnv "HEFF_TEST_ROOT"
+  setWorkingDir (Path.parse (fromMaybe "." root))
+  loaded <- load [computed]
+  case loaded of
+    Left why -> failure why
+    Right sources -> do
+      let r = elaborate sources
+      List.map line r.problems `assertEqual` []
+      List.map (\(s : Said) -> s.message) r.notes `assertEqual` [stringShown report]

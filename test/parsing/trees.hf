@@ -6,24 +6,20 @@ import std.filesystem
 import std.io
 import std.process
 import string as String
-import uint8 as UInt8
 import test.parsing.parts
 import test.parsing.text
 
-spelled : List Int -> String
-spelled bs = List.foldl (\s b -> s ^ String.fromByte (UInt8.fromInt b)) "" bs
-
 signOf : Sign -> String
 signOf t = case t of
-  Word_ w -> "`\(spelled w)`"
-  Kind n -> spelled n
+  Word_ w -> "`\(w)`"
+  Kind n -> n
   _ -> "a character"
 
 standing : Maybe_ Token -> String
 standing t = case t of
   None -> "the end"
   Just1 (Token1 text name _ (Place1 row col _) _) ->
-    "\(row + 1):\(col + 1): \(if List.null text then spelled name else spelled text)"
+    "\(row + 1):\(col + 1): \(if text == "" then name else text)"
 
 said : Mistake -> String
 said (Mistake1 wanted there) =

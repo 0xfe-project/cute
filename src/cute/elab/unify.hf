@@ -14,6 +14,7 @@ import cute.elab.monad
 import cute.elab.print
 import cute.elab.readback
 import cute.elab.terms
+import cute.elab.text
 import cute.elab.universe
 import cute.kernel.check as Kernel
 import cute.kernel.conversion
@@ -506,9 +507,13 @@ mutual
     unifyRigid ctx (VCon x s c ps vs rs) (Eval.expanded ctx (VNumeral d n))
   unifyRigid ctx (VCon x s c ps vs rs) (VCon y k d qs ws ss) =
     if c == d
-    then do
-      unifyAll ctx vs ws
-      each (\(r, t) -> unifyDim ctx r t) (List.zip rs ss)
+    then if List.elem x [stringName, runeName]
+      then orElse
+          (unifyAll ctx vs ws)
+          (mismatch ctx (VCon x s c ps vs rs) (VCon y k d qs ws ss))
+      else do
+        unifyAll ctx vs ws
+        each (\(r, t) -> unifyDim ctx r t) (List.zip rs ss)
     else mismatch ctx (VCon x s c ps vs rs) (VCon y k d qs ws ss)
   unifyRigid ctx (VHComp _ bs u) (VHComp _ cs w) = do
     unify ctx u w

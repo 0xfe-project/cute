@@ -10,9 +10,11 @@ module cute.syntax.tree
   , piecesAt
   , blockOf
   , projectionsOf
+  , literalEnd
   , trees
   )
 
+import cute.syntax.literal
 import cute.syntax.presyntax
 import cute.util.result
 import string as String
@@ -25,11 +27,13 @@ data Bracket = Round | Square | Curly
 data Tree
   = Leaf Place String
   | Quoted Place String
+  | Single Place Int
   | Group Place Bracket (List Tree)
 
 data Token
   = Word Place String
   | Quotation Place String
+  | Apostrophes Place Int
   | Projection Point String
   | Open Place Bracket
   | Close Place Bracket
@@ -38,6 +42,7 @@ placeOf : Tree -> Place
 placeOf t = case t of
   Leaf p _ -> p
   Quoted p _ -> p
+  Single p _ -> p
   Group p _ _ -> p
 
 rowOf : Tree -> Int
@@ -85,6 +90,14 @@ quoteEnd s i =
   if i >= String.length s || List.elem (String.byteAt i s) [34, 10] then i
   else if String.byteAt i s == 92 && String.byteAt (i + 1) s /= 10 then quoteEnd s (i + 2)
   else quoteEnd s (i + 1)
+
+literalEnd : String -> Int -> Maybe Int
+literalEnd s i = case String.byteAt i s of
+  34 -> Just (min (String.length s) (quoteEnd s (i + 1) + 1))
+  39 -> case runeFrom s i of
+    Right (_, end) -> Just end
+    Left _ -> Nothing
+  _ -> Nothing
 
 isDelimiter : Int -> Bool
 isDelimiter b = b <= 32 || List.elem b [40, 41, 91, 93, 123, 125, 34, 44, 59]
@@ -134,6 +147,10 @@ tokens s i p done = case String.byteAt i s of
            (end + 1)
            (past (width quoted + 2))
            (Quotation (over (width quoted + 2)) quoted :: done)
+  39 -> do
+    (code, end) <- within "line \(p.row)" (runeFrom s i)
+    let wide = width (String.slice i end s)
+    tokens s end (past wide) (Apostrophes (over wide) code :: done)
   b ->
     if b <= 32
     then tokens s (i + 1) { p | column = p.column + 1 } done
@@ -147,8 +164,8 @@ tokens s i p done = case String.byteAt i s of
                   end
                   (past (width w))
                   (List.foldl (\found x -> Word (over (width w)) x :: found) done projections)
-              else let taken : List Token = 
-                       if base == "" then done else Word (over (width base)) base :: done
+              else let taken : List Token =
+                     if base == "" then done else Word (over (width base)) base :: done
                    in
                    tokens
                      s
@@ -179,6 +196,7 @@ build [] _ (p :: _) = refuse "line \(p.place.row): a bracket never closed"
 build (t :: ts) top stack = case t of
   Word p w -> placed (Leaf p w)
   Quotation p w -> placed (Quoted p w)
+  Apostrophes p code -> placed (Single p code)
   Projection end w -> case stack of
     p :: rest -> build ts top ({ p | items = taking end w p.items } :: rest)
     [] -> build ts (taking end w top) []

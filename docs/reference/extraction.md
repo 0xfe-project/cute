@@ -57,6 +57,8 @@ date when its `sha256` line is that of the original.
 | -------------------------------------- | ------------------------------------------ |
 | `ℕ`, `ℤ`                               | `Int`, which has no bound                  |
 | `Bool`, `List`, `Unit`, pairs          | the same of heff                           |
+| `String`, `Rune`                       | the same of heff                           |
+| what `Cute.Data.String` defines        | heff's own, such as `strRuneAt`            |
 | another data type                      | a `data` of its own                        |
 | a type that is an argument             | an implicit argument                       |
 | a proof                                | left out, or `()` inside a value           |
@@ -80,4 +82,5 @@ date when its `sha256` line is that of the original.
 - it takes apart a type with indices;
 - it holds a type as a value, or its type depends on a value;
 - it uses something postulated;
+- it looks at the number inside a `String`;
 - it is a type or a proof, and has nothing to compute.

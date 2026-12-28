@@ -1,0 +1,97 @@
+-- Written by cute 0.1.0; to change it, change what it is written from.
+-- sha256 b55093588a396f423d0fa40b38675fb1789cfc26134297e1be4e2969d00f1eee
+
+module test.agreed
+
+import rune as Rune
+import string as String
+
+both : List String -> List String -> List String
+both xs xs1 =
+  case xs of
+    [] ->
+      xs1
+    a :: as_ ->
+      a :: (both as_ xs1)
+
+mapped : {a : Type} -> {b : Type} -> ~(a -> b) -> List a -> List b
+mapped f xs =
+  case xs of
+    [] ->
+      []
+    a1 :: as_ ->
+      ((force f) a1) :: (mapped f as_)
+
+truth : Bool -> String
+truth b =
+  if b
+  then "T"
+  else "F"
+
+numberOf : Rune -> String
+numberOf c =
+  show (runeToInt c)
+
+along : Int -> Int -> String -> List Rune -> List Rune
+along n n1 s xs =
+  if n == 0
+  then xs
+  else let thePairTakenApart : Rune =
+        strRuneAt s n1 in
+    let thePairTakenApart1 : Int =
+        strRuneWidth s n1 in
+    if thePairTakenApart1 == 0
+    then xs
+    else along (n - 1) (n1 + thePairTakenApart1) s (thePairTakenApart :: xs)
+
+placeIn : String -> Int -> String
+placeIn s i =
+  let thePairTakenApart : Rune =
+      strRuneAt s i in
+  let thePairTakenApart1 : Int =
+      strRuneWidth s i in
+  String.join "/" ((numberOf thePairTakenApart) :: ((show thePairTakenApart1) :: ((show (strByteAt s i)) :: ((strSlice s i (i + thePairTakenApart1)) :: []))))
+
+below : Int -> List Int -> List Int
+below n xs =
+  if n == 0
+  then xs
+  else below (n - 1) ((n - 1) :: xs)
+
+places : String -> List String
+places s =
+  mapped ~(placeIn s) (below ((strLength s) + 2) [])
+
+slices : String -> List String
+slices s =
+  (strSlice s 0 1) :: ((strSlice s 1 3) :: ((strSlice s 2 1) :: ((strSlice s 1 99) :: ((strSlice s 98 99) :: []))))
+
+against : String -> String -> String
+against s t =
+  (truth (s == t)) ^ ((truth (s < t)) ^ (truth (s <= t)))
+
+texts : List String
+texts =
+  "" :: ("a" :: ("ab" :: ("b" :: ("héllo" :: ("\u{0}\u{7f}\u{80}߿ࠀ￿𐀀􏿿" :: ("퟿�" :: ("é" :: ("é" :: ("\"\\\n\t\r'q\u{1b}(" :: ("\xc0\xaf\xc1\xbf" :: ("\xe0\x80\x80\xe0\x9f\xbf" :: ("\xf0\x80\x80\x80\xf0\x8f\xbf\xbf" :: ("\xed\xa0\x80\xed\xbf\xbf" :: ("\xf4\x90\x80\x80\xf5\x80\x80\x80" :: ("\xc3" :: ("\xe2\x82" :: ("\xe2\x82z" :: ("\xf0\x9f\x98" :: ("\xf0\x9f\x98😀" :: ("\xf0\x9fé" :: ("\x80\xbf" :: ("\xff\xfe" :: ("aé\xe9" :: [])))))))))))))))))))))))
+
+told : String -> String
+told s =
+  String.join " " (s :: ((show (strLength s)) :: ((show (Rune.count s)) :: ((truth (Rune.validString s)) :: ((String.join "," (mapped ~numberOf (strRunes s))) :: ((strOfRunes (strRunes s)) :: ((strOfRunes (along (strLength s) 0 s [])) :: ((String.join ";" (places s)) :: ((String.join ";" (slices s)) :: ((String.join "" (mapped ~(against s) texts)) :: ((String.repeat 3 s) :: ((String.join s ("x" :: ("y" :: ("z" :: [])))) :: ((String.join s []) :: [])))))))))))))
+
+below1 : Rune -> Rune -> Bool
+below1 c d =
+  if (runeToInt d) <= (runeToInt c)
+  then False
+  else True
+
+atMost : Rune -> Rune -> Bool
+atMost c d =
+  (runeToInt c) <= (runeToInt d)
+
+made : List String
+made =
+  (strFromByte 0) :: ((strFromByte 128) :: ((strFromByte 255) :: ((strOfRunes ('é' :: [])) :: ((strOfRunes ('\'' :: [])) :: ((show (-120)) :: ((show 7) :: ((show 0) :: ((truth ('a' == 'a')) :: ((truth (below1 'a' 'b')) :: ((truth (atMost 'b' 'a')) :: []))))))))))
+
+report : String
+report =
+  String.join "\n" (both (mapped ~told texts) made)

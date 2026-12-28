@@ -4,7 +4,8 @@ open import Cute.Data.Bool
 open import Cute.Data.If
 open import Cute.Data.Integer
 open import Cute.Data.List
-open import Cute.Data.Text
+open import Cute.Data.Rune
+open import Cute.Data.String
 open import Parsing.Signs
 
 data Maybe (A : Type 0) : Type 0 where
@@ -18,7 +19,7 @@ data Place : Type 0 where
 -- `text` is what stands there, `name` the name of its kind, and `skipped` what stood before it
 -- and says nothing: spaces and comments
 data Token : Type 0 where
-  token : (text name skipped : Text) (at : Place) (begins-a-line : Bool) → Token
+  token : (text name skipped : String) (at : Place) (begins-a-line : Bool) → Token
 
 -- what a token does to those around it
 data Role : Type 0 where
@@ -117,15 +118,15 @@ data State (whole : List Token) : Type 0 where
 data Group : Type 0 where
   group : (signs : List Sign) (numbers : List ℕ) (ranges : List (ℕ × ℕ)) → Group
 
-hashed : Text → ℕ → ℕ
+hashed : List Rune → ℕ → ℕ
 hashed nil n => n
-hashed (c ∷ cs) n => hashed cs ((n ℕ.* 1114112 ℕ.+ c) ℕ.% 2147483647)
+hashed (c ∷ cs) n => hashed cs ((n ℕ.* 1114112 ℕ.+ Rune.code c) ℕ.% 2147483647)
 
-word-number : Text → ℕ
-word-number t => hashed t 1
+word-number : String → ℕ
+word-number t => hashed (String.runes t) 1
 
-kind-number : Text → ℕ
-kind-number t => hashed t 2
+kind-number : String → ℕ
+kind-number t => hashed (String.runes t) 2
 
 numbers-of : List Sign → List ℕ
 numbers-of nil => nil
@@ -429,8 +430,8 @@ further-on whole stop s =>
 -- the last token read that stands in the text. The marks of blocks do not
 last-got : List Event → Maybe Token
 last-got nil => none
-last-got (got (token nil name skipped at first) ∷ es) => last-got es
-last-got (got (token (c ∷ cs) name skipped at first) ∷ es) => just (token (c ∷ cs) name skipped at first)
+last-got (got (token text name skipped at first) ∷ es) =>
+  if same-text text "" then last-got es else just (token text name skipped at first)
 last-got (passed-over t ∷ es) => last-got es
 last-got (absent ts ∷ es) => last-got es
 

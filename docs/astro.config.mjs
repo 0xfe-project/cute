@@ -62,6 +62,7 @@ export default defineConfig({
           items: [
             'reference/commands',
             'reference/syntax',
+            'reference/strings',
             'reference/theory',
             'reference/linear',
             'reference/tactics',

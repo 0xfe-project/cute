@@ -282,12 +282,15 @@ piecesIn text = go 0 True []
     if i >= String.length text then List.reverse done
     else if String.byteAt i text == 10 then go (i + 1) True done
     else if String.byteAt i text <= 32 then go (i + 1) first done
-    else let j = max (i + 1) (end i) in
-         let (base, projections) = projectionsOf (String.slice i j text) in
-         let started : List Piece =
-           if base == "" then done else { at = i, word = base, opens = first } :: done
-         in
-         go j False (parted (i + String.length base) projections started)
+    else case literalEnd text i of
+      Just j -> go j False ({ at = i, word = String.slice i j text, opens = first } :: done)
+      Nothing ->
+        let j = max (i + 1) (end i) in
+        let (base, projections) = projectionsOf (String.slice i j text) in
+        let started : List Piece =
+          if base == "" then done else { at = i, word = base, opens = first } :: done
+        in
+        go j False (parted (i + String.length base) projections started)
 
 columnAt : String -> Int -> Int
 columnAt text at =

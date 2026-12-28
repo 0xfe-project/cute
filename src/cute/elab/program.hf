@@ -25,6 +25,7 @@ import cute.elab.readback
 import cute.elab.scope
 import cute.elab.tactic as Tactic
 import cute.elab.terms
+import cute.elab.text
 import cute.elab.unify
 import cute.elab.universe
 import cute.extract
@@ -39,7 +40,6 @@ import cute.syntax.namespace
 import cute.syntax.presyntax
 import std.ordmap as OrdMap
 import string as String
-import uint8 as UInt8
 
 type Outcome =
   { state : State
@@ -512,16 +512,6 @@ normalised elaborate = do
   let ctx = plain s
   lifted (quote (normalising s) ctx (Eval.eval ctx empty u))
 
-lettersIn : Term -> Maybe String
-lettersIn t = go [] t
-  where
-  go : List String -> Term -> Maybe String
-  go done u = case u of
-    Con _ _ "nil" _ [] _ -> Just (String.join "" (List.reverse done))
-    Con _ _ "◌∷◌" _ [Numeral _ n, rest] _
-      | n < 256 -> go (String.fromByte (UInt8.fromInt n) :: done) rest
-    _ -> Nothing
-
 unlessMade : Statement -> String -> Elab Unit -> Elab Unit
 unlessMade st x making = do
   before <- look
@@ -614,11 +604,12 @@ statement st = do
     Write e path -> do
       n <-
         normalised (\scope -> do
-          t <- check scope e lettersType
-          pure (t, lettersType))
-      case lettersIn n of
+          let string : Value = VData stringName [] []
+          t <- check scope e string
+          pure (t, string))
+      case bytesIn n of
         Just w -> modify (\r -> { r | files = (path, w) :: r.files })
-        Nothing -> fail "a text that does not compute to its letters"
+        Nothing -> fail "a string that does not compute to its bytes"
     Extract names called path -> do
       s <- look
       xs <- traverse defined names

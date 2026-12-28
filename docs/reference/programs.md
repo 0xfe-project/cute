@@ -88,12 +88,12 @@ do
 
 [`Cute.Program.C`](../api/Cute/Program/C.md) turns a verified method
 into the text of C, with its contract and invariants as ACSL. It is a
-cute function like any other; `#write TEXT to "FILE"` writes what it
+cute function like any other; `#write STRING to "FILE"` writes what it
 computes to a file, beside the one that says so. From
 [`examples/C.ct`](https://github.com/0xfe-project/cute/blob/main/examples/C.ct):
 
 ```cute fragment
-searched : List Text
+searched : List String
 searched => [ "xs" , "key" , "lo" , "hi" , "mid" ]
 
 #write to-header "search" searched search to "c/search.h"

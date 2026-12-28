@@ -1,33 +1,33 @@
 -- Written by cute 0.1.0; to change it, change what it is written from.
--- sha256 bcfe35a80e1894752e2a96ea5ea0686ad2e91327a513e7562ef16072934b5e3e
+-- sha256 c120c0fb03f4b91df5cae38d2271036b9cbc61f97246ba85478da5d66a9a03e5
 
 module test.parsing.parts
-
-data Maybe_ a
-  = None
-  | Just1 a
 
 data Role
   = Opens
   | Closes
   | Stands
 
-data Words
-  = NoWords
-  | Branch Int (Maybe_ (Int, Role)) Words Words Words
-
 data Place
   = Place1 Int Int Int
 
 data Token
-  = Token1 (List Int) (List Int) (List Int) Place Bool
+  = Token1 String String String Place Bool
 
 data Numbered
   = Numbered1 Int Role Token
 
+data Maybe_ a
+  = None
+  | Just1 a
+
+data Words
+  = NoWords
+  | Branch Rune (Maybe_ (Int, Role)) Words Words Words
+
 data Sign
-  = Word_ (List Int)
-  | Kind (List Int)
+  = Word_ String
+  | Kind String
   | Between Int Int
 
 data Event
@@ -63,26 +63,26 @@ data Lexis
   = Lexis1 (List Sign) (List Sign) (List Sign)
 
 data Start
-  = Start1 (List Sign) (List (List Int))
+  = Start1 (List Sign) (List String)
 
 data Clash
   = BothStartWith Sign
   | UnclearWhetherToGoOnAt Sign
   | BothMayBeEmpty
-  | GoesRoundBeforeReading (List Int)
-  | BothStartWithWhatIsNotReadYet (List Int) (List Int)
-  | MayBeEmpty (List Int)
-  | TwoCirclesCalled (List Int)
+  | GoesRoundBeforeReading String
+  | BothStartWithWhatIsNotReadYet String String
+  | MayBeEmpty String
+  | TwoCirclesCalled String
   | IsABracketElsewhere Sign
   | SameNumber Sign Sign
 
 data Owed
-  = NotStartingWith (List Int) (Sign -> Clash) (List Sign)
-  | NotGoingOnAt (List Int) (List Sign)
-  | NotEmpty (List Int)
+  = NotStartingWith String (Sign -> Clash) (List Sign)
+  | NotGoingOnAt String (List Sign)
+  | NotEmpty String
 
 data Seen
-  = Seen1 Bool Start Start (List (List Int)) (List (List Int)) (List Owed)
+  = Seen1 Bool Start Start (List String) (List String) (List Owed)
 
 data Side a
   = Side1 Bool Group Group Bool (Maybe_ a) ((List Token) -> (List Group) -> State -> Outcome a)
@@ -151,36 +151,6 @@ data Effect_
 data Laid
   = Laid1 (List Awaited) Int Bool Bool
 
-isNil : {a : Type} -> List a -> Bool
-isNil xs =
-  case xs of
-    [] ->
-      True
-    a1 :: as_ ->
-      False
-
-found : Words -> List Int -> Maybe_ (Int, Role)
-found ws xs =
-  case ws of
-    NoWords ->
-      case xs of
-        [] ->
-          None
-        a :: as_ ->
-          None
-    Branch letter here before inside after ->
-      case xs of
-        [] ->
-          None
-        a :: as_ ->
-          if a == letter
-          then if isNil as_
-            then here
-            else found inside as_
-          else if a <= letter
-            then found before (a :: as_)
-            else found after (a :: as_)
-
 withNumber : Maybe_ (Int, Role) -> Token -> Numbered
 withNumber a a1 =
   case a of
@@ -190,15 +160,49 @@ withNumber a a1 =
       ((\x x1 t ->
          Numbered1 x x1 t) : Int -> Role -> Token -> Numbered) (fst a2) (snd a2) a1
 
+atMost : Rune -> Rune -> Bool
+atMost c d =
+  (runeToInt c) <= (runeToInt d)
+
+foundFrom : String -> Words -> Int -> Maybe_ (Int, Role)
+foundFrom text a at =
+  case a of
+    NoWords ->
+      None
+    Branch letter here before inside after ->
+      let thePairTakenApart : Rune =
+          strRuneAt text at in
+      let thePairTakenApart1 : Int =
+          strRuneWidth text at in
+      if thePairTakenApart1 == 0
+      then None
+      else if thePairTakenApart == letter
+        then if (at + thePairTakenApart1) == (strLength text)
+          then here
+          else foundFrom text inside (at + thePairTakenApart1)
+        else if atMost thePairTakenApart letter
+          then foundFrom text before at
+          else foundFrom text after at
+
+found : Words -> String -> Maybe_ (Int, Role)
+found ws text =
+  foundFrom text ws 0
+
+answered : Words -> Maybe_ (Int, Role) -> Token -> Numbered
+answered kinds a a1 =
+  case a of
+    None ->
+      case a1 of
+        Token1 text name_ skipped at beginsALine ->
+          withNumber (found kinds name_) (Token1 text name_ skipped at beginsALine)
+    Just1 a2 ->
+      withNumber (Just1 a2) a1
+
 answering : Words -> Words -> Token -> Numbered
 answering words kinds a =
   case a of
     Token1 text name_ skipped at beginsALine ->
-      case found words text of
-        None ->
-          withNumber (found kinds name_) (Token1 text name_ skipped at beginsALine)
-        Just1 a1 ->
-          withNumber (Just1 a1) (Token1 text name_ skipped at beginsALine)
+      answered kinds (found words text) (Token1 text name_ skipped at beginsALine)
 
 allAnswering : Words -> Words -> List Token -> List Numbered
 allAnswering words kinds xs =
@@ -430,7 +434,7 @@ madeOf a1 f =
     Part1 s l made ->
       made f
 
-lettersTo : (Int, Role) -> List Int -> Words
+lettersTo : (Int, Role) -> List Rune -> Words
 lettersTo here xs =
   case xs of
     [] ->
@@ -442,7 +446,15 @@ lettersTo here xs =
         a1 :: as_1 ->
           Branch a None NoWords (lettersTo here as_) NoWords
 
-withWord : ~(Int, Role) -> Words -> List Int -> Words
+isNil : {a : Type} -> List a -> Bool
+isNil xs =
+  case xs of
+    [] ->
+      True
+    a1 :: as_ ->
+      False
+
+withWord : ~(Int, Role) -> Words -> List Rune -> Words
 withWord here ws xs =
   case ws of
     NoWords ->
@@ -460,7 +472,7 @@ withWord here ws xs =
           then if isNil as_
             then Branch letter (Just1 (force here)) before inside after
             else Branch letter here1 before (withWord here inside as_) after
-          else if a <= letter
+          else if atMost a letter
             then Branch letter here1 (withWord here before (a :: as_)) inside after
             else Branch letter here1 before inside (withWord here after (a :: as_))
 
@@ -472,17 +484,17 @@ modulo m n =
     then m
     else ((m - (n - 1)) - 1) % n
 
-hashed : List Int -> Int -> Int
+hashed : List Rune -> Int -> Int
 hashed xs n =
   case xs of
     [] ->
       n
     a :: as_ ->
-      hashed as_ (modulo ((n * 1114112) + a) 2147483647)
+      hashed as_ (modulo ((n * 1114112) + (runeToInt a)) 2147483647)
 
-wordNumber : List Int -> Int
+wordNumber : String -> Int
 wordNumber t =
-  hashed t 1
+  hashed (strRunes t) 1
 
 has : {a : Type} -> (a -> a -> Bool) -> a -> List a -> Bool
 has same x xs =
@@ -494,23 +506,9 @@ has same x xs =
       then True
       else has same x as_
 
-sameText : List Int -> List Int -> Bool
-sameText xs xs1 =
-  case xs of
-    [] ->
-      case xs1 of
-        [] ->
-          True
-        a :: as_ ->
-          False
-    a :: as_ ->
-      case xs1 of
-        [] ->
-          False
-        a1 :: as_1 ->
-          if a == a1
-          then sameText as_ as_1
-          else False
+sameText : String -> String -> Bool
+sameText s t =
+  s == t
 
 sameSign : Sign -> Sign -> Bool
 sameSign a a1 =
@@ -560,7 +558,7 @@ wordsOf l xs a =
     a1 :: as_ ->
       case a1 of
         Word_ t ->
-          wordsOf l as_ (withWord ~(wordNumber t, roleIn l (Word_ t)) a t)
+          wordsOf l as_ (withWord ~(wordNumber t, roleIn l (Word_ t)) a (strRunes t))
         Kind name_ ->
           wordsOf l as_ a
         Between from to ->
@@ -572,9 +570,9 @@ allOf a =
     Lexis1 alone openers closers ->
       plusPlus alone (plusPlus openers closers)
 
-kindNumber : List Int -> Int
+kindNumber : String -> Int
 kindNumber t =
-  hashed t 2
+  hashed (strRunes t) 2
 
 kindsOf : Lexis -> List Sign -> Words -> Words
 kindsOf l xs a =
@@ -586,7 +584,7 @@ kindsOf l xs a =
         Word_ t ->
           kindsOf l as_ a
         Kind name_ ->
-          kindsOf l as_ (withWord ~(kindNumber name_, roleIn l (Kind name_)) a name_)
+          kindsOf l as_ (withWord ~(kindNumber name_, roleIn l (Kind name_)) a (strRunes name_))
         Between from to ->
           kindsOf l as_ a
 
@@ -670,7 +668,7 @@ common xs xs1 =
       then a :: (common as_ xs1)
       else common as_ xs1
 
-bothUnknown : List (List Int) -> List (List Int) -> List Clash
+bothUnknown : List String -> List String -> List Clash
 bothUnknown xs xs1 =
   case xs of
     [] ->
@@ -682,7 +680,7 @@ bothUnknown xs xs1 =
         a1 :: as_1 ->
           (BothStartWithWhatIsNotReadYet a a1) :: []
 
-apartFrom : (Sign -> Clash) -> List (List Int) -> List Sign -> List Owed
+apartFrom : (Sign -> Clash) -> List String -> List Sign -> List Owed
 apartFrom blame xs xs1 =
   case xs of
     [] ->
@@ -702,7 +700,7 @@ meeting blame a a1 =
         Start1 signs1 names1 ->
           (plusPlus (each blame (common signs signs1)) (bothUnknown names names1), plusPlus (apartFrom blame names signs1) (apartFrom blame names1 signs))
 
-endingBefore : List (List Int) -> List Sign -> List Owed
+endingBefore : List String -> List Sign -> List Owed
 endingBefore xs xs1 =
   case xs of
     [] ->
@@ -714,7 +712,7 @@ endingBefore xs xs1 =
         a1 :: as_1 ->
           (NotGoingOnAt a (a1 :: as_1)) :: (endingBefore as_ (a1 :: as_1))
 
-following : List (List Int) -> Start -> (List Clash, List Owed)
+following : List String -> Start -> (List Clash, List Owed)
 following ends a =
   case a of
     Start1 signs names ->
@@ -1074,7 +1072,7 @@ oneOf ts =
 
 newLine : Part Token
 newLine =
-  oneOf ((Kind (97 :: (32 :: (110 :: (101 :: (119 :: (32 :: (108 :: (105 :: (110 :: (101 :: []))))))))))) :: [])
+  oneOf ((Kind "a new line") :: [])
 
 without : {a : Type} -> (a -> a -> Bool) -> a -> List a -> List a
 without same x xs =
@@ -1086,7 +1084,7 @@ without same x xs =
       then without same x as_
       else a1 :: (without same x as_)
 
-rounded : List Int -> Seen -> Seen
+rounded : String -> Seen -> Seen
 rounded n a =
   case a of
     Seen1 empty starts goesOn ends circles owed ->
@@ -1120,7 +1118,7 @@ goesOnSeen a =
     Seen1 empty starts goesOn ends circles owed ->
       goesOn
 
-endsOf : Seen -> List (List Int)
+endsOf : Seen -> List String
 endsOf a =
   case a of
     Seen1 empty starts goesOn ends circles owed ->
@@ -1132,7 +1130,7 @@ mayEndEmpty a =
     Seen1 empty starts goesOn ends circles owed ->
       empty
 
-settled : List Int -> Seen -> List Owed -> (List Clash, List Owed)
+settled : String -> Seen -> List Owed -> (List Clash, List Owed)
 settled name_ s xs =
   case xs of
     [] ->
@@ -1150,9 +1148,13 @@ settled name_ s xs =
            else ([], (NotGoingOnAt name_1 signs) :: [])) (settled name_ s as_)
         NotEmpty name_1 ->
           judgedToo (if sameText name_ name_1
-           then (if mayEndEmpty s
-              then (MayBeEmpty name_) :: []
-              else [], [])
+           then let x : (List Clash) =
+                 if mayEndEmpty s
+                 then (MayBeEmpty name_) :: []
+                 else [] in
+             let x1 : (List Owed) =
+                 [] in
+             (x, x1)
            else ([], (NotEmpty name_1) :: [])) (settled name_ s as_)
 
 owedOf : Seen -> List Owed
@@ -1167,7 +1169,7 @@ owing o a =
     Seen1 empty starts goesOn ends circles owed ->
       Seen1 empty starts goesOn ends circles o
 
-startedBy : Seen -> List (List Int)
+startedBy : Seen -> List String
 startedBy a =
   case a of
     Seen1 empty starts goesOn ends circles owed ->
@@ -1175,13 +1177,13 @@ startedBy a =
         Start1 signs names ->
           names
 
-circlesOf : Seen -> List (List Int)
+circlesOf : Seen -> List String
 circlesOf a =
   case a of
     Seen1 empty starts goesOn ends circles owed ->
       circles
 
-inCircle : List Int -> Seen -> (Seen, List Clash)
+inCircle : String -> Seen -> (Seen, List Clash)
 inCircle n s =
   let whole : Seen =
       rounded n s in
@@ -1261,7 +1263,7 @@ sideTurned turn =
   readingBy (beginning (\whole stop s ->
       readsOf (force first) whole stop s)) known
 
-rec : {a : Type} -> List Int -> ((Hole a) -> Part a) -> Part a
+rec : {a : Type} -> String -> ((Hole a) -> Part a) -> Part a
 rec name_ f =
   Part1 (fst (inCircle name_ (seenOf (f (Hole1 unreadYet))))) (lexisOf (f (Hole1 unreadYet))) (\seek ->
      sideTurned (\h ->
@@ -1397,7 +1399,7 @@ dataTypeOf a =
         ((\x4 x5 ->
            DataType x (inARow x2) x4 (orNoStatement x5)) : Expression -> (Maybe_ Statement) -> Statement) (fst x3) (snd x3)) : (List Expression) -> (Expression, Maybe_ Statement) -> Statement) (fst x1) (snd x1)) : Token -> (List Expression, (Expression, Maybe_ Statement)) -> Statement) (fst a) (snd a)
 
-key : List Int -> Part Token
+key : String -> Part Token
 key t =
   oneOf ((Word_ t) :: [])
 
@@ -1406,16 +1408,16 @@ then_ a1 b1 =
   together (\x y ->
      (x, y)) a1 b1
 
-keys : List (List Int) -> Part Token
+keys : List String -> Part Token
 keys ts =
   oneOf (each (\t ->
       Word_ t) ts)
 
 name_2 : Part Token
 name_2 =
-  or_ (oneOf ((Kind (97 :: (32 :: (110 :: (97 :: (109 :: (101 :: []))))))) :: [])) (keys ((108 :: (101 :: (102 :: (116 :: [])))) :: ((114 :: (105 :: (103 :: (104 :: (116 :: []))))) :: ((110 :: (111 :: (110 :: (101 :: [])))) :: ((111 :: (114 :: (100 :: (101 :: (114 :: []))))) :: [])))))
+  or_ (oneOf ((Kind "a name") :: [])) (keys ("left" :: ("right" :: ("none" :: ("order" :: [])))))
 
-startFilled : List Int -> Start -> Start -> Start
+startFilled : String -> Start -> Start -> Start
 startFilled n known a =
   case a of
     Start1 signs names ->
@@ -1423,7 +1425,7 @@ startFilled n known a =
       then orStart known (Start1 signs (without sameText n names))
       else Start1 signs names
 
-filled : List Int -> Seen -> Seen -> Seen
+filled : String -> Seen -> Seen -> Seen
 filled n a a1 =
   case a of
     Seen1 empty starts goesOn ends circles owed ->
@@ -1435,13 +1437,13 @@ filled n a a1 =
             then ends
             else []) (without sameText n ends1)) (union sameText circles1 circles) []
 
-inFilling : List Int -> Seen -> Seen -> (Seen, List Clash)
+inFilling : String -> Seen -> Seen -> (Seen, List Clash)
 inFilling n known s =
   let judged : (List Clash, List Owed) =
       settled n known (owedOf s) in
   (owing (plusPlus (snd judged) (owedOf known)) (filled n known s), fst judged)
 
-fill : {a : Type} -> {b : Type} -> List Int -> Part a -> ((Hole a) -> Part b) -> Part b
+fill : {a : Type} -> {b : Type} -> String -> Part a -> ((Hole a) -> Part b) -> Part b
 fill name_ a1 f =
   Part1 (fst (inFilling name_ (seenOf a1) (seenOf (f (Hole1 unreadYet))))) (ofBoth (lexisOf a1) (lexisOf (f (Hole1 unreadYet)))) (\seek ->
      madeOf (f (Hole1 (madeOf a1 seek))) seek)
@@ -1473,11 +1475,9 @@ lastGot xs =
         Got t ->
           case t of
             Token1 text name_ skipped at beginsALine ->
-              case text of
-                [] ->
-                  lastGot as_
-                a1 :: as_1 ->
-                  Just1 (Token1 (a1 :: as_1) name_ skipped at beginsALine)
+              if sameText text ""
+              then lastGot as_
+              else Just1 (Token1 text name_ skipped at beginsALine)
         PassedOver t ->
           lastGot as_
         Absent wanted ->
@@ -1580,7 +1580,7 @@ enclosing from to a1 =
   Part1 (bracketed from (seenOf a1)) (ofBoth (Lexis1 [] (from :: []) (to :: [])) (lexisOf a1)) (\seek ->
      Side1 False (grouped (from :: [])) noSigns False None (betweenBrackets seek (grouped (from :: [])) ~(grouped (to :: [])) ~(readsOf (madeOf a1 seek))))
 
-inside1 : {a : Type} -> List Int -> List Int -> Part a -> Part a
+inside1 : {a : Type} -> String -> String -> Part a -> Part a
 inside1 from to a1 =
   enclosing (Word_ from) (Word_ to) a1
 
@@ -1621,24 +1621,24 @@ withType a =
        Just1 a1 ->
          Typed x a1) : Expression -> (Maybe_ Expression) -> Expression) (fst a) (snd a)
 
-atCircle : List Int -> Seen
+atCircle : String -> Seen
 atCircle n =
   Seen1 False (Start1 [] (n :: [])) noStart (n :: []) [] ((NotEmpty n) :: [])
 
-sideOfHole : {a : Type} -> List Int -> Hole a -> Side a
+sideOfHole : {a : Type} -> String -> Hole a -> Side a
 sideOfHole name_ a1 =
   case a1 of
     Hole1 made ->
       made
 
-the : {a : Type} -> List Int -> Hole a -> Part a
+the : {a : Type} -> String -> Hole a -> Part a
 the name_ h =
   Part1 (atCircle name_) noLexis (\seek ->
      sideOfHole name_ h)
 
 annotated : Hole Expression -> Part Expression
 annotated e =
-  belowX24x3e orNothing (maybe_ (belowX24x3e withType (then_ (the (97 :: (110 :: (32 :: (101 :: (120 :: (112 :: (114 :: (101 :: (115 :: (115 :: (105 :: (111 :: (110 :: []))))))))))))) e) (maybe_ (timesX3e (key (58 :: [])) (the (97 :: (110 :: (32 :: (101 :: (120 :: (112 :: (114 :: (101 :: (115 :: (115 :: (105 :: (111 :: (110 :: []))))))))))))) e))))))
+  belowX24x3e orNothing (maybe_ (belowX24x3e withType (then_ (the "an expression" e) (maybe_ (timesX3e (key ":") (the "an expression" e))))))
 
 someOf : (Maybe_ Expression, List (Maybe_ Expression)) -> Expression
 someOf a =
@@ -1656,20 +1656,20 @@ withFace a =
 
 aWall : Hole Expression -> Part Expression
 aWall e =
-  belowX24x3e withFace (then_ (the (97 :: (110 :: (32 :: (101 :: (120 :: (112 :: (114 :: (101 :: (115 :: (115 :: (105 :: (111 :: (110 :: []))))))))))))) e) (maybe_ (timesX3e (key (226 :: (134 :: (166 :: [])))) (the (97 :: (110 :: (32 :: (101 :: (120 :: (112 :: (114 :: (101 :: (115 :: (115 :: (105 :: (111 :: (110 :: []))))))))))))) e))))
+  belowX24x3e withFace (then_ (the "an expression" e) (maybe_ (timesX3e (key "↦") (the "an expression" e))))
 
 walls : Hole Expression -> Part Expression
 walls e =
-  belowX24x3e someOf (then_ (maybe_ (aWall e)) (many (timesX3e (key (124 :: [])) (maybe_ (aWall e)))))
+  belowX24x3e someOf (then_ (maybe_ (aWall e)) (many (timesX3e (key "|") (maybe_ (aWall e)))))
 
 atom : Hole Expression -> Part Expression
 atom e =
   or_ (belowX24x3e (\t ->
       One t) name_2) (or_ (belowX24x3e (\t ->
-       One t) (key (44 :: []))) (or_ (belowX24x3e (\within ->
-        Round within) (inside1 (40 :: []) (41 :: []) (annotated e))) (or_ (belowX24x3e (\within ->
-         Curly within) (inside1 (123 :: []) (125 :: []) (annotated e))) (belowX24x3e (\within ->
-         Faces within) (inside1 (91 :: []) (93 :: []) (walls e))))))
+       One t) (key ",")) (or_ (belowX24x3e (\within ->
+        Round within) (inside1 "(" ")" (annotated e))) (or_ (belowX24x3e (\within ->
+         Curly within) (inside1 "{" "}" (annotated e))) (belowX24x3e (\within ->
+         Faces within) (inside1 "[" "]" (walls e))))))
 
 functionOf : (List Expression, Expression) -> Expression
 functionOf a =
@@ -1697,22 +1697,22 @@ framedOf a =
 
 frameWord : Part Token
 frameWord =
-  keys ((111 :: (112 :: (101 :: (110 :: [])))) :: ((117 :: (110 :: (102 :: (111 :: (108 :: (100 :: [])))))) :: ((102 :: (111 :: (108 :: (100 :: [])))) :: [])))
+  keys ("open" :: ("unfold" :: ("fold" :: [])))
 
 openEnded : Hole Expression -> Part Expression
 openEnded e =
-  or_ (belowX24x3e functionOf (timesX3e (key (206 :: (187 :: []))) (then_ (many1 (atom e)) (timesX3e (key (226 :: (134 :: (146 :: [])))) (the (97 :: (110 :: (32 :: (101 :: (120 :: (112 :: (114 :: (101 :: (115 :: (115 :: (105 :: (111 :: (110 :: []))))))))))))) e))))) (or_ (belowX24x3e letInOf (timesX3e (key (108 :: (101 :: (116 :: [])))) (then_ (many1 (atom e)) (then_ (maybe_ (timesX3e (key (58 :: [])) (many1 (or_ (atom e) (belowX24x3e (\t ->
-               One t) (key (226 :: (134 :: (146 :: []))))))))) (timesX3e (key (61 :: [])) (then_ (the (97 :: (110 :: (32 :: (101 :: (120 :: (112 :: (114 :: (101 :: (115 :: (115 :: (105 :: (111 :: (110 :: []))))))))))))) e) (timesX3e (key (105 :: (110 :: []))) (the (97 :: (110 :: (32 :: (101 :: (120 :: (112 :: (114 :: (101 :: (115 :: (115 :: (105 :: (111 :: (110 :: []))))))))))))) e)))))))) (belowX24x3e framedOf (then_ frameWord (then_ (many1 name_2) (timesX3e (key (105 :: (110 :: []))) (the (97 :: (110 :: (32 :: (101 :: (120 :: (112 :: (114 :: (101 :: (115 :: (115 :: (105 :: (111 :: (110 :: []))))))))))))) e))))))
+  or_ (belowX24x3e functionOf (timesX3e (key "λ") (then_ (many1 (atom e)) (timesX3e (key "→") (the "an expression" e))))) (or_ (belowX24x3e letInOf (timesX3e (key "let") (then_ (many1 (atom e)) (then_ (maybe_ (timesX3e (key ":") (many1 (or_ (atom e) (belowX24x3e (\t ->
+               One t) (key "→")))))) (timesX3e (key "=") (then_ (the "an expression" e) (timesX3e (key "in") (the "an expression" e)))))))) (belowX24x3e framedOf (then_ frameWord (then_ (many1 name_2) (timesX3e (key "in") (the "an expression" e))))))
 
 expression : Part Expression
 expression =
-  rec (97 :: (110 :: (32 :: (101 :: (120 :: (112 :: (114 :: (101 :: (115 :: (115 :: (105 :: (111 :: (110 :: []))))))))))))) (\e ->
+  rec "an expression" (\e ->
      belowX24x3e placed (spanned (or_ (belowX24x3e endingWith (then_ (many1 (or_ (atom e) (belowX24x3e (\t ->
-               One t) (or_ (key (226 :: (134 :: (146 :: [])))) (key (61 :: [])))))) (maybe_ (belowX24x3e placed (spanned (openEnded e)))))) (openEnded e))))
+               One t) (or_ (key "→") (key "="))))) (maybe_ (belowX24x3e placed (spanned (openEnded e)))))) (openEnded e))))
 
 piece : Part Expression
 piece =
-  fill (97 :: (110 :: (32 :: (101 :: (120 :: (112 :: (114 :: (101 :: (115 :: (115 :: (105 :: (111 :: (110 :: []))))))))))))) expression atom
+  fill "an expression" expression atom
 
 inLines : List Statement -> Statement
 inLines xs =
@@ -1724,7 +1724,7 @@ inLines xs =
 
 block : {a : Type} -> Part a -> Part a
 block a1 =
-  enclosing (Kind (116 :: (104 :: (101 :: (32 :: (98 :: (101 :: (103 :: (105 :: (110 :: (110 :: (105 :: (110 :: (103 :: (32 :: (111 :: (102 :: (32 :: (97 :: (32 :: (98 :: (108 :: (111 :: (99 :: (107 :: []))))))))))))))))))))))))) (Kind (116 :: (104 :: (101 :: (32 :: (101 :: (110 :: (100 :: (32 :: (111 :: (102 :: (32 :: (97 :: (32 :: (98 :: (108 :: (111 :: (99 :: (107 :: []))))))))))))))))))) a1
+  enclosing (Kind "the beginning of a block") (Kind "the end of a block") a1
 
 oneOrMoreBy : Seen -> Seen -> (Seen, List Clash)
 oneOrMoreBy mark a =
@@ -1745,11 +1745,11 @@ many1By mark a1 =
 
 statements : Hole Statement -> Part Statement
 statements s =
-  belowX24x3e inLines (block (many1By newLine (the (97 :: (32 :: (115 :: (116 :: (97 :: (116 :: (101 :: (109 :: (101 :: (110 :: (116 :: []))))))))))) s)))
+  belowX24x3e inLines (block (many1By newLine (the "a statement" s)))
 
 helpers1 : Hole Statement -> Part (Maybe_ Statement)
 helpers1 s =
-  maybe_ (timesX3e (key (119 :: (104 :: (101 :: (114 :: (101 :: [])))))) (statements s))
+  maybe_ (timesX3e (key "where") (statements s))
 
 namespaceFrom : (Token, Statement) -> Statement
 namespaceFrom a =
@@ -1768,8 +1768,8 @@ commandOf a =
 
 someNames : Part Expression
 someNames =
-  belowX24x3e inARow (inside1 (40 :: []) (41 :: []) (many (belowX24x3e (\t ->
-        One t) (or_ name_2 (keys ((59 :: []) :: ((44 :: []) :: [])))))))
+  belowX24x3e inARow (inside1 "(" ")" (many (belowX24x3e (\t ->
+        One t) (or_ name_2 (keys (";" :: ("," :: [])))))))
 
 commandWith : (Token, Expression) -> Statement
 commandWith a =
@@ -1813,7 +1813,7 @@ boxing a left =
 
 storeys : Hole Expression -> Part Expression
 storeys e =
-  belowX24x3e someOf (then_ (maybe_ (aWall e)) (many (timesX3e (or_ newLine (oneOf ((Kind (97 :: (32 :: (108 :: (105 :: (110 :: (101 :: (32 :: (97 :: (99 :: (114 :: (111 :: (115 :: (115 :: [])))))))))))))) :: []))) (maybe_ (aWall e)))))
+  belowX24x3e someOf (then_ (maybe_ (aWall e)) (many (timesX3e (or_ newLine (oneOf ((Kind "a line across") :: []))) (maybe_ (aWall e)))))
 
 ruledBy : (Expression, (List Expression, (Maybe_ Token, Maybe_ Statement))) -> Expression -> Statement
 ruledBy a left =
@@ -1824,8 +1824,8 @@ ruledBy a left =
 
 answer : Hole Statement -> Part (Expression -> Statement)
 answer s =
-  or_ (belowX24x3e helpedBy (timesX3e (key (61 :: (62 :: []))) (then_ (belowX24x3e defining expression) (helpers1 s)))) (timesX3e (key (60 :: (61 :: []))) (or_ (belowX24x3e boxing (timesX3e (key (98 :: (111 :: (120 :: [])))) (then_ (many piece) (block (then_ (fill (97 :: (110 :: (32 :: (101 :: (120 :: (112 :: (114 :: (101 :: (115 :: (115 :: (105 :: (111 :: (110 :: []))))))))))))) expression storeys) (helpers1 s)))))) (belowX24x3e ruledBy (then_ (or_ piece (belowX24x3e (\t ->
-           One t) frameWord)) (then_ (many piece) (then_ (maybe_ (timesX3e (key (105 :: (110 :: []))) name_2)) (maybe_ (statements s))))))))
+  or_ (belowX24x3e helpedBy (timesX3e (key "=>") (then_ (belowX24x3e defining expression) (helpers1 s)))) (timesX3e (key "<=") (or_ (belowX24x3e boxing (timesX3e (key "box") (then_ (many piece) (block (then_ (fill "an expression" expression storeys) (helpers1 s)))))) (belowX24x3e ruledBy (then_ (or_ piece (belowX24x3e (\t ->
+           One t) frameWord)) (then_ (many piece) (then_ (maybe_ (timesX3e (key "in") name_2)) (maybe_ (statements s))))))))
 
 ofNothing : (Expression -> Statement) -> Statement
 ofNothing f =
@@ -1834,15 +1834,15 @@ ofNothing f =
 definition_ : Hole Statement -> Part Statement
 definition_ s =
   or_ (belowX24x3e statementOf (then_ (many1 (or_ piece (belowX24x3e (\t ->
-          One t) (key (124 :: []))))) (maybe_ (or_ (belowX24x3e typing (timesX3e (key (58 :: [])) expression)) (or_ (answer s) (belowX24x3e typing (timesX3e (key (105 :: (110 :: []))) (belowX24x3e inARow (many1 piece))))))))) (or_ (belowX24x3e ofNothing (answer s)) (belowX24x3e (\helpers ->
-       ForTheAbove helpers) (timesX3e (key (119 :: (104 :: (101 :: (114 :: (101 :: [])))))) (statements s))))
+          One t) (key "|")))) (maybe_ (or_ (belowX24x3e typing (timesX3e (key ":") expression)) (or_ (answer s) (belowX24x3e typing (timesX3e (key "in") (belowX24x3e inARow (many1 piece))))))))) (or_ (belowX24x3e ofNothing (answer s)) (belowX24x3e (\helpers ->
+       ForTheAbove helpers) (timesX3e (key "where") (statements s))))
 
 statement : Part Statement
 statement =
-  rec (97 :: (32 :: (115 :: (116 :: (97 :: (116 :: (101 :: (109 :: (101 :: (110 :: (116 :: []))))))))))) (\s ->
-     instead Unreadable (or_ (belowX24x3e dataTypeOf (timesX3e (key (100 :: (97 :: (116 :: (97 :: []))))) (then_ name_2 (then_ (many piece) (timesX3e (key (58 :: [])) (then_ expression (helpers1 s))))))) (or_ (belowX24x3e namespaceFrom (timesX3e (key (110 :: (97 :: (109 :: (101 :: (115 :: (112 :: (97 :: (99 :: (101 :: [])))))))))) (then_ name_2 (timesX3e (key (119 :: (104 :: (101 :: (114 :: (101 :: [])))))) (statements s))))) (or_ (belowX24x3e markedOf (then_ (keys ((111 :: (112 :: (97 :: (113 :: (117 :: (101 :: [])))))) :: ((116 :: (97 :: (99 :: (116 :: (105 :: (99 :: [])))))) :: ((112 :: (111 :: (115 :: (116 :: (117 :: (108 :: (97 :: (116 :: (101 :: []))))))))) :: [])))) (the (97 :: (32 :: (115 :: (116 :: (97 :: (116 :: (101 :: (109 :: (101 :: (110 :: (116 :: []))))))))))) s))) (or_ (belowX24x3e commandOf (then_ (keys ((111 :: (112 :: (101 :: (110 :: [])))) :: ((105 :: (109 :: (112 :: (111 :: (114 :: (116 :: [])))))) :: []))) (many1 (or_ (belowX24x3e (\t ->
-                 One t) (or_ name_2 (key (105 :: (109 :: (112 :: (111 :: (114 :: (116 :: []))))))))) someNames)))) (or_ (belowX24x3e commandWith (then_ (keys ((97 :: (99 :: (99 :: (101 :: (108 :: (101 :: (114 :: (97 :: (116 :: (101 :: [])))))))))) :: ((35 :: (110 :: (111 :: (114 :: (109 :: (97 :: (108 :: []))))))) :: ((35 :: (119 :: (114 :: (105 :: (116 :: (101 :: [])))))) :: ((35 :: (101 :: (120 :: (116 :: (114 :: (97 :: (99 :: (116 :: [])))))))) :: []))))) expression)) (or_ (belowX24x3e (\within ->
-               Refused within) (timesX3e (key (35 :: (114 :: (101 :: (102 :: (117 :: (115 :: (101 :: [])))))))) (or_ (statements s) (the (97 :: (32 :: (115 :: (116 :: (97 :: (116 :: (101 :: (109 :: (101 :: (110 :: (116 :: []))))))))))) s)))) (definition_ s))))))))
+  rec "a statement" (\s ->
+     instead Unreadable (or_ (belowX24x3e dataTypeOf (timesX3e (key "data") (then_ name_2 (then_ (many piece) (timesX3e (key ":") (then_ expression (helpers1 s))))))) (or_ (belowX24x3e namespaceFrom (timesX3e (key "namespace") (then_ name_2 (timesX3e (key "where") (statements s))))) (or_ (belowX24x3e markedOf (then_ (keys ("opaque" :: ("tactic" :: ("postulate" :: [])))) (the "a statement" s))) (or_ (belowX24x3e commandOf (then_ (keys ("open" :: ("import" :: []))) (many1 (or_ (belowX24x3e (\t ->
+                 One t) (or_ name_2 (key "import"))) someNames)))) (or_ (belowX24x3e commandWith (then_ (keys ("accelerate" :: ("#normal" :: ("#write" :: ("#extract" :: []))))) expression)) (or_ (belowX24x3e (\within ->
+               Refused within) (timesX3e (key "#refuse") (or_ (statements s) (the "a statement" s)))) (definition_ s))))))))
 
 file : Part (List Statement)
 file =
@@ -1852,25 +1852,25 @@ cute : Grammar (List Statement)
 cute =
   parser nearest file
 
-madeUp : List Int -> Token -> Token
+madeUp : String -> Token -> Token
 madeUp name_ a =
   case a of
     Token1 text name_1 skipped at beginsALine ->
-      Token1 [] name_ [] at False
+      Token1 "" name_ "" at False
 
 emptyBlock : Token -> List Token -> List Token
 emptyBlock t ts =
-  (madeUp (116 :: (104 :: (101 :: (32 :: (98 :: (101 :: (103 :: (105 :: (110 :: (110 :: (105 :: (110 :: (103 :: (32 :: (111 :: (102 :: (32 :: (97 :: (32 :: (98 :: (108 :: (111 :: (99 :: (107 :: [])))))))))))))))))))))))) t) :: ((madeUp (116 :: (104 :: (101 :: (32 :: (101 :: (110 :: (100 :: (32 :: (111 :: (102 :: (32 :: (97 :: (32 :: (98 :: (108 :: (111 :: (99 :: (107 :: [])))))))))))))))))) t) :: ts)
+  (madeUp "the beginning of a block" t) :: ((madeUp "the end of a block" t) :: ts)
 
 nowhere : Token
 nowhere =
-  Token1 [] [] [] (Place1 0 0 0) False
+  Token1 "" "" "" (Place1 0 0 0) False
 
 endsOfBlocks : Token -> Int -> List Token -> List Token
 endsOfBlocks t n xs =
   if n == 0
   then xs
-  else (madeUp (116 :: (104 :: (101 :: (32 :: (101 :: (110 :: (100 :: (32 :: (111 :: (102 :: (32 :: (97 :: (32 :: (98 :: (108 :: (111 :: (99 :: (107 :: [])))))))))))))))))) t) :: (endsOfBlocks t (n - 1) xs)
+  else (madeUp "the end of a block" t) :: (endsOfBlocks t (n - 1) xs)
 
 margins : List Awaited -> Int
 margins xs =
@@ -1918,21 +1918,21 @@ columnOf a =
         Place1 row column offset ->
           column
 
-effectOf : List Int -> Effect_
+effectOf : String -> Effect_
 effectOf t =
-  if has sameText t ((40 :: []) :: ((123 :: []) :: ((91 :: []) :: [])))
+  if has sameText t ("(" :: ("{" :: ("[" :: [])))
   then OpensBracket
-  else if has sameText t ((41 :: []) :: ((125 :: []) :: ((93 :: []) :: [])))
+  else if has sameText t (")" :: ("}" :: ("]" :: [])))
     then ClosesBracket
-    else if has sameText t ((108 :: (101 :: (116 :: []))) :: ((117 :: (110 :: (102 :: (111 :: (108 :: (100 :: [])))))) :: ((102 :: (111 :: (108 :: (100 :: [])))) :: ((111 :: (112 :: (101 :: (110 :: [])))) :: []))))
+    else if has sameText t ("let" :: ("unfold" :: ("fold" :: ("open" :: []))))
       then AwaitsItsIn
-      else if sameText t (105 :: (110 :: []))
+      else if sameText t "in"
         then IsIn
-        else if sameText t (124 :: [])
+        else if sameText t "|"
           then IsBar
-          else if has sameText t ((60 :: (61 :: [])) :: ((35 :: (114 :: (101 :: (102 :: (117 :: (115 :: (101 :: []))))))) :: []))
+          else if has sameText t ("<=" :: ("#refuse" :: []))
             then BeginsBelow
-            else if sameText t (119 :: (104 :: (101 :: (114 :: (101 :: [])))))
+            else if sameText t "where"
               then BeginsAtOnce
               else NothingSpecial
 
@@ -2091,9 +2091,9 @@ putIn t a xs =
   case a of
     Laid1 waiting ends new begun ->
       endsOfBlocks t ends (plusPlus (if new
-        then (madeUp (97 :: (32 :: (110 :: (101 :: (119 :: (32 :: (108 :: (105 :: (110 :: (101 :: [])))))))))) t) :: []
+        then (madeUp "a new line" t) :: []
         else []) (plusPlus (if begun
-         then (madeUp (116 :: (104 :: (101 :: (32 :: (98 :: (101 :: (103 :: (105 :: (110 :: (110 :: (105 :: (110 :: (103 :: (32 :: (111 :: (102 :: (32 :: (97 :: (32 :: (98 :: (108 :: (111 :: (99 :: (107 :: [])))))))))))))))))))))))) t) :: []
+         then (madeUp "the beginning of a block" t) :: []
          else []) xs))
 
 afterIt : Effect_ -> List Awaited -> List Awaited

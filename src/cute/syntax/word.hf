@@ -1,6 +1,7 @@
 module cute.syntax.word (isModuleName, levelWord, wordOf, primitives)
 
 import cute.kernel.syntax
+import cute.syntax.literal
 import cute.syntax.presyntax
 import string as String
 
@@ -24,7 +25,9 @@ wordOf w =
   then Goal (String.slice 1 (String.length w) w)
   else case parseInt w of
     Just n -> Digits n
-    Nothing -> Name w
+    Nothing -> case runeMeant w of
+      Just code -> Letter code
+      Nothing -> Name w
 
 levelWord : String -> LevelSyntax
 levelWord "_" = LevelUnknown

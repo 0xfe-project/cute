@@ -24,8 +24,9 @@ repeat them. A recursive call still gives them.
 - A numeral is of the type wanted where it stands: `0` in ℕ or ℤ, `-1`
   in ℤ, and `# 3` in a type with a constructor `#◌`. `∧` and `∨` join
   points of `𝕀`, and truths where a truth is wanted.
-- A string, `"a\n"`, is a `List ℕ` of its bytes in UTF-8. `\n`, `\t`,
-  `\"` and `\\` stand for a line feed, a tab, a quote and a backslash.
+- `"a\n"` is a `String` and `'a'` a `Rune`, with the escapes of heff: see
+  [Strings](strings.md). A `'` begins a rune only where a word begins, so
+  `x'` is a name.
 - `[ a , b , c ]` is `a ∷ b ∷ c ∷ nil`, and `[ ]` is `nil`, in patterns
   too. It is of the type wanted where it stands, which may be any with
   constructors `nil` and `◌∷◌`. An element that is a pair has brackets of
@@ -44,7 +45,7 @@ Other statements:
 | `opaque f`               | a definition that unfolds only where asked to                                      |
 | `#normal e`              | prints what `e` computes to, and stops at a definition that did not go through     |
 | `tactic f`               | a definition that [finds proofs](tactics.md) where it is used                      |
-| `#write e to "FILE"`     | writes the text `e` computes to, beside the file it stands in                      |
+| `#write e to "FILE"`     | writes the string `e` computes to, beside the file it stands in                    |
 | `#extract fs as M to "FILE"` | writes the functions `fs` as the heff module `M`, beside the file it stands in |
 | `#refuse`                | holds when the block under it does not check, and prints why                       |
 | `accelerate f operation` | ties a function of numbers to a built-in operation, once its equations are checked |
