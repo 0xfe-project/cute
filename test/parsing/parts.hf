@@ -1,5 +1,5 @@
 -- Written by cute 0.1.0; to change it, change what it is written from.
--- sha256 9afad394600fae63946e902620990c39a1963712b466e4f05ee32533d84ab8e3
+-- sha256 83795d3cab1d3919d1875f193b58829c63754c21f97691bae8a1deb9deda21c1
 
 module test.parsing.parts
 
@@ -2837,11 +2837,9 @@ beginsUnannounced t ts waiting =
    then isTold waiting
    else False) : Bool)
   then if isFurtherIn (columnOf t) waiting
-    then if ((if isTelling (effect_ t)
-       then False
-       else True) : Bool)
-      then tellsFrom (effect_ t) ~(tellsMore ts) 0
-      else False
+    then if isTelling (effect_ t)
+      then False
+      else tellsFrom (effect_ t) ~(tellsMore ts) 0
     else False
   else False
 
@@ -2882,6 +2880,16 @@ awaitsBracket xs =
           awaitsBracket as_
         Below ->
           awaitsBracket as_
+
+isAtALine : Token -> List Awaited -> Bool
+isAtALine t waiting =
+  if isFirst t
+  then if ((if isClosing (effect_ t)
+     then awaitsBracket waiting
+     else False) : Bool)
+    then False
+    else True
+  else False
 
 asItWas : List Awaited -> Laid
 asItWas w =
@@ -3120,13 +3128,7 @@ inBlocks xs xs1 due =
       let line : Laid =
           if begins
           then Laid1 ((Margin (columnOf a) False) :: xs1) [] False True
-          else if ((if isFirst a
-             then if ((if isClosing e
-                then awaitsBracket xs1
-                else False) : Bool)
-               then False
-               else True
-             else False) : Bool)
+          else if isAtALine a xs1
             then atALine (columnOf a) xs1
             else asItWas xs1 in
       let before : Laid =

@@ -268,7 +268,12 @@ begins-unannounced : Token → List Token → List Awaited → Bool
 begins-unannounced t ts waiting =>
   both (both (is-first t) (is-told waiting))
     (both (is-further-in (column-of t) waiting)
-      (both (is-not (is-telling (effect t))) (tells-from (effect t) (tells-more ts) 0)))
+      (if is-telling (effect t) then false else tells-from (effect t) (tells-more ts) 0))
+
+-- whether a line begins at the token. A bracket that closes one opened above begins none
+is-at-a-line : Token → List Awaited → Bool
+is-at-a-line t waiting =>
+  both (is-first t) (is-not (both (is-closing (effect t)) (awaits-bracket waiting)))
 
 in-blocks : List Token → List Awaited → (due : Bool) → List Token
 in-blocks nil waiting due =>
@@ -280,7 +285,7 @@ in-blocks (t ∷ ts) waiting due =>
   let e : Effect = effect t in
   let line : Laid =
     if begins then laid (Margin (column-of t) false ∷ waiting) nil false true
-    else if both (is-first t) (is-not (both (is-closing e) (awaits-bracket waiting))) then at-a-line (column-of t) waiting
+    else if is-at-a-line t waiting then at-a-line (column-of t) waiting
     else as-it-was waiting in
   let before : Laid = before-it e (waiting-of line) in
   let rest : List Token =
