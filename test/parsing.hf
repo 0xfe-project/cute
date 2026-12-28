@@ -9,6 +9,7 @@ import std.path as Path
 import std.process
 import string as String
 import test.parsing.compare
+import test.parsing.damage
 import test.parsing.marks
 
 home : {e : HFunctor} -> {{sys : process <: e}} -> {{ex : exception ProcessError <: e}} -> Co e Bool
@@ -66,5 +67,57 @@ readAlike = integration "each statement is read as cute's own parser reads it, b
                           (List.map (\(s : Source) -> s.statements) sources)
                           (List.map (\(s : Source) -> s.statements) others)))))
 
+endsAndKeepsAll : Test
+endsAndKeepsAll = integration "whatever comes in is read to its end, and no byte of it is lost" $ do
+  home
+  found <- sourcesUnder "lib"
+  now <- load found
+  case now of
+    Left why -> failure why
+    Right all_ -> do
+      let sources = List.map (\(s : Source) -> s.written) (List.keepIf isCute all_)
+      let given = damaged 20261229 sources
+      List.length (List.keepIf (\s -> not (readBack s).kept) given) `assertEqual` 0
+
+longOnes : Test
+longOnes =
+  withinTime 30000
+  $ integration "a long text takes no more than its length, whatever it is made of"
+  $ do
+    home
+    let long = String.repeat 30000
+    List.map
+        (\s -> (readBack s).kept)
+        [ long "a "
+        , long "a"
+        , "f => " ^ String.repeat 3000 "( "
+        , "f => " ^ long ") "
+        , long "\""
+        , long "-- a\n"
+        , long "\n"
+        , long "\xff"
+        , long "f => = ) : :\n"
+        ]
+      `assertEqual` List.replicate 9 True
+
+mistakesIn : String -> List String
+mistakesIn s = (readBack s).mistakes
+
+unusual : Test
+unusual = integration "bytes that are no characters are told from characters" $ do
+  home
+  mistakesIn "" `assertEqual` []
+  mistakesIn "f => a -- \xff b\n" `assertEqual` ["1:11: the byte 255 is no character"]
+  mistakesIn "f => a -- \u{fffd} b\n" `assertEqual` []
+  mistakesIn "f => \"\xe2\x94\"\n"
+    `assertEqual` ["1:7: the bytes 226 148 are no character"]
+  mistakesIn "f => a\xe2\x94"
+    `assertEqual` ["1:7: the bytes 226 148 are no character"]
+  mistakesIn "f : A\r\nf => a\r\n" `assertEqual` []
+  mistakesIn "f => a\rb" `assertEqual` []
+  mistakesIn "f : A\x00\nf => a" `assertEqual` []
+  mistakesIn "f => \"a\n" `assertEqual` ["1:6: a text is not finished, wanted `\"`"]
+  (readBack "\u{feff}f => a\n").kept `assertEqual` True
+
 parsing : Test
-parsing = group "the parser written in cute" [readAlike]
+parsing = group "the parser written in cute" [readAlike, endsAndKeepsAll, longOnes, unusual]

@@ -1,17 +1,22 @@
 open import Cute.Data.List
+open import Cute.Data.Rune
 open import Cute.Data.String
 open import Parsing.Signs
+open import Parsing.Characters
 open import Parsing.Reading
 open import Parsing.Rule
 open import Parsing.Parser
 
 -- What is refused as ambiguous, and where. Each of these is right but for one thing
 
-name : Rule Token
-name => one-of [ kind "a name" ]
+space : Rule Token
+space => token "spaces" (many1 (char ' '))
 
-a-name-or-a-number : Rule Token
-a-name-or-a-number => name ∣ one-of [ kind "a number" ]
+name : Rule Token
+name => token "a name" (many1 letter)
+
+number : Rule Token
+number => token "a number" (many1 digit)
 
 -- both may be the name that is ahead
 #refuse
@@ -72,9 +77,40 @@ in-brackets => inside "(" ")" name
 -- a bracket is always one, so that a mistake inside it stays there
 #refuse
   a-bracket-alone : Parser Token
-  a-bracket-alone => parser nearest (in-brackets ∣ key ")")
+  a-bracket-alone => parser nearest space (in-brackets ∣ key ")")
 
 -- a hole is of the type its circle gives
 #refuse
   another-type : Rule Token
   another-type => rec "a sum" λ s → name <* (key "+" *> (the s : Rule (List Token)))
+
+-- in one token the longest does not decide: after `0` nothing says which of the two it is
+#refuse
+  a-number : Rule Token
+  a-number => token "a number" (many1 digit ∣ text "0x" *> many1 digit)
+
+hexadecimal : Rule Token
+hexadecimal => token "a hexadecimal number" (text "0x" *> many1 (digit ∣ between 'A' 'F'))
+
+-- two kinds of tokens may begin alike, and then one of them says that it is not the other
+#refuse
+  two-kinds-of-numbers : Parser Token
+  two-kinds-of-numbers => parser nearest space (number ∣ hexadecimal)
+
+two-kinds : Parser Token
+two-kinds => parser nearest space (number but-not hexadecimal ∣ hexadecimal)
+
+-- a character is part of a token
+#refuse
+  a-digit : Parser Rune
+  a-digit => parser nearest space digit
+
+-- and a token is part of none
+#refuse
+  a-token-in-a-token : Rule Token
+  a-token-in-a-token => token "two numbers" (number ⨟ number)
+
+-- a token of no characters would be everywhere
+#refuse
+  nothing-as-a-token : Rule Token
+  nothing-as-a-token => token "digits" (many digit)

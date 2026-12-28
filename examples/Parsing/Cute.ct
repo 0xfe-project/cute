@@ -1,6 +1,8 @@
+open import Cute.Data.Bool
 open import Cute.Data.List
 open import Cute.Data.String
 open import Parsing.Signs
+open import Parsing.Characters
 open import Parsing.Reading
 open import Parsing.Rule
 open import Parsing.Parser
@@ -11,13 +13,38 @@ open import Parsing.Syntax
 -- same but for its value `b` alone counts, `a ∣ b` is one of them, and `f <$> a` is `f` of what `a`
 -- gives. Where one rule is within another it is a hole, `the e`, that `rec` closes
 
+space : Rule Token
+space => token "spaces" (many1 (coded 0 32 ""))
+
+-- from `--` to the end of the line, unless it is a word that begins with `--`
+comment : Rule Token
+comment =>
+  token "a comment"
+    (text "--" ⨟ maybe ((coded 0 32 "\n" ∣ char '-') ⨟ many (any-but "\n")))
+
+-- the line between the storeys of a box and its floor
+line-across : Rule Token
+line-across => token "a line across" (star <$ many1 (char '─') ∣ star <$ text "___" ⨟ many (char '_'))
+
+in-quotes : Rule Token
+in-quotes => token "a text" (char '"' ⨟ many (any-but "\"\\\n" ∣ char '\\' *> any-but "") ⨟ char '"')
+
+one-character : Rule Token
+one-character => token "a character" (char '\'' ⨟ many (any-but "'\\\n" ∣ char '\\' *> any-but "") ⨟ char '\'')
+
+-- a name, a number or a sign: all that has no space and none of these in it, and does not begin as a
+-- character does
+plain-name : Rule Token
+plain-name =>
+  token "a name" (coded 33 last-code "()[]{},;\"'" ⨟ many (coded 33 last-code "()[]{},;\""))
+    but-not (comment ∣ line-across)
+
+-- what is no word of the grammar. The words that place an operator are names elsewhere
+name : Rule Token
+name => plain-name ∣ in-quotes ∣ one-character ∣ keys [ "left" , "right" , "none" , "order" ]
+
 Hole-in-expression : Type 0
 Hole-in-expression => Hole Expression "an expression"
-
--- a name, a number, a text or a sign: whatever is no word of the grammar. The words that place an
--- operator are names elsewhere
-name : Rule Token
-name => one-of [ kind "a name" ] ∣ keys [ "left" , "right" , "none" , "order" ]
 
 -- what may stand between brackets: nothing, `e`, or `e : type`
 annotated (e : Hole-in-expression) : Rule Expression
@@ -34,7 +61,7 @@ walls => some-of <$> maybe (a-wall e) ⨟ many (key "|" *> maybe (a-wall e))
 -- the walls of a box, the lines between its storeys and the floor
 storeys (e : Hole-in-expression) : Rule Expression
 storeys =>
-  some-of <$> maybe (a-wall e) ⨟ many ((new-line ∣ one-of [ kind "a line across" ]) *> maybe (a-wall e))
+  some-of <$> maybe (a-wall e) ⨟ many ((new-line ∣ line-across) *> maybe (a-wall e))
 
 atom (e : Hole-in-expression) : Rule Expression
 atom =>
@@ -125,4 +152,4 @@ file : Rule (List Statement)
 file => many (new-line *> statement)
 
 cute : Parser (List Statement)
-cute => parser nearest file
+cute => parser nearest (space ∣ comment) file

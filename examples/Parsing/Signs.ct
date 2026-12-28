@@ -17,6 +17,10 @@ is-not : Bool → Bool
 is-not true => false
 is-not false => true
 
+data Maybe (A : Type 0) : Type 0 where
+  none : Maybe A
+  just : (a : A) → Maybe A
+
 same-text (s t : String) : Bool
 same-text => s String.≟ t
 
@@ -37,26 +41,26 @@ is-nil (x ∷ xs) => false
 data Sign : Type 0 where
   word : (t : String) → Sign
   kind : (name : String) → Sign
-  between : (from to : ℕ) → Sign
+  range : (from to : ℕ) → Sign
 
 same-sign : Sign → Sign → Bool
 same-sign (word t) (word u) => same-text t u
 same-sign (word t) (kind u) => false
-same-sign (word t) (between c d) => false
+same-sign (word t) (range c d) => false
 same-sign (kind t) (word u) => false
 same-sign (kind t) (kind u) => same-text t u
-same-sign (kind t) (between c d) => false
-same-sign (between a b) (word u) => false
-same-sign (between a b) (kind u) => false
-same-sign (between a b) (between c d) => both (a ℕ.≟ c) (b ℕ.≟ d)
+same-sign (kind t) (range c d) => false
+same-sign (range a b) (word u) => false
+same-sign (range a b) (kind u) => false
+same-sign (range a b) (range c d) => both (a ℕ.≟ c) (b ℕ.≟ d)
 
 -- whether the same thing may answer to both
 overlaps : Sign → Sign → Bool
 overlaps (word t) s => same-sign (word t) s
 overlaps (kind t) s => same-sign (kind t) s
-overlaps (between a b) (word u) => false
-overlaps (between a b) (kind u) => false
-overlaps (between a b) (between c d) => both (a ℕ.≤? d) (c ℕ.≤? b)
+overlaps (range a b) (word u) => false
+overlaps (range a b) (kind u) => false
+overlaps (range a b) (range c d) => both (a ℕ.≤? d) (c ℕ.≤? b)
 
 has {A : Type 0} (same : A → A → Bool) (x : A) : List A → Bool
 has nil => false
@@ -86,6 +90,9 @@ data Clash : Type 0 where
   two-circles-called : (name : String) → Clash
   is-a-bracket-elsewhere : (t : Sign) → Clash
   same-number : (one other : Sign) → Clash
+  both-may-read-the-same : (one other : String) → Clash
+  is-no-character : (t : Sign) → Clash
+  is-a-character-outside-a-token : (t : Sign) → Clash
 
 -- what a part may start with: these signs, and whatever the circles of these names start with
 data Start : Type 0 where

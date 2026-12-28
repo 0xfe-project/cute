@@ -5,7 +5,6 @@ import co
 import custodian
 import exception
 import test.parsing.parts
-import test.parsing.text
 import std.filesystem
 import std.io
 import std.port as Port
@@ -15,13 +14,13 @@ import string as String
 type Prepared = List Token
 
 prepared : String -> Prepared
-prepared s = tokensOf s
+prepared s = tokensOfCute s
 
 sized : Prepared -> Int
 sized = List.length
 
 worked : Prepared -> Int
-worked ts = case readCute ts of
+worked ts = case readTokensOfCute ts of
   Done1 _ _ events -> List.length events
 
 rounds : {a : Type} -> (a -> Int) -> Int -> List a -> Int -> Int
@@ -59,5 +58,6 @@ main = do
       let n = fromMaybe 1 (parseInt (fromMaybe "1" (List.head argv)))
       let total : Int =
         if List.elem "whole" argv then rounds (\s -> worked (prepared s)) n texts 0
+        else if List.elem "characters" argv then rounds (\s -> sized (prepared s)) n texts 0
         else rounds worked n xs 0
       print "\(List.length xs) files, \(List.foldl (\k x -> k + sized x) 0 xs) tokens, \(total)"

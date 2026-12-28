@@ -1,0 +1,52 @@
+module test.parsing.damage (Read_, readBack, damaged)
+
+import string as String
+import test.parsing.messages
+import test.parsing.parts
+import uint8 as UInt8
+
+type Read_ = { kept : Bool, mistakes : List String }
+
+heldBy : Event -> String
+heldBy e = case e of
+  Got (Lexed _ _ text _ skipped _ _) -> skipped ^ text
+  PassedOver (Lexed _ _ text _ skipped _ _) -> skipped ^ text
+  Absent _ -> ""
+
+readBack : String -> Read_
+readBack s = case readCute s of
+  Done1 _ mistakes events ->
+    { kept = String.join "" (List.map heldBy (List.reverse events)) ^ leftByCute s == s
+    , mistakes = List.map said (List.reverse mistakes)
+    }
+
+next_ : Int -> Int
+next_ seed = (seed * 48271) % 2147483647
+
+spelled : List Int -> String
+spelled bs = String.join "" (List.map (\b -> String.fromByte (UInt8.fromInt b)) bs)
+
+randomBytes : Int -> Int -> List Int -> List Int
+randomBytes seed n done =
+  if n <= 0 then done else randomBytes (next_ seed) (n - 1) (seed / 256 % 256 :: done)
+
+cutShort : Int -> String -> String
+cutShort seed s = String.slice 0 (seed % (String.length s + 1)) s
+
+changed_ : Int -> Int -> String -> String
+changed_ seed n s =
+  if n <= 0 || s == "" then s
+  else let i = seed % String.length s in
+       let there = spelled (randomBytes (next_ seed) (seed / 7 % 3) []) in
+       changed_
+         (next_ (next_ seed))
+         (n - 1)
+         (String.slice 0 i s ^ there ^ String.slice (i + 1) (String.length s) s)
+
+damaged : Int -> List String -> List String
+damaged seed sources = case sources of
+  [] -> [spelled (randomBytes seed 5000 [])]
+  s :: rest ->
+    cutShort seed s
+    :: changed_ (next_ seed) 5 s
+    :: damaged (next_ (next_ (next_ seed))) rest

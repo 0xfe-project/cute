@@ -2,16 +2,15 @@ module test.parsing.marks (bracketed)
 
 import string as String
 import test.parsing.parts
-import test.parsing.text
 
 type Mark = { at : Int, text : String }
 
 startOf : Token -> Int
-startOf (Token1 _ _ _ (Place1 _ _ offset) _) = offset
+startOf (Lexed _ _ _ _ _ (Place1 _ _ offset) _) = offset
 
 endOf : Token -> Int
 endOf t = case t of
-  Token1 text _ _ _ _ -> startOf t + String.length text
+  Lexed _ _ text _ _ _ _ -> startOf t + String.length text
 
 around_ : Span -> List Mark
 around_ s = case s of
@@ -35,7 +34,7 @@ hasComma e = case e of
   _ ->
     List.any
       (\x -> case x of
-       One (Token1 text _ _ _ _) -> text == ","
+       One (Lexed _ _ text _ _ _ _) -> text == ","
        _ -> False)
       (elements e)
 
@@ -90,7 +89,7 @@ inserted s marks =
     m :: rest -> String.slice i m.at s ^ m.text ^ go m.at rest
 
 bracketed : String -> (String, Int)
-bracketed s = case readCute (tokensOf s) of
+bracketed s = case readCute s of
   Done1 value mistakes _ ->
     let read : List Statement = case value of
       None -> []

@@ -6,24 +6,8 @@ import std.filesystem
 import std.io
 import std.process
 import string as String
+import test.parsing.messages
 import test.parsing.parts
-import test.parsing.text
-
-signOf : Sign -> String
-signOf t = case t of
-  Word_ w -> "`\(w)`"
-  Kind n -> n
-  _ -> "a character"
-
-standing : Maybe_ Token -> String
-standing t = case t of
-  None -> "the end"
-  Just1 (Token1 text name _ (Place1 row col _) _) ->
-    "\(row + 1):\(col + 1): \(if text == "" then name else text)"
-
-said : Mistake -> String
-said (Mistake1 wanted there) =
-  "\(standing there), wanted \(String.join ", " (List.map signOf wanted))"
 
 main : Co (stdio <+> filesystem <+> process) Unit
 main = do
@@ -32,7 +16,7 @@ main = do
     text <- contentsOf p
     case text of
       Left _ -> print "\(p): unreadable"
-      Right s -> case readCute (tokensOf s) of
+      Right s -> case readCute s of
         Done1 _ mistakes _ -> do
           print "\(p) \(List.length mistakes)"
           for m in List.take 2 (List.reverse mistakes) do

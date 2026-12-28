@@ -5,6 +5,7 @@ open import Cute.Data.Integer
 open import Cute.Data.List
 open import Cute.Data.String
 open import Parsing.Signs
+open import Parsing.Characters
 open import Parsing.Reading
 open import Parsing.Rule
 
@@ -12,13 +13,31 @@ open import Parsing.Rule
 -- a `<=` or a `#refuse`. In a block, a line at its column is a new one, a line further in goes on
 -- with the one above, and a line further out ends the block. The grammar sees only this
 new-line : Rule Token
-new-line => one-of (kind "a new line" ∷ nil)
+new-line => mark "a new line"
 
 block {A : Type 0} (a : Rule A) : Rule A
 block => enclosing (kind "the beginning of a block") (kind "the end of a block") a
 
-made-up (name : String) : Token → Token
-made-up (token text name' skipped at first) => token "" name "" at false
+new-line-number : ℕ
+new-line-number => number-of (kind "a new line")
+
+begin-number : ℕ
+begin-number => number-of (kind "the beginning of a block")
+
+end-number : ℕ
+end-number => number-of (kind "the end of a block")
+
+made-up (number : ℕ) (role : Role) (name : String) : Token → Token
+made-up (lexed n r text name' skipped at first) => lexed number role "" name "" at false
+
+a-new-line : Token → Token
+a-new-line t => made-up new-line-number stands "a new line" t
+
+a-beginning : Token → Token
+a-beginning t => made-up begin-number opens "the beginning of a block" t
+
+an-end : Token → Token
+an-end t => made-up end-number closes "the end of a block" t
 
 -- what is not closed yet: a block with its column, a bracket, a `let` before its `in`, and a `<=`
 -- whose block begins on the next line
@@ -93,10 +112,10 @@ at-a-line column (Below ∷ rest) =>
   if is-further-in column rest then laid (Margin column ∷ rest) 0 false true else at-a-line column rest
 
 column-of : Token → ℕ
-column-of (token text name skipped (place row column offset) first) => column
+column-of (lexed n r text name skipped (place row column offset) first) => column
 
 is-first : Token → Bool
-is-first (token text name skipped at first) => first
+is-first (lexed n r text name skipped at first) => first
 
 -- what a word does to the lines
 data Effect : Type 0 where
@@ -114,7 +133,7 @@ effect-of t =>
   else nothing-special
 
 effect : Token → Effect
-effect (token text name skipped at first) => effect-of text
+effect (lexed n r text name skipped at first) => effect-of text
 
 before-it : Effect → List Awaited → Laid
 before-it opens-bracket w => as-it-was w
@@ -148,13 +167,13 @@ begins-a-block nothing-special => false
 
 ends-of-blocks : Token → ℕ → List Token → List Token
 ends-of-blocks t zero ts => ts
-ends-of-blocks t (suc n) ts => made-up "the end of a block" t ∷ ends-of-blocks t n ts
+ends-of-blocks t (suc n) ts => an-end t ∷ ends-of-blocks t n ts
 
 put-in : Token → Laid → List Token → List Token
 put-in t (laid w n new begun) ts =>
   ends-of-blocks t n
-    ((if new then (made-up "a new line" t ∷ nil) else nil)
-      ++ (if begun then (made-up "the beginning of a block" t ∷ nil) else nil)
+    ((if new then (a-new-line t ∷ nil) else nil)
+      ++ (if begun then (a-beginning t ∷ nil) else nil)
       ++ ts)
 
 waiting-of : Laid → List Awaited
@@ -162,10 +181,10 @@ waiting-of (laid w n new begun) => w
 
 -- a block with nothing in it
 empty-block : Token → List Token → List Token
-empty-block t ts => made-up "the beginning of a block" t ∷ made-up "the end of a block" t ∷ ts
+empty-block t ts => a-beginning t ∷ an-end t ∷ ts
 
 nowhere : Token
-nowhere => token "" "" "" (place 0 0 0) false
+nowhere => lexed 0 stands "" "" "" (place 0 0 0) false
 
 margins : List Awaited → ℕ
 margins nil => 0
