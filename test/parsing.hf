@@ -127,6 +127,15 @@ staysInItsLine = integration "a bracket that is not closed spoils no line below 
   mistakesIn "f => g a)\nh => b\n"
     `assertEqual` ["1:9: `)` stands where this may: an expression, `→`, `=`, `where`, a new line"]
 
+staysABlock : Test
+staysABlock = integration "lines below are a block, though the word before it is missing" $ do
+  home
+  mistakesIn "data N : Type 0\n  zero : N\n  suc : N → N\nf : N → N\n"
+    `assertEqual` [ "2:3: the beginning of a block stands where this may: `where`, a new line"
+                  ]
+
 parsing : Test
 parsing =
-  group "the parser written in cute" [readAlike, endsAndKeepsAll, longOnes, unusual, staysInItsLine]
+  group
+    "the parser written in cute"
+    [readAlike, endsAndKeepsAll, longOnes, unusual, staysInItsLine, staysABlock]

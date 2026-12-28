@@ -11,7 +11,8 @@ open import Parsing.Rule
 
 -- How the lines of cute become blocks. A block begins after `where`, and on the line below
 -- a `<=` or a `#refuse`. In a block, a line at its column is a new one, a line further in goes on
--- with the one above, and a line further out ends the block. The grammar sees only this
+-- with the one above, and a line further out ends the block. Where a word or a bracket is missing, the
+-- lines say what they can: see `begins-unannounced` and `an-end-of-lines`. The grammar sees only this
 new-line : Rule Token
 new-line => mark "a new line"
 
@@ -46,10 +47,11 @@ end-of-lines-number => number-of (kind "the end of the lines")
 an-end-of-lines : Token → Token
 an-end-of-lines t => made-up end-of-lines-number closes "the end of the lines" t
 
--- what is not closed yet: a block with its column, a bracket, a `let` before its `in`, and a `<=`
+-- what is not closed yet: a block with its column and whether the statement there has its `:`, `=>` or
+-- `<=` already, a bracket, a `let` before its `in`, and a `<=`
 -- whose block begins on the next line
 data Awaited : Type 0 where
-  Margin : (column : ℕ) → Awaited
+  Margin : (column : ℕ) (told : Bool) → Awaited
   Closing : Awaited
   In : Awaited
   Below : Awaited
@@ -70,7 +72,7 @@ as-it-was w => laid w nil false false
 
 awaits-bracket : List Awaited → Bool
 awaits-bracket nil => false
-awaits-bracket (Margin c ∷ rest) => awaits-bracket rest
+awaits-bracket (Margin c told ∷ rest) => awaits-bracket rest
 awaits-bracket (Closing ∷ rest) => true
 awaits-bracket (In ∷ rest) => awaits-bracket rest
 awaits-bracket (Below ∷ rest) => awaits-bracket rest
@@ -78,21 +80,21 @@ awaits-bracket (Below ∷ rest) => awaits-bracket rest
 -- whether an `in` is awaited, nearer than any bracket
 awaits-in : List Awaited → Bool
 awaits-in nil => false
-awaits-in (Margin c ∷ rest) => awaits-in rest
+awaits-in (Margin c told ∷ rest) => awaits-in rest
 awaits-in (Closing ∷ rest) => false
 awaits-in (In ∷ rest) => true
 awaits-in (Below ∷ rest) => awaits-in rest
 
 up-to-bracket : (with-it : Bool) → List Awaited → Laid
 up-to-bracket b nil => as-it-was nil
-up-to-bracket b (Margin c ∷ rest) => one-more-end a-block (up-to-bracket b rest)
+up-to-bracket b (Margin c told ∷ rest) => one-more-end a-block (up-to-bracket b rest)
 up-to-bracket b (Closing ∷ rest) => as-it-was (if b then rest else (Closing ∷ rest))
 up-to-bracket b (In ∷ rest) => up-to-bracket b rest
 up-to-bracket b (Below ∷ rest) => up-to-bracket b rest
 
 past-in : List Awaited → Laid
 past-in nil => as-it-was nil
-past-in (Margin c ∷ rest) => one-more-end a-block (past-in rest)
+past-in (Margin c told ∷ rest) => one-more-end a-block (past-in rest)
 past-in (Closing ∷ rest) => as-it-was (Closing ∷ rest)
 past-in (In ∷ rest) => as-it-was rest
 past-in (Below ∷ rest) => past-in rest
@@ -100,7 +102,7 @@ past-in (Below ∷ rest) => past-in rest
 -- whether a line at this column is further in than the block around
 is-further-in : (column : ℕ) → List Awaited → Bool
 is-further-in column nil => true
-is-further-in column (Margin c ∷ rest) => suc c ℕ.≤? column
+is-further-in column (Margin c told ∷ rest) => suc c ℕ.≤? column
 is-further-in column (Closing ∷ rest) => true
 is-further-in column (In ∷ rest) => is-further-in column rest
 is-further-in column (Below ∷ rest) => is-further-in column rest
@@ -112,9 +114,9 @@ says-nothing (laid w (e ∷ es) new begun) => false
 
 at-a-line : (column : ℕ) → List Awaited → Laid
 at-a-line column nil => as-it-was nil
-at-a-line column (Margin c ∷ rest) =>
+at-a-line column (Margin c told ∷ rest) =>
   if suc column ℕ.≤? c then one-more-end a-block (at-a-line column rest)
-  else laid (Margin c ∷ rest) nil (column ℕ.≟ c) false
+  else laid (Margin c (both told (is-not (column ℕ.≟ c))) ∷ rest) nil (column ℕ.≟ c) false
 at-a-line column (Closing ∷ rest) =>
   let past : Laid = at-a-line column rest in
   if says-nothing past then as-it-was (Closing ∷ rest) else one-more-end a-bracket past
@@ -122,7 +124,7 @@ at-a-line column (In ∷ rest) =>
   let past : Laid = at-a-line column rest in
   if says-nothing past then as-it-was (In ∷ rest) else past
 at-a-line column (Below ∷ rest) =>
-  if is-further-in column rest then laid (Margin column ∷ rest) nil false true else at-a-line column rest
+  if is-further-in column rest then laid (Margin column false ∷ rest) nil false true else at-a-line column rest
 
 column-of : Token → ℕ
 column-of (lexed n r text name skipped (place row column offset) first) => column
@@ -132,7 +134,7 @@ is-first (lexed n r text name skipped at first) => first
 
 -- what a word does to the lines
 data Effect : Type 0 where
-  opens-bracket closes-bracket awaits-its-in is-in is-bar begins-below begins-at-once nothing-special : Effect
+  opens-bracket closes-bracket awaits-its-in is-in is-bar tells begins-below begins-at-once nothing-special : Effect
 
 effect-of : String → Effect
 effect-of t =>
@@ -141,6 +143,7 @@ effect-of t =>
   else if has same-text t [ "let" , "unfold" , "fold" , "open" ] then awaits-its-in
   else if same-text t "in" then is-in
   else if same-text t "|" then is-bar
+  else if has same-text t [ ":" , "=>" ] then tells
   else if has same-text t [ "<=" , "#refuse" ] then begins-below
   else if same-text t "where" then begins-at-once
   else nothing-special
@@ -154,9 +157,18 @@ before-it closes-bracket w => if awaits-bracket w then up-to-bracket true w else
 before-it awaits-its-in w => as-it-was w
 before-it is-in w => if awaits-in w then past-in w else as-it-was w
 before-it is-bar w => if awaits-bracket w then up-to-bracket false w else as-it-was w
+before-it tells w => as-it-was w
 before-it begins-below w => as-it-was w
 before-it begins-at-once w => as-it-was w
 before-it nothing-special w => as-it-was w
+
+-- within a bracket or a `let` it is not of the statement
+told-in : List Awaited → List Awaited
+told-in nil => nil
+told-in (Margin c told ∷ rest) => Margin c true ∷ rest
+told-in (Closing ∷ rest) => Closing ∷ rest
+told-in (In ∷ rest) => In ∷ rest
+told-in (Below ∷ rest) => Below ∷ rest
 
 after-it : Effect → List Awaited → List Awaited
 after-it opens-bracket w => Closing ∷ w
@@ -164,7 +176,8 @@ after-it closes-bracket w => w
 after-it awaits-its-in w => In ∷ w
 after-it is-in w => w
 after-it is-bar w => w
-after-it begins-below w => Below ∷ w
+after-it tells w => told-in w
+after-it begins-below w => Below ∷ told-in w
 after-it begins-at-once w => w
 after-it nothing-special w => w
 
@@ -174,6 +187,7 @@ is-closing opens-bracket => false
 is-closing awaits-its-in => false
 is-closing is-in => false
 is-closing is-bar => false
+is-closing tells => false
 is-closing begins-below => false
 is-closing begins-at-once => false
 is-closing nothing-special => false
@@ -185,6 +199,7 @@ begins-a-block closes-bracket => false
 begins-a-block awaits-its-in => false
 begins-a-block is-in => false
 begins-a-block is-bar => false
+begins-a-block tells => false
 begins-a-block begins-below => false
 begins-a-block nothing-special => false
 
@@ -213,21 +228,58 @@ nowhere => lexed 0 stands "" "" "" (place 0 0 0) false
 -- what is still open where the file ends, but the block that is the file itself
 still-open : List Awaited → List Ended
 still-open nil => nil
-still-open (Margin c ∷ nil) => nil
-still-open (Margin c ∷ w ∷ rest) => a-block ∷ still-open (w ∷ rest)
+still-open (Margin c told ∷ nil) => nil
+still-open (Margin c told ∷ w ∷ rest) => a-block ∷ still-open (w ∷ rest)
 still-open (Closing ∷ rest) => a-bracket ∷ still-open rest
 still-open (In ∷ rest) => still-open rest
 still-open (Below ∷ rest) => still-open rest
+
+is-told : List Awaited → Bool
+is-told nil => false
+is-told (Margin c told ∷ rest) => told
+is-told (Closing ∷ rest) => false
+is-told (In ∷ rest) => false
+is-told (Below ∷ rest) => false
+
+-- whether this or what comes after it is a `:`, `=>` or `<=`, but not within a bracket or a `let`
+tells-from : Effect → (after : (depth : ℕ) → Bool) → (depth : ℕ) → Bool
+tells-from opens-bracket after d => after (suc d)
+tells-from closes-bracket after d => after (one-less d)
+tells-from awaits-its-in after d => false
+tells-from is-in after d => after d
+tells-from is-bar after d => after d
+tells-from tells after d => either (d ℕ.≟ 0) (after d)
+tells-from begins-below after d => either (d ℕ.≟ 0) (after d)
+tells-from begins-at-once after d => after d
+tells-from nothing-special after d => after d
+
+-- the same of what is left of a line
+tells-more : List Token → (depth : ℕ) → Bool
+tells-more nil d => false
+tells-more (t ∷ ts) d => if is-first t then false else tells-from (effect t) (tells-more ts) d
+
+-- whether the first token of a line is a `:`, `=>` or `<=` itself, and so goes on with the one above
+is-telling : Effect → Bool
+is-telling e => tells-from e (λ d → false) 0
+
+-- A line further in goes on with the statement above. But a statement has only one `:`, `=>` or `<=`:
+-- where the line brings another, it begins a block, and the word before the block is missing
+begins-unannounced : Token → List Token → List Awaited → Bool
+begins-unannounced t ts waiting =>
+  both (both (is-first t) (is-told waiting))
+    (both (is-further-in (column-of t) waiting)
+      (both (is-not (is-telling (effect t))) (tells-from (effect t) (tells-more ts) 0)))
 
 in-blocks : List Token → List Awaited → (due : Bool) → List Token
 in-blocks nil waiting due =>
   (if due then empty-block nowhere nil else nil) ++ ends-before nowhere (still-open waiting) nil
 in-blocks (t ∷ ts) waiting due =>
   let begins : Bool =
-    if due then (if is-first t then is-further-in (column-of t) waiting else true) else false in
+    if due then (if is-first t then is-further-in (column-of t) waiting else true)
+    else begins-unannounced t ts waiting in
   let e : Effect = effect t in
   let line : Laid =
-    if begins then laid (Margin (column-of t) ∷ waiting) nil false true
+    if begins then laid (Margin (column-of t) false ∷ waiting) nil false true
     else if both (is-first t) (is-not (both (is-closing e) (awaits-bracket waiting))) then at-a-line (column-of t) waiting
     else as-it-was waiting in
   let before : Laid = before-it e (waiting-of line) in
@@ -239,4 +291,4 @@ in-blocks (t ∷ ts) waiting due =>
 -- the tokens of a file with those of its blocks among them. The file is a block that nothing closes
 lined : List Token → List Token
 lined nil => nil
-lined (t ∷ ts) => in-blocks (t ∷ ts) (Margin (column-of t) ∷ nil) false
+lined (t ∷ ts) => in-blocks (t ∷ ts) (Margin (column-of t) false ∷ nil) false

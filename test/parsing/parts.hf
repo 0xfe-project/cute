@@ -1,5 +1,5 @@
 -- Written by cute 0.1.0; to change it, change what it is written from.
--- sha256 d1e43cf47013e9966f41e12396fe806d12f54d499e08af7450431cdc467ee5ae
+-- sha256 9afad394600fae63946e902620990c39a1963712b466e4f05ee32533d84ab8e3
 
 module test.parsing.parts
 
@@ -179,7 +179,7 @@ data Ended
   | ABracket
 
 data Awaited
-  = Margin Int
+  = Margin Int Bool
   | Closing
   | In_
   | Below
@@ -190,6 +190,7 @@ data Effect_
   | AwaitsItsIn
   | IsIn
   | IsBar
+  | Tells
   | BeginsBelow
   | BeginsAtOnce
   | NothingSpecial
@@ -1539,7 +1540,7 @@ sideInTurn f seek a1 b1 =
      then bothGroups (lateOf a1) (lateOf b1)
      else lateOf a1) (if isEmpty a1
    then isEmpty b1
-   else False) (givenBoth f (idleOf a1) (idleOf b1)) (inTurn f (startsOf b1) (readsOf a1) (readsOf b1)) (scanningInTurn f (scansOf a1) ~(scansOf b1)) (skimmingInTurn a1 b1)
+   else False) (givenBoth f (idleOf a1) (idleOf b1)) (inTurn f (bothGroups (startsOf b1) (unsaid (lateOf b1))) (readsOf a1) (readsOf b1)) (scanningInTurn f (scansOf a1) ~(scansOf b1)) (skimmingInTurn a1 b1)
 
 inOrder : {a : Type} -> Maybe_ (List a) -> Maybe_ (List a)
 inOrder xs =
@@ -2703,7 +2704,7 @@ stillOpen xs =
       []
     a :: as_ ->
       case a of
-        Margin column ->
+        Margin column told ->
           case as_ of
             [] ->
               []
@@ -2729,7 +2730,7 @@ isFurtherIn column xs =
       True
     a :: as_ ->
       case a of
-        Margin column1 ->
+        Margin column1 told ->
           (column1 + 1) <= column
         Closing ->
           True
@@ -2746,6 +2747,53 @@ columnOf a =
         Place1 row column offset ->
           column
 
+isTold : List Awaited -> Bool
+isTold xs =
+  case xs of
+    [] ->
+      False
+    a :: as_ ->
+      case a of
+        Margin column told ->
+          told
+        Closing ->
+          False
+        In_ ->
+          False
+        Below ->
+          False
+
+tellsFrom : Effect_ -> ~(Int -> Bool) -> Int -> Bool
+tellsFrom a after depth =
+  case a of
+    OpensBracket ->
+      (force after) (depth + 1)
+    ClosesBracket ->
+      (force after) (oneLess depth)
+    AwaitsItsIn ->
+      False
+    IsIn ->
+      (force after) depth
+    IsBar ->
+      (force after) depth
+    Tells ->
+      if depth == 0
+      then True
+      else (force after) depth
+    BeginsBelow ->
+      if depth == 0
+      then True
+      else (force after) depth
+    BeginsAtOnce ->
+      (force after) depth
+    NothingSpecial ->
+      (force after) depth
+
+isTelling : Effect_ -> Bool
+isTelling e =
+  tellsFrom e ~((\d ->
+       False) : Int -> Bool) 0
+
 effectOf : String -> Effect_
 effectOf t =
   if has sameText t ("(" :: ("{" :: ("[" :: [])))
@@ -2758,17 +2806,44 @@ effectOf t =
         then IsIn
         else if sameText t "|"
           then IsBar
-          else if has sameText t ("<=" :: ("#refuse" :: []))
-            then BeginsBelow
-            else if sameText t "where"
-              then BeginsAtOnce
-              else NothingSpecial
+          else if has sameText t (":" :: ("=>" :: []))
+            then Tells
+            else if has sameText t ("<=" :: ("#refuse" :: []))
+              then BeginsBelow
+              else if sameText t "where"
+                then BeginsAtOnce
+                else NothingSpecial
 
 effect_ : Token -> Effect_
 effect_ a =
   case a of
     Lexed number role text name_ skipped at beginsALine ->
       effectOf text
+
+tellsMore : List Token -> Int -> Bool
+tellsMore xs depth =
+  case xs of
+    [] ->
+      False
+    a :: as_ ->
+      if isFirst a
+      then False
+      else tellsFrom (effect_ a) ~((\v1 ->
+             tellsMore as_ v1) : Int -> Bool) depth
+
+beginsUnannounced : Token -> List Token -> List Awaited -> Bool
+beginsUnannounced t ts waiting =
+  if ((if isFirst t
+   then isTold waiting
+   else False) : Bool)
+  then if isFurtherIn (columnOf t) waiting
+    then if ((if isTelling (effect_ t)
+       then False
+       else True) : Bool)
+      then tellsFrom (effect_ t) ~(tellsMore ts) 0
+      else False
+    else False
+  else False
 
 isClosing : Effect_ -> Bool
 isClosing a =
@@ -2782,6 +2857,8 @@ isClosing a =
     IsIn ->
       False
     IsBar ->
+      False
+    Tells ->
       False
     BeginsBelow ->
       False
@@ -2797,7 +2874,7 @@ awaitsBracket xs =
       False
     a :: as_ ->
       case a of
-        Margin column ->
+        Margin column told ->
           awaitsBracket as_
         Closing ->
           True
@@ -2837,10 +2914,14 @@ atALine column xs =
       asItWas []
     a :: as_ ->
       case a of
-        Margin column1 ->
+        Margin column1 told ->
           if (column + 1) <= column1
           then oneMoreEnd ABlock (atALine column as_)
-          else Laid1 ((Margin column1) :: as_) [] (column == column1) False
+          else Laid1 ((Margin column1 (if told
+               then if column == column1
+                 then False
+                 else True
+               else False)) :: as_) [] (column == column1) False
         Closing ->
           let past : Laid =
               atALine column as_ in
@@ -2855,7 +2936,7 @@ atALine column xs =
           else past
         Below ->
           if isFurtherIn column as_
-          then Laid1 ((Margin column) :: as_) [] False True
+          then Laid1 ((Margin column False) :: as_) [] False True
           else atALine column as_
 
 upToBracket : Bool -> List Awaited -> Laid
@@ -2865,7 +2946,7 @@ upToBracket withIt xs =
       asItWas []
     a :: as_ ->
       case a of
-        Margin column ->
+        Margin column told ->
           oneMoreEnd ABlock (upToBracket withIt as_)
         Closing ->
           asItWas (if withIt
@@ -2883,7 +2964,7 @@ awaitsIn xs =
       False
     a :: as_ ->
       case a of
-        Margin column ->
+        Margin column told ->
           awaitsIn as_
         Closing ->
           False
@@ -2899,7 +2980,7 @@ pastIn xs =
       asItWas []
     a :: as_ ->
       case a of
-        Margin column ->
+        Margin column told ->
           oneMoreEnd ABlock (pastIn as_)
         Closing ->
           asItWas (Closing :: as_)
@@ -2927,6 +3008,8 @@ beforeIt a xs =
       if awaitsBracket xs
       then upToBracket False xs
       else asItWas xs
+    Tells ->
+      asItWas xs
     BeginsBelow ->
       asItWas xs
     BeginsAtOnce ->
@@ -2958,6 +3041,22 @@ putIn t a xs =
          then (aBeginning t) :: []
          else []) xs))
 
+toldIn : List Awaited -> List Awaited
+toldIn xs =
+  case xs of
+    [] ->
+      []
+    a :: as_ ->
+      case a of
+        Margin column told ->
+          (Margin column True) :: as_
+        Closing ->
+          Closing :: as_
+        In_ ->
+          In_ :: as_
+        Below ->
+          Below :: as_
+
 afterIt : Effect_ -> List Awaited -> List Awaited
 afterIt a xs =
   case a of
@@ -2971,8 +3070,10 @@ afterIt a xs =
       xs
     IsBar ->
       xs
+    Tells ->
+      toldIn xs
     BeginsBelow ->
-      Below :: xs
+      Below :: (toldIn xs)
     BeginsAtOnce ->
       xs
     NothingSpecial ->
@@ -2990,6 +3091,8 @@ beginsABlock a =
     IsIn ->
       False
     IsBar ->
+      False
+    Tells ->
       False
     BeginsBelow ->
       False
@@ -3011,12 +3114,12 @@ inBlocks xs xs1 due =
           then if isFirst a
             then isFurtherIn (columnOf a) xs1
             else True
-          else False in
+          else beginsUnannounced a as_ xs1 in
       let e : Effect_ =
           effect_ a in
       let line : Laid =
           if begins
-          then Laid1 ((Margin (columnOf a)) :: xs1) [] False True
+          then Laid1 ((Margin (columnOf a) False) :: xs1) [] False True
           else if ((if isFirst a
              then if ((if isClosing e
                 then awaitsBracket xs1
@@ -3042,7 +3145,7 @@ lined xs =
     [] ->
       []
     a :: as_ ->
-      inBlocks (a :: as_) ((Margin (columnOf a)) :: []) False
+      inBlocks (a :: as_) ((Margin (columnOf a) False) :: []) False
 
 readCute : String -> Done (List Statement)
 readCute input =
