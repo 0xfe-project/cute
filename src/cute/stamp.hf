@@ -1,0 +1,62 @@
+module cute.stamp (Standing(..), stamped, standing)
+
+import bytes as Bytes
+import cute.version
+import std.hex as Hex
+import std.sha256 as Sha256
+import string as String
+
+data Standing
+  = Current
+  | Unwritten
+  | Edited
+  | WrittenBy String
+  | Behind
+
+opening : String
+opening = "-- Written by cute "
+
+ending : String
+ending = "; to change it, change what it is written from.\n"
+
+sealing : String
+sealing = "-- sha256 "
+
+sealOf : String -> String
+sealOf text = Hex.encode (Sha256.digest (Bytes.fromString text))
+
+stamped : String -> String
+stamped text = "\(opening)\(version)\(ending)\(sealing)\(sealOf text)\n\n\(text)"
+
+type Stamp = { writer : String, seal : String, text : String }
+
+stampOf : String -> Maybe Stamp
+stampOf whole = case String.split "\n" whole of
+  first :: second :: "" :: rest ->
+    if String.startsWith opening first && String.startsWith sealing second
+    then Just
+        { writer =
+            fromMaybe
+              ""
+              (List.head
+                 (String.split
+                    ";"
+                    (String.slice (String.length opening) (String.length first) first)))
+        , seal = String.slice (String.length sealing) (String.length second) second
+        , text = String.join "\n" rest
+        }
+    else Nothing
+  _ -> Nothing
+
+standing : Maybe String -> String -> Standing
+standing kept made = case kept of
+  Nothing -> Unwritten
+  Just before ->
+    if before == made then Current
+    else case (stampOf before, stampOf made) of
+      (Just old, Just new) ->
+        if sealOf old.text /= old.seal then Edited
+        else if old.seal == new.seal then Current
+        else if old.writer /= new.writer then WrittenBy old.writer
+        else Behind
+      _ -> Behind

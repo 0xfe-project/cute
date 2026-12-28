@@ -28,6 +28,29 @@ Several names may stand before `as`. All that they call is written too.
 The file goes beside the one that says so, and only files named to
 `cute check` write.
 
+## Whether it is up to date
+
+What is written starts with a stamp: the version of cute that wrote it,
+and the SHA-256 of the text below.
+
+```heff
+-- Written by cute 0.1.0; to change it, change what it is written from.
+-- sha256 e90a10cc2e7f0ce02a5a1f3c34605862093712d3d4216377d34df13c62d5b74f
+```
+
+`cute check --kept FILE...` writes nothing. It makes the text again and
+fails when the one kept is another, saying why:
+
+- it is behind what it is written from;
+- it was written by another cute, and this one writes it otherwise;
+- it was changed by hand;
+- it is not written yet.
+
+Run it in CI wherever such a text is kept in a repository. A change that
+leaves the text as it was, as to a remark, does not make it old, and
+`cute check` then leaves the file alone. A copy kept elsewhere is up to
+date when its `sha256` line is that of the original.
+
 ## What becomes of each thing
 
 | cute                                   | heff                                       |

@@ -4,6 +4,7 @@ import co
 import cute.document
 import cute.project
 import cute.server
+import cute.stamp
 import cute.syntax.rule
 import cute.syntax.sexp
 import cute.trust
@@ -22,7 +23,7 @@ import string as String
 type Written = { path : String, contents : String }
 
 data Asked
-  = Check (List String)
+  = Check Bool (List String)
   | Draw (List String)
   | Document String (List String)
   | Serve
@@ -33,7 +34,12 @@ commands =
   [ command
     "check"
     "check files of cute and those they import, and write the texts the files ask for"
-    ((\paths -> (Check paths : Asked)) <$> some "FILE" (Files ".ct"))
+    ((\kept paths -> (Check kept paths : Asked))
+     <$> switch
+       "kept"
+       "k"
+       "write nothing, and fail if a text kept is not the one that would be written"
+     <*> some "FILE" (Files ".ct"))
   , command
     "fmt"
     "draw the line above the floor of each box as wide as the box"
@@ -124,14 +130,42 @@ textsOf report s =
        (\(path, text) -> { path = beside s.path path, contents = text })
        (stateOf report s.path).files)
 
+isCurrent : Standing -> Bool
+isCurrent s = case s of
+  Current -> True
+  _ -> False
+
+saidOf : Standing -> String
+saidOf s = case s of
+  Current -> "is what would be written"
+  Unwritten -> "is not written yet"
+  Edited -> "was changed by hand since cute wrote it"
+  WrittenBy who -> "was written by cute \(who), and this one, \(version), writes it otherwise"
+  Behind -> "is behind what it is written from: run cute check to write it again"
+
+standings : {e : HFunctor}
+          -> {{disk : filesystem <: e}}
+          -> List Written
+          -> List (Written, Standing)
+          -> Co e (List (Written, Standing))
+standings files done = case files of
+  [] -> pure (List.reverse done)
+  f :: rest -> do
+    kept <- contentsOf f.path
+    let before : Maybe String = case kept of
+      Left _ -> Nothing
+      Right text -> Just text
+    standings rest ((f, standing before f.contents) :: done)
+
 checked : {e : HFunctor}
         -> {{disk : filesystem <: e}}
         -> {{io : stdio <: e}}
         -> {{sys : process <: e}}
         -> {{cu : custodian <: e}}
+        -> Bool
         -> List String
         -> Co e Unit
-checked paths = do
+checked onlyKept paths = do
   from <- workingDir
   let whole : String -> String = \path ->
       Path.render (Path.normal (Path.join from (Path.parse path)))
@@ -141,13 +175,22 @@ checked paths = do
     let files = List.concatMap (textsOf report) asked
     for line in List.concatMap (trusted sources report) asked do
       print line
-    result <- handle (attempted FileError e) (written files)
-    case result of
-      Left _ -> failed "the texts cannot be written"
-      Right _ -> do
-        for f in files do
-          print "wrote \(f.path)"
-        print "\(List.length sources) files hold")
+    let count = "\(List.length sources) files hold"
+    stood <- standings files []
+    let old = List.keepIf (\(_, s) -> not (isCurrent s)) stood
+    if onlyKept
+    then do
+      for (f, s) in old do
+        printErr "\(f.path): \(saidOf s)"
+      if List.null old then print count else exit 1
+    else do
+      result <- handle (attempted FileError e) (written (List.map fst old))
+      case result of
+        Left _ -> failed "the texts cannot be written"
+        Right _ -> do
+          for (f, _) in old do
+            print "wrote \(f.path)"
+          print count)
 
 documentedIn : {e : HFunctor}
              -> {{disk : filesystem <: e}}
@@ -220,7 +263,7 @@ main : Co (stdio <+> process <+> filesystem <+> custodian) Unit
 main = do
   argv <- args
   case readLine "cute" commands argv of
-    Run (Check paths) -> checked paths
+    Run (Check kept paths) -> checked kept paths
     Run (Draw paths) -> drawnIn paths
     Run (Document out paths) -> documentedIn out paths
     Run Serve -> served

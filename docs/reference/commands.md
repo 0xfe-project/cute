@@ -5,6 +5,7 @@ title: Commands
 | Command                      | What it does                                                                                           |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `cute check FILE...`         | checks the files and all they import, and writes the texts the files [`#write`](programs.md#writing-c) and [`#extract`](extraction.md) |
+| `cute check --kept FILE...`  | checks the files, writes nothing, and fails if a text they write is [not up to date](extraction.md#whether-it-is-up-to-date) |
 | `cute fmt FILE...`           | draws the line above the floor of each box as wide as the box                                          |
 | `cute serve`                 | answers requests, one s-expression for each: see [Talking to cute](server.md)                          |
 | `cute doc DIRECTORY FILE...` | writes a page of Markdown for each file: its definitions and their types                               |

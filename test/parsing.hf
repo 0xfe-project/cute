@@ -15,18 +15,6 @@ home = do
   root <- getEnv "HEFF_TEST_ROOT"
   setWorkingDir (Path.parse (fromMaybe "." root))
 
-current : Test
-current = integration "the parser kept here is the one the grammars give" $ do
-  home
-  loaded <- load ["test/parsing/Extract.ct"]
-  kept <- contentsOf "test/parsing/parts.hf"
-  case (loaded, kept) of
-    (Right sources, Right before) ->
-      (List.map snd (stateOf (elaborate sources) "test/parsing/Extract.ct").files == [before])
-      `assertEqual` True
-    (Left why, _) -> failure why
-    (_, Left _) -> failure "test/parsing/parts.hf cannot be read"
-
 sourcesUnder : {e : HFunctor}
              -> {{disk : Filesystem.filesystem <: e}}
              -> {{ex : exception Filesystem.FileError <: e}}
@@ -78,4 +66,4 @@ readAlike = integration "each statement is read as cute's own parser reads it, b
                           (List.map (\(s : Source) -> s.statements) others)))))
 
 parsing : Test
-parsing = group "the parser written in cute" [current, readAlike]
+parsing = group "the parser written in cute" [readAlike]

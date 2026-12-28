@@ -1,33 +1,13 @@
 module test.extract
 
 import check
-import co
-import cute.project
-import std.path as Path
-import std.process
-import string as String
 import test.extracted
-
-unchanged : Test
-unchanged = integration "what is extracted is the module kept here" $ do
-  root <- getEnv "HEFF_TEST_ROOT"
-  setWorkingDir (Path.parse (fromMaybe "." root))
-  loaded <- load ["test/Programs/Extracting.ct"]
-  kept_ <- contentsOf "test/extracted.hf"
-  case (loaded, kept_) of
-    (Right sources, Right before) ->
-      assertEqual
-        (List.map snd (stateOf (elaborate sources) "test/Programs/Extracting.ct").files)
-        [before]
-    (Left why, _) -> assertEqual why ""
-    (_, Left _) -> assertEqual "test/extracted.hf" "cannot be read"
 
 extracting : Test
 extracting =
   group
     "extracting"
-    [ unchanged
-    , unit "a list turned around" (assertEqual (onto [1, 2, 3] [4]) [3, 2, 1, 4])
+    [ unit "a list turned around" (assertEqual (onto [1, 2, 3] [4]) [3, 2, 1, 4])
     , unit "a function given to another" (assertEqual (halves 7) [3, 2, 2, 1, 1, 0, 0])
     , unit "a tree grown and listed" (assertEqual (told 9) [1, 2, 4, 1, 9, 1, 3, 6, 1, 3])
     , unit "a proof is left out" (assertEqual (kept 4) (4, 5))

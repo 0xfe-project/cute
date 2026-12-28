@@ -1,0 +1,38 @@
+module test.stamp
+
+import check
+import cute.stamp
+import cute.version
+import string as String
+
+named : Standing -> String
+named s = case s of
+  Current -> "current"
+  Unwritten -> "unwritten"
+  Edited -> "edited"
+  WrittenBy who -> "written by \(who)"
+  Behind -> "behind"
+
+before, after : String
+before = stamped "module a\n\nn : Int\nn = 1\n"
+after = stamped "module a\n\nn : Int\nn = 2\n"
+
+byAnother : String -> String
+byAnother = String.replace "cute \(version)" "cute 0.0.1"
+
+stamps : Test
+stamps =
+  group
+    "a text kept, beside the one that would be written"
+    (List.map
+       (\(name, kept, made, wanted) -> unit name (assertEqual (named (standing kept made)) wanted))
+       [ ("the same", Just before, before, "current")
+       , ("none", Nothing, before, "unwritten")
+       , ("what it is written from has changed", Just before, after, "behind")
+       , ("changed by hand", Just (before ^ "m = 2\n"), before, "edited")
+       , ("of another cute, and different", Just (byAnother before), after, "written by 0.0.1")
+       , ("of another cute, and the same", Just (byAnother before), before, "current")
+       , ("without a stamp", Just "module a\n", before, "behind")
+       , ("a text that has no stamp, the same", Just "int x;\n", "int x;\n", "current")
+       , ("a text that has no stamp, changed", Just "int x;\n", "int y;\n", "behind")
+       ])

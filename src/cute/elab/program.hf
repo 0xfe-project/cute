@@ -8,6 +8,7 @@ module cute.elab.program
   , filling
   )
 
+import cute.stamp
 import cute.elab.course
 import cute.elab.expression
 import cute.elab.boxes
@@ -608,7 +609,7 @@ statement st = case st of
     s <- look
     xs <- traverse defined names
     text <- lifted (extracted (plain s) called xs)
-    modify (\r -> { r | files = (path, text) :: r.files })
+    modify (\r -> { r | files = (path, stamped text) :: r.files })
 
 run : State -> List Located -> Outcome
 run s [] = { state = s, problems = [], notes = List.reverse s.reports, holes = [] }
