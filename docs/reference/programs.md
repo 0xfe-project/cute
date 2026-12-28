@@ -63,7 +63,26 @@ holds of it. A method with a loop that need not end may instead still be
 running, however long it is run; it never faults, and what it returns is
 what it promises.
 
-A method cannot call another one yet.
+## Calls
+
+A method calls another verified one with `call`, and gives a name to
+what it returns. From
+[`examples/Replace.ct`](https://github.com/0xfe-project/cute/blob/main/examples/Replace.ct):
+
+```cute fragment
+do
+  call callable "search" search xs key as λ at →
+  if 0 ≤ at then xs ! at ≔ what else skip end ⨟
+  return at
+```
+
+- `"search"` is the name the other method is written to C under. The C of
+  `replace` includes `search.h`.
+- What is to be proved of a call is that `requires` of the other method
+  holds, that the arguments are of their types, and that no array is
+  given twice. What is known after it is `ensures`, and that arrays the
+  other method does not write to are as they were.
+- A method calls only those verified before it, so none calls itself.
 
 ## Writing C
 

@@ -35,6 +35,8 @@
 - `tactic f : List Given → Tactic` makes a tactic of a function in cute. It
   asks about the goal and what is in scope, and gives a proof as data. See
   `Cute.Tactic`, and `Cute.Tactic.Assumption` for a small one.
+- A verified method can call another one, by `call` and `callable`, and is
+  proved from the contract of what it calls.
 - `append-empty`: a vector followed by nothing is itself.
 - `Cute.Algebra`: monoids, groups, abelian groups, rings and commutative
   rings, with their basic laws. Among them are ℕ, ℤ, lists as the free

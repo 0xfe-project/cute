@@ -182,18 +182,112 @@ loop zero s => cut
 loop (suc k) s =>
   checked (ok s) (if go s then continue (step s) (loop cut ok go step k) else finished s)
 
--- names from n on are free; a loop that need not end goes round at most fuel times,
--- and is then still running
-run {r : Scalar} (fuel : ℕ) : Code Here r → ℕ → State → Outcome
-run skip n s => finished s
-run (c ⨟ d) n s => continue (run fuel c n s) (run fuel d n)
-run (return a) n s => checked (defined s a) (returned (value s a) s)
-run (◌≔◌ t x a) n s => checked (defined s a) (assign s (value s a) x)
-run (var◌as◌ t a c) n s =>
-  checked (defined s a) (run fuel (c (variable n)) (suc n) (keep s n (value s a)))
-run (if p then c else d end) n s =>
-  checked (testable s p) (Cute.Data.If.if◌then◌else◌ (test s p) (run fuel c n s) (run fuel d n s))
-run (while◌invariant◌decreases◌do◌done p i u v c) n s =>
-  loop exhausted (λ t → testable t p) (λ t → test t p) (run fuel c n) (suc (suc (magnitude (value s v)))) s
-run (while◌invariant◌do◌done p i c) n s =>
-  loop running (λ t → testable t p) (λ t → test t p) (run fuel c n) fuel s
+Kept (numbers arrays : ℕ → Bool) (s t : State) : Type 0
+Kept =>
+  ((y : ℕ) → isTrue (numbers y) → t.1 y ≡ s.1 y)
+  × ((b : ℕ)
+     → (t.2.1 b).1 ≡ (s.2.1 b).1 × (isTrue (arrays b) → t.2.1 b ≡ s.2.1 b))
+  × (t.2.2 ≡ s.2.2)
+
+-- F of where it ends, R of what it returns, and U if it is still running
+Good (U : Type 0) (F : State → Type 0) (R : ℤ → State → Type 0) : Outcome → Type 0
+Good (finished t) => F t
+Good (returned a t) => R a t
+Good fault => Empty
+Good exhausted => Empty
+Good running => U
+
+-- a state whose arguments are of the types a method names
+Given : List Kind → ℕ → State → Type 0
+Given nil n s => Unit
+Given (one t ∷ ks) n s => Fits t (s.1 n) × Given ks (suc n) s
+Given (array t ∷ ks) n s => Holding t (s.2.1 n) × Given ks (suc n) s
+
+Started (s : State) : State
+Started => (s.1 , s.2.1 , s.2.1)
+
+-- what a caller sees at the end: its own numbers, the arrays as they were left, and
+-- those it gave
+Left (s t : State) : State
+Left => (s.1 , t.2.1 , s.2.1)
+
+-- what a call makes of its arguments: the numbers and the arrays of what is called
+numbers-given : (ks : List Kind) → Arguments Here ks → State → ℕ → ℤ
+numbers-given nil given s i => 0
+numbers-given (one t ∷ ks) (a , given) s zero => value s a
+numbers-given (one t ∷ ks) (a , given) s (suc i) => numbers-given ks given s i
+numbers-given (array t ∷ ks) (b , given) s zero => 0
+numbers-given (array t ∷ ks) (b , given) s (suc i) => numbers-given ks given s i
+
+arrays-given : (ks : List Kind) → Arguments Here ks → State → ℕ → Array
+arrays-given nil given s i => (0 , λ _ → 0)
+arrays-given (one t ∷ ks) (a , given) s zero => (0 , λ _ → 0)
+arrays-given (one t ∷ ks) (a , given) s (suc i) => arrays-given ks given s i
+arrays-given (array t ∷ ks) (b , given) s zero => s.2.1 b
+arrays-given (array t ∷ ks) (b , given) s (suc i) => arrays-given ks given s i
+
+Passed (ks : List Kind) (given : Arguments Here ks) (s : State) : State
+Passed => (numbers-given ks given s , arrays-given ks given s , arrays-given ks given s)
+
+written-back : (ks : List Kind) → Arguments Here ks → (ℕ → Array) → (ℕ → Array) → ℕ → Array
+written-back nil given arrays after => arrays
+written-back (one t ∷ ks) (a , given) arrays after =>
+  written-back ks given arrays (λ i → after (suc i))
+written-back (array t ∷ ks) (b , given) arrays after =>
+  put (written-back ks given arrays (λ i → after (suc i))) b (after 0)
+
+-- the state of the caller after a call that left t
+Back (ks : List Kind) (given : Arguments Here ks) (s t : State) : State
+Back => (s.1 , written-back ks given s.2.1 t.2.1 , s.2.2)
+
+Passable : (ks : List Kind) → Arguments Here ks → State → Type 0
+Passable nil given s => Unit
+Passable (one t ∷ ks) (a , given) s => Defined s a × Passable ks given s
+Passable (array t ∷ ks) (b , given) s => Passable ks given s
+
+passable : (ks : List Kind) → Arguments Here ks → State → Bool
+passable nil given s => true
+passable (one t ∷ ks) (a , given) s => defined s a ∧ passable ks given s
+passable (array t ∷ ks) (b , given) s => passable ks given s
+
+other (x y : ℕ) : Bool
+other => not (y ℕ.≟ x)
+
+absent (b : ℕ) : (ks : List Kind) → Arguments Here ks → Bool
+absent nil given => true
+absent (one t ∷ ks) (a , given) => absent b ks given
+absent (array t ∷ ks) (c , given) => other b c ∧ absent b ks given
+
+-- whether no array is given twice
+apart : (ks : List Kind) → Arguments Here ks → Bool
+apart nil given => true
+apart (one t ∷ ks) (a , given) => apart ks given
+apart (array t ∷ ks) (b , given) => absent b ks given ∧ apart ks given
+
+-- whether a call that spares the arrays it is given so leaves b alone
+leaves-given : (ks : List Kind) → Arguments Here ks → (ℕ → Bool) → ℕ → Bool
+leaves-given nil given spared b => true
+leaves-given (one t ∷ ks) (a , given) spared b => leaves-given ks given (λ i → spared (suc i)) b
+leaves-given (array t ∷ ks) (c , given) spared b =>
+  (other c b ∨ spared 0) ∧ leaves-given ks given (λ i → spared (suc i)) b
+
+-- what is known of a verified method that is called: what running it does
+Promised {r : Scalar} (ks : List Kind) (asks : Claim Here) (gives : Term Here r → Claim Here)
+  (spared : ℕ → Bool)
+  (may-go-on : Bool)
+  (go : ℕ → State → Outcome)
+  : Type 0
+Promised =>
+  (fuel : ℕ) (s : State)
+  → Given ks 0 s
+  → Holds (Started s) asks
+  → Good (isTrue may-go-on) (λ t → Empty)
+      (λ n t → Holds (Left s t) (gives (# n)) × Kept (λ _ → false) spared (Started s) t)
+      (go fuel s)
+
+received : Outcome → (ℤ → State → Outcome) → Outcome
+received (finished s) k => fault
+received (returned n s) k => k n s
+received fault k => fault
+received exhausted k => exhausted
+received running k => running

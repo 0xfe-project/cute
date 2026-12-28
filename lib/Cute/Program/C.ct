@@ -8,6 +8,7 @@ open import Cute.Data.Integer renaming (◌<◌ to ◌<ᶻ◌; ◌≤◌ to ◌�
 open import Cute.Data.Text
 open import Cute.Program.Language
 open import Cute.Program.Meaning
+open import Cute.Program.Code
 open import Cute.Program.Verified
 
 Naming : Type 0
@@ -121,6 +122,27 @@ lines (depth : ℕ) : List Text → Text
 lines nil => nil
 lines (t ∷ ts) => line depth t ++ lines depth ts
 
+passed (x : Naming) : (ks : List Kind) → Arguments Here ks → List Text
+passed nil given => []
+passed (one t ∷ ks) (a , given) => term x a ∷ passed x ks given
+passed (array t ∷ ks) (b , given) => x b ∷ (x b ++ "_length") ∷ passed x ks given
+
+called {r : Scalar} : Code Here r → ℕ → List Text
+called skip n => []
+called (c ⨟ d) n => called c n ++ called d n
+called (return a) n => []
+called (◌≔◌ t x a) n => []
+called (var◌as◌ t a c) n => called (c (variable n)) (suc n)
+called (call◌as◌ t (calling ks name asks gives spared may-go-on go promised given) c) n =>
+  name ∷ called (c (variable n)) (suc n)
+called (if p then c else d end) n => called c n ++ called d n
+called (while◌invariant◌decreases◌do◌done p i u v c) n => called c n
+called (while◌invariant◌do◌done p i c) n => called c n
+
+included : List Text → Text
+included nil => []
+included (name ∷ names) => line 0 ("#include \"" ++ name ++ ".h\"") ++ included names
+
 loop-contract {r : Scalar} (x : Naming) (arrays : List ℕ) (i : Claim Here) (c : Code Here r)
   (n : ℕ)
   (known : List ℕ)
@@ -147,6 +169,9 @@ statement (return a) n known depth => line depth ("return " ++ term x a ++ ";")
 statement (◌≔◌ t y a) n known depth => line depth (term x y ++ " = " ++ term x a ++ ";")
 statement (var◌as◌ t a c) n known depth =>
   line depth (type t ++ " " ++ x n ++ " = " ++ term x a ++ ";")
+  ++ statement x arrays (c (variable n)) (suc n) (n ∷ known) depth
+statement (call◌as◌ t (calling ks name asks gives spared may-go-on go promised given) c) n known depth =>
+  line depth (type t ++ " " ++ x n ++ " = " ++ name ++ "(" ++ joined ", " (passed x ks given) ++ ");")
   ++ statement x arrays (c (variable n)) (suc n) (n ∷ known) depth
 statement (if p then c else d end) n known depth =>
   line depth ("if " ++ condition x p ++ " {")
@@ -184,8 +209,8 @@ valid (n ∷ ns) =>
         ++ "(" ++ x n ++ " + (0 .. " ++ x n ++ "_length - 1));")
   ++ valid x c free ns
 
-apart (x : Naming) (arrays : List ℕ) : Text
-apart <= elim arrays
+separated (x : Naming) (arrays : List ℕ) : Text
+separated <= elim arrays
   | [ ] => [ ]
   | [ _ ] => [ ]
   | _ ∷ _ ∷ _ =>
@@ -202,7 +227,7 @@ contract (requires p ensures q do c) =>
   let free = count ks in
   line 0 "/*@"
   ++ valid x c free (arrays-in ks 0)
-  ++ apart x (arrays-in ks 0)
+  ++ separated x (arrays-in ks 0)
   ++ clauses x 1 "requires" p
   ++ lines 1 (if goes-on c free then ["terminates \\false;"] else [])
   ++ line 1 (assigns (chosen (λ b → not (spares-array b c free)) (whole x) (arrays-in ks 0)))
@@ -226,5 +251,7 @@ to-header =>
 
 to-source {ks : List Kind} {r : Scalar} (name : Text) (names : List Text) (m : Verified ks r) : Text
 to-source =>
-  "#include \"" ++ name ++ ".h\"\n\n"
-  ++ definition name (named names 0) ks (applied ks 0 (m.1 Here))
+  let method = applied ks 0 (m.1 Here) in
+  included (name ∷ called (code-of method) (count ks))
+  ++ "\n"
+  ++ definition name (named names 0) ks method

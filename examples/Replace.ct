@@ -1,0 +1,112 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Data.Int
+open import Cute.Data.Bool
+open import Cute.Data.If
+open import Cute.Data.List
+open import Cute.Data.Sum
+open import Cute.Data.Order
+open import Cute.Data.Integer renaming (◌<◌ to ◌<ᶻ◌; ◌≤◌ to ◌≤ᶻ◌)
+open import Cute.Data.Linear
+open import Cute.Program
+open import Search using (search; sorted)
+open import Cap using (same-place)
+
+replaced (V : Kind → Type 0) (xs : V (array int64)) (key what r : Term V int64) : Claim V
+replaced =>
+  ((0 ≤ r and r < size xs and xs !old r == key and xs ! r == what)
+   or (r == -1 and (every λ k → 0 ≤ k and k < size xs ⇒ xs !old k ≠ key)))
+  and (every λ k → 0 ≤ k and k < size xs and k ≠ r ⇒ xs ! k == xs !old k)
+
+replacing (V : Kind → Type 0) (xs : V (array int64)) (key what : Term V int64) : Method V int64
+replacing =>
+  requires sorted V xs
+  ensures replaced V xs key what
+  do
+    call callable "search" search xs key as λ at →
+    if 0 ≤ at then xs ! at ≔ what else skip end ⨟
+    return at
+
+arguments : List Kind
+arguments => [ array int64 , one int64 , one int64 ]
+
+stored (xs : Array) (i n : ℤ) : Array
+stored => (xs.1 , put xs.2 (magnitude i) n)
+
+holds-what (xs : Array) (i n : ℤ) : isTrue (read (stored xs i n) i ≟ n)
+holds-what =>
+  by-cases (λ m → isTrue (m ≟ n)) (magnitude i ℕ.≟ magnitude i) (λ _ → eq-refl n)
+    (λ apart → absurd (contradiction (magnitude i ℕ.≟ magnitude i) (eqNat-refl (magnitude i)) apart))
+
+holds-others (xs : Array) (i n k : ℤ) (inside : 0 ≤ᶻ i) (from : 0 ≤ᶻ k) (elsewhere : isTrue (not (k ≟ i)))
+  : isTrue (read (stored xs i n) k ≟ read xs k)
+holds-others =>
+  by-cases (λ m → isTrue (m ≟ read xs k)) (magnitude k ℕ.≟ magnitude i)
+    (λ here →
+       absurd
+         (contradiction (k ≟ i)
+            (subst (λ j → isTrue (k ≟ j)) (same-place k i from inside here) (eq-refl k))
+            elsewhere))
+    (λ _ → eq-refl (read xs k))
+
+Replaced (was now : Array) (key what r : ℤ) : Type 0
+Replaced =>
+  (0 ≤ᶻ r × r <ᶻ Size now × isTrue (read was r ≟ key) × isTrue (read now r ≟ what)
+   ⊎ isTrue (r ≟ -1) × ((k : ℤ) → 0 ≤ᶻ k × k <ᶻ Size now → isTrue (not (read was k ≟ key))))
+  × ((k : ℤ) → 0 ≤ᶻ k × k <ᶻ Size now × isTrue (not (k ≟ r)) → isTrue (read now k ≟ read was k))
+
+Found (xs : Array) (key r : ℤ) : Type 0
+Found =>
+  0 ≤ᶻ r × r <ᶻ Size xs × isTrue (read xs r ≟ key)
+  ⊎ isTrue (r ≟ -1) × ((k : ℤ) → 0 ≤ᶻ k × k <ᶻ Size xs → isTrue (not (read xs k ≟ key)))
+
+inside-found (xs : Array) (key r : ℤ) (there : 0 ≤ᶻ r) : Found xs key r → Inside xs r
+inside-found (left (low , high , _)) => (low , high)
+inside-found (right (nowhere-in , _)) => absurd (linear there nowhere-in)
+
+when-found (xs : Array) (key what r : ℤ) (there : 0 ≤ᶻ r)
+  : Found xs key r → Replaced xs (stored xs r what) key what r
+when-found (left (low , high , hit)) =>
+  (left (low , high , hit , holds-what xs r what)
+   , λ k (from , _ , elsewhere) → holds-others xs r what k low from elsewhere)
+when-found (right (nowhere-in , _)) => absurd (linear there nowhere-in)
+
+when-missing (xs : Array) (key what r : ℤ) (missing : isTrue (not (0 ≤? r)))
+  : Found xs key r → Replaced xs xs key what r
+when-missing (left (low , _)) => absurd (contradiction (0 ≤? r) low missing)
+when-missing (right nowhere-in) => (right nowhere-in , λ k _ → eq-refl (read xs k))
+
+replace-meaningful : Meaningful arguments (replacing Here 0 (variable 1) (variable 2))
+replace-meaningful s given =>
+  ((λ i j →
+      (((star , star) , λ low → ((star , star) , λ ordered → (star , star)))
+       , λ (low , ordered , high) → ((star , linear low ordered high) , star , linear low ordered , high)))
+   , λ now n t (_ , arrays , _) →
+       let whole : Size (t.2.1 0) ≡ Size (s.2.1 0) = ap pos (arrays 0).1 in
+       (((((star , star) , λ low → ((star , star) , λ high → (((star , low , linear high whole) , star) , λ _ → ((star , low , high) , star))))
+          , (star , star)
+          , λ _ k → (((star , star) , λ _ → (star , star)) , λ (low , high) → ((star , low , linear high whole) , star))))
+        , λ _ k →
+            (((star , star) , λ _ → ((star , star) , λ _ → (star , star)))
+             , λ (low , high , _) → ((star , low , high) , star , low , linear high whole))))
+
+replace-correct : Correct arguments (replacing Here 0 (variable 1) (variable 2))
+replace-correct s (holding , key-fits , what-fits , _) now =>
+  ((star , star)
+   , star
+   , (holding , key-fits , star)
+   , now
+   , λ at t found kept →
+       let same : t.2.1 0 ≡ s.2.1 0 = (kept.2.1 0).2 star in
+       (((linear , linear) , star)
+        , (λ there →
+             (star , star , inside-found (t.2.1 0) (s.1 1) at there found , star
+              , subst (λ (was : Array) → Replaced was (stored (t.2.1 0) at (s.1 2)) (s.1 1) (s.1 2) at) same
+                  (when-found (t.2.1 0) (s.1 1) (s.1 2) at there found)))
+        , λ missing →
+            (star
+             , subst (λ (was : Array) → Replaced was (t.2.1 0) (s.1 1) (s.1 2) at) same
+                 (when-missing (t.2.1 0) (s.1 1) (s.1 2) at missing found))))
+
+replace : Verified arguments int64
+replace => (replacing , replace-meaningful , replace-correct)
