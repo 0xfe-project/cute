@@ -536,6 +536,30 @@ nearest lang a1 a2 =
     Trouble1 wanted outside ahead ->
       (a2, toAKnownPlace lang ~(joined wanted outside) ahead ~0)
 
+walked : {k : Type} -> {l : Type} -> {v : Type} -> {r : Type} -> ((List k) -> r) -> r -> (k -> k -> r -> r) -> (r -> r -> r) -> (r -> r -> r) -> (v -> r) -> (l -> r -> r) -> ((v -> Shape k l v) -> (v -> r) -> r) -> (r -> (v -> r) -> r) -> Shape k l v -> r
+walked tokensCase emptyCase insideCase sequenceCase choiceCase knownCase namedCase loopCase shareCase a =
+  case a of
+    OneOf ts ->
+      tokensCase ts
+    Empty1 ->
+      emptyCase
+    Inside from to a1 ->
+      insideCase from to (walked tokensCase emptyCase insideCase sequenceCase choiceCase knownCase namedCase loopCase shareCase a1)
+    Then_ a1 b ->
+      sequenceCase (walked tokensCase emptyCase insideCase sequenceCase choiceCase knownCase namedCase loopCase shareCase a1) (walked tokensCase emptyCase insideCase sequenceCase choiceCase knownCase namedCase loopCase shareCase b)
+    Or_ a1 b ->
+      choiceCase (walked tokensCase emptyCase insideCase sequenceCase choiceCase knownCase namedCase loopCase shareCase a1) (walked tokensCase emptyCase insideCase sequenceCase choiceCase knownCase namedCase loopCase shareCase b)
+    Known v1 ->
+      knownCase v1
+    Named_ l1 a1 ->
+      namedCase l1 (walked tokensCase emptyCase insideCase sequenceCase choiceCase knownCase namedCase loopCase shareCase a1)
+    Loop f ->
+      loopCase f (\v1 ->
+         walked tokensCase emptyCase insideCase sequenceCase choiceCase knownCase namedCase loopCase shareCase (f v1))
+    Share a1 f ->
+      shareCase (walked tokensCase emptyCase insideCase sequenceCase choiceCase knownCase namedCase loopCase shareCase a1) (\v1 ->
+         walked tokensCase emptyCase insideCase sequenceCase choiceCase knownCase namedCase loopCase shareCase (f v1))
+
 grouped : {k : Type} -> Tokens k -> List k -> Group k
 grouped lang ts =
   GroupOf ts (numbersOf lang ts)
@@ -808,42 +832,37 @@ withinOne depth r around k1 whole xs a1 =
   then r whole xs a1
   else around k1 whole xs a1
 
-unchecked : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> Tokens k -> ((Trouble k a) -> n -> (n, Int)) -> Shape k l (Seen k, (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> Int -> (Seen k, (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a)
-unchecked lang h a1 n1 =
-  case a1 of
-    OneOf ts ->
+madeReady : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> Tokens k -> ~((Trouble k a) -> n -> (n, Int)) -> ({v : Type} -> Shape k l v) -> (Seen k, (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a)
+madeReady lang h g =
+  (walked (\ts depth ->
       let these : ~(Group k) =
           ~(grouped lang ts) in
       (one1 ts, \around whole stop s ->
-         expecting lang h (force these) whole stop s)
-    Empty1 ->
+         expecting lang (force h) (force these) whole stop s)) (\depth ->
       (nothing, \around whole stop s ->
-         s)
-    Inside from to a2 ->
+         s)) (\b c a1 depth ->
       let inner : ~(Seen k, (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) =
-          ~(unchecked lang h a2 n1) in
-      let from1 : ~(Group k) =
-          ~(grouped lang (from :: [])) in
-      let to1 : ~(Group k) =
-          ~(grouped lang (to :: [])) in
-      (bracketed from, \around whole stop s ->
-         entering whole lang h (force from1) (force to1) ~((snd (force inner)) around) (if fits whole lang (force from1) s
+          ~(a1 depth) in
+      let from : ~(Group k) =
+          ~(grouped lang (b :: [])) in
+      let to : ~(Group k) =
+          ~(grouped lang (c :: [])) in
+      (bracketed b, \around whole stop s ->
+         entering whole lang (force h) (force from) (force to) ~((snd (force inner)) around) (if fits whole lang (force from) s
           then s
-          else asked whole lang h ~(from :: []) stop s))
-    Then_ a2 b ->
+          else asked whole lang (force h) ~(b :: []) stop s))) (\a1 b depth ->
       let former : (Seen k, (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) =
-          unchecked lang h a2 n1 in
+          a1 depth in
       let latter : (Seen k, (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) =
-          unchecked lang h b n1 in
+          b depth in
       let next : ~(Group k) =
           ~(grouped lang (starts (fst latter))) in
       (sequence lang (fst former) (fst latter), \around whole stop s ->
-         (snd latter) around whole stop ((snd former) around whole ((force next) :: stop) s))
-    Or_ a2 b ->
+         (snd latter) around whole stop ((snd former) around whole ((force next) :: stop) s))) (\a1 b depth ->
       let former : (Seen k, (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) =
-          unchecked lang h a2 n1 in
+          a1 depth in
       let latter : (Seen k, (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) =
-          unchecked lang h b n1 in
+          b depth in
       let first : ~(Group k) =
           ~(grouped lang (starts (fst former))) in
       let second : ~(Group k) =
@@ -853,29 +872,21 @@ unchecked lang h a1 n1 =
          then (snd former) around whole stop s
          else if fits whole lang (force second) s
            then (snd latter) around whole stop s
-           else undecided lang h (fst former, (snd former) around) ~(fst latter, (snd latter) around) whole stop s)
-    Known v ->
-      v
-    Named_ l1 a2 ->
+           else undecided lang (force h) (fst former, (snd former) around) ~(fst latter, (snd latter) around) whole stop s)) (\v depth ->
+      v) (\l1 a1 depth ->
       let inner : (Seen k, (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) =
-          unchecked lang h a2 n1 in
+          a1 depth in
       (fst inner, \around whole stop s ->
-         naming l1 ((snd inner) around) whole stop s)
-    Loop f ->
+         naming l1 ((snd inner) around) whole stop s)) (\f made depth ->
       let seenOfIt : (Seen k) =
           sight lang unready (Loop f) in
       let body : ~(Seen k, (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) =
-          ~(unchecked lang h (f (sight lang unready (Loop f), \around ->
-               around n1)) (n1 + 1)) in
+          ~(made (seenOfIt, \around ->
+              around depth) (depth + 1)) in
       (seenOfIt, \around whole stop s ->
          turns (\v ->
-            (snd (force body)) (withinOne n1 (snd v) around)) seenOfIt (remaining whole s) (remaining whole s) whole stop s)
-    Share a2 f ->
-      unchecked lang h (f (unchecked lang h a2 n1)) n1
-
-madeReady : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> Tokens k -> ((Trouble k a) -> n -> (n, Int)) -> ({v : Type} -> Shape k l v) -> (Seen k, (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a)
-madeReady lang h g =
-  unchecked lang h g 0
+            (snd (force body)) (withinOne depth (snd v) around)) seenOfIt (remaining whole s) (remaining whole s) whole stop s)) (\a1 made depth ->
+      made (a1 depth) depth) g) 0
 
 shared : {k : Type} -> {l : Type} -> {v : Type} -> Shape k l v -> ((Shape k l v) -> Shape k l v) -> Shape k l v
 shared a f =
@@ -1005,7 +1016,7 @@ file =
 
 statementsReady : {a : Type} -> (Seen Token, (Int -> (List (Piece Token a)) -> (List (Group Token)) -> (State Unit Token Label a) -> State Unit Token Label a) -> (List (Piece Token a)) -> (List (Group Token)) -> (State Unit Token Label a) -> State Unit Token Label a)
 statementsReady =
-  madeReady language (nearest language) file
+  madeReady language ~(nearest language) file
 
 readStatements : {a : Type} -> List (Piece Token a) -> Tree Unit Token Label a
 readStatements input =
@@ -1053,7 +1064,7 @@ expression =
 
 expressionReady : {a : Type} -> (Seen Token, (Int -> (List (Piece Token a)) -> (List (Group Token)) -> (State Unit Token Label a) -> State Unit Token Label a) -> (List (Piece Token a)) -> (List (Group Token)) -> (State Unit Token Label a) -> State Unit Token Label a)
 expressionReady =
-  madeReady language (nearest language) expression
+  madeReady language ~(nearest language) expression
 
 readExpression : {a : Type} -> List (Piece Token a) -> Tree Unit Token Label a
 readExpression input =
@@ -1066,7 +1077,7 @@ boxRule =
 
 boxReady : {a : Type} -> (Seen Token, (Int -> (List (Piece Token a)) -> (List (Group Token)) -> (State Unit Token Label a) -> State Unit Token Label a) -> (List (Piece Token a)) -> (List (Group Token)) -> (State Unit Token Label a) -> State Unit Token Label a)
 boxReady =
-  madeReady language (nearest language) boxRule
+  madeReady language ~(nearest language) boxRule
 
 readBox : {a : Type} -> List (Piece Token a) -> Tree Unit Token Label a
 readBox input =

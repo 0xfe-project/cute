@@ -99,8 +99,7 @@ indented below it go on from there:
 
 | Rule                         |                                                |
 | ---------------------------- | ---------------------------------------------- |
-| `elim x`                     | splits `x`                                     |
-| `match e`                    | splits on the value of `e`                     |
+| `elim e`                     | splits on the value of `e`                     |
 | `intro`                      | takes one more argument                        |
 | `unfolding a b`, `folding a` | lets `opaque` definitions unfold below, or not |
 | `open N`                     | opens a namespace                              |
@@ -124,8 +123,8 @@ smaller m n <= elim m
     suc l = suc (smaller k l)
 ```
 
-Clauses under `elim` and `match` are `pattern = e`, or repeat the whole
-left-hand side. Inside an expression it is `match e of`, with branches
+Clauses under `elim` are `pattern = e`, or repeat the whole left-hand
+side. Inside an expression it is `match e of`, with branches
 `pattern → e`.
 
 Unfolding is the elaborator's business alone: the kernel sees every

@@ -40,6 +40,22 @@ data Shape (K L V : Type 0) : Type 0 where
   loop : (f : V → Shape K L V) → Shape K L V
   share : (a : Shape K L V) (f : V → Shape K L V) → Shape K L V
 
+-- what a shape comes to, from what its parts come to
+walked {K L V R : Type 0} (tokens-case : List K → R) (empty-case : R)
+  (inside-case : K → K → R → R) (sequence-case choice-case : R → R → R) (known-case : V → R)
+  (named-case : L → R → R) (loop-case : (V → Shape K L V) → (V → R) → R)
+  (share-case : R → (V → R) → R)
+  : Shape K L V → R
+walked (one-of ts) = tokens-case ts
+walked ε = empty-case
+walked (inside b c a) = inside-case b c (walked tokens-case empty-case inside-case sequence-case choice-case known-case named-case loop-case share-case a)
+walked (a ⨟ b) = sequence-case (walked tokens-case empty-case inside-case sequence-case choice-case known-case named-case loop-case share-case a) (walked tokens-case empty-case inside-case sequence-case choice-case known-case named-case loop-case share-case b)
+walked (a ∣ b) = choice-case (walked tokens-case empty-case inside-case sequence-case choice-case known-case named-case loop-case share-case a) (walked tokens-case empty-case inside-case sequence-case choice-case known-case named-case loop-case share-case b)
+walked (known v) = known-case v
+walked (named l a) = named-case l (walked tokens-case empty-case inside-case sequence-case choice-case known-case named-case loop-case share-case a)
+walked (loop f) = loop-case f (λ v → walked tokens-case empty-case inside-case sequence-case choice-case known-case named-case loop-case share-case (f v))
+walked (share a f) = share-case (walked tokens-case empty-case inside-case sequence-case choice-case known-case named-case loop-case share-case a) (λ v → walked tokens-case empty-case inside-case sequence-case choice-case known-case named-case loop-case share-case (f v))
+
 exactly {K L V : Type 0} (t : K) : Shape K L V
 exactly = one-of (t ∷ nil)
 
@@ -544,53 +560,53 @@ within-one {K N L A : Type 0} (depth : ℕ) (r : Reader N K L A) (around : Aroun
 within-one k = if k ℕ.≟ depth then r else around k
 
 -- a grammar made ready to read: it is looked at here, and not again while reading.
--- `depth` counts the `rec`s around the part
-unchecked {K N L A : Type 0} (lang : Tokens K) (h : Seek N K A) : Shape K L (Ready N K L A) → ℕ → Ready N K L A
-unchecked (one-of ts) depth =
-  let these : Group K = grouped lang ts in
-  one ts , λ around whole stop s → expecting lang h these whole stop s
-unchecked ε depth = nothing , λ around whole stop s → s
-unchecked (inside b c a) depth =
-  let inner : Ready N K L A = unchecked lang h a depth in
-  let from : Group K = grouped lang (b ∷ nil) in
-  let to : Group K = grouped lang (c ∷ nil) in
-  bracketed b
-  , λ around whole stop s →
-      entering lang h from to (inner.2 around) (if fits lang from s then s else asked lang h (b ∷ nil) stop s)
-unchecked (a ⨟ b) depth =
-  let former : Ready N K L A = unchecked lang h a depth in
-  let latter : Ready N K L A = unchecked lang h b depth in
-  let next : Group K = grouped lang (starts latter.1) in
-  sequence lang former.1 latter.1
-  , λ around whole stop s →
-      latter.2 around whole stop (former.2 around whole (next ∷ stop) s)
-unchecked (a ∣ b) depth =
-  let former : Ready N K L A = unchecked lang h a depth in
-  let latter : Ready N K L A = unchecked lang h b depth in
-  let first : Group K = grouped lang (starts former.1) in
-  let second : Group K = grouped lang (starts latter.1) in
-  choice lang former.1 latter.1
-  , λ around whole stop s →
-      if fits lang first s then former.2 around whole stop s
-      else if fits lang second s then latter.2 around whole stop s
-      else undecided lang h (former.1 , former.2 around) (latter.1 , latter.2 around) whole stop s
-unchecked (known v) depth = v
-unchecked (named l a) depth =
-  let inner : Ready N K L A = unchecked lang h a depth in
-  inner.1 , λ around whole stop s → naming l (inner.2 around) whole stop s
-unchecked (loop f) depth =
-  let seen-of-it : Seen K = sight lang unready (loop f) in
-  let body : Ready N K L A = unchecked lang h (f (seen-of-it , λ around → around depth)) (suc depth) in
-  seen-of-it
-  , λ around whole stop s →
-      turns (λ v → body.2 (within-one depth v.2 around)) seen-of-it
-        (remaining s) (remaining s) (leNat-refl (remaining s)) whole stop s
-unchecked (share a f) depth = unchecked lang h (f (unchecked lang h a depth)) depth
-
--- only a grammar without conflicts can be read with
+-- Only one without conflicts is. `depth` counts the `rec`s around a part
 made-ready {K N L A : Type 0} (lang : Tokens K) (h : Seek N K A)
   (g : Grammar K L) (clear : conflicts lang g ≡ nil) : Ready N K L A
-made-ready = unchecked lang h (g (Ready N K L A)) 0
+made-ready =
+  walked {K} {L} {Ready N K L A} {ℕ → Ready N K L A}
+    (λ ts depth →
+      let these : Group K = grouped lang ts in
+      (one ts , λ around whole stop s → expecting lang h these whole stop s))
+    (λ depth → (nothing , λ around whole stop s → s))
+    (λ b c a depth →
+      let inner : Ready N K L A = a depth in
+      let from : Group K = grouped lang (b ∷ nil) in
+      let to : Group K = grouped lang (c ∷ nil) in
+      (bracketed b
+      , λ around whole stop s →
+          entering lang h from to (inner.2 around)
+            (if fits lang from s then s else asked lang h (b ∷ nil) stop s)))
+    (λ a b depth →
+      let former : Ready N K L A = a depth in
+      let latter : Ready N K L A = b depth in
+      let next : Group K = grouped lang (starts latter.1) in
+      (sequence lang former.1 latter.1
+      , λ around whole stop s → latter.2 around whole stop (former.2 around whole (next ∷ stop) s)))
+    (λ a b depth →
+      let former : Ready N K L A = a depth in
+      let latter : Ready N K L A = b depth in
+      let first : Group K = grouped lang (starts former.1) in
+      let second : Group K = grouped lang (starts latter.1) in
+      (choice lang former.1 latter.1
+      , λ around whole stop s →
+          if fits lang first s then former.2 around whole stop s
+          else if fits lang second s then latter.2 around whole stop s
+          else undecided lang h (former.1 , former.2 around) (latter.1 , latter.2 around) whole stop s))
+    (λ v depth → v)
+    (λ l a depth →
+      let inner : Ready N K L A = a depth in
+      (inner.1 , λ around whole stop s → naming l (inner.2 around) whole stop s))
+    (λ f made depth →
+      let seen-of-it : Seen K = sight lang unready (loop f) in
+      let body : Ready N K L A = made (seen-of-it , λ around → around depth) (suc depth) in
+      (seen-of-it
+      , λ around whole stop s →
+          turns (λ v → body.2 (within-one depth v.2 around)) seen-of-it
+            (remaining s) (remaining s) (leNat-refl (remaining s)) whole stop s))
+    (λ a made depth → made (a depth) depth)
+    (g (Ready N K L A))
+    0
 
 run {K N L A : Type 0} (r : Ready N K L A) : Reader N K L A
 run = r.2 (λ k → nobody)
