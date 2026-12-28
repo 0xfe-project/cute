@@ -62,7 +62,10 @@ mutual
 
   data Clause = MkClause Position (List Pattern) Answer
 
-  data Answer = Gives Expression | Refines Refinement (List Clause)
+  data Answer
+    = Gives Expression
+    | Refines Refinement (List Clause)
+    | Applies Expression (List (String, Clause))
 
   data Refinement = Eliminating Expression (Maybe String) | Introducing | Splitting | Showing Frame
 
@@ -115,6 +118,8 @@ type ConstructorSyntax =
 nilNamed, consNamed : String
 nilNamed = "nil"
 consNamed = "◌∷◌"
+
+data Rule = Refining Refinement | Applying Expression
 
 listing : List Pattern -> Pattern
 listing =

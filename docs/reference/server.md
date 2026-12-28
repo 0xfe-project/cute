@@ -33,7 +33,8 @@ In a request, HOLE is the number of a hole. In an answer:
 - PROBLEM and NOTE are `(problem "FILE" SPAN "MESSAGE")` and `(note …)`.
 - A hole left by `refine` stands where HOLE does, and its NAME is the
   pattern of its clause: `(refine 1 "elim n")` leaves holes named `zero`
-  and `suc n1`.
+  and `suc n1`. What a lemma leaves has a dot before its name:
+  `(refine 1 "isProp-sigma")` leaves `.h` and `.k`.
 - SPAN is `ROW COLUMN ROW COLUMN`: where the term starts, and where the
   next one could. Both count from 1. When only the row is known, it is
   that whole row.

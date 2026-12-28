@@ -340,6 +340,9 @@ bodyOf cs = case cs of
   [MkClause _ [] (Gives e)] -> Direct e
   _ -> Clauses cs
 
+ruleWords : List String
+ruleWords = ["intro", "split", "elim", "unfolding", "folding", "open", "box"]
+
 type Awaited = List (List String)
 
 awaiting : Awaited -> List Awaited -> List Awaited
@@ -862,13 +865,18 @@ mutual
             e <- helpers box
             pure (MkClause place ps (Gives e))
           _ -> do
-            r <- refinement f row rule
+            r <- ruleOf f row rule
             lines <- blockOf block
-            let within : Fixities = case r of
-              Showing (Opening space) -> opening space f
-              _ -> f
-            cs <- all (clause within (inner form)) lines
-            pure (MkClause place ps (Refines r cs))
+            case r of
+              Applying e -> do
+                cs <- all (premise f (called form)) lines
+                pure (MkClause place ps (Applies e cs))
+              Refining x -> do
+                let within : Fixities = case x of
+                  Showing (Opening space) -> opening space f
+                  _ -> f
+                cs <- all (clause within (inner form)) lines
+                pure (MkClause place ps (Refines x cs))
       else do
         let (answer, helpers) = helped right
         b <- expression f row answer
@@ -900,6 +908,11 @@ mutual
     inner around = case around of
       Defining x -> Continuing x
       _ -> around
+    called : Form -> String
+    called around = case around of
+      Defining x -> x
+      Continuing x -> x
+      Matching -> ""
     arrow : String
     arrow = case form of
       Matching -> "→"
@@ -958,6 +971,18 @@ mutual
           rs <- all besideThenParts known
           pure (ps ++ qs ++ List.concat rs)
 
+  premise : Fixities -> String -> List Tree -> Result (String, Clause)
+  premise f x line = case line of
+    Leaf p w :: rest
+      | String.startsWith "." (String.trimPrefix x w) && not (List.null rest) -> do
+        let name = String.trimPrefix x w
+        c <- clause f (Continuing (x ^ name)) rest
+        pure (String.trimPrefix "." name, c)
+    _ ->
+      bad
+        (rowIn 0 line)
+        "a clause of what the lemma leaves is wanted: \(x).NAME or .NAME, and all the arguments"
+
   unwound : Expression -> List Expression -> (Expression, List Expression)
   unwound e args = case e of
     At _ u -> unwound u args
@@ -1001,6 +1026,16 @@ mutual
     Part _ -> False
     Beside q -> isImpossible q
 
+  ruleOf : Fixities -> Int -> List Tree -> Result Rule
+  ruleOf f row ts =
+    if List.any (isAny ruleWords) (List.take 1 ts)
+    then do
+      r <- refinement f row ts
+      pure (Refining r)
+    else do
+      e <- expression f row ts
+      pure (Applying e)
+
   refinement : Fixities -> Int -> List Tree -> Result Refinement
   refinement f row ts = case ts of
     [Leaf _ "intro"] -> pure Introducing
@@ -1025,7 +1060,7 @@ mutual
     _ ->
       bad
         row
-        "intro, elim e, split, box, open NAMESPACE, unfolding NAMES … or folding NAMES … is wanted"
+        "intro, elim e, split, box, a lemma, open NAMESPACE, unfolding NAMES … or folding NAMES … is wanted"
 
 constructors : Fixities
              -> String
@@ -1463,7 +1498,7 @@ expressionIn f text = do
   ts <- trees text
   expression f 1 ts
 
-ruleIn : Fixities -> String -> Result Refinement
+ruleIn : Fixities -> String -> Result Rule
 ruleIn f text = do
   ts <- trees text
-  refinement f 1 ts
+  ruleOf f 1 ts

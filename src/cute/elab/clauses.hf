@@ -1,7 +1,8 @@
-module cute.elab.clauses (compile, matching, recursiveCall)
+module cute.elab.clauses (compile, matching, recursiveCall, Premise, premisesOf, isFound)
 
 import cute.elab.course
 import cute.elab.monad
+import cute.elab.print
 import cute.elab.readback
 import cute.elab.scope
 import cute.elab.terms
@@ -15,15 +16,17 @@ import cute.kernel.syntax
 import cute.kernel.value
 import cute.syntax.presyntax
 import std.ordmap as OrdMap
+import string as String
 
 type Leaf =
   { checks : Scope -> Expression -> Value -> Elab Term
-  , infers : Scope -> Expression -> Elab (Term, Value)
+  , infers : Scope -> Maybe Value -> Expression -> Elab (Term, Value)
   }
 
 type Row =
   { id : Int
   , above : List Int
+  , premise : Maybe String
   , position : Position
   , patterns : List Pattern
   , names : List (String, Held)
@@ -42,16 +45,17 @@ type Problem =
 data Scrutinee = Whole Term | Variable Int
 
 rowsOf : Scope -> List Clause -> Elab (List Row)
-rowsOf s = under []
+rowsOf s clauses = under [] (List.map (\c -> (Nothing, c)) clauses)
   where
-  under : List Int -> List Clause -> Elab (List Row)
+  under : List Int -> List (Maybe String, Clause) -> Elab (List Row)
   under _ [] = pure []
-  under above (MkClause position ps answer :: rest) = do
+  under above ((premise, MkClause position ps answer) :: rest) = do
     t <- look
     modify (\u -> { u | count = u.count + 1 })
     let row : Row =
       { id = t.count
       , above = above
+      , premise = premise
       , position = position
       , patterns = ps
       , names = s.names
@@ -59,7 +63,8 @@ rowsOf s = under []
       , answer = answer
       }
     below <- case answer of
-      Refines _ clauses -> under (above ++ [t.count]) clauses
+      Refines _ clauses -> under (above ++ [t.count]) (List.map (\c -> (Nothing, c)) clauses)
+      Applies _ clauses -> under (above ++ [t.count]) (List.map (\(x, c) -> (Just x, c)) clauses)
       Gives _ -> pure []
     others <- under above rest
     pure (row :: below ++ others)
@@ -143,10 +148,26 @@ takesAnything s r =
      _ -> False)
     r.patterns
 
-refinementAt : State -> Row -> Maybe Refinement
-refinementAt s r = case r.answer of
-  Refines x _ -> if takesAnything s r then Just x else Nothing
+ruleOf : Row -> Maybe Rule
+ruleOf r = case r.answer of
+  Refines x _ -> Just (Refining x)
+  Applies e _ -> Just (Applying e)
   Gives _ -> Nothing
+
+ruleAt : State -> Row -> Maybe Rule
+ruleAt s r = if takesAnything s r then ruleOf r else Nothing
+
+premised : String -> List Row -> List Row
+premised x rows =
+  List.keepIf
+    (\(q : Row) -> maybe (List.elem q.id own) (\n -> List.elem n own) (List.head q.above))
+    rows
+  where
+  own : List Int
+  own =
+    List.mapMaybe
+      (\(q : Row) -> if List.null q.above && q.premise == Just x then Just q.id else Nothing)
+      rows
 
 enclosed : Row -> Problem -> Problem
 enclosed r p =
@@ -212,6 +233,52 @@ variableLevel v = case v of
 
 levelOfIndex : Scope -> Int -> Int
 levelOfIndex s i = s.kernel.ctx.level - 1 - List.count (\k -> k == Bound) (List.take i s.kinds)
+
+type Premise = { binder : Binder, proof : Term, typ : Value }
+
+naming : Scope -> List Premise -> Value -> Elab String
+naming s premises a = do
+  t <- readIn s a
+  st <- look
+  let nameAt : Int -> String = \i -> fromMaybe "_" (OrdMap.lookup (levelOfIndex s i) st.labels)
+  pure
+      (print
+         (styleOf st)
+         (List.generate (depth s) nameAt)
+         (List.foldl
+            (\u (p : Premise) ->
+               maybe u (instantiateWith (Const p.binder.name [])) (abstracting p.proof u))
+            t
+            (List.dropIf (\(p : Premise) -> p.binder.name == "_") premises)))
+
+premisesOf : Scope -> Value -> Value -> Elab (List Premise)
+premisesOf s goal shown = go [] shown
+  where
+  go : List Premise -> Value -> Elab (List Premise)
+  go found a = do
+    ctx <- context s
+    tried <- attempt (unify ctx a goal)
+    case tried of
+      Right _ -> pure (List.reverse found)
+      Left _ -> do
+        ty <- settled s a
+        case ty of
+          VPi x c d -> do
+            m <- unknownOf s c
+            v <- evaluate s m
+            now <- context s
+            go ({ binder = x, proof = m, typ = c } :: found) (Eval.instantiate d now v)
+          _ -> do
+            shows <- naming s found ty
+            wanted <- display s goal
+            fail "a lemma that shows\n  \(shows)\nwhere an element of\n  \(wanted)\nis wanted"
+
+isFound : Premise -> Elab Bool
+isFound p = do
+  s <- look
+  pure
+      (p.binder.icit == Implicit
+       || List.all (\m -> OrdMap.member m s.solutions) (metasIn p.proof))
 
 heldVariable : Scope -> Int -> Held
 heldVariable s i = case List.index i s.kernel.entries of
@@ -581,6 +648,11 @@ inOrder f (x :: rest) done = do
   y <- f done x
   inOrder f rest (done ++ [y])
 
+takesHidden : Value -> Bool
+takesHidden ty = case ty of
+  VPi x _ _ -> x.icit == Implicit
+  _ -> False
+
 awaitsBelow : Value -> Bool
 awaitsBelow ty = case ty of
   VPi x _ _ -> x.name == belowName
@@ -596,13 +668,83 @@ mutual
           located
             r.position
             (fail "a clause outside the patterns of the refinement it is under")
-      r :: _ -> case refinementAt now r of
+      r :: _ -> case ruleAt now r of
         Just x -> located r.position (refine leaf s r x p goal)
         Nothing -> automatic leaf s p goal
       [] -> automatic leaf s p goal
 
-  refine : Leaf -> Scope -> Row -> Refinement -> Problem -> Value -> Elab Term
-  refine leaf s r x whole goal = do
+  refine : Leaf -> Scope -> Row -> Rule -> Problem -> Value -> Elab Term
+  refine leaf s r rule whole goal = case rule of
+    Refining x -> refineBy leaf s r x whole goal
+    Applying e -> do
+      ty <- settled s goal
+      if List.length whole.targets < List.length r.patterns || takesHidden ty
+      then argument leaf s whole goal
+      else do
+        known <- withNames (List.zip r.patterns whole.targets) r
+        reaching r
+        applying leaf s known.names e (enclosed r whole) goal
+
+  withNames : List (Pattern, Held) -> Row -> Elab Row
+  withNames pairs q = case pairs of
+    (Variable y, h) :: rest -> do
+      next <- binds y h q
+      withNames rest next
+    _ -> pure q
+
+  applying : Leaf -> Scope -> List (String, Held) -> Expression -> Problem -> Value -> Elab Term
+  applying leaf s names e p goal = do
+    (t, a) <- leaf.infers { s | names = names } (Just goal) e
+    premises <- premisesOf s goal a
+    let left =
+      List.mapMaybe
+        (\(q : Premise) -> if q.binder.name == "_" then Nothing else Just q.binder.name)
+        premises
+    each
+        (\(q : Row) -> case q.premise of
+         Just x | List.null q.above && not (List.elem x left) ->
+           located q.position (fail "the lemma leaves no .\(x) to show")
+         _ -> pure ())
+        p.rows
+    proofs <- traverse (shown left) premises
+    wake
+    missing <- traverse (\(q, isShown) -> if isShown then pure True else isFound q) proofs
+    asked <-
+      traverse
+        (asking premises)
+        (List.mapMaybe
+           (\((q, _), isKnown) -> if isKnown then Nothing else Just q)
+           (List.zip proofs missing))
+    require
+        (List.null asked)
+        (String.join "\n  " ("the lemma leaves to show, each by a clause of its own:" :: asked))
+    pure
+        (List.foldl
+           (\f (q : Premise) -> applied q.binder.icit f q.proof)
+           t
+           (List.map fst proofs))
+    where
+    shown : List String -> Premise -> Elab (Premise, Bool)
+    shown left q =
+      let rows = premised q.binder.name p.rows in
+      if not (List.elem q.binder.name left) || List.null rows then pure (q, False)
+      else do
+        u <- step leaf s { p | rows = rows, defining = False } q.typ
+        v <- evaluate s u
+        found <- evaluate s q.proof
+        ctx <- context s
+        unify ctx found v
+        pure ({ q | proof = u }, True)
+    asking : List Premise -> Premise -> Elab String
+    asking premises q = do
+      wanted <- naming s premises q.typ
+      pure
+          (if q.binder.name == "_"
+           then "what has no name, and is to be given after the lemma: \(wanted)"
+           else ".\(q.binder.name) : \(wanted)")
+
+  refineBy : Leaf -> Scope -> Row -> Refinement -> Problem -> Value -> Elab Term
+  refineBy leaf s r x whole goal = do
     let p = enclosed r whole
     let count = List.length r.patterns
     case x of
@@ -646,7 +788,7 @@ mutual
             step leaf s p goal
           else do
             known <- withNames (List.zip r.patterns p.targets) r
-            (u, a) <- leaf.infers { s | names = known.names } e
+            (u, a) <- leaf.infers { s | names = known.names } Nothing e
             rows <- traverse (besides count) p.rows
             reaching r
             let h = held s u (Element a)
@@ -660,12 +802,6 @@ mutual
       _ -> Nothing
     placed : Expression -> Maybe Int
     placed e = maybe Nothing (\y -> placeOf y r) (nameOf e)
-    withNames : List (Pattern, Held) -> Row -> Elab Row
-    withNames pairs q = case pairs of
-      (Variable y, h) :: rest -> do
-        next <- binds y h q
-        withNames rest next
-      _ -> pure q
     besides : Int -> Row -> Elab Row
     besides n q =
       located
@@ -731,10 +867,8 @@ mutual
         ty <- settled s goal
         if List.null r.patterns && not (awaitsBelow ty)
         then case r.answer of
-          Refines x _ ->
-            located
-              r.position
-              (refine leaf s r x p goal)
+          Refines x _ -> located r.position (refine leaf s r (Refining x) p goal)
+          Applies e _ -> located r.position (refine leaf s r (Applying e) p goal)
           Gives e -> do
             reaching r
             located r.position (leaf.checks { s | names = r.names } e goal)
@@ -1217,7 +1351,7 @@ matching leaf s u a equation clauses goal = do
   let h = held s u (Element a)
   let p : Problem =
     { targets = [], rows = rows, prefix = [], defining = False, equation = equation }
-  t <- case List.mapMaybe (refinementAt now) (List.take 1 rows) of
+  t <- case List.mapMaybe (ruleAt now) (List.take 1 rows) of
     [] -> split leaf s (if isEquated equation then Whole u else scrutineeOf s u) h p goal
     _ -> step leaf s { p | targets = [h] } goal
   allReached rows

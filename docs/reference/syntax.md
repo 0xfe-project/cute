@@ -100,6 +100,7 @@ as they are now; the name `f` may be left out:
 | `unfolding a b`, `folding a` | lets `opaque` definitions unfold below, or not |
 | `open N`                     | opens a namespace                              |
 | `box`                        | builds the goal as a lid                       |
+| `lemma a`                    | shows the goal by a lemma, see below           |
 
 ```cute
 open ℕ
@@ -168,6 +169,35 @@ counted <= split
 ```
 
 What `.1` is stands in the type of `.2`.
+
+Any other expression after `<=` is a lemma. What it shows is made to
+agree with the goal, and what it still asks for is shown below, in
+clauses named after its parameters. They say all the arguments again,
+and then those of what they show:
+
+```cute
+open import Cute.HLevel
+
+unit-is-prop : isProp Unit
+unit-is-prop star star => refl
+
+only-star : (n : ℕ) → isProp ((x : Unit) × x ≡ star)
+only-star n <= isProp-sigma
+  only-star.h n => unit-is-prop
+  .k n x => isProp->isSet unit-is-prop x star
+```
+
+The name of the function may be left out before the dot. A clause may
+take arguments apart, or go on by another rule. What the goal, or a
+clause, settles needs no clause of its own. If one is missing, the
+message has the name and the type of all that is still to be shown:
+
+```
+the lemma leaves to show, each by a clause of its own:
+  .k : (x : Unit) → isProp (x ≡ star)
+```
+
+A parameter without a name is given after the lemma: `<= lemma a`.
 
 What an answer uses may be defined after it, by `where`. Such a
 definition has a type and clauses as one at the top has, with arguments

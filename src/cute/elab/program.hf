@@ -15,7 +15,7 @@ module cute.elab.program
   )
 
 import cute.stamp
-import cute.elab.course
+import cute.elab.clauses
 import cute.elab.expression
 import cute.elab.boxes
 import cute.elab.monad
@@ -629,8 +629,8 @@ globalShown s x = case OrdMap.lookup x s.globals of
   Just (Assumed _ a) -> Just (print (styleOf s) [] a)
   _ -> Nothing
 
-refining : Hole -> Refinement -> Elab Expression
-refining (MkHole h) rule = case rule of
+leavingBy : Hole -> Refinement -> Elab Expression
+leavingBy (MkHole h) rule = case rule of
   Showing frame -> pure (Framed frame (goal h.name))
   Introducing -> do
     ty <- settled h.scope h.goal
@@ -689,6 +689,20 @@ refining (MkHole h) rule = case rule of
   unfitting name ty = do
     shown <- display h.scope ty
     fail "\(name) does not apply to\n  \(shown)"
+
+refining : Hole -> Rule -> Elab Expression
+refining (MkHole h) rule = case rule of
+  Refining r -> leavingBy (MkHole h) r
+  Applying e -> do
+    (_, a) <- inferred h.scope e
+    premises <- premisesOf h.scope h.goal a
+    given <-
+      traverse
+        (\(p : Premise) -> do
+         known <- isFound p
+         pure (if known then Unknown else At h.place (Goal ("." ^ p.binder.name))))
+        (List.keepIf (\(p : Premise) -> p.binder.icit == Explicit) premises)
+    pure (List.foldl (Application Explicit) e given)
 
 filling : Scope -> Value -> Term -> Expression -> Elab (List Hole)
 filling scope goal place e = do

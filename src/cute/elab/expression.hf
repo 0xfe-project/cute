@@ -452,7 +452,7 @@ mutual
       pure (make t)
     Match u equation clauses -> do
       (t, a) <- inferred s u
-      matching { checks = check, infers = inferred } s t a equation clauses goal
+      matching { checks = check, infers = inferredAs } s t a equation clauses goal
     Unknown -> unknownOf s goal
     Goal x -> do
       t <- unknown s
@@ -670,7 +670,7 @@ mutual
   definedBy : Scope -> List Held -> Body -> Value -> Elab Term
   definedBy s prefix body ty = case body of
     Direct e -> check s e ty
-    Clauses clauses -> compile { checks = check, infers = inferred } s prefix clauses ty
+    Clauses clauses -> compile { checks = check, infers = inferredAs } s prefix clauses ty
     Unreadable why -> fail why
 
   typeOf : Scope -> Expression -> Elab (Term, Level)

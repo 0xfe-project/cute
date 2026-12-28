@@ -9,3 +9,7 @@
 
 (def counted ((n : ℕ)) ℕ (where (def up () (-> ℕ ℕ) by ((zero) zero) (((suc m)) (suc (suc (up m))))) (up n)))
 (normal (counted 3))
+
+(def pairing ((left : ℕ) (right : ℕ)) (sigma (_ : ℕ) ℕ) (pair left right))
+(def next-to ((n : ℕ)) (sigma (_ : ℕ) ℕ) by (<= () (apply pairing) (left (() n)) (right (() (suc n)))))
+(normal (next-to 1))

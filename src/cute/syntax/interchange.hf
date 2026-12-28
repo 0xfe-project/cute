@@ -358,6 +358,11 @@ mutual
 
   clause : Sexp -> Result Clause
   clause s = case s of
+    Nested r Round (Atom _ "<=" :: Nested _ Round ps :: Nested _ Round [Atom _ "apply", e] :: cs) -> do
+      qs <- all pattern ps
+      lemma <- expression e
+      below <- all premise cs
+      pure (MkClause (on r) qs (Applies lemma below))
     Nested r Round (Atom _ "<=" :: Nested _ Round ps :: rule :: cs) -> do
       qs <- all pattern ps
       x <- refinement rule
@@ -374,6 +379,13 @@ mutual
       bad
         s
         "a clause ((PATTERNS) e) or (<= (PATTERNS) RULE CLAUSES ...) is wanted"
+
+  premise : Sexp -> Result (String, Clause)
+  premise s = case s of
+    Nested _ Round [Atom _ x, c] -> do
+      below <- clause c
+      pure (x, below)
+    _ -> bad s "what a lemma leaves, (NAME CLAUSE), is wanted"
 
   refinement : Sexp -> Result Refinement
   refinement s = case s of
@@ -395,7 +407,7 @@ mutual
     _ ->
       bad
         s
-        "intro, split, (elim e), (elim e in p), (open NAMESPACE), (unfolding NAMES ...) or (folding NAMES ...) is wanted"
+        "intro, split, (apply e), (elim e), (elim e in p), (open NAMESPACE), (unfolding NAMES ...) or (folding NAMES ...) is wanted"
 
   pattern : Sexp -> Result Pattern
   pattern s = case s of

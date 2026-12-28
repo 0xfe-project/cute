@@ -1,0 +1,91 @@
+open import Cute.Path
+open import Cute.HLevel
+open import Cute.Data.Nat
+open import Cute.Data.Bool
+open import Cute.Data.List
+open import Cute.Data.Discrete
+
+open ℕ
+
+unit-prop : isProp Unit
+unit-prop star star => refl
+
+-- each clause below proves what the lemma leaves by its name
+pointed : isProp ((x : Unit) × x ≡ star)
+pointed <= isProp-sigma
+  pointed.h => unit-prop
+  pointed.k x => isProp->isSet unit-prop x star
+
+-- the name of the function may be left out, and rules go on below
+twice : (n : ℕ) → isProp ((x : Unit) × x ≡ star × n ≡ n)
+twice n <= isProp-sigma
+  .h n => unit-prop
+  .k n x <= isProp-sigma
+    .h n x => isProp->isSet unit-prop x star
+    .k n x p => λ q r → isSet-Nat n n q r
+
+joined {A : Type 0} (a b c : A) (first : a ≡ b) (second : b ≡ c) : a ≡ c
+joined => first ∙ second
+
+-- what stands in the goal, or comes out of the clauses, needs no clause
+two-steps : (m n : ℕ) → m ≡ n → suc m + 0 ≡ suc n
+two-steps m n p <= joined
+  .first m n p => ap suc (add-zero m)
+  .second m n p => ap suc p
+
+-- a clause may take an argument apart
+unfolded : (n : ℕ) → n + 0 ≡ n
+unfolded n <= joined (n + 0) n
+  .first zero => refl
+  .first (suc k) => ap suc (unfolded k)
+  .second n => refl
+
+-- a constructor and a definition after where serve as well
+some-list : ℕ → List ℕ
+some-list n <= ◌∷◌
+  .a n => n
+  .as n => [ ]
+
+-- the lemma may be used further down again
+three : (xs : List ℕ) → List ℕ
+three xs <= ◌∷◌
+  three.a xs => 1
+  three.as xs <= ◌∷◌ 2
+    three.as.as xs <= ◌∷◌ 3
+      .as xs => xs
+
+#normal three [ 4 ]
+
+-- without its clauses, it says what it leaves
+#refuse
+  unsaid : (n : ℕ) → isProp ((x : Unit) × x ≡ star)
+  unsaid n <= isProp-sigma
+    .h n => unit-prop
+
+#refuse
+  nothing-said : (m n : ℕ) → m ≡ n
+  nothing-said m n <= joined
+
+#refuse
+  unknown : (m n : ℕ) → m ≡ n
+  unknown m n <= joined
+    .third m n => refl
+
+#refuse
+  another : (n : ℕ) → n ≡ 0
+  another n <= unit-prop
+
+postulate unnamed : isProp Unit → Bool → Unit
+
+#refuse
+  no-name : Unit
+  no-name <= unnamed
+
+no-need : Unit
+no-need <= unnamed unit-prop true
+
+#refuse
+  wrongly : (n : ℕ) → isProp ((x : Unit) × x ≡ star)
+  wrongly n <= isProp-sigma
+    .h n => refl
+    .k n x => isProp->isSet unit-prop x star
