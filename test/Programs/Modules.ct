@@ -18,7 +18,7 @@ open import Cute.Data.Bool using (Bool; not)
 open import Cute.Data.Int hiding (ℤ)
 open import Cute.Path renaming (ap to cong; ◌∙◌ to ◌then◌)
 double : {A : Type ℓ} {a : A} (p : a ≡ a) → a ≡ a
-double p = p then p
+double p => p then p
 #normal λ (f : Bool → Bool) → cong f (λ i → true)
 #refuse
   #normal λ (f : Bool → Bool) → ap f (λ i → true)
@@ -30,7 +30,7 @@ open import Programs.Modules.Lights
 #normal count
 #refuse
   same : ℕ
-  same = count
+  same => count
 
 -- one name for two things is refused where it is used, not where it is imported
 open import Programs.Modules.Doors
@@ -45,4 +45,4 @@ open import Programs.Modules.Colours using () renaming (mix to ◌mix◌; Colour
 
 #refuse
   not : Bool
-  not = true
+  not => true

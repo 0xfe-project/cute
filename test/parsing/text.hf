@@ -151,6 +151,11 @@ holds k st =
      Margin _ -> False)
     st
 
+isBracket : Open_ -> Bool
+isBracket o = case o of
+  Bracket_ _ -> True
+  Margin _ -> False
+
 indented : List Raw -> List Open_ -> List Spelled -> List Spelled
 indented ts st out = case ts of
   [] -> List.reverse (List.generate (max 0 (margins st - 1)) (\_ -> virtual BlockCloses) ++ out)
@@ -173,7 +178,8 @@ indented ts st out = case ts of
   begun : Raw -> (List Open_, List Spelled) -> (List Open_, List Spelled)
   begun t (open, before) =
     if t.col > marginIn open then (Margin t.col :: open, virtual BlockOpens :: before)
-    else if t.text /= "|" || t.col < marginIn open then (open, virtual NextLine :: before)
+    else if t.text /= "|" || t.col < marginIn open || not (List.any isBracket open)
+    then (open, virtual NextLine :: before)
     else (open, before)
 
 isCommand : List Spelled -> Int -> Bool
@@ -190,7 +196,8 @@ isCommand ts depth = case ts of
     SquareCloses -> if depth == 0 then True else isCommand rest (depth - 1)
     BlockCloses -> if depth == 0 then True else isCommand rest (depth - 1)
     _ ->
-      if depth == 0 && (textOf t == ":" || textOf t == "=" || textOf t == "<=") then False
+      if depth == 0 && (textOf t == ":" || textOf t == "=" || textOf t == "=>" || textOf t == "<=")
+      then False
       else isCommand rest depth
 
 named : List Spelled -> Bool -> String -> List Word -> List Word
@@ -209,6 +216,7 @@ named ts begin last done = case ts of
   plain w before = case w of
     ":" -> Colon
     "=" -> Equals
+    "=>" -> Gives
     "<=" -> LeadsTo
     "where" -> WhereWord
     "let" -> LocalWord
@@ -322,6 +330,7 @@ finer : Raw -> Token
 finer r = case r.text of
   ":" -> Colon
   "=" -> Equals
+  "=>" -> Gives
   "<=" -> LeadsTo
   "→" -> Arrow
   "," -> Comma

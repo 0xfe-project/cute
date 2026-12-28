@@ -12,84 +12,84 @@ open ℕ
 
 -- a sum of products
 mul-plus : (a b c : ℕ) → (a + b) * c ≡ a * c + b * c
-mul-plus zero b c = refl
-mul-plus (suc a) b c = ap (c + ◌) (mul-plus a b c) ∙ add-assoc c (a * c) (b * c) ⁻¹
+mul-plus zero b c => refl
+mul-plus (suc a) b c => ap (c + ◌) (mul-plus a b c) ∙ add-assoc c (a * c) (b * c) ⁻¹
 
 plus-mul (a b c : ℕ) : a * (b + c) ≡ a * b + a * c
-plus-mul =
+plus-mul =>
   mul-comm a (b + c) ∙ mul-plus b c a ∙ ap (◌ + c * a) (mul-comm b a)
     ∙ ap (a * b + ◌) (mul-comm c a)
 
 square-of-double (a : ℕ) : (a + a) * (a + a) ≡ (a * a + a * a) + (a * a + a * a)
-square-of-double = mul-plus a a (a + a) ∙ ap (λ x → x + x) (plus-mul a a a)
+square-of-double => mul-plus a a (a + a) ∙ ap (λ x → x + x) (plus-mul a a a)
 
 -- odd numbers
 differ : Bool → Bool → Bool
-differ true b = not b
-differ false b = b
+differ true b => not b
+differ false b => b
 
 odd : ℕ → Bool
-odd zero = false
-odd (suc n) = not (odd n)
+odd zero => false
+odd (suc n) => not (odd n)
 
 not-differ : (a b : Bool) → not (differ a b) ≡ differ (not a) b
-not-differ true b = notnot b
-not-differ false b = refl
+not-differ true b => notnot b
+not-differ false b => refl
 
 odd-plus : (m n : ℕ) → odd (m + n) ≡ differ (odd m) (odd n)
-odd-plus zero n = refl
-odd-plus (suc m) n = ap not (odd-plus m n) ∙ not-differ (odd m) (odd n)
+odd-plus zero n => refl
+odd-plus (suc m) n => ap not (odd-plus m n) ∙ not-differ (odd m) (odd n)
 
 differ-itself : (b : Bool) → differ b b ≡ false
-differ-itself true = refl
-differ-itself false = refl
+differ-itself true => refl
+differ-itself false => refl
 
 odd-double (n : ℕ) : odd (n + n) ≡ false
-odd-double = odd-plus n n ∙ differ-itself (odd n)
+odd-double => odd-plus n n ∙ differ-itself (odd n)
 
 and-not : (a b : Bool) → differ b (a ∧ b) ≡ not a ∧ b
-and-not true b = differ-itself b
-and-not false true = refl
-and-not false false = refl
+and-not true b => differ-itself b
+and-not false true => refl
+and-not false false => refl
 
 odd-times : (m n : ℕ) → odd (m * n) ≡ odd m ∧ odd n
-odd-times zero n = refl
-odd-times (suc m) n =
+odd-times zero n => refl
+odd-times (suc m) n =>
   odd-plus n (m * n) ∙ ap (differ (odd n)) (odd-times m n) ∙ and-not (odd m) (odd n)
 
 and-itself : (b : Bool) → b ∧ b ≡ b
-and-itself true = refl
-and-itself false = refl
+and-itself true => refl
+and-itself false => refl
 
 odd-square (n : ℕ) : odd (n * n) ≡ odd n
-odd-square = odd-times n n ∙ and-itself (odd n)
+odd-square => odd-times n n ∙ and-itself (odd n)
 
 -- an even number is twice another
 halves : (n : ℕ) → (a : ℕ) × (n ≡ a + a ⊎ n ≡ suc (a + a))
-halves zero = (0 , left refl)
+halves zero => (0 , left refl)
 halves (suc n) <= elim halves n
-  (a , left p) = (a , right (ap suc p))
-  (a , right p) = (suc a , left (ap suc (p ∙ add-suc a a ⁻¹)))
+  (suc n) | (a , left p) => (a , right (ap suc p))
+  (suc n) | (a , right p) => (suc a , left (ap suc (p ∙ add-suc a a ⁻¹)))
 
 half-of-even (n : ℕ) (even : odd n ≡ false) : (a : ℕ) × n ≡ a + a
 half-of-even <= elim halves n
-  (a , left p) = (a , p)
-  (a , right p) =
+  | (a , left p) => (a , p)
+  | (a , right p) =>
     absurd (true-is-not-false ((ap odd p ∙ ap not (odd-double a)) ⁻¹ ∙ even))
 
 pred : ℕ → ℕ
-pred zero = zero
-pred (suc n) = n
+pred zero => zero
+pred (suc n) => n
 
 leading : ℕ → Bool
-leading zero = true
-leading (suc n) = false
+leading zero => true
+leading (suc n) => false
 
 double-injective : (a b : ℕ) → a + a ≡ b + b → a ≡ b
-double-injective zero zero p = refl
-double-injective zero (suc b) p = absurd (true-is-not-false (ap leading p))
-double-injective (suc a) zero p = absurd (true-is-not-false (ap leading p ⁻¹))
-double-injective (suc a) (suc b) p =
+double-injective zero zero p => refl
+double-injective zero (suc b) p => absurd (true-is-not-false (ap leading p))
+double-injective (suc a) zero p => absurd (true-is-not-false (ap leading p ⁻¹))
+double-injective (suc a) (suc b) p =>
   ap suc
     (double-injective a b
        (ap (λ x → pred (pred x)) (ap suc (add-suc a a) ⁻¹ ∙ p ∙ ap suc (add-suc b b))))
@@ -97,9 +97,9 @@ double-injective (suc a) (suc b) p =
 -- what twice a square is, is a square only of zero: halve both, and descend
 descent
   : (k m n : ℕ) → (d : ℕ) × m + d ≡ k → m * m ≡ n * n + n * n → m ≡ 0
-descent zero zero n small p = refl
-descent zero (suc m) n small p = absurd (true-is-not-false (ap leading small.2 ⁻¹))
-descent (suc k) m n small p =
+descent zero zero n small p => refl
+descent zero (suc m) n small p => absurd (true-is-not-false (ap leading small.2 ⁻¹))
+descent (suc k) m n small p =>
   let m-half : (a : ℕ) × m ≡ a + a =
     half-of-even m (odd-square m ⁻¹ ∙ ap odd p ∙ odd-double (n * n)) in
   let a : ℕ = m-half.1 in
@@ -127,7 +127,7 @@ descent (suc k) m n small p =
 
 -- no fraction m / n squares to two
 root-two-is-irrational (m n : ℕ) (p : m * m ≡ 2 * (suc n * suc n)) : Empty
-root-two-is-irrational =
+root-two-is-irrational =>
   let square : m * m ≡ suc n * suc n + suc n * suc n =
     p ∙ ap (suc n * suc n + ◌) (add-zero (suc n * suc n)) in
   let m-is-zero : m ≡ 0 = descent m m (suc n) (0 , add-zero m) square in

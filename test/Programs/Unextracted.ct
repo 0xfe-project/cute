@@ -3,32 +3,32 @@ open import Cute.Data.List
 open import Cute.Path
 
 there : ℕ ≡ ℕ
-there = refl
+there => refl
 
 moved (n : ℕ) : ℕ
-moved = transp (λ i → there i) 0 n
+moved => transp (λ i → there i) 0 n
 
 same : zero ≡ zero
-same = refl
+same => refl
 
 data Ring : Type 0 where
   base : Ring
   round : (i : 𝕀) → Ring [ i = 0 ↦ base | i = 1 ↦ base ]
 
 turns : Ring → ℕ
-turns base = 0
-turns (round i) = 0
+turns base => 0
+turns (round i) => 0
 
 postulate given : ℕ → ℕ
 
 twice (n : ℕ) : ℕ
-twice = given (given n)
+twice => given (given n)
 
 data Any : Type 1 where
   any : (A : Type 0) (a : A) → Any
 
 wrapped (n : ℕ) : Any
-wrapped = any ℕ n
+wrapped => any ℕ n
 
 #extract moved as refused to "refused.hf"
 #extract same as refused to "refused.hf"

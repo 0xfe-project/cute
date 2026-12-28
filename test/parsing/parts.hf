@@ -1,5 +1,5 @@
 -- Written by cute 0.1.0; to change it, change what it is written from.
--- sha256 e90a10cc2e7f0ce02a5a1f3c34605862093712d3d4216377d34df13c62d5b74f
+-- sha256 90145c6d8130efe158cafb9841c2c5688d8aae5e81d0be055aa144848fd13f80
 
 module test.parsing.parts
 
@@ -80,6 +80,7 @@ data Token
   | Semicolon
   | MapsTo
   | RuleLine
+  | Gives
 
 data Shape k l v
   = OneOf (List k)
@@ -388,6 +389,8 @@ number1 a =
       32
     RuleLine ->
       33
+    Gives ->
+      34
 
 does1 : Token -> Role
 does1 a =
@@ -459,6 +462,8 @@ does1 a =
     MapsTo ->
       Stands
     RuleLine ->
+      Stands
+    Gives ->
       Stands
 
 language : Tokens Token
@@ -911,7 +916,7 @@ anyOf xs =
 
 notBrackets : List Token
 notBrackets =
-  Word_ :: (Colon :: (Equals :: (LeadsTo :: (WhereWord :: (DataWord :: (NamespaceWord :: (OpaqueWord :: (PostulateWord :: (Command :: (RefuseWord :: (BoxWord :: (LocalWord :: []))))))))))))
+  Word_ :: (Colon :: (Equals :: (Gives :: (LeadsTo :: (WhereWord :: (DataWord :: (NamespaceWord :: (OpaqueWord :: (PostulateWord :: (Command :: (RefuseWord :: (BoxWord :: (LocalWord :: [])))))))))))))
 
 around1 : {v : Type} -> Shape Token Label v -> Shape Token Label v
 around1 a =
@@ -993,7 +998,7 @@ rule1 anything piece clause =
 head1 : {v : Type} -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v
 head1 piece further inner rule =
   rec (\more ->
-     Or_ Empty1 (Or_ (Then_ (Or_ piece (exactly NextLine)) more) (Or_ (Then_ (exactly Colon) (Named_ Annotation further)) (Or_ (Then_ (exactly Equals) (Named_ Body inner)) (Then_ (exactly LeadsTo) rule)))))
+     Or_ Empty1 (Or_ (Then_ (Or_ piece (exactly NextLine)) more) (Or_ (Then_ (exactly Colon) (Named_ Annotation further)) (Or_ (Then_ (exactly Gives) (Named_ Body inner)) (Then_ (exactly LeadsTo) rule)))))
 
 signature1 : {v : Type} -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v
 signature1 piece further type_ =
@@ -1003,14 +1008,14 @@ signature1 piece further type_ =
 statement : {v : Type} -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v
 statement statements piece type_ signature body rule head =
   rec (\more ->
-     Named_ Statement (Or_ (Then_ (exactly DataWord) (Then_ (exactly Word_) (Then_ (many piece) (Then_ (exactly Colon) (Then_ (exactly Word_) (Then_ piece (Or_ Empty1 (Then_ (exactly WhereWord) (Or_ (inBlock (lines (Named_ Constructor signature))) (Named_ Constructor signature)))))))))) (Or_ (Then_ (exactly NamespaceWord) (Then_ (exactly Word_) (Then_ (exactly WhereWord) (inBlock statements)))) (Or_ (Then_ (exactly OpaqueWord) signature) (Or_ (Then_ (exactly PostulateWord) signature) (Or_ (Then_ (exactly Command) type_) (Or_ (Then_ (exactly RefuseWord) (Or_ (inBlock statements) more)) (Then_ (some piece) (Or_ Empty1 (Or_ (Then_ (exactly Colon) type_) (Or_ (Then_ (exactly Equals) body) (Or_ (Then_ (exactly LeadsTo) rule) (inBlock head)))))))))))))
+     Named_ Statement (Or_ (Then_ (exactly DataWord) (Then_ (exactly Word_) (Then_ (many piece) (Then_ (exactly Colon) (Then_ (exactly Word_) (Then_ piece (Or_ Empty1 (Then_ (exactly WhereWord) (Or_ (inBlock (lines (Named_ Constructor signature))) (Named_ Constructor signature)))))))))) (Or_ (Then_ (exactly NamespaceWord) (Then_ (exactly Word_) (Then_ (exactly WhereWord) (inBlock statements)))) (Or_ (Then_ (exactly OpaqueWord) signature) (Or_ (Then_ (exactly PostulateWord) signature) (Or_ (Then_ (exactly Command) type_) (Or_ (Then_ (exactly RefuseWord) (Or_ (inBlock statements) more)) (Then_ (some piece) (Or_ Empty1 (Or_ (Then_ (exactly Colon) type_) (Or_ (Then_ (exactly Gives) body) (Or_ (Then_ (exactly LeadsTo) rule) (inBlock head)))))))))))))
 
 file : {v : Type} -> Shape Token Label v
 file =
   knownParts (\any piece further part type_ body binding_ ->
      shared (inner1 any piece binding_) (\inner ->
         shared (rec (\clause ->
-            Named_ Clause (Then_ (some piece) (Or_ Empty1 (Or_ (Then_ (exactly Equals) body) (Or_ (Then_ (exactly LeadsTo) (rule1 any piece clause)) (inBlock (head1 piece further inner (rule1 any piece clause))))))))) (\clause ->
+            Named_ Clause (Then_ (some piece) (Or_ Empty1 (Or_ (Then_ (exactly Gives) body) (Or_ (Then_ (exactly LeadsTo) (rule1 any piece clause)) (inBlock (head1 piece further inner (rule1 any piece clause))))))))) (\clause ->
            shared (rule1 any piece clause) (\rule ->
               shared (head1 piece further inner rule) (\head ->
                  shared (signature1 piece further type_) (\signature ->
@@ -1046,7 +1051,7 @@ storeys e =
 alternatives : {v : Type} -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v
 alternatives atom e =
   rec (\more ->
-     Or_ Empty1 (Or_ (Then_ (anyOf (Semicolon :: (NextLine :: []))) more) (Then_ (Named_ Branch (Then_ (some atom) (Or_ Empty1 (Or_ (Then_ (anyOf (Arrow :: (Equals :: []))) e) (Then_ (exactly LeadsTo) (Named_ Rule (Or_ (Then_ (exactly BoxWord) (Then_ (many atom) (inBlock (storeys e)))) (Then_ (Or_ (exactly MatchWord) (Or_ (exactly FrameWord) atom)) (Then_ (many atom) (Or_ Empty1 (inBlock more))))))))))) (Or_ Empty1 (Then_ (anyOf (Semicolon :: (NextLine :: []))) more)))))
+     Or_ Empty1 (Or_ (Then_ (anyOf (Semicolon :: (NextLine :: []))) more) (Then_ (Named_ Branch (Then_ (some atom) (Or_ Empty1 (Or_ (Then_ (anyOf (Arrow :: (Gives :: []))) e) (Then_ (exactly LeadsTo) (Named_ Rule (Or_ (Then_ (exactly BoxWord) (Then_ (many atom) (inBlock (storeys e)))) (Then_ (Or_ (exactly MatchWord) (Or_ (exactly FrameWord) atom)) (Then_ (many atom) (Or_ Empty1 (inBlock more))))))))))) (Or_ Empty1 (Then_ (anyOf (Semicolon :: (NextLine :: []))) more)))))
 
 opened : {v : Type} -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v
 opened atom e tail =

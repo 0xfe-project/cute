@@ -11,7 +11,7 @@ open import Cute.Path
 open import Cute.Data.Nat
 
 constant {A B : Type ℓ} (a : A) : B → A
-constant b = a
+constant b => a
 ```
 
 Parameters left of the colon are in scope in the clauses, which do not
@@ -36,7 +36,7 @@ repeat them. A recursive call still gives them.
   open import Cute.Data.Nat
 
   twice (n : ℕ) : ℕ
-  twice = both ℕ.+ both
+  twice => both ℕ.+ both
     where both = n
   ```
 
@@ -94,8 +94,9 @@ conditions.
 
 ## Clauses
 
-`f p = e` answers. `f p <= rule` changes the goal, and the clauses
-indented below it go on from there:
+`f p => e` answers. `f p <= rule` changes the goal, and the clauses
+indented below it go on from there. Each says all the arguments again,
+as they are now; the name `f` may be left out:
 
 | Rule                         |                                                |
 | ---------------------------- | ---------------------------------------------- |
@@ -111,35 +112,37 @@ indented below it go on from there:
 open ℕ
 
 opaque twice (n : ℕ) : ℕ
-twice = n + n
+twice => n + n
 
 twice-suc : (n : ℕ) → twice (suc n) ≡ suc (n + suc n)
 twice-suc n <= unfolding twice
-  twice-suc n = refl
+  n => refl
 
 smaller : ℕ → ℕ → ℕ
 smaller m n <= elim m
-  zero = zero
-  suc k <= elim n
-    zero = zero
-    suc l = suc (smaller k l)
+  zero n => zero
+  (suc k) n <= elim n
+    (suc k) zero => zero
+    (suc k) (suc l) => suc (smaller k l)
 ```
 
+An argument is taken apart where it stands. What is no argument, a value
+computed or a parameter left of the colon, comes after them and a `|`.
 What `e` came to takes its place in the goal and in the types of the
-arguments, whether `e` is a variable or not:
+arguments:
 
 ```cute
 open import Cute.Data.Bool
 
 holds : (f : ℕ → Bool) (n : ℕ) → isTrue (f n) → f n ≡ true
 holds f n p <= elim f n
-  true = refl
-  false = absurd p
+  f n p | true => refl
+  f n p | false => absurd p
 ```
 
 Under `false`, the goal is `false ≡ true` and `p` is an element of
-`isTrue false`, which is empty. The arguments need not be written again.
-Where one of them would then make no sense, they all stay as they are.
+`isTrue false`, which is empty. Where an argument would then make no
+sense, they all stay as they are.
 
 `in` names the equation of `e` and what it came to, for what is not in
 the goal or an argument yet:
@@ -147,27 +150,28 @@ the goal or an argument yet:
 ```cute
 used (f : ℕ → Bool) (use : (n : ℕ) → f n ≡ true → ℕ) (n : ℕ) : ℕ
 used <= elim f n in p
-  true = use n p
-  false = 0
+  | true => use n p
+  | false => 0
 ```
 
-Clauses under `elim` are `pattern = e`, or repeat the whole left-hand
-side. Inside an expression it is `match e of`, with branches
+Inside an expression, `match e of` takes a value apart, with branches
 `pattern → e`.
+
+`=` is for names: those of `let` and `where`, and the faces of a box.
 
 A pair is built by a clause for `.1` and one for `.2`, under `split` or
 right away, and more arguments may follow:
 
 ```cute
 halves : ℕ → ℕ × ℕ
-halves zero = 0 , 0
-halves (suc n) .1 = suc (halves n).2
-halves (suc n) .2 = (halves n).1
+halves zero => 0 , 0
+halves (suc n) .1 => suc (halves n).2
+halves (suc n) .2 => (halves n).1
 
 counted (n : ℕ) : ℕ × (ℕ → ℕ)
 counted <= split
-  .1 = n
-  .2 k = k + n
+  .1 => n
+  .2 k => k + n
 ```
 
 What `.1` is stands in the type of `.2`.

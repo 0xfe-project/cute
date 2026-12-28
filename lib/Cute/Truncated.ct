@@ -9,77 +9,77 @@ open import Cute.Data.Bool
 -- how many times paths have to be taken before nothing is left to tell apart: 0 is
 -- contractible, 1 a proposition, 2 a set
 hasLevel : ℕ → Type ℓ → Type ℓ
-hasLevel zero A = isContr A
-hasLevel (suc n) A = (x y : A) → hasLevel n (x ≡ y)
+hasLevel zero A => isContr A
+hasLevel (suc n) A => (x y : A) → hasLevel n (x ≡ y)
 
 settled {A : Type ℓ} {a b : A} (p : a ≡ b) : p ⁻¹ ∙ refl ∙ p ≡ refl
-settled =
+settled =>
   J {A} {a} (λ c q → q ⁻¹ ∙ refl ∙ q ≡ refl {A} {c})
     (ap (refl ∙ ◌) (compPath-filler refl refl ⁻¹) ∙ compPath-filler refl refl ⁻¹)
     p
 
 level-prop {A : Type ℓ} (h : isProp A) : hasLevel 1 A
-level-prop x y = (h x y , isProp->isSet h x y (h x y))
+level-prop x y => (h x y , isProp->isSet h x y (h x y))
 
 level-up {A : Type ℓ} : (n : ℕ) → hasLevel n A → hasLevel (suc n) A
-level-up zero h = level-prop (isContr->isProp h)
-level-up (suc n) h = λ x y → level-up n (h x y)
+level-up zero h => level-prop (isContr->isProp h)
+level-up (suc n) h => λ x y → level-up n (h x y)
 
 level-retract {A : Type ℓ} {B : Type ℓ'} : (n : ℕ) (f : A → B) (g : B → A)
   (t : (a : A) → g (f a) ≡ a)
   → hasLevel n B
   → hasLevel n A
-level-retract zero f g t h = (g h.1 , λ a → ap g (h.2 (f a)) ∙ t a)
-level-retract (suc n) f g t h = λ x y →
+level-retract zero f g t h => (g h.1 , λ a → ap g (h.2 (f a)) ∙ t a)
+level-retract (suc n) f g t h => λ x y →
   level-retract n (ap f) (λ q → t x ⁻¹ ∙ ap g q ∙ t y)
     (λ p → J {_} {x} (λ z r → t x ⁻¹ ∙ ap g (ap f r) ∙ t z ≡ r) (settled (t x)) p)
     (h (f x) (f y))
 
 level-pi {A : Type ℓ} {B : A → Type ℓ'} : (n : ℕ) → ((x : A) → hasLevel n (B x))
   → hasLevel n ((x : A) → B x)
-level-pi zero h = ((λ x → (h x).1) , λ f i x → (h x).2 (f x) i)
-level-pi (suc n) h = λ f g →
+level-pi zero h => ((λ x → (h x).1) , λ f i x → (h x).2 (f x) i)
+level-pi (suc n) h => λ f g →
   level-retract {f ≡ g} {(x : A) → f x ≡ g x} n (λ p x i → p i x) (λ q i x → q x i) (λ p → refl)
     (level-pi n (λ x → h x (f x) (g x)))
 
 -- the sphere with n suspensions over nothing: 1 is two points, 2 a circle
 Ball : ℕ → Type 0
-Ball zero = Empty
-Ball (suc n) = Susp (Ball n)
+Ball zero => Empty
+Ball (suc n) => Susp (Ball n)
 
 -- every sphere in A has a centre that all of it is joined to
 Centred (n : ℕ) (A : Type ℓ) : Type ℓ
-Centred = (f : Ball n → A) → (c : A) × ((s : Ball n) → c ≡ f s)
+Centred => (f : Ball n → A) → (c : A) × ((s : Ball n) → c ≡ f s)
 
 spun {A : Type ℓ} {B : Type ℓ'} {x y : A} (f : B → x ≡ y) : Susp B → A
-spun north = x
-spun south = y
-spun (merid b i) = f b i
+spun north => x
+spun south => y
+spun (merid b i) => f b i
 
 -- a path carried along by a centre is the way through that centre
 bent {A : Type ℓ} {c x y : A} (p : c ≡ x) (q : c ≡ y) (r : x ≡ y)
   (s : PathP (c ≡ r ◌) p q)
   : p ⁻¹ ∙ q ≡ r
-bent =
+bent =>
   J {A} {x} (λ z t → (w : c ≡ z) → PathP (c ≡ t ◌) p w → p ⁻¹ ∙ w ≡ t)
     (λ w t → ap (p ⁻¹ ∙ ◌) (t ⁻¹) ∙ cancel p)
     r q s
 
 -- the paths of a centred type are centred one sphere lower: suspend the sphere of paths
 centred-paths {A : Type ℓ} (n : ℕ) (h : Centred (suc n) A) (x y : A) : Centred n (x ≡ y)
-centred-paths f =
+centred-paths f =>
   let around : Susp (Ball n) → A = spun f in
   let c = h around in
   (c.2 north ⁻¹ ∙ c.2 south
    , λ s → bent (c.2 north) (c.2 south) (f s) (λ i → c.2 (merid s i)))
 
 centred-level {A : Type ℓ} : (n : ℕ) → Centred (suc n) A → hasLevel (suc n) A
-centred-level zero h =
+centred-level zero h =>
   level-prop
     (λ x y →
       let c = h (spun {_} {Empty} {x} {y} (λ e → absurd e)) in
       c.2 north ⁻¹ ∙ c.2 south)
-centred-level (suc n) h = λ x y → centred-level n (centred-paths (suc n) h x y)
+centred-level (suc n) h => λ x y → centred-level n (centred-paths (suc n) h x y)
 
 -- the truncation that leaves n levels: every sphere is given a centre
 data Truncation (n : ℕ) (A : Type ℓ) : Type ℓ where
@@ -89,13 +89,13 @@ data Truncation (n : ℕ) (A : Type ℓ) : Type ℓ where
           → Truncation n A [ i = 0 ↦ hub f | i = 1 ↦ f s ]
 
 level-Truncation {A : Type ℓ} (n : ℕ) : hasLevel (suc n) (Truncation (suc n) A)
-level-Truncation = centred-level n (λ f → (hub f , λ s i → spoke f s i))
+level-Truncation => centred-level n (λ f → (hub f , λ s i → spoke f s i))
 
 reached {A : Type ℓ} {B : Type ℓ'} (f : Susp B → A) (q : f north ≡ f south)
   (e : (b : B) → q ≡ (λ i → f (merid b i)))
   : (s : Susp B) → f north ≡ f s
-reached north = refl
-reached south = q
+reached north => refl
+reached south => q
 reached (merid b i) j <= box k
   i = 0 ↦ f north
   i = 1 ↦ e b (~ k) j
@@ -115,8 +115,8 @@ carried i <= box k
 
 -- a sphere in a type of that level has a centre: over its poles, the meridians agree
 level-centred {A : Type ℓ} : (n : ℕ) → hasLevel (suc n) A → Centred (suc n) A
-level-centred zero h = λ f → (f north , λ s → (h (f north) (f s)).1)
-level-centred (suc n) h = λ f →
+level-centred zero h => λ f → (f north , λ s → (h (f north) (f s)).1)
+level-centred (suc n) h => λ f →
   let c = level-centred n (h (f north) (f south)) (λ b i → f (merid b i)) in
   (f north , reached f c.1 c.2)
 
@@ -125,11 +125,11 @@ truncation-elim {A : Type ℓ} (n : ℕ) {Q : Truncation (suc n) A → Type ℓ'
   (h : (x : Truncation (suc n) A) → hasLevel (suc n) (Q x))
   (f : (a : A) → Q (inside a))
   : (x : Truncation (suc n) A) → Q x
-truncation-elim (inside a) = f a
-truncation-elim (hub g) =
+truncation-elim (inside a) => f a
+truncation-elim (hub g) =>
   (level-centred n (h (hub g))
        (λ s → transp (λ i → Q (spoke g s (~ i))) 0 (truncation-elim n h f (g s)))).1
-truncation-elim (spoke g s i) =
+truncation-elim (spoke g s i) =>
   carried (λ i → Q (spoke g s i)) (truncation-elim n h f (g s))
     ((level-centred n (h (hub g))
           (λ s → transp (λ i → Q (spoke g s (~ i))) 0 (truncation-elim n h f (g s)))).2

@@ -8,8 +8,8 @@ right in cute can be run as an ordinary program.
 
 ```cute fragment
 below : ℕ → List ℕ
-below zero = nil
-below (suc n) = n ∷ below n
+below zero => nil
+below (suc n) => n ∷ below n
 
 #extract below as numbers.below to "below.hf"
 ```

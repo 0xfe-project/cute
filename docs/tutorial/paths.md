@@ -9,10 +9,10 @@ ends are `0` and `1`.
 open import Cute.Path
 
 same {A : Type ℓ} (a : A) : a ≡ a
-same i = a
+same i => a
 
 mapped {A : Type ℓ} {B : Type ℓ'} (f : A → B) {a b : A} (p : a ≡ b) : f a ≡ f b
-mapped i = f (p i)
+mapped i => f (p i)
 ```
 
 `same` takes a point `i` of the interval and stays at `a`. `mapped`
@@ -24,14 +24,14 @@ which [The interval](interval.md) draws:
 
 ```cute
 backwards {A : Type ℓ} {a b : A} (p : a ≡ b) : b ≡ a
-backwards i = p (~ i)
+backwards i => p (~ i)
 ```
 
 Functions that agree everywhere are equal, with no axiom:
 
 ```cute
 pointwise {A : Type ℓ} {B : Type ℓ'} {f g : A → B} (h : (x : A) → f x ≡ g x) : f ≡ g
-pointwise i x = h x i
+pointwise i x => h x i
 ```
 
 ## Paths whose type changes
@@ -49,7 +49,7 @@ open import Cute.Data.Nat
 open import Cute.Data.Vector
 
 same-entries {A : Type ℓ} {m n : ℕ} (e : m ≡ n) (v : Vector A m) (w : Vector A n) : Type ℓ
-same-entries = PathP (λ i → Vector A (e i)) v w
+same-entries => PathP (λ i → Vector A (e i)) v w
 ```
 
 Such a path is used like any other: at each `i` it is a vector, of
@@ -60,7 +60,7 @@ the length goes along with it:
 longer {A : Type ℓ} {m n : ℕ} (e : m ≡ n) (a : A) {v : Vector A m} {w : Vector A n}
   (same : same-entries e v w)
   : same-entries (ap suc e) (a ∷ v) (a ∷ w)
-longer i = a ∷ same i
+longer i => a ∷ same i
 ```
 
 With this step for each entry,
@@ -73,7 +73,7 @@ two types is such a line, and any one will do:
 
 ```cute
 over {C D : Type ℓ} (e : C ≡ D) (x : C) (y : D) : Type ℓ
-over = PathP (e ◌) x y
+over => PathP (e ◌) x y
 ```
 
 There may be many lines from `C` to `D`, and which one is taken decides
@@ -85,7 +85,7 @@ is short for `(λ j → p j ≡ b)`:
 
 ```cute
 shorter {A : Type ℓ} {a b : A} (p : a ≡ b) : PathP (p ◌ ≡ b) p refl
-shorter j i = p (i ∨ j)
+shorter j i => p (i ∨ j)
 ```
 
 | `j`     | the type  | what is there       |
@@ -122,8 +122,8 @@ data Circle : Type 0 where
   loop : (i : 𝕀) → Circle [ i = 0 ↦ base | i = 1 ↦ base ]
 
 around : Circle → Circle
-around base = base
-around (loop i) = loop (~ i)
+around base => base
+around (loop i) => loop (~ i)
 ```
 
 A function out of the circle says where the point goes and where the

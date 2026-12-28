@@ -7,27 +7,27 @@ data ℤ : Type 0 where
   negsuc : (n : ℕ) → ℤ
 
 sucInt : ℤ → ℤ
-sucInt (pos n) = pos (suc n)
-sucInt (negsuc zero) = 0
-sucInt (negsuc (suc n)) = negsuc n
+sucInt (pos n) => pos (suc n)
+sucInt (negsuc zero) => 0
+sucInt (negsuc (suc n)) => negsuc n
 
 predInt : ℤ → ℤ
-predInt (pos zero) = -1
-predInt (pos (suc n)) = pos n
-predInt (negsuc n) = negsuc (suc n)
+predInt (pos zero) => -1
+predInt (pos (suc n)) => pos n
+predInt (negsuc n) => negsuc (suc n)
 
 sucPred : (n : ℤ) → sucInt (predInt n) ≡ n
-sucPred (pos zero) = refl
-sucPred (pos (suc n)) = refl
-sucPred (negsuc n) = refl
+sucPred (pos zero) => refl
+sucPred (pos (suc n)) => refl
+sucPred (negsuc n) => refl
 
 predSuc : (n : ℤ) → predInt (sucInt n) ≡ n
-predSuc (pos n) = refl
-predSuc (negsuc zero) = refl
-predSuc (negsuc (suc n)) = refl
+predSuc (pos n) => refl
+predSuc (negsuc zero) => refl
+predSuc (negsuc (suc n)) => refl
 
 sucEquiv : ℤ ≃ ℤ
-sucEquiv = isoToEquiv sucInt predInt sucPred predSuc
+sucEquiv => isoToEquiv sucInt predInt sucPred predSuc
 
 sucPath : ℤ ≡ ℤ
-sucPath = ua sucEquiv
+sucPath => ua sucEquiv

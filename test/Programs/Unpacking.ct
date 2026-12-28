@@ -4,23 +4,23 @@ open import Cute.Data.Nat
 open ℕ
 
 rotated {A : Type ℓ} {B : A → Type ℓ'} (t : (x : A) × B x × ℕ) : ℕ × ((x : A) × B x)
-rotated =
+rotated =>
   let (x , y , n) = t in
   (n , x , y)
 
 -- the names stand for the parts themselves, so what is known of the pair is known of them
 rotated-known {A : Type ℓ} {B : A → Type ℓ'} (t : (x : A) × B x × ℕ)
   : let (n , x , _) = rotated t in (n ≡ t.2.2) × (x ≡ t.1)
-rotated-known = (refl , refl)
+rotated-known => (refl , refl)
 
 nested (t : (ℕ × ℕ) × ℕ) : ℕ
-nested = let ((a , b) , c) = t in let (d , e) = (c , a) in d + e + b
+nested => let ((a , b) , c) = t in let (d , e) = (c , a) in d + e + b
 
 nested-computes : nested ((1 , 2) , 3) ≡ 6
-nested-computes = refl
+nested-computes => refl
 
 swapped {A : Type ℓ} {B : Type ℓ'} : A × B → B × A
-swapped = λ (a , b) → (b , a)
+swapped => λ (a , b) → (b , a)
 
 swapped-twice {A : Type ℓ} {B : Type ℓ'} (p : A × B) : swapped (swapped p) ≡ p
-swapped-twice = refl
+swapped-twice => refl

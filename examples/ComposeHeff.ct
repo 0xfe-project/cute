@@ -10,10 +10,10 @@ open import Contracts.Ranges
 open ℤ
 
 spread-steps : Arguments spread → Steps (Returned spread)
-spread-steps xs = call extremes xs (λ (low , high) → give (high - low))
+spread-steps xs => call extremes xs (λ (low , high) → give (high - low))
 
 spread-fits : Fits spread spread-steps
-spread-fits xs l m typed (held , some) =
+spread-fits xs l m typed (held , some) =>
   ((held , some)
    , λ (low , high) (low-fits , high-fits , between , ordered) →
        ((λ b i untouched → refl)
@@ -23,12 +23,12 @@ spread-fits xs l m typed (held , some) =
             linear of-i of-j))
 
 twice-within : Arguments clamp → Steps (Returned clamp)
-twice-within (x , low , high) =
+twice-within (x , low , high) =>
   call within (low , high , x) (λ once →
     call within (low , high , once) (λ twice → give twice))
 
 twice-within-fits : Fits clamp twice-within
-twice-within-fits (x , low , high) l m typed (x-fits , low-fits , high-fits , ordered) =
+twice-within-fits (x , low , high) l m typed (x-fits , low-fits , high-fits , ordered) =>
   ((low-fits , high-fits , x-fits , ordered)
    , λ once (once-fits , once-between , once-same) →
        ((low-fits , high-fits , once-fits , ordered)

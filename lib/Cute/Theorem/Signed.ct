@@ -12,39 +12,39 @@ data Signed : Type 0 where
   zeros : (i : 𝕀) → Signed [ i = 0 ↦ positive 0 | i = 1 ↦ negative 0 ]
 
 counted : Signed → ℤ
-counted (positive n) = pos n
-counted (negative n) = negNat n
-counted (zeros i) = 0
+counted (positive n) => pos n
+counted (negative n) => negNat n
+counted (zeros i) => 0
 
 signed : ℤ → Signed
-signed (pos n) = positive n
-signed (negsuc n) = negative (suc n)
+signed (pos n) => positive n
+signed (negsuc n) => negative (suc n)
 
 counted-signed : (x : ℤ) → counted (signed x) ≡ x
-counted-signed (pos n) = refl
-counted-signed (negsuc n) = refl
+counted-signed (pos n) => refl
+counted-signed (negsuc n) => refl
 
 signed-counted : (x : Signed) → signed (counted x) ≡ x
-signed-counted (positive n) = refl
-signed-counted (negative zero) = (zeros ◌)
-signed-counted (negative (suc n)) = refl
-signed-counted (zeros i) = λ j → zeros (i ∧ j)
+signed-counted (positive n) => refl
+signed-counted (negative zero) => (zeros ◌)
+signed-counted (negative (suc n)) => refl
+signed-counted (zeros i) => λ j → zeros (i ∧ j)
 
 ℤ-is-Signed : ℤ ≡ Signed
-ℤ-is-Signed = isoToPath signed counted signed-counted counted-signed
+ℤ-is-Signed => isoToPath signed counted signed-counted counted-signed
 
 -- an addition with its laws
 Addition (A : Type ℓ) : Type ℓ
-Addition =
+Addition =>
   (add : A → A → A)
   × ((a b : A) → add a b ≡ add b a) × ((a b c : A) → add (add a b) c ≡ add a (add b c))
 
 addition-of-ℤ : Addition ℤ
-addition-of-ℤ = ((ℤ.◌+◌) , plus-comm , plus-assoc)
+addition-of-ℤ => ((ℤ.◌+◌) , plus-comm , plus-assoc)
 
 -- proved once: univalence carries the addition and both laws over
 addition-of-Signed : Addition Signed
-addition-of-Signed = transp (λ i → Addition (ℤ-is-Signed i)) 0 addition-of-ℤ
+addition-of-Signed => transp (λ i → Addition (ℤ-is-Signed i)) 0 addition-of-ℤ
 
 three-less-five : counted (addition-of-Signed.1 (positive 3) (negative 5)) ≡ -2
-three-less-five = refl
+three-less-five => refl

@@ -9,66 +9,66 @@ open ℕ
 #normal transport (notPath ∙ notPath) true
 
 flipped : transport notPath true ≡ false
-flipped = refl
+flipped => refl
 
 max : ℕ → ℕ → ℕ
-max zero n = n
-max (suc m) zero = suc m
-max (suc m) (suc n) = suc (max m n)
+max zero n => n
+max (suc m) zero => suc m
+max (suc m) (suc n) => suc (max m n)
 
 #normal max 3 5
 
 even : ℕ → Bool
-even zero = true
-even (suc n) = not (even n)
+even zero => true
+even (suc n) => not (even n)
 
 #normal even 7
 
 #refuse
   wrong : 1 + 1 ≡ 3
-  wrong = λ i → 2
+  wrong => λ i → 2
 
 #refuse
   loops : ℕ → ℕ
-  loops n = loops n
+  loops n => loops n
 
 #refuse
   grows : ℕ → ℕ
-  grows zero = 0
-  grows (suc n) = grows (suc n)
+  grows zero => 0
+  grows (suc n) => grows (suc n)
 
 #refuse
   partly : Bool → Bool
-  partly true = false
+  partly true => false
 
 #refuse
   unreachable : Bool → Bool
-  unreachable _ = false
-  unreachable true = true
+  unreachable _ => false
+  unreachable true => true
 
 #refuse
   strange : Bool → Bool
-  strange zero = false
+  strange zero => false
 
 #refuse
   hole : ℕ
-  hole = _
+  hole => _
 
 #refuse
   large : Type 0
-  large = Type 0
+  large => Type 0
 
 #refuse
   same : ℕ → ℕ → Bool
-  same n n = true
+  same n n => true
 
 #refuse
   twice-bound : ℕ → ℕ → ℕ
-  twice-bound n zero = n
-  twice-bound n (suc n) = n
+  twice-bound n zero => n
+  twice-bound n (suc n) => n
 
 below : ℕ → (%below : ℕ) → ℕ
-below zero m = m
-below (suc n) m = n
+below zero m => m
+below (suc n) m => n
 
 #normal below 4 0

@@ -4,32 +4,32 @@ open import Cute.Data.Bool
 open import Cute.Data.Sum
 
 isContr->isProp {A : Type ℓ} (c : isContr A) : isProp A
-isContr->isProp x y = c.2 x ⁻¹ ∙ c.2 y
+isContr->isProp x y => c.2 x ⁻¹ ∙ c.2 y
 
 isContrSingl {A : Type ℓ} (a : A) : isContr ((x : A) × a ≡ x)
-isContrSingl = ((a , refl) , λ z i → (z.2 i , λ j → z.2 (i ∧ j)))
+isContrSingl => ((a , refl) , λ z i → (z.2 i , λ j → z.2 (i ∧ j)))
 
 isProp-over {A : Type ℓ} {P : A → Type ℓ'} (h : (x : A) → isProp (P x)) {a b : A} (p : a ≡ b)
   (u : P a)
   (v : P b)
   : PathP (λ i → P (p i)) u v
-isProp-over i =
+isProp-over i =>
   h (p i) (transp (λ j → P (p (i ∧ j))) (~ i) u) (transp (λ j → P (p (i ∨ ~ j))) i v) i
 
 isProp-pi {A : Type ℓ} {B : A → Type ℓ'} (h : (x : A) → isProp (B x))
   : isProp ((x : A) → B x)
-isProp-pi f g i x = h x (f x) (g x) i
+isProp-pi f g i x => h x (f x) (g x) i
 
 isSet-pi {A : Type ℓ} {B : A → Type ℓ'} (h : (x : A) → isSet (B x)) : isSet ((x : A) → B x)
-isSet-pi f g p q i j x = h x (f x) (g x) (p ◌ x) (q ◌ x) i j
+isSet-pi f g p q i j x => h x (f x) (g x) (p ◌ x) (q ◌ x) i j
 
 isProp-sigma {A : Type ℓ} {B : A → Type ℓ'} (h : isProp A) (k : (x : A) → isProp (B x))
   : isProp ((x : A) × B x)
-isProp-sigma u v i =
+isProp-sigma u v i =>
   (h u.1 v.1 i , isProp-over {A} {B} k (h u.1 v.1) u.2 v.2 i)
 
 isProp-isContr {A : Type ℓ} : isProp (isContr A)
-isProp-isContr u v j =
+isProp-isContr u v j =>
   (u.2 v.1 j
    , λ y i →
        box of
@@ -41,30 +41,30 @@ isProp-isContr u v j =
          u.1)
 
 isProp-isProp {A : Type ℓ} : isProp (isProp A)
-isProp-isProp f g i x y = isProp->isSet f x y (f x y) (g x y) i
+isProp-isProp f g i x y => isProp->isSet f x y (f x y) (g x y) i
 
 isProp-isEquiv {A : Type ℓ} {B : Type ℓ'} (f : A → B) : isProp (isEquiv f)
-isProp-isEquiv u v i y = isProp-isContr (u y) (v y) i
+isProp-isEquiv u v i y => isProp-isContr (u y) (v y) i
 
 equiv-path {A : Type ℓ} {B : Type ℓ'} {d e : A ≃ B} (p : d.1 ≡ e.1) : d ≡ e
-equiv-path i = (p i , isProp-over {A → B} {λ f → isEquiv f} isProp-isEquiv p d.2 e.2 i)
+equiv-path i => (p i , isProp-over {A → B} {λ f → isEquiv f} isProp-isEquiv p d.2 e.2 i)
 
 cancel {A : Type ℓ} {a b : A} (p : a ≡ b) : p ⁻¹ ∙ p ≡ refl
-cancel = J {A} {a} (λ c q → q ⁻¹ ∙ q ≡ refl {A} {c}) (compPath-filler refl refl ⁻¹) p
+cancel => J {A} {a} (λ c q → q ⁻¹ ∙ q ≡ refl {A} {c}) (compPath-filler refl refl ⁻¹) p
 
 Discrete (A : Type ℓ) : Type ℓ
-Discrete = (x y : A) → x ≡ y ⊎ ¬ x ≡ y
+Discrete => (x y : A) → x ≡ y ⊎ ¬ x ≡ y
 
 settle {P : Type ℓ} : P ⊎ ¬ P → P → P
-settle (left p) _ = p
-settle (right no) q = absurd (no q)
+settle (left p) _ => p
+settle (right no) q => absurd (no q)
 
 settle-constant {P : Type ℓ} : (d : P ⊎ ¬ P) (p q : P) → settle d p ≡ settle d q
-settle-constant (left p) _ _ = refl
-settle-constant (right no) p _ = absurd (no p)
+settle-constant (left p) _ _ => refl
+settle-constant (right no) p _ => absurd (no p)
 
 hedberg {A : Type ℓ} (d : Discrete A) : isSet A
-hedberg x y p q =
+hedberg x y p q =>
   let back : (z : A) (r : x ≡ z) → settle (d x x) refl ⁻¹ ∙ settle (d x z) r ≡ r =
     λ z r →
       J {A} {x} (λ w s → settle (d x x) refl ⁻¹ ∙ settle (d x w) s ≡ s)

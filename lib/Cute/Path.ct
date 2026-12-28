@@ -1,11 +1,11 @@
 refl {A : Type ℓ} {a : A} : a ≡ a
-refl i = a
+refl i => a
 
 ◌⁻¹ {A : Type ℓ} {a b : A} (p : a ≡ b) : b ≡ a
-◌⁻¹ i = p (~ i)
+◌⁻¹ i => p (~ i)
 
 ap {A : Type ℓ} {B : Type ℓ'} (f : A → B) {a b : A} (p : a ≡ b) : f a ≡ f b
-ap i = f (p i)
+ap i => f (p i)
 
 ◌∙◌ {A : Type ℓ} {a b c : A} (p : a ≡ b) (q : b ≡ c) : a ≡ c
 ◌∙◌ i <= box
@@ -19,44 +19,44 @@ left ◌⁻¹ stronger than ◌∙◌
 
 compPath-filler {A : Type ℓ} {a b c : A} (p : a ≡ b) (q : b ≡ c)
   : PathP (a ≡ q ◌) p (p ∙ q)
-compPath-filler j i = hfill (λ k → [ i = 0 ↦ a | i = 1 ↦ q k ]) (p i) j
+compPath-filler j i => hfill (λ k → [ i = 0 ↦ a | i = 1 ↦ q k ]) (p i) j
 
 funExt {A : Type ℓ} {B : A → Type ℓ'} {f g : (x : A) → B x} (h : (x : A) → f x ≡ g x) : f ≡ g
-funExt i x = h x i
+funExt i x => h x i
 
 transport {A B : Type ℓ} (p : A ≡ B) (a : A) : B
-transport = transp (p ◌) 0 a
+transport => transp (p ◌) 0 a
 
 subst {A : Type ℓ} (B : A → Type ℓ') {a b : A} (p : a ≡ b) (x : B a) : B b
-subst = transp (λ i → B (p i)) 0 x
+subst => transp (λ i → B (p i)) 0 x
 
 transportRefl {A : Type ℓ} (a : A) : transport (refl {_} {A}) a ≡ a
-transportRefl i = transp (λ _ → A) i a
+transportRefl i => transp (λ _ → A) i a
 
 J {A : Type ℓ} {a : A} (P : (b : A) → a ≡ b → Type ℓ') (d : P a (refl {A} {a})) {b : A}
   (p : a ≡ b)
   : P b p
-J = transp (λ i → P (p i) (λ j → p (i ∧ j))) 0 d
+J => transp (λ i → P (p i) (λ j → p (i ∧ j))) 0 d
 
 subst-refl {A : Type ℓ} (B : A → Type ℓ') {a : A} (x : B a) : subst B (refl {A} {a}) x ≡ x
-subst-refl i = transp (λ _ → B a) i x
+subst-refl i => transp (λ _ → B a) i x
 
 subst-compPath {A : Type ℓ} (B : A → Type ℓ') {a b c : A} (p : a ≡ b) (q : b ≡ c) (x : B a)
   : subst B (p ∙ q) x ≡ subst B q (subst B p x)
-subst-compPath i = transp (λ j → B (q (~ i ∨ j))) (~ i) (subst B (compPath-filler p q (~ i) ◌) x)
+subst-compPath i => transp (λ j → B (q (~ i ∨ j))) (~ i) (subst B (compPath-filler p q (~ i) ◌) x)
 
 subst-back {A : Type ℓ} (B : A → Type ℓ') {a b : A} (p : a ≡ b) (x : B a)
   : subst B (p ⁻¹) (subst B p x) ≡ x
-subst-back i = transp (λ j → B (p (~ i ∧ ~ j))) i (transp (λ j → B (p (~ i ∧ j))) i x)
+subst-back i => transp (λ j → B (p (~ i ∧ ~ j))) i (transp (λ j → B (p (~ i ∧ j))) i x)
 
 isContr (A : Type ℓ) : Type ℓ
-isContr = (c : A) × ((y : A) → c ≡ y)
+isContr => (c : A) × ((y : A) → c ≡ y)
 
 isProp (A : Type ℓ) : Type ℓ
-isProp = (x y : A) → x ≡ y
+isProp => (x y : A) → x ≡ y
 
 isSet (A : Type ℓ) : Type ℓ
-isSet = (x y : A) → isProp (x ≡ y)
+isSet => (x y : A) → isProp (x ≡ y)
 
 -- Every point of `A` is reached from `a` by `h`, so for each `i` the way
 -- through `a` joins `p i` to `q i`. The walls at `i = 0` and `i = 1` hold

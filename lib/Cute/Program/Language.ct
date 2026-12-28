@@ -39,12 +39,12 @@ data Method (V : Kind → Type 0) (r : Scalar) : Type 0 where
 
 -- what a method takes: a term for a number, a name for an array
 Argument (V : Kind → Type 0) : Kind → Type 0
-Argument (one t) = Term V t
-Argument (array t) = V (array t)
+Argument (one t) => Term V t
+Argument (array t) => V (array t)
 
 Taking (V : Kind → Type 0) (R : Type 0) : List Kind → Type 0
-Taking nil = R
-Taking (k ∷ ks) = Argument V k → Taking V R ks
+Taking nil => R
+Taking (k ∷ ks) => Argument V k → Taking V R ks
 
 order methods
 order codes stronger than methods

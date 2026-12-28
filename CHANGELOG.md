@@ -11,6 +11,8 @@
   when `e` is no variable, and `<= elim e in p` names the equation.
 - `<= split` builds a pair by clauses for `.1` and `.2`, which may take more
   arguments.
+- Clauses answer with `=>`, no longer `=`. Those under a rule say all the
+  arguments, and after a `|` what was taken apart that is none of them.
 - `append-empty`: a vector followed by nothing is itself.
 
 ## 0.1.0

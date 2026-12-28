@@ -12,13 +12,13 @@ discrete-by {A : Type ℓ} (same : A → A → Bool) (sound : (x y : A) → isTr
   (reflexive : (x : A) → isTrue (same x x))
   : Discrete A
 discrete-by x y <= elim decide (same x y)
-  left p = left (sound x y p)
-  right no =
+  x y | left p => left (sound x y p)
+  x y | right no =>
     right
       (λ q → contradiction (same x y) (subst (λ z → isTrue (same x z)) q (reflexive x)) no)
 
 isSet-Nat : isSet ℕ
-isSet-Nat = hedberg (discrete-by ℕ.◌≟◌ eqNat-path eqNat-refl)
+isSet-Nat => hedberg (discrete-by ℕ.◌≟◌ eqNat-path eqNat-refl)
 
 isSet-Int : isSet ℤ
-isSet-Int = hedberg (discrete-by ◌≟◌ eq-path eq-refl)
+isSet-Int => hedberg (discrete-by ◌≟◌ eq-path eq-refl)

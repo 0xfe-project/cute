@@ -2,22 +2,22 @@ open import Cute.Path
 open import Cute.Data.Bool
 
 if◌then◌else◌ {A : Type ℓ} : Bool → A → A → A
-if true then x else y = x
-if false then x else y = y
+if true then x else y => x
+if false then x else y => y
 
 -- what holds of x when b is true and of y when it is false holds of the whole
 by-cases {A : Type ℓ} (P : A → Type ℓ') (b : Bool) {x y : A}
   : (isTrue b → P x) → (isTrue (not b) → P y) → P (if b then x else y)
 by-cases yes no <= elim b
-  true = yes star
-  false = no star
+  yes no | true => yes star
+  yes no | false => no star
 
 if-true {A : Type ℓ} (b : Bool) {x y : A} (yes : isTrue b) : (if b then x else y) ≡ x
 if-true <= elim b
-  true = refl
-  false = absurd yes
+  | true => refl
+  | false => absurd yes
 
 if-false {A : Type ℓ} (b : Bool) {x y : A} (no : isTrue (not b)) : (if b then x else y) ≡ y
 if-false <= elim b
-  true = absurd no
-  false = refl
+  | true => absurd no
+  | false => refl

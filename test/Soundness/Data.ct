@@ -26,14 +26,14 @@ data Dep (A : Type 0) (B : A → Type 0) : Type 0 where
 list-transp {X : Type 0} (A : X → Type 0) {x y : X} (p : x ≡ y) (a b : A x)
   (as : List (A x))
   : Unit
-list-transp =
+list-transp =>
   let t : PathP (λ j → List (A (p j))) _ _ =
     λ j → transp (λ i → List (A (p (i ∧ j)))) (~ j) (cons a (cons b as)) in
   star
 
 list-hcomp {A : Type 0} {a b c : A} (p : a ≡ b) (q : b ≡ c) (as : List A)
   : Path (List A) (cons a as) (cons c as)
-list-hcomp =
+list-hcomp =>
   λ i → box k of i = 0 ↦ cons a as ; i = 1 ↦ cons (q k) as ── cons (p i) as
 
 dep-transp {X : Type 0} (A : X → Type 0) (B : (x : X) → A x → Type 0) {x y : X} (p : x ≡ y)
@@ -42,7 +42,7 @@ dep-transp {X : Type 0} (A : X → Type 0) (B : (x : X) → A x → Type 0) {x y
   (q : b ≡ b)
   (c : q ≡ q)
   : Unit
-dep-transp =
+dep-transp =>
   let t : PathP (λ j → Dep (A (p j)) (B (p j))) _ _ =
     λ j → transp (λ i → Dep (A (p (i ∧ j))) (B (p (i ∧ j)))) (~ j) (dep a b q c) in
   star
@@ -52,7 +52,7 @@ dep-hcomp {A : Type 0} (B : A → Type 0) {a a' : A} {b : B a} {b' : B a'} (p : 
   (r : a' ≡ a')
   (m : PathP (λ i → B (r i)) b' b')
   : Unit
-dep-hcomp =
+dep-hcomp =>
   let t : Path (Dep A B) _ _ =
     λ i →
       box k of
@@ -66,7 +66,7 @@ w-transp {X : Type 0} (A : X → Type 0) (B : (x : X) → A x → Type 0) {x y :
   (a : A x)
   (f : B x a → W (A x) (B x))
   : Unit
-w-transp =
+w-transp =>
   let t : PathP (λ j → W (A (p j)) (B (p j))) _ _ =
     λ j → transp (λ i → W (A (p (i ∧ j))) (B (p (i ∧ j)))) (~ j) (sup a f) in
   star
@@ -74,24 +74,24 @@ w-transp =
 tree-transp {X : Type 0} (A : X → Type 0) {x y : X} (p : x ≡ y) (f g : ℕ → Tree (A x))
   (h : (n : ℕ) → f n ≡ g n)
   : Unit
-tree-transp =
+tree-transp =>
   let t : Path (PathP (λ j → Tree (A (p j))) _ _) _ _ =
     λ k j → transp (λ i → Tree (A (p (i ∧ j)))) (~ j) (glued f g h k) in
   star
 
 tree-map {A B : Type 0} (f : A → B) : Tree A → Tree B
-tree-map (leaf a) = leaf (f a)
-tree-map (node g) = node (λ n → tree-map f (g n))
-tree-map (glued g h p i) =
+tree-map (leaf a) => leaf (f a)
+tree-map (node g) => node (λ n → tree-map f (g n))
+tree-map (glued g h p i) =>
   glued (λ n → tree-map f (g n)) (λ n → tree-map f (h n)) (λ n j → tree-map f (p n j)) i
 
 tree-map-hc {A B : Type 0} (f : A → B) {x y z : Tree A} (p : x ≡ y) (q : y ≡ z) : Unit
-tree-map-hc = let t : _ ≡ _ = λ i → tree-map f ((p ∙ q) i) in star
+tree-map-hc => let t : _ ≡ _ = λ i → tree-map f ((p ∙ q) i) in star
 
 trunc-transp {X : Type 0} (A : X → Type 0) {x y : X} (p : x ≡ y) (u v : SetTrunc (A x))
   (q r : u ≡ v)
   : Unit
-trunc-transp =
+trunc-transp =>
   let t : Path (Path (PathP (λ j → SetTrunc (A (p j))) _ _) _ _) _ _ =
     λ k l j → transp (λ i → SetTrunc (A (p (i ∧ j)))) (~ j) (trunc u v q r k l) in
   star
@@ -102,7 +102,7 @@ push-transp {X : Type 0} (A B C : X → Type 0) (f : (x : X) → A x → B x)
   (p : x ≡ y)
   (a : A x)
   : Unit
-push-transp =
+push-transp =>
   let t : Path (PathP (λ j → Pushout (f (p j)) (g (p j))) _ _) _ _ =
     λ k j → transp (λ i → Pushout (f (p (i ∧ j))) (g (p (i ∧ j)))) (~ j) (push-path a k) in
   star
@@ -114,7 +114,7 @@ push-transp-hc {X : Type 0} (A B C : X → Type 0) (f : (x : X) → A x → B x)
   (a : A x)
   (q : Path (Pushout (f x) (g x)) (inr (g x a)) (inr (g x a)))
   : Unit
-push-transp-hc =
+push-transp-hc =>
   let t : Path (PathP (λ j → Pushout (f (p j)) (g (p j))) _ _) _ _ =
     λ k j →
       transp (λ i → Pushout (f (p (i ∧ j))) (g (p (i ∧ j)))) (~ j)
@@ -124,24 +124,24 @@ push-transp-hc =
 swap-hc {A B C : Type 0} {f : A → B} {g : A → C} (a : A)
   (q : Path (Pushout f g) (inr (g a)) (inr (g a)))
   : Unit
-swap-hc = let t : _ ≡ _ = λ k → swap ((push-path a ∙ q) k) in star
+swap-hc => let t : _ ≡ _ = λ k → swap ((push-path a ∙ q) k) in star
 
 torus-surf : Unit
-torus-surf = let t : Path (Path Torus _ _) _ _ = λ i j → square i j in star
+torus-surf => let t : Path (Path Torus _ _) _ _ = λ i j → square i j in star
 
 torus-hc : Unit
-torus-hc =
+torus-hc =>
   let t : Path (Path Torus _ _) _ _ = λ i j → ((λ k → square k j) ∙ (λ k → square (~ k) j)) i in
   star
 
 S1-tr : Unit
-S1-tr =
+S1-tr =>
   let t : PathP (λ j → helix ((loop ∙ loop) j)) _ _ =
     λ j → transp (λ i → helix ((loop ∙ loop) (i ∧ j))) (~ j) 2 in
   star
 
 S1-tr-open (p : base ≡ base) : Unit
-S1-tr-open =
+S1-tr-open =>
   let t : PathP (λ j → helix ((p ∙ loop) j)) _ _ =
     λ j → transp (λ i → helix ((p ∙ loop) (i ∧ j))) (~ j) 2 in
   star

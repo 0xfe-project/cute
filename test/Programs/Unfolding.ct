@@ -6,112 +6,112 @@ open import Cute.Data.Linear
 open ℕ
 
 opaque double (n : ℕ) : ℕ
-double = n + n
+double => n + n
 
 opaque triple (n : ℕ) : ℕ
-triple = n + double n
+triple => n + double n
 
 #refuse
   closed : double 1 ≡ 2
-  closed = refl
+  closed => refl
 
 opened : double 1 ≡ 2
-opened = unfold double in refl
+opened => unfold double in refl
 
 #refuse
   missing-name : double 1 ≡ 2
-  missing-name = unfold missing in refl
+  missing-name => unfold missing in refl
 
 refined : double 2 ≡ 4
 refined <= unfolding double
-  refined = refl
+   => refl
 
 #refuse
   not-triple : triple 1 ≡ 3
   not-triple <= unfolding double
-    not-triple = refl
+     => refl
 
 both : triple 1 ≡ 3
 both <= unfolding double
-  both <= unfolding triple
-    both = refl
+   <= unfolding triple
+     => refl
 
 together : triple 1 ≡ 3
 together <= unfolding double triple
-  together = refl
+   => refl
 
 #refuse
   folded : triple 1 ≡ 3
   folded <= unfolding double triple
-    folded <= folding double
-      folded = refl
+     <= folding double
+       => refl
 
 folded-triple : triple 1 ≡ 1 + double 1
 folded-triple <= unfolding double triple
-  folded-triple <= folding double
-    folded-triple = refl
+   <= folding double
+     => refl
 
 #refuse
   missing-refinement : double 1 ≡ 2
   missing-refinement <= unfolding missing
-    missing-refinement = refl
+     => refl
 
 #refuse
   closed-again : double 1 ≡ 2
-  closed-again = refl
+  closed-again => refl
 
 within-branch : (n : ℕ) → double (suc n) ≡ suc (n + suc n)
 within-branch n <= elim n
-  within-branch zero <= unfolding double
-    within-branch zero = refl
-  within-branch (suc n) <= unfolding double
-    within-branch (suc n) = refl
+  zero <= unfolding double
+    zero => refl
+  (suc n) <= unfolding double
+    (suc n) => refl
 
 #refuse
   other-branch : (n : ℕ) → double (suc n) ≡ suc (n + suc n)
   other-branch n <= elim n
-    other-branch zero <= unfolding double
-      other-branch zero = refl
-    other-branch (suc n) = refl
+    zero <= unfolding double
+      zero => refl
+    (suc n) => refl
 
 #refuse
   earlier-branch : (n : ℕ) → double (suc n) ≡ suc (n + suc n)
-  earlier-branch zero = refl
+  earlier-branch zero => refl
   earlier-branch n <= unfolding double
-    earlier-branch (suc n) = refl
+    (suc n) => refl
 
 #refuse
   after-the-branch : (n : ℕ) → double (suc n) ≡ suc (n + suc n)
   after-the-branch zero <= unfolding double
-    after-the-branch zero = refl
-  after-the-branch (suc n) = refl
+    zero => refl
+  after-the-branch (suc n) => refl
 
 without-elim : (n : ℕ) → double (suc n) ≡ suc (n + suc n)
 without-elim zero <= unfolding double
-  without-elim zero = refl
+  zero => refl
 without-elim (suc n) <= unfolding double
-  without-elim (suc n) = refl
+  (suc n) => refl
 
 later-clauses : (n : ℕ) → double n ≡ n + n
-later-clauses zero = unfold double in refl
+later-clauses zero => unfold double in refl
 later-clauses n <= unfolding double
-  later-clauses (suc n) = refl
+  (suc n) => refl
 
 in-match (n : ℕ) : double n ≡ n + n
-in-match =
+in-match =>
   match n of
     m <= unfolding double
       zero → refl
       suc m → refl
 
 Late : Type 0
-Late = (m : ℕ) × m + double 1 ≡ 3 × m ≡ 1
+Late => (m : ℕ) × m + double 1 ≡ 3 × m ≡ 1
 
 postponed : Late
-postponed = (_ , (unfold double in refl) , refl)
+postponed => (_ , (unfold double in refl) , refl)
 
 postponed-in-branch (n : ℕ) : Late
-postponed-in-branch =
+postponed-in-branch =>
   (_
    , (match n of
         k <= unfolding double
@@ -121,4 +121,4 @@ postponed-in-branch =
 
 #refuse
   postponed-elsewhere : Late × pos 0 ≡ 0
-  postponed-elsewhere = ((_ , refl , refl) , unfold double in linear)
+  postponed-elsewhere => ((_ , refl , refl) , unfold double in linear)

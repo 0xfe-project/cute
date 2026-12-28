@@ -4,5 +4,5 @@
 
 (def swapped ((p : (sigma (_ : ℕ) ℕ))) (sigma (_ : ℕ) ℕ) (match p (((pair a b)) (pair b a))))
 
-(def before ((n : ℕ)) ℕ by (<= () (match n) ((zero) zero) (((suc m)) m)))
+(def before ((n : ℕ)) ℕ by (<= () (elim n) (((bar zero)) zero) (((bar (suc m))) m)))
 (normal (before 3))

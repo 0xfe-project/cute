@@ -12,47 +12,47 @@ data Tree (A : Type 0) : Type 0 where
   fork : (left-side : Tree A) (value : A) (right-side : Tree A) → Tree A
 
 mapped {A B : Type 0} (f : A → B) : List A → List B
-mapped nil = nil
-mapped (a ∷ as) = f a ∷ mapped f as
+mapped nil => nil
+mapped (a ∷ as) => f a ∷ mapped f as
 
 onto {A : Type 0} : List A → List A → List A
-onto nil done = done
-onto (a ∷ as) done = onto as (a ∷ done)
+onto nil done => done
+onto (a ∷ as) done => onto as (a ∷ done)
 
 below : ℕ → List ℕ
-below zero = nil
-below (suc n) = n ∷ below n
+below zero => nil
+below (suc n) => n ∷ below n
 
 listed {A : Type 0} : Tree A → List A → List A
-listed leaf rest = rest
-listed (fork l a r) rest = listed l (a ∷ listed r rest)
+listed leaf rest => rest
+listed (fork l a r) rest => listed l (a ∷ listed r rest)
 
 grown : ℕ → ℕ → Tree ℕ
-grown zero n = leaf
-grown (suc fuel) n =
+grown zero n => leaf
+grown (suc fuel) n =>
   if n ℕ.≤? 0 then leaf else fork (grown fuel (n ℕ./ 2)) n (grown fuel (n ℕ.∸ 3))
 
 kept (n : ℕ) (small : isTrue (n ℕ.≤? 9)) : ℕ × ℕ
-kept = (n , suc n)
+kept => (n , suc n)
 
 negated : ℤ → ℤ
-negated (pos zero) = 0
-negated (pos (suc n)) = negsuc n
-negated (negsuc n) = pos (suc n)
+negated (pos zero) => 0
+negated (pos (suc n)) => negsuc n
+negated (negsuc n) => pos (suc n)
 
 halves : ℕ → List ℕ
-halves n = mapped (λ k → k ℕ./ 2) (below n)
+halves n => mapped (λ k → k ℕ./ 2) (below n)
 
 told (n : ℕ) : List ℕ
-told = listed (grown 5 n) nil
+told => listed (grown 5 n) nil
 
 or-else {A : Type 0} : List A → List A → List A
-or-else nil spare = spare
-or-else (a ∷ as) spare = a ∷ as
+or-else nil spare => spare
+or-else (a ∷ as) spare => a ∷ as
 
 -- the spare one takes long, and is computed only for an empty list
 filled : List ℕ → List ℕ
-filled ns = or-else ns (below 3)
+filled ns => or-else ns (below 3)
 
 #extract onto halves told kept negated filled as test.extracted to "../extracted.hf"
 

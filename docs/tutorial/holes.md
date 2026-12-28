@@ -11,12 +11,12 @@ open import Cute.Data.Nat
 open ℕ
 
 double : ℕ → ℕ
-double zero = zero
-double (suc n) = suc (suc (double n))
+double zero => zero
+double (suc n) => suc (suc (double n))
 
 double-is-sum : (n : ℕ) → double n ≡ n + n
-double-is-sum zero = refl
-double-is-sum (suc n) = ?step
+double-is-sum zero => refl
+double-is-sum (suc n) => ?step
 ```
 
 `cute check` says what each hole has to be, and what there is to make it

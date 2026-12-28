@@ -319,16 +319,6 @@ mutual
 
   clause : Sexp -> Result Clause
   clause s = case s of
-    Nested r Round (Atom _ "<=" :: Nested _ Round ps :: Nested _ Round [Atom _ "match", subject] :: cs) -> do
-      qs <- all pattern ps
-      e <- expression subject
-      below <- all clause cs
-      pure (MkClause (on r) qs (Gives (At (on r) (Match e Nothing below))))
-    Nested r Round (Atom _ "<=" :: Nested _ Round ps :: Nested _ Round [Atom _ "match", subject, Atom _ "in", Atom _ equation] :: cs) -> do
-      qs <- all pattern ps
-      e <- expression subject
-      below <- all clause cs
-      pure (MkClause (on r) qs (Gives (At (on r) (Match e (Just equation) below))))
     Nested r Round (Atom _ "<=" :: Nested _ Round ps :: rule :: cs) -> do
       qs <- all pattern ps
       x <- refinement rule
@@ -351,8 +341,11 @@ mutual
     Atom _ "intro" -> pure Introducing
     Atom _ "split" -> pure Splitting
     Nested _ Round [Atom _ "elim", x] -> do
-      name <- word x
-      pure (Eliminating name)
+      e <- expression x
+      pure (Eliminating e Nothing)
+    Nested _ Round [Atom _ "elim", x, Atom _ "in", Atom _ equation] -> do
+      e <- expression x
+      pure (Eliminating e (Just equation))
     Nested _ Round (Atom _ "unfolding" :: names) -> do
       xs <- all word names
       pure (Showing (Unfolding xs))
@@ -363,7 +356,7 @@ mutual
     _ ->
       bad
         s
-        "intro, split, (elim x), (match e), (match e in p), (open NAMESPACE), (unfolding NAMES ...) or (folding NAMES ...) is wanted"
+        "intro, split, (elim e), (elim e in p), (open NAMESPACE), (unfolding NAMES ...) or (folding NAMES ...) is wanted"
 
   pattern : Sexp -> Result Pattern
   pattern s = case s of
@@ -377,6 +370,9 @@ mutual
       p <- pattern a
       q <- pattern b
       pure (Paired p q)
+    Nested _ Round [Atom _ "bar", a] -> do
+      p <- pattern a
+      pure (Beside p)
     Nested _ Round (Atom _ c :: ps) -> do
       qs <- all pattern ps
       pure (Constructed c qs)

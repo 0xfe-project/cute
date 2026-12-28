@@ -446,8 +446,7 @@ mutual
       pure (make t)
     Match u equation clauses -> do
       (t, a) <- inferred s u
-      matching check s t a equation clauses goal
-    Parts clauses -> parting check s clauses goal
+      matching { checks = check, infers = inferred } s t a equation clauses goal
     Unknown -> unknownOf s goal
     Goal x -> do
       t <- unknown s
@@ -787,7 +786,6 @@ mutual
       t <- check s u v
       pure (annotated c t, v)
     Match _ _ _ -> fail "a match whose type is not known"
-    Parts _ -> fail "the parts of a pair whose type is not known"
     Framed frame u -> within frame (inferred s u)
     Glued _ _ -> fail "a glue element whose type is not known"
     Arithmetic _ -> fail "a proof by linear arithmetic of what is not known"
@@ -1407,5 +1405,5 @@ mutual
 definedBy : Scope -> List Held -> Body -> Value -> Elab Term
 definedBy s prefix body ty = case body of
   Direct e -> check s e ty
-  Clauses clauses -> compile check s prefix clauses ty
+  Clauses clauses -> compile { checks = check, infers = inferred } s prefix clauses ty
   Unreadable why -> fail why

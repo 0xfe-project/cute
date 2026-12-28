@@ -2,24 +2,24 @@ open import Cute.Equiv
 open import Cute.Data.Bool
 
 across {A B : Type 0} (e : A ≃ B) (a : A) : B
-across = unglue (transp (λ i → Glue B [ i = 0 ↦ A , e | i = 1 ↦ A , e ]) 0 a)
+across => unglue (transp (λ i → Glue B [ i = 0 ↦ A , e | i = 1 ↦ A , e ]) 0 a)
 
 total {A B : Type 0} (e : A ≃ B) (a : A)
   : Path B (unglue (a : Glue B [ 1 ↦ A , e ])) (e.1 a)
-total = λ i → e.1 a
+total => λ i → e.1 a
 
 of-a-total-composition (x : box {Type 0} k of 1 ↦ Bool ── Bool) : Bool
-of-a-total-composition = unglue x
+of-a-total-composition => unglue x
 
 of-a-total-composition-to-glue
   (x : box {Type 0} k of 1 ↦ Glue Bool [ ] ── Glue Bool [ ])
   : Glue Bool [ ]
-of-a-total-composition-to-glue = unglue x
+of-a-total-composition-to-glue => unglue x
 
 where-the-face-holds
   (h : PathP (λ i → box {Type 0} k of i = 1 ↦ Bool ── Bool) (glue [ ] true) true)
   : Bool
-where-the-face-holds =
+where-the-face-holds =>
   let x : unglue (h 0) ≡ unglue (h 1) =
     λ i → box {Bool} k of i = 1 ↦ unglue (h i) ── unglue (h i) in
   true

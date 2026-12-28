@@ -16,17 +16,17 @@ data H : Type 0 where
   sq : (i j : 𝕀) → H [ i = 0 ∧ i = 1 ∧ j = 1 ↦ ed j | j = 0 ↦ ed i | j = 1 ↦ pt ]
 
 nums : Unit
-nums =
+nums =>
   let x : PathP (λ i → ℕ) _ _ = λ i → box {ℕ} k of i = 0 ∧ i = 1 ↦ 5 ── 5 in
   let y : PathP (λ i → ℕ) _ _ = λ i → box {ℕ} k of i = 0 ∧ i = 1 ↦ 5 ; i = 1 ↦ 5 ── suc 4 in
   let z : PathP (λ i → PathP (λ j → ℕ) _ _) _ _ = λ i j → box {ℕ} k of i = 0 ∧ i = 1 ∧ j = 0 ↦ zero ; j = 1 ∧ i = 0 ↦ 3 ── 3 in star
 
 junk : Unit
-junk =
+junk =>
   let x : PathP (λ i → ℕ) _ _ = λ i → box {ℕ} k of i = 0 ∧ i = 1 ↦ true ── 5 in star
 
 lists {A : Type 0} {a b : A} (p : a ≡ b) (u v : L A) (q : u ≡ v) (n : ℕ) : Unit
-lists =
+lists =>
   let x : PathP (λ i → PathP (λ j → L A) _ _) _ _ =
     λ i j → box {L A} k of i = 0 ∧ i = 1 ↦ cons a (q k) ; j = 1 ∧ i = 0 ↦ cons (p k) (q k) ── cons a u in
   let y : PathP (λ i → PathP (λ j → L A) _ _) _ _ =
@@ -34,32 +34,32 @@ lists =
   let z : PathP (λ i → L A) _ _ = λ i → box {L A} k of i = 0 ∧ i = 1 ↦ q k ── u in star
 
 dependent {A : Type 0} (B : A → Type 0) {a b : A} (p : a ≡ b) (u : B a) : Unit
-dependent =
+dependent =>
   let x : PathP (λ i → PathP (λ j → D A B) _ _) _ _ =
     λ i j → box {D A B} k of i = 0 ∧ i = 1 ↦ mk (p k) (transp (λ l → B (p (l ∧ k))) (~ k) u) 3 ; j = 1 ∧ i = 0 ∨ j = 1 ∧ j = 0 ↦ mk (p k) (transp (λ l → B (p (l ∧ k))) (~ k) u) 3 ── mk a u 3 in star
 
 hit : Unit
-hit =
+hit =>
   let x : PathP (λ i → H) _ _ = λ i → transp (λ _ → H) 0 (ed i) in
   let y : PathP (λ i → PathP (λ j → H) _ _) _ _ = λ i j → transp (λ _ → H) (i ∧ ~ i) (sq i j) in
   let z : PathP (λ i → PathP (λ j → H) _ _) _ _ = λ i j → box {H} k of i = 0 ∧ i = 1 ↦ sq i k ; j = 1 ↦ sq i (~ k) ── sq i 1 in star
 
 folded : H → ℤ
-folded pt = 0
-folded (ed i) = 0
-folded (sq i j) = 0
+folded pt => 0
+folded (ed i) => 0
+folded (sq i j) => 0
 
 through : Unit
-through =
+through =>
   let z : PathP (λ i → PathP (λ j → ℤ) _ _) _ _ = λ i j → folded (box {H} k of i = 0 ∧ i = 1 ↦ sq i k ; j = 1 ↦ sq i (~ k) ── sq i 1) in star
 
 stay {A B : Type 0} (p : A ≡ B) (a : A) : Unit
-stay =
+stay =>
   let x : PathP (λ j → A) _ _ = λ j → transp (λ i → A) (j ∧ ~ j) a in
   let y : PathP (λ j → B) _ _ = λ j → transp (λ i → p i) (j ∧ ~ j) a in star
 
 glues {A B : Type 0} (e : A ≃ B) (b : B) : Unit
-glues =
+glues =>
   let x : PathP (λ j → Glue B [ j = 0 ∧ j = 1 ↦ A , e ]) _ _ = λ j → transp (λ i → Glue B [ j = 0 ∧ j = 1 ↦ A , e ]) 0 (glue [ j = 0 ∧ j = 1 ↦ b ] b) in
   let y : PathP (λ j → Glue B [ ]) _ _ = λ j → transp (λ i → Glue B [ i = 0 ∧ i = 1 ∧ j = 1 ↦ A , e ]) 0 (glue [ ] b) in
   let z : PathP (λ j → B) _ _ = λ j → unglue (transp (λ i → Glue B [ i = 0 ∧ i = 1 ∧ j = 1 ↦ A , e | j = 1 ∧ j = 0 ∧ i = 1 ↦ B , idEquiv B ]) 0 (glue [ ] b)) in star

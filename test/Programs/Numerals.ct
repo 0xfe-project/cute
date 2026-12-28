@@ -26,14 +26,14 @@ open ℕ
 #normal 5 ℤ.+ ℤ.- 2147483648
 
 fast : 1000000 + 1 ≡ 1000001
-fast = refl
+fast => refl
 
 successors : (n : ℕ) → 3 + n ≡ suc (suc (suc n))
-successors = λ n → refl
+successors => λ n → refl
 
 slowly : ℕ → ℕ → ℕ
-slowly zero n = n
-slowly (suc m) n = suc (suc (slowly m n))
+slowly zero n => n
+slowly (suc m) n => suc (suc (slowly m n))
 
 #refuse
   accelerate slowly addition
@@ -46,11 +46,11 @@ slowly (suc m) n = suc (suc (slowly m n))
 
 #refuse
   off : 1000000 + 1 ≡ 1000002
-  off = refl
+  off => refl
 
 -- a numeral is of the type wanted where it stands, and ℤ has those below 0
 below-zero : ℤ
-below-zero = -3
+below-zero => -3
 
 #normal below-zero
 #normal ℤ.- below-zero ℤ.* 2
@@ -58,12 +58,12 @@ below-zero = -3
 
 #refuse
   no-less-than-zero : ℕ
-  no-less-than-zero = -1
+  no-less-than-zero => -1
 
 -- ∧ joins points of 𝕀, and truths where a truth is wanted
 #normal λ (b : Bool) → true ∧ b
 connection {A : Type ℓ} {a b : A} (p : a ≡ b) : PathP (λ i → a ≡ p i) refl p
-connection = λ i j → p (i ∧ j)
+connection => λ i j → p (i ∧ j)
 #refuse
   mixed : (i : ℕ) → Bool
-  mixed i = i ∧ true
+  mixed i => i ∧ true

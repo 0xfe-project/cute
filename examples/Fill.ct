@@ -11,13 +11,13 @@ open import Cute.Data.Linear
 open import Cute.Program
 
 filled (V : Kind → Type 0) (xs : V (array int64)) (what n : Term V int64) : Claim V
-filled = every λ k → 0 ≤ k and k < n ⇒ xs ! k == what
+filled => every λ k → 0 ≤ k and k < n ⇒ xs ! k == what
 
 all-filled (V : Kind → Type 0) (xs : V (array int64)) (what n : Term V int64) : Claim V
-all-filled = n == size xs and filled V xs what n
+all-filled => n == size xs and filled V xs what n
 
 filling (V : Kind → Type 0) (xs : V (array int64)) (what : Term V int64) : Method V int64
-filling =
+filling =>
   requires always
   ensures all-filled V xs what
   do
@@ -32,11 +32,11 @@ filling =
     return i
 
 Filled (xs : Array) (n below : ℤ) : Type 0
-Filled = (k : ℤ) → 0 ≤ᶻ k → k <ᶻ below → isTrue (read xs k ≟ n)
+Filled => (k : ℤ) → 0 ≤ᶻ k → k <ᶻ below → isTrue (read xs k ≟ n)
 
 fills-one-more (xs : Array) (n i : ℤ) (below : Filled xs n i)
   : Filled (xs.1 , put xs.2 (magnitude i) n) n (i ℤ.+ 1)
-fills-one-more k p q =
+fills-one-more k p q =>
   by-cases (λ m → isTrue (m ≟ n)) (magnitude k ℕ.≟ magnitude i) (λ _ → eq-refl n)
     (λ apart →
        match decide (k <? i) of
@@ -49,10 +49,10 @@ fills-one-more k p q =
                 apart))
 
 arguments : List Kind
-arguments = array int64 ∷ one int64 ∷ nil
+arguments => array int64 ∷ one int64 ∷ nil
 
 fill-meaningful : Meaningful arguments (filling Here 0 (variable 1))
-fill-meaningful s given =
+fill-meaningful s given =>
   (star
    , λ now n t kept →
        ((star , star)
@@ -61,7 +61,7 @@ fill-meaningful s given =
              , λ (low , high) → ((star , low , linear high whole) , star))))
 
 fill-correct : Correct arguments (filling Here 0 (variable 1))
-fill-correct s (holding , _) now =
+fill-correct s (holding , _) now =>
   ((linear , linear)
    , (linear , linear , λ k (low , high) → absurd (linear low high))
    , λ t (numbers , arrays) (start , upto , filled) →
@@ -83,4 +83,4 @@ fill-correct s (holding , _) now =
                subst (λ n → isTrue (read (t.2 0) k ≟ n)) (numbers 1 star) (filled k (low , high)))))
 
 fill : Verified arguments int64
-fill = (filling , fill-meaningful , fill-correct)
+fill => (filling , fill-meaningful , fill-correct)

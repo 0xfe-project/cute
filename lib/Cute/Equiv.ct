@@ -1,24 +1,24 @@
 open import Cute.Path
 
 fiber {A : Type ℓ} {B : Type ℓ'} (f : A → B) (y : B) : Type (ℓ ⊔ ℓ')
-fiber = (x : A) × f x ≡ y
+fiber => (x : A) × f x ≡ y
 
 isEquiv {A : Type ℓ} {B : Type ℓ'} (f : A → B) : Type (ℓ ⊔ ℓ')
-isEquiv = (y : B) → isContr (fiber f y)
+isEquiv => (y : B) → isContr (fiber f y)
 
 none ◌≃◌
 
 ◌≃◌ (A : Type ℓ) (B : Type ℓ') : Type (ℓ ⊔ ℓ')
-◌≃◌ = (f : A → B) × isEquiv f
+◌≃◌ => (f : A → B) × isEquiv f
 
 idEquiv (A : Type ℓ) : A ≃ A
-idEquiv = ((◌) , λ y → ((y , refl) , λ z i → (z.2 (~ i) , λ j → z.2 (~ i ∨ j))))
+idEquiv => ((◌) , λ y → ((y , refl) , λ z i → (z.2 (~ i) , λ j → z.2 (~ i ∨ j))))
 
 ua {A B : Type ℓ} (e : A ≃ B) : A ≡ B
-ua i = Glue B [ i = 0 ↦ A , e | i = 1 ↦ B , idEquiv B ]
+ua i => Glue B [ i = 0 ↦ A , e | i = 1 ↦ B , idEquiv B ]
 
 uaBeta {A B : Type ℓ} (e : A ≃ B) (a : A) : transport (ua e) a ≡ e.1 a
-uaBeta i = unglue (transp (λ j → ua e (~ i ∧ j)) i a)
+uaBeta i => unglue (transp (λ j → ua e (~ i ∧ j)) i a)
 
 isoFill {A : Type ℓ} {B : Type ℓ'} (f : A → B) (g : B → A) (t : (a : A) → g (f a) ≡ a) {y : B} (x : A)
   (p : f x ≡ y)
@@ -62,7 +62,7 @@ by-way-of i j <= box l
 -- by as much.
 move {A : Type ℓ} {B : Type ℓ'} (f : A → B) {y : B} {x x' : A} (q : x ≡ x') (p : f x' ≡ y)
   : Path (fiber f y) (x , ap f q ∙ p) (x' , p)
-move i = (q i , use-up (ap f q) p i)
+move i => (q i , use-up (ap f q) p i)
 
 -- If `g` is a section of `f`, every point `(g b , q)` of the fibre over `y`
 -- equals `(g y , s y)`. First `y` moves to `b`, back along `q` and then along
@@ -70,7 +70,7 @@ move i = (q i , use-up (ap f q) p i)
 only-section {A : Type ℓ} {B : Type ℓ'} (f : A → B) (g : B → A) (s : (b : B) → f (g b) ≡ b) {y b : B}
   (q : f (g b) ≡ y)
   : Path (fiber f y) (g y , s y) (g b , q)
-only-section = (λ i → (g (r (~ i)) , by-way-of s r i)) ∙ (λ i → (g b , retrace (s b) q i))
+only-section => (λ i → (g (r (~ i)) , by-way-of s r i)) ∙ (λ i → (g b , retrace (s b) q i))
   where r = s b ⁻¹ ∙ q
 
 -- Functions that undo each other are equivalences. Each point $(x, p)$ of the
@@ -80,15 +80,15 @@ only-section = (λ i → (g (r (~ i)) , by-way-of s r i)) ∙ (λ i → (g b , r
 isoToIsEquiv {A : Type ℓ} {B : Type ℓ'} (f : A → B) (g : B → A) (s : (b : B) → f (g b) ≡ b)
   (t : (a : A) → g (f a) ≡ a)
   : isEquiv f
-isoToIsEquiv y =
+isoToIsEquiv y =>
   ((g y , s y) , λ (x , p) → only-section f g s (ap f (t x) ∙ p) ∙ move f (t x) p)
 
 isoToEquiv {A : Type ℓ} {B : Type ℓ'} (f : A → B) (g : B → A) (s : (b : B) → f (g b) ≡ b)
   (t : (a : A) → g (f a) ≡ a)
   : A ≃ B
-isoToEquiv = (f , isoToIsEquiv f g s t)
+isoToEquiv => (f , isoToIsEquiv f g s t)
 
 isoToPath {A B : Type ℓ} (f : A → B) (g : B → A) (s : (b : B) → f (g b) ≡ b)
   (t : (a : A) → g (f a) ≡ a)
   : A ≡ B
-isoToPath = ua (isoToEquiv f g s t)
+isoToPath => ua (isoToEquiv f g s t)

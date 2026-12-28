@@ -4,29 +4,29 @@ open import Cute.HITs.Circle
 open import Cute.HITs.Torus
 
 wrap : Torus → S1 × S1
-wrap point = (base , base)
-wrap (line1 i) = (loop i , base)
-wrap (line2 i) = (base , loop i)
-wrap (square i j) = (loop j , loop i)
+wrap point => (base , base)
+wrap (line1 i) => (loop i , base)
+wrap (line2 i) => (base , loop i)
+wrap (square i j) => (loop j , loop i)
 
 around : S1 → S1 → Torus
-around base base = point
-around base (loop i) = line2 i
-around (loop j) base = line1 j
-around (loop j) (loop i) = square i j
+around base base => point
+around base (loop i) => line2 i
+around (loop j) base => line1 j
+around (loop j) (loop i) => square i j
 
 wrap-around : (x y : S1) → wrap (around x y) ≡ (x , y)
-wrap-around base base = refl
-wrap-around base (loop i) = refl
-wrap-around (loop j) base = refl
-wrap-around (loop j) (loop i) = refl
+wrap-around base base => refl
+wrap-around base (loop i) => refl
+wrap-around (loop j) base => refl
+wrap-around (loop j) (loop i) => refl
 
 around-wrap : (t : Torus) → around (wrap t).1 (wrap t).2 ≡ t
-around-wrap point = refl
-around-wrap (line1 i) = refl
-around-wrap (line2 i) = refl
-around-wrap (square i j) = refl
+around-wrap point => refl
+around-wrap (line1 i) => refl
+around-wrap (line2 i) => refl
+around-wrap (square i j) => refl
 
 torus-is-two-circles : Torus ≡ (S1 × S1)
-torus-is-two-circles =
+torus-is-two-circles =>
   isoToPath wrap (λ p → around p.1 p.2) (λ p → wrap-around p.1 p.2) around-wrap

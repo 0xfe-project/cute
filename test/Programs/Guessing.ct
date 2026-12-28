@@ -3,18 +3,18 @@ open import Cute.Data.Nat
 
 -- a and b are read off the goal, though isTrue and and compute
 three (a b c : Bool) : isTrue a → isTrue b → isTrue c → isTrue (a ∧ b ∧ c)
-three p q r = isTrue-and p (isTrue-and q r)
+three p q r => isTrue-and p (isTrue-and q r)
 
 Holds (P : ℕ → Type 0) (b : Bool) (n : ℕ) : Type 0
 Holds <= elim b
-  true = P n
-  false = Unit
+  | true => P n
+  | false => Unit
 
 weaker {P Q : ℕ → Type 0} {b : Bool} {n : ℕ} : ((m : ℕ) → P m → Q m) → Holds P b n → Holds Q b n
 weaker f h <= elim b
-  true = f n h
-  false = star
+  f h | true => f n h
+  f h | false => star
 
 -- the goal is used before the arguments are checked, so the pair has a type
 paired (P : ℕ → Type 0) (b : Bool) (n : ℕ) (h : Holds P b n) : Holds (λ m → P m × Unit) b n
-paired = weaker (λ m p → (p , star)) h
+paired => weaker (λ m p → (p , star)) h

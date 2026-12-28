@@ -29,7 +29,7 @@ b \arrow[rr, "p\,(\sim i)"] && a
 open import Cute.Path
 
 backwards {A : Type ℓ} {a b : A} (p : a ≡ b) : b ≡ a
-backwards i = p (~ i)
+backwards i => p (~ i)
 ```
 
 To see that it is right, put in the ends: at `0` it is `p 1`, which is
@@ -58,7 +58,7 @@ it is all of `p`.
 ```cute
 growing {A : Type ℓ} {a b : A} (p : a ≡ b)
   : PathP (a ≡ p ◌) refl p
-growing j i = p (i ∧ j)
+growing j i => p (i ∧ j)
 ```
 
 `(a ≡ p ◌)` is short for `(λ j → a ≡ p j)`: the `◌` is what is still to
@@ -83,7 +83,7 @@ still at `b`.
 ```cute
 shrinking {A : Type ℓ} {a b : A} (p : a ≡ b)
   : PathP (p ◌ ≡ b) p refl
-shrinking j i = p (i ∨ j)
+shrinking j i => p (i ∨ j)
 ```
 
 ## Finding the one you want
@@ -116,7 +116,7 @@ from `a` and comes back.
 
 ```cute
 out-and-back {A : Type ℓ} {a b : A} (p : a ≡ b) : a ≡ a
-out-and-back i = p (i ∧ ~ i)
+out-and-back i => p (i ∧ ~ i)
 ```
 
 ## Where a place is at an end

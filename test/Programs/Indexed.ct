@@ -10,47 +10,47 @@ data Vector (A : Type 0) (n : ℕ) : Type 0 where
   cons-at : (m : ℕ) (more : n ≡ suc m) (head : A) (tail : Vector A m) → Vector A n
 
 pred : ℕ → ℕ
-pred zero = 0
-pred (suc n) = n
+pred zero => 0
+pred (suc n) => n
 
 positive : ℕ → Type 0
-positive zero = Empty
-positive (suc n) = Unit
+positive zero => Empty
+positive (suc n) => Unit
 
 zero-is-no-suc {n : ℕ} (p : 0 ≡ suc n) : Empty
-zero-is-no-suc = subst positive (p ⁻¹) star
+zero-is-no-suc => subst positive (p ⁻¹) star
 
 two : Vector ℕ 2
-two = cons-at 1 refl 7 (cons-at 0 refl 8 (empty-at refl))
+two => cons-at 1 refl 7 (cons-at 0 refl 8 (empty-at refl))
 
 len {A : Type 0} : (n : ℕ) → Vector A n → ℕ
-len n (empty-at p) = 0
-len n (cons-at m p a t) = suc (len m t)
+len n (empty-at p) => 0
+len n (cons-at m p a t) => suc (len m t)
 
 map {A B : Type 0} (f : A → B) : (n : ℕ) → Vector A n → Vector B n
-map n (empty-at p) = empty-at p
-map n (cons-at m p a t) = cons-at m p (f a) (map f m t)
+map n (empty-at p) => empty-at p
+map n (cons-at m p a t) => cons-at m p (f a) (map f m t)
 
 #normal len 2 two
 #normal map suc 2 two
 
 len-is {A : Type 0} : (n : ℕ) (v : Vector A n) → len n v ≡ n
-len-is n (empty-at p) = p ⁻¹
-len-is n (cons-at m p a t) = ap (λ k → suc k) (len-is m t) ∙ p ⁻¹
+len-is n (empty-at p) => p ⁻¹
+len-is n (cons-at m p a t) => ap (λ k → suc k) (len-is m t) ∙ p ⁻¹
 
 map-map {A B C : Type 0} (f : A → B) (g : B → C)
   : (n : ℕ) (v : Vector A n) → map g n (map f n v) ≡ map (λ a → g (f a)) n v
-map-map n (empty-at p) = refl
-map-map n (cons-at m p a t) = λ i → cons-at m p (g (f a)) (map-map f g m t i)
+map-map n (empty-at p) => refl
+map-map n (cons-at m p a t) => λ i → cons-at m p (g (f a)) (map-map f g m t i)
 
 first {A : Type 0} {n : ℕ} (v : Vector A (suc n)) : A
-first =
+first =>
   match v of
     empty-at p → absurd (zero-is-no-suc (p ⁻¹))
     cons-at m p a t → a
 
 rest {A : Type 0} {n : ℕ} (v : Vector A (suc n)) : Vector A n
-rest =
+rest =>
   match v of
     empty-at p → absurd (zero-is-no-suc (p ⁻¹))
     cons-at m p a t → subst (Vector A) (ap pred p ⁻¹) t
@@ -59,26 +59,26 @@ rest =
 #normal first (rest two)
 
 zip {A B : Type 0} : (n : ℕ) → Vector A n → Vector B n → Vector (A × B) n
-zip n (empty-at p) w = empty-at p
-zip n (cons-at m p a t) (empty-at q) = empty-at q
-zip n (cons-at m p a t) (cons-at k q b u) =
+zip n (empty-at p) w => empty-at p
+zip n (cons-at m p a t) (empty-at q) => empty-at q
+zip n (cons-at m p a t) (cons-at k q b u) =>
   cons-at m p (a , b) (zip m t (subst (Vector B) (ap pred (q ⁻¹ ∙ p)) u))
 
 #normal len 2 (zip 2 two two)
 
 #refuse
   skipping {A : Type 0} : (n : ℕ) → Vector A n → ℕ
-  skipping n (empty-at p) = 0
-  skipping n (cons-at m p a (empty-at q)) = 1
-  skipping n (cons-at m p a (cons-at k q b t)) = suc (suc (skipping k t))
+  skipping n (empty-at p) => 0
+  skipping n (cons-at m p a (empty-at q)) => 1
+  skipping n (cons-at m p a (cons-at k q b t)) => suc (suc (skipping k t))
 
 data Reaches (m n : ℕ) : Type 0 where
   here : (same : m ≡ n) → Reaches m n
   onwards : (k : ℕ) (next : n ≡ suc k) (isTrue-far : Reaches m k) → Reaches m n
 
 through : (l m n : ℕ) → Reaches l m → Reaches m n → Reaches l n
-through l m n p (here q) = subst (Reaches l) q p
-through l m n p (onwards k q r) = onwards k q (through l m k p r)
+through l m n p (here q) => subst (Reaches l) q p
+through l m n p (onwards k q r) => onwards k q (through l m k p r)
 
 #normal through 0 1 2 (onwards 0 refl (here refl)) (onwards 1 refl (here refl))
 
@@ -87,12 +87,12 @@ data Parity (b : Bool) : Type 0 where
   another : (c : Bool) (turned : b ≡ not c) (before : Parity c) → Parity b
 
 count : (b : Bool) → Parity b → ℕ
-count b (none p) = 0
-count b (another c p q) = suc (count c q)
+count b (none p) => 0
+count b (another c p q) => suc (count c q)
 
 evens : Parity true → ℕ
-evens (none p) = 0
-evens (another c p q) = count c q
+evens (none p) => 0
+evens (another c p q) => count c q
 
 #normal evens (another false refl (another true refl (none refl)))
 
@@ -101,8 +101,8 @@ data Full (A : Type 0) : Type 0 where
   node : (both : Full (A × A)) → Full A
 
 sum : (A : Type 0) → (A → ℕ) → Full A → ℕ
-sum A f (leaf a) = f a
-sum A f (node t) = sum (A × A) (λ p → f p.1 + f p.2) t
+sum A f (leaf a) => f a
+sum A f (node t) => sum (A × A) (λ p → f p.1 + f p.2) t
 
 #normal sum ℕ (λ n → n) (node (node (leaf ((1 , 2) , 3 , 4))))
 
@@ -112,27 +112,27 @@ data Walk (b : Bool) : Type 0 where
   undo : (c : Bool) (w : Walk c) (i : 𝕀) → Walk b [ i = 0 ↦ flip c w | i = 1 ↦ start ]
 
 steps : (b : Bool) → Walk b → ℕ
-steps b start = 0
-steps b (flip c w) = 0
-steps b (undo c w i) = 0
+steps b start => 0
+steps b (flip c w) => 0
+steps b (undo c w i) => 0
 
 #refuse
   wrong-length : Vector ℕ 2
-  wrong-length = cons-at 1 refl 7 (empty-at refl)
+  wrong-length => cons-at 1 refl 7 (empty-at refl)
 
 #refuse
   wrong-tail {A : Type 0} : (n : ℕ) → Vector A n → ℕ
-  wrong-tail n (empty-at p) = 0
-  wrong-tail n (cons-at m p a t) = suc (wrong-tail n t)
+  wrong-tail n (empty-at p) => 0
+  wrong-tail n (cons-at m p a t) => suc (wrong-tail n t)
 
 #refuse
   forever {A : Type 0} : (n : ℕ) → Vector A n → ℕ
-  forever n (empty-at p) = 0
-  forever n (cons-at m p a t) = forever n (cons-at m p a t)
+  forever n (empty-at p) => 0
+  forever n (cons-at m p a t) => forever n (cons-at m p a t)
 
 #refuse
   unrefined {A : Type 0} (v : Vector A 2) : v ≡ v
-  unrefined = match v of empty-at p → refl ; cons-at m p a t → len-is 2 v
+  unrefined => match v of empty-at p → refl ; cons-at m p a t → len-is 2 v
 
 #refuse
   data Inside (A : Type 0) : Type 0 where
@@ -147,14 +147,14 @@ data Paired (a n : ℕ) : Type 0 where
   more : (m : ℕ) (t : Paired a m) → Paired a n
 
 moved-with-it {n : ℕ} (q : (x : ℕ) × x ≡ n) (v : Paired q.1 n) : v ≡ v
-moved-with-it = match v of nothing → refl ; more m t → refl
+moved-with-it => match v of nothing → refl ; more m t → refl
 
 named-before {n : ℕ} (v : Paired 0 n) : Paired 0 n
-named-before = let w : Paired 0 n = nothing in match v of nothing → w ; more m t → w
+named-before => let w : Paired 0 n = nothing in match v of nothing → w ; more m t → w
 
 #refuse
   not-its-own : ℕ → ℕ
-  not-its-own n =
+  not-its-own n =>
     ((match true of
         true , zero → 100
         true , suc m → suc (not-its-own m)

@@ -34,7 +34,7 @@ open import Cute.Contract
 open import Contracts.Bounds
 
 sooner : Arguments clamp_sooner → Steps (Returned clamp_sooner)
-sooner (x , y , low , high) =
+sooner (x , y , low , high) =>
   call clamp (x , low , high) (λ once →
     call clamp (y , once , high) (λ twice → give twice))
 ```
@@ -44,7 +44,7 @@ that the results give the `ensures` of the whole:
 
 ```cute
 sooner-fits : Fits clamp_sooner sooner
-sooner-fits = linear
+sooner-fits => linear
 ```
 
 Only numbers matter here, so [`linear`](../reference/linear.md) finds

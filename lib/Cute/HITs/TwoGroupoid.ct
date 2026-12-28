@@ -5,7 +5,7 @@ open import Cute.Univalence
 open import Cute.HITs.Groupoid
 
 isTwoGroupoid (A : Type ℓ) : Type ℓ
-isTwoGroupoid = (x y : A) → isGroupoid (x ≡ y)
+isTwoGroupoid => (x y : A) → isGroupoid (x ≡ y)
 
 data TwoGroupoidTrunc (A : Type ℓ) : Type ℓ where
   dot : (a : A) → TwoGroupoidTrunc A
@@ -22,19 +22,19 @@ data TwoGroupoidTrunc (A : Type ℓ) : Type ℓ where
                   | l = 1 ↦ y ]
 
 isTwoGroupoid-Trunc {A : Type ℓ} : isTwoGroupoid (TwoGroupoidTrunc A)
-isTwoGroupoid-Trunc x y p q r s t u i j k l = tesseract x y p q r s t u i j k l
+isTwoGroupoid-Trunc x y p q r s t u i j k l => tesseract x y p q r s t u i j k l
 
 isTwoGroupoid-pi {A : Type ℓ} {B : A → Type ℓ'} (h : (x : A) → isTwoGroupoid (B x))
   : isTwoGroupoid ((x : A) → B x)
-isTwoGroupoid-pi f g p q r s t u i j k l x =
+isTwoGroupoid-pi f g p q r s t u i j k l x =>
   h x (f x) (g x) (λ o → p o x) (λ o → q o x) (λ n o → r n o x) (λ n o → s n o x)
     (λ m n o → t m n o x)
     (λ m n o → u m n o x)
     i j k l
 
 into-two {A : Type ℓ} {B : Type ℓ'} (h : isTwoGroupoid B) (f : A → B) : TwoGroupoidTrunc A → B
-into-two (dot a) = f a
-into-two (tesseract x y p q r s t u i j k l) =
+into-two (dot a) => f a
+into-two (tesseract x y p q r s t u i j k l) =>
   h (into-two h f x) (into-two h f y) (λ o → into-two h f (p o)) (λ o → into-two h f (q o))
     (λ n o → into-two h f (r n o))
     (λ n o → into-two h f (s n o))
@@ -46,8 +46,8 @@ two-into-sets {A : Type ℓ} {Q : TwoGroupoidTrunc A → Type ℓ'}
   (h : (x : TwoGroupoidTrunc A) → isSet (Q x))
   (f : (a : A) → Q (dot a))
   : (x : TwoGroupoidTrunc A) → Q x
-two-into-sets (dot a) = f a
-two-into-sets (tesseract x y p q r s t u i j k l) =
+two-into-sets (dot a) => f a
+two-into-sets (tesseract x y p q r s t u i j k l) =>
   prop-line
     (λ m →
       PathP
@@ -79,12 +79,12 @@ two-into-sets (tesseract x y p q r s t u i j k l) =
     i j k l
 
 isProp-isGroupoid {A : Type ℓ} : isProp (isGroupoid A)
-isProp-isGroupoid = isProp-pi (λ x → isProp-pi (λ y → isProp-isSet))
+isProp-isGroupoid => isProp-pi (λ x → isProp-pi (λ y → isProp-isSet))
 
 isGroupoid-subtype {A : Type ℓ} {B : A → Type ℓ'} (h : isGroupoid A)
   (prop : (x : A) → isProp (B x))
   : isGroupoid ((x : A) × B x)
-isGroupoid-subtype d e p q r s =
+isGroupoid-subtype d e p q r s =>
   let base
     : Path (Path (d.1 ≡ e.1) (λ o → (p o).1) (λ o → (q o).1)) (λ n o → (r n o).1)
         (λ n o → (s n o).1) =
@@ -122,20 +122,20 @@ isGroupoid-retract x y p q r s i j k <= box m
 
 isGroupoid-pi {A : Type ℓ} {B : A → Type ℓ'} (h : (x : A) → isGroupoid (B x))
   : isGroupoid ((x : A) → B x)
-isGroupoid-pi f g p q r s i j k x =
+isGroupoid-pi f g p q r s i j k x =>
   h x (f x) (g x) (λ o → p o x) (λ o → q o x) (λ n o → r n o x) (λ n o → s n o x) i j k
 
 isGroupoid-Equiv {A : Type ℓ} {B : Type ℓ'} (h : isGroupoid B) : isGroupoid (A ≃ B)
-isGroupoid-Equiv = isGroupoid-subtype (isGroupoid-pi (λ _ → h)) isProp-isEquiv
+isGroupoid-Equiv => isGroupoid-subtype (isGroupoid-pi (λ _ → h)) isProp-isEquiv
 
 isGroupoid-lines {A B : Type ℓ} (h : isGroupoid B) : isGroupoid (A ≡ B)
-isGroupoid-lines = isGroupoid-retract {A ≡ B} {A ≃ B} pathToEquiv ua ua-eta (isGroupoid-Equiv h)
+isGroupoid-lines => isGroupoid-retract {A ≡ B} {A ≃ B} pathToEquiv ua ua-eta (isGroupoid-Equiv h)
 
 GroupoidType : Type (ℓ + 1)
-GroupoidType = (A : Type ℓ) × isGroupoid A
+GroupoidType => (A : Type ℓ) × isGroupoid A
 
 isTwoGroupoid-GroupoidType : isTwoGroupoid (GroupoidType : Type (ℓ + 1))
-isTwoGroupoid-GroupoidType x y p q r s t u =
+isTwoGroupoid-GroupoidType x y p q r s t u =>
   let sides
     : Path
         (Path (Path (x.1 ≡ y.1) (λ o → (p o).1) (λ o → (q o).1)) (λ n o → (r n o).1)

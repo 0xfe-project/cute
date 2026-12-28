@@ -18,14 +18,14 @@ open import Cute.Data.Integer
 -- open as a layer of the clauses
 twice : ℕ → ℕ
 twice n <= open ℕ
-  twice n = n + n
+  n => n + n
 
 #normal twice 4
 
 -- the nearest layer wins
 both : (a b : ℤ) (m n : ℕ) → ℤ
 both a b m n <= open ℤ
-  both a b m n = a + b + pos (open ℕ in m + n)
+  a b m n => a + b + pos (open ℕ in m + n)
 
 #normal both -1 5 1 2
 
@@ -33,7 +33,7 @@ both a b m n <= open ℤ
 namespace Pair where
   ◌+◌ : ℕ → ℕ → ℕ
   m + n <= open ℕ
-    m + n = 2 * (m + n)
+    m + n => 2 * (m + n)
 
   left ◌+◌
 
@@ -48,18 +48,18 @@ open ℕ
 -- the layer reaches to the end of the file, and is shown by what is refused
 #refuse
   wrong : (m n : ℕ) → m + n ≡ m * n
-  wrong m n = refl
+  wrong m n => refl
 
 plus-zero : (n : ℕ) → n + 0 ≡ n
-plus-zero zero = refl
-plus-zero (suc n) = ap (λ k → suc k) (plus-zero n)
+plus-zero zero => refl
+plus-zero (suc n) => ap (λ k → suc k) (plus-zero n)
 
 #normal open Pair in 1 + 2
 
 -- defining what an open namespace would hide
 #refuse
   ◌+◌ : ℕ → ℕ → ℕ
-  m + n = m
+  m + n => m
 
 #refuse
   open Nowhere
@@ -67,12 +67,12 @@ plus-zero (suc n) = ap (λ k → suc k) (plus-zero n)
 -- a namespace may be opened again to add to it
 namespace ℕ where
   triple : ℕ → ℕ
-  triple n = n + n + n
+  triple n => n + n + n
 
   -- a namespace within
   namespace Inner where
     six : ℕ
-    six = triple 2
+    six => triple 2
 
 #normal ℕ.Inner.six
 #normal Inner.six
@@ -81,4 +81,4 @@ namespace ℕ where
 namespace ℕ where
   #refuse
     triple : ℕ
-    triple = 0
+    triple => 0

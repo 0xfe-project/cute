@@ -8,35 +8,35 @@ open import Cute.HITs.Truncation
 open import Cute.Raise
 
 Holds : Type ℓ
-Holds = Raise Unit
+Holds => Raise Unit
 
 yes : (Holds : Type ℓ)
-yes = raise star
+yes => raise star
 
 isProp-Holds : isProp (Holds : Type ℓ)
-isProp-Holds (raise star) (raise star) = refl
+isProp-Holds (raise star) (raise star) => refl
 
 isProp-Empty : isProp Empty
-isProp-Empty x _ = absurd x
+isProp-Empty x _ => absurd x
 
 -- a proposition that holds is Unit, in whichever universe it is
 holds {P : Type ℓ} (h : isProp P) (p : P) : Holds ≡ P
-holds = isoToPath (λ _ → p) (λ _ → yes) (h p ◌) (isProp-Holds yes ◌)
+holds => isoToPath (λ _ → p) (λ _ → yes) (h p ◌) (isProp-Holds yes ◌)
 
 -- what x ≡ y amounts to for two poles is P, and it is trivial for a pole and itself
 FromNorth {P : Type ℓ} (h : isProp P) : Susp P → Type ℓ
-FromNorth north = Holds
-FromNorth south = P
-FromNorth (merid p i) = holds h p i
+FromNorth north => Holds
+FromNorth south => P
+FromNorth (merid p i) => holds h p i
 
 FromSouth {P : Type ℓ} (h : isProp P) : Susp P → Type ℓ
-FromSouth north = P
-FromSouth south = Holds
-FromSouth (merid p i) = holds h p (~ i)
+FromSouth north => P
+FromSouth south => Holds
+FromSouth (merid p i) => holds h p (~ i)
 
 path-from-north {P : Type ℓ} (h : isProp P) : (y : Susp P) → FromNorth h y → north ≡ y
-path-from-north north _ = refl
-path-from-north south p = (merid p ◌)
+path-from-north north _ => refl
+path-from-north south p => (merid p ◌)
 path-from-north (merid p i) u j <= box k
   i = 0 ↦ north
   i = 1 ↦ merid (h p u k) j
@@ -46,8 +46,8 @@ path-from-north (merid p i) u j <= box k
   merid p (i ∧ j)
 
 path-from-south {P : Type ℓ} (h : isProp P) : (y : Susp P) → FromSouth h y → south ≡ y
-path-from-south north p = (merid p ◌) ⁻¹
-path-from-south south _ = refl
+path-from-south north p => (merid p ◌) ⁻¹
+path-from-south south _ => refl
 path-from-south (merid p i) u j <= box k
   i = 0 ↦ merid (h p u k) (~ j)
   i = 1 ↦ south
@@ -60,7 +60,7 @@ path-from-south (merid p i) u j <= box k
 paths-agree {A : Type ℓ} {x : A} (F : A → Type ℓ') (prop : (y : A) → isProp (F y)) (f : F x)
   (path : (y : A) → F y → x ≡ y)
   : (y : A) → isProp (x ≡ y)
-paths-agree y p q =
+paths-agree y p q =>
   let back : (z : A) (r : x ≡ z) → path x f ⁻¹ ∙ path z (subst F r f) ≡ r =
     λ z r →
       J {A} {x} (λ w s → path x f ⁻¹ ∙ path w (subst F s f) ≡ s)
@@ -71,68 +71,68 @@ paths-agree y p q =
 susp-prop {P : Type ℓ} {Q : Susp P → Type ℓ'} (prop : (x : Susp P) → isProp (Q x))
   (n : Q north) (s : Q south)
   : (x : Susp P) → Q x
-susp-prop north = n
-susp-prop south = s
-susp-prop (merid p i) = isProp-over {Susp P} {Q} prop (merid p ◌) n s i
+susp-prop north => n
+susp-prop south => s
+susp-prop (merid p i) => isProp-over {Susp P} {Q} prop (merid p ◌) n s i
 
 isProp-FromNorth {P : Type ℓ} (h : isProp P) : (y : Susp P) → isProp (FromNorth h y)
-isProp-FromNorth = susp-prop (λ _ → isProp-isProp) isProp-Holds h
+isProp-FromNorth => susp-prop (λ _ → isProp-isProp) isProp-Holds h
 
 isProp-FromSouth {P : Type ℓ} (h : isProp P) : (y : Susp P) → isProp (FromSouth h y)
-isProp-FromSouth = susp-prop (λ _ → isProp-isProp) h isProp-Holds
+isProp-FromSouth => susp-prop (λ _ → isProp-isProp) h isProp-Holds
 
 isSet-Susp {P : Type ℓ} (h : isProp P) : isSet (Susp P)
-isSet-Susp =
+isSet-Susp =>
   susp-prop (λ x → isProp-pi (λ y → isProp-isProp))
     (paths-agree (FromNorth h) (isProp-FromNorth h) yes (path-from-north h))
     (paths-agree (FromSouth h) (isProp-FromSouth h) yes (path-from-south h))
 
 poles-meet {P : Type ℓ} (h : isProp P) (q : north {P} ≡ south) : P
-poles-meet = subst (FromNorth h) q yes
+poles-meet => subst (FromNorth h) q yes
 
 -- the axiom of choice for sets: a function onto a set has a section (from Type 0 is all that is needed)
 Choice : Type (ℓ + 1)
-Choice =
+Choice =>
   {A : Type 0} {B : Type ℓ} → isSet A → isSet B → (f : A → B) → ((b : B) → Trunc (fiber f b))
     → Trunc ((g : B → A) × ((b : B) → f (g b) ≡ b))
 
 pole {P : Type ℓ} : Bool → Susp P
-pole false = north
-pole true = south
+pole false => north
+pole true => south
 
 onto-poles {P : Type ℓ} : (x : Susp P) → Trunc (fiber (pole {P}) x)
-onto-poles =
+onto-poles =>
   susp-prop {P} {λ x → Trunc (fiber (pole {P}) x)} (λ _ → squash) (inc (false , refl)) (inc (true , refl))
 
 same-bool : Discrete Bool
-same-bool false false = left refl
-same-bool false true = right (λ p → true-is-not-false (p ⁻¹))
-same-bool true false = right true-is-not-false
-same-bool true true = left refl
+same-bool false false => left refl
+same-bool false true => right (λ p → true-is-not-false (p ⁻¹))
+same-bool true false => right true-is-not-false
+same-bool true true => left refl
 
 isSet-Bool : isSet Bool
-isSet-Bool = hedberg same-bool
+isSet-Bool => hedberg same-bool
 
 Decided (P : Type ℓ) : Type ℓ
-Decided = P ⊎ ¬ P
+Decided => P ⊎ ¬ P
 
 isProp-Decided {P : Type ℓ} (h : isProp P) : isProp (Decided P)
-isProp-Decided (left p) (left q) = ap left (h p q)
-isProp-Decided (left p) (right no) = absurd (no p)
-isProp-Decided (right no) (left p) = absurd (no p)
-isProp-Decided (right f) (right g) = ap right (isProp-pi (λ _ → isProp-Empty) f g)
+isProp-Decided (left p) (left q) => ap left (h p q)
+isProp-Decided (left p) (right no) => absurd (no p)
+isProp-Decided (right no) (left p) => absurd (no p)
+isProp-Decided (right f) (right g) => ap right (isProp-pi (λ _ → isProp-Empty) f g)
 
 -- a section picks a Boolean for each pole: whether the picks differ says whether P holds
 from-picks {P : Type ℓ} (h : isProp P) (g : Susp P → Bool)
   (section : (x : Susp P) → pole (g x) ≡ x)
   : (a b : Bool) → g north ≡ a → g south ≡ b → Decided P
-from-picks _ false p q = left (poles-meet h (ap pole q ⁻¹ ∙ section south))
-from-picks true true p q = left (poles-meet h (section north ⁻¹ ∙ ap pole p))
-from-picks false true p q = right (λ x → true-is-not-false (q ⁻¹ ∙ ap g (merid x ◌) ⁻¹ ∙ p))
+from-picks _ false p q => left (poles-meet h (ap pole q ⁻¹ ∙ section south))
+from-picks true true p q => left (poles-meet h (section north ⁻¹ ∙ ap pole p))
+from-picks false true p q => right (λ x → true-is-not-false (q ⁻¹ ∙ ap g (merid x ◌) ⁻¹ ∙ p))
 
 -- Diaconescu: choice decides every proposition
 choice-decides (choice : (Choice : Type (ℓ + 1))) (P : Type ℓ) (h : isProp P) : Decided P
-choice-decides =
+choice-decides =>
   let decided : (g : Susp P → Bool) × ((x : Susp P) → pole (g x) ≡ x) → Decided P =
     λ picks →
       from-picks h picks.1 picks.2 (picks.1 north) (picks.1 south) refl refl in

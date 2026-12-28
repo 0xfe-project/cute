@@ -10,15 +10,15 @@ open import Cute.Program
 import Algorithm.Search as Algorithm
 
 sorted (V : Kind → Type 0) (xs : V (array int64)) : Claim V
-sorted = every λ i → every λ j → 0 ≤ i and i ≤ j and j < size xs ⇒ xs ! i ≤ xs ! j
+sorted => every λ i → every λ j → 0 ≤ i and i ≤ j and j < size xs ⇒ xs ! i ≤ xs ! j
 
 answer (V : Kind → Type 0) (xs : V (array int64)) (key r : Term V int64) : Claim V
-answer =
+answer =>
   (0 ≤ r and r < size xs and xs ! r == key)
   or (r == -1 and (every λ k → 0 ≤ k and k < size xs ⇒ xs ! k ≠ key))
 
 searching (V : Kind → Type 0) (xs : V (array int64)) (key : Term V int64) : Method V int64
-searching =
+searching =>
   requires sorted V xs
   ensures answer V xs key
   do
@@ -38,15 +38,15 @@ searching =
     return -1
 
 sorted-means (s : State) (now : Holds s (sorted Here 0)) : Algorithm.Sorted (s.2 0)
-sorted-means = λ i j from up-to below → now i j (from , up-to , below)
+sorted-means => λ i j from up-to below → now i j (from , up-to , below)
 
 said (s : State) (r : ℤ)
   : Algorithm.Answer (s.2 0) (s.1 1) r → Holds s (answer Here 0 (variable 1) (# r))
-said (left ((low , high) , found)) = left (low , high , found)
-said (right (none-there , nowhere-in)) = right (linear none-there , nowhere-in)
+said (left ((low , high) , found)) => left (low , high , found)
+said (right (none-there , nowhere-in)) => right (linear none-there , nowhere-in)
 
 search-meaningful : Meaningful (array int64 ∷ one int64 ∷ nil) (searching Here 0 (variable 1))
-search-meaningful s given =
+search-meaningful s given =>
   ((λ i j →
       (((star , star) , λ low → ((star , star) , λ ordered → (star , star)))
        , λ (low , ordered , high) → ((star , linear low ordered high) , star , linear low ordered , high)))
@@ -56,7 +56,7 @@ search-meaningful s given =
         , λ _ k → (((star , star) , λ low → (star , star)) , λ (low , high) → ((star , low , high) , star))))
 
 search-correct : Correct (array int64 ∷ one int64 ∷ nil) (searching Here 0 (variable 1))
-search-correct s (holding , key-fits , _) now =
+search-correct s (holding , key-fits , _) now =>
   let (_ , long) = holding.1 in
   ((linear , linear)
    , holding.1
@@ -101,4 +101,4 @@ search-correct s (holding , key-fits , _) now =
         , λ stop → ((linear , linear) , answered -1 (Algorithm.nowhere (t.2 0) (t.1 1) (t.1 2) (t.1 3) narrowed stop))))
 
 search : Verified (array int64 ∷ one int64 ∷ nil) int64
-search = (searching , search-meaningful , search-correct)
+search => (searching , search-meaningful , search-correct)

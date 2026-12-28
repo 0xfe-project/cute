@@ -7,57 +7,57 @@ open ℕ
 
 second-first : ℕ → ℕ → ℕ
 second-first m n <= elim n
-  second-first m zero = m
-  second-first m (suc n) = suc (second-first m n)
+  m zero => m
+  m (suc n) => suc (second-first m n)
 
 #normal second-first 2 3
 
 second-first-computes (m : ℕ) (n : ℕ) : second-first m (suc n) ≡ suc (second-first m n)
-second-first-computes = refl
+second-first-computes => refl
 
 swapping : ℕ → ℕ → ℕ
 swapping m n <= elim n
-  swapping m zero = m
-  swapping m (suc n) = swapping (suc m) n
+  m zero => m
+  m (suc n) => swapping (suc m) n
 
 #normal swapping 2 3
 
 accumulating : ℕ → ℕ → ℕ
 accumulating m <= intro
-  accumulating m n <= elim m
-    accumulating zero n = n
-    accumulating (suc m) n = accumulating m (suc n)
+  m n <= elim m
+    zero n => n
+    (suc m) n => accumulating m (suc n)
 
 #normal accumulating 2 3
 
 ackermann : ℕ → ℕ → ℕ
 ackermann n m <= elim m
-  ackermann n zero = suc n
-  ackermann n (suc m) <= elim n
-    ackermann zero (suc m) = ackermann 1 m
-    ackermann (suc n) (suc m) = ackermann (ackermann n (suc m)) m
+  n zero => suc n
+  n (suc m) <= elim n
+    zero (suc m) => ackermann 1 m
+    (suc n) (suc m) => ackermann (ackermann n (suc m)) m
 
 #normal ackermann 3 2
 
 by-hand : ℕ → ℕ → ℕ
 by-hand m n <= elim n
-  by-hand m zero = 0
-  by-hand m (suc n) <= elim m
-    by-hand zero (suc n) = 1
-    by-hand (suc m) (suc n) = by-hand m (suc n) + by-hand (suc m) n
+  m zero => 0
+  m (suc n) <= elim m
+    zero (suc n) => 1
+    (suc m) (suc n) => by-hand m (suc n) + by-hand (suc m) n
 
 #normal by-hand 3 3
 
 untouched : ℕ → ℕ
 untouched n <= elim n
-  untouched n = n
+  n => n
 
 #normal untouched 4
 
 lengthened {A : Type 0} : (n : ℕ) → Vector A n → ℕ
 lengthened n v <= elim v
-  lengthened n (empty-at p) = 0
-  lengthened n (cons-at m p a v) = suc (lengthened m v)
+  n (empty-at p) => 0
+  n (cons-at m p a v) => suc (lengthened m v)
 
 #normal lengthened 2 (◌∷◌ {ℕ} 7 (◌∷◌ {ℕ} 8 empty))
 
@@ -69,55 +69,55 @@ absurd-nothing e <= elim e
 #refuse
   unnamed : ℕ → ℕ
   unnamed n <= elim m
-    unnamed n = n
+    n => n
 
 #refuse
   anonymous : ℕ → ℕ
   anonymous _ <= elim _
-    anonymous n = n
+    n => n
 
 #refuse
   not-inductive : (A : Type 0) → A → A
   not-inductive A x <= elim x
-    not-inductive A x = x
+    A x => x
 
 #refuse
   no-function : ℕ
   no-function <= intro
-    no-function n = n
+    n => n
 
 #refuse
   too-few : ℕ → ℕ → ℕ
   too-few m <= intro
-    too-few m = λ n → n
+    m => λ n → n
 
 #refuse
   fewer : ℕ → ℕ → ℕ
   fewer m n <= elim n
-    fewer m = λ n → n
+    m => λ n → n
 
 #refuse
   unfinished : ℕ → ℕ
   unfinished n <= elim n
-    unfinished zero = 0
+    zero => 0
 
 #refuse
   finished-outside : ℕ → ℕ
   finished-outside n <= elim n
-    finished-outside zero = 0
-  finished-outside (suc n) = n
+    zero => 0
+  finished-outside (suc n) => n
 
 #refuse
   beside : ℕ → ℕ
   beside n <= elim n
-    beside n = n
-  beside n = n
+    n => n
+  beside n => n
 
 #refuse
   escaping : ℕ → ℕ
   escaping (suc n) <= elim n
-    escaping (suc n) = n
-    escaping zero = 0
+    (suc n) => n
+    zero => 0
 
 #refuse
   nothing-after : ℕ → ℕ
@@ -125,38 +125,38 @@ absurd-nothing e <= elim e
 
 #refuse
   unreached : ℕ → ℕ
-  unreached n = n
+  unreached n => n
   unreached n <= elim n
-    unreached n = n
+    n => n
 
 #refuse
   growing : ℕ → ℕ → ℕ
   growing m n <= elim n
-    growing m zero = m
-    growing m (suc n) = growing m (suc n)
+    m zero => m
+    m (suc n) => growing m (suc n)
 
 -- match is a layer too: what is on its left follows what it takes apart
 carried (b : Bool) (F : Bool → Type 0) : F b → (F b → F true) → F true
 carried x f <= elim b
-  true = x
-  false = f x
+  x f | true => x
+  x f | false => f x
 
 twice-less : ℕ → ℕ
 twice-less n <= elim n
-  zero = zero
-  suc m <= elim m
-    zero = zero
-    suc k = k
+  zero => zero
+  (suc m) <= elim m
+    (suc zero) => zero
+    (suc (suc k)) => k
 
 #normal twice-less 5
 
 halved (p : ℕ × ℕ) : ℕ
 halved <= elim p
-  (zero , n) = n
-  (suc m , n) <= unfolding ◌+◌
-    (suc m , n) = m
+  | (zero , n) => n
+  | (suc m , n) <= unfolding ◌+◌
+    | (suc m , n) => m
 
 #refuse
   unfinished : ℕ → ℕ
   unfinished n <= elim n
-    zero = zero
+    zero => zero

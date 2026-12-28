@@ -2,21 +2,21 @@ open import Cute.Equiv
 open import Cute.Data.Bool
 
 G : Type 0
-G = Glue Bool [ ]
+G => Glue Bool [ ]
 
 flip : G ≃ Bool
-flip =
+flip =>
   isoToEquiv {G} {Bool} (λ x → not (unglue x)) (λ b → glue [ ] (not b)) notnot
     (λ x i → glue [ ] (notnot (unglue x) i))
 
 R : Type 0
-R = Glue Bool [ 1 ↦ G , flip ]
+R => Glue Bool [ 1 ↦ G , flip ]
 
 flip-again : G ≃ Bool
-flip-again = flip
+flip-again => flip
 
 flip-pair : (A : Type 0) × (A ≃ Bool)
-flip-pair = (G , flip)
+flip-pair => (G , flip)
 
 P : G ≡ Glue Bool [ ]
-P = λ i → Glue Bool [ i = 0 ↦ G , flip ]
+P => λ i → Glue Bool [ i = 0 ↦ G , flip ]

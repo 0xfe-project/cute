@@ -1,13 +1,13 @@
 open import Programs.Operators.Arithmetic
 
 refl {A : Type 0} {a : A} : a ≡ a
-refl = λ i → a
+refl => λ i → a
 
 -- operators from another file, as weak or strong as declared there
 #normal suc zero + suc (suc zero) * suc (suc zero)
 
 grouped : (a b c : ℕ) → a + b * c + a ≡ (a + (b * c)) + a
-grouped a b c = refl
+grouped a b c => refl
 
 data List (A : Type 0) : Type 0 where
   nil : List A
@@ -16,14 +16,14 @@ data List (A : Type 0) : Type 0 where
 right ◌∷◌ ◌++◌ weaker than addition
 
 ◌++◌ {A : Type 0} : List A → List A → List A
-nil ++ ys = ys
-(x ∷ xs) ++ ys = x ∷ xs ++ ys
+nil ++ ys => ys
+(x ∷ xs) ++ ys => x ∷ xs ++ ys
 
 #normal zero + suc zero ∷ zero ∷ nil ++ nil
 
 map {A B : Type 0} (f : A → B) : List A → List B
-map nil = nil
-map (x ∷ xs) = f x ∷ map f xs
+map nil => nil
+map (x ∷ xs) => f x ∷ map f xs
 
 -- a place left open makes a function
 #normal map {ℕ} {ℕ} (◌+ suc zero) (zero ∷ suc zero ∷ nil)
@@ -34,22 +34,22 @@ map (x ∷ xs) = f x ∷ map f xs
 right ◌&◌ weaker than ◌≡◌
 
 ◌&◌ : Type 0 → Type 0 → Type 0
-A & B = A × B
+A & B => A × B
 
 both : (a b : ℕ) → a + b ≡ a + b & zero ≡ zero
-both a b = (refl , refl)
+both a b => (refl , refl)
 
 order division stronger than addition, same on left as multiplication
 left ◌/◌ in division
 
 ◌/◌ : ℕ → ℕ → ℕ
-m / n = m
+m / n => m
 
 divided : (a b c : ℕ) → a * b / c ≡ (a * b) / c
-divided a b c = refl
+divided a b c => refl
 
 if◌then◌else◌ {A : Type 0} : ℕ → A → A → A
-if zero then a else b = b
-if suc n then a else b = a
+if zero then a else b => b
+if suc n then a else b => a
 
 #normal if suc zero then suc zero else zero

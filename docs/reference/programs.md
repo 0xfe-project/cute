@@ -10,7 +10,7 @@ itself knows nothing of it. From
 
 ```cute fragment
 searching (V : Kind → Type 0) (xs : V (array int64)) (key : Term V int64) : Method V int64
-searching =
+searching =>
   requires sorted V xs
   ensures answer V xs key
   do
@@ -67,7 +67,7 @@ computes to a file, beside the one that says so. From
 
 ```cute fragment
 searched : List Text
-searched = "xs" ∷ "key" ∷ "lo" ∷ "hi" ∷ "mid" ∷ nil
+searched => "xs" ∷ "key" ∷ "lo" ∷ "hi" ∷ "mid" ∷ nil
 
 #write to-header "search" searched search to "c/search.h"
 #write to-source "search" searched search to "c/search.c"

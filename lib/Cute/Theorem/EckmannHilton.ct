@@ -2,7 +2,7 @@ open import Cute.Path
 
 -- composing with refl, on either side, drawn as squares that agree at refl
 right-unit {A : Type ℓ} {a b : A} (p : a ≡ b) : p ≡ p ∙ refl
-right-unit = compPath-filler p refl
+right-unit => compPath-filler p refl
 
 left-unit {A : Type ℓ} {a b : A} (p : a ≡ b) : p ≡ refl ∙ p
 left-unit i k <= box j
@@ -14,7 +14,7 @@ left-unit i k <= box j
 
 -- `p` and `q` at once, one beside the other
 beside {A : Type ℓ} {a : A} (p q : Path (a ≡ a) refl refl) : Path (a ≡ a) (refl ∙ refl) (refl ∙ refl)
-beside l = p l ∙ q l
+beside l => p l ∙ q l
 
 -- `p` goes first while `q` waits. Let `q` start earlier and earlier, until
 -- they go at once.
@@ -29,7 +29,7 @@ beside l = p l ∙ q l
 -- ```
 p-first {A : Type ℓ} {a : A} (p q : Path (a ≡ a) refl refl)
   : ap (λ x → x ∙ refl) p ∙ ap (λ y → refl ∙ y) q ≡ beside p q ∙ refl
-p-first i = (λ l → p l ∙ q (l ∧ i)) ∙ (λ l → refl ∙ q (i ∨ l))
+p-first i => (λ l → p l ∙ q (l ∧ i)) ∙ (λ l → refl ∙ q (i ∨ l))
 
 -- `q` goes first while `p` waits, and `p` catches up the same way.
 --
@@ -43,18 +43,18 @@ p-first i = (λ l → p l ∙ q (l ∧ i)) ∙ (λ l → refl ∙ q (i ∨ l))
 -- ```
 q-first {A : Type ℓ} {a : A} (p q : Path (a ≡ a) refl refl)
   : ap (λ y → refl ∙ y) q ∙ ap (λ x → x ∙ refl) p ≡ beside p q ∙ refl
-q-first i = (λ l → p (l ∧ i) ∙ q l) ∙ (λ l → p (i ∨ l) ∙ refl)
+q-first i => (λ l → p (l ∧ i) ∙ q l) ∙ (λ l → p (i ∨ l) ∙ refl)
 
 -- Both orders come to the same, so one slides past the other.
 slide {A : Type ℓ} {a : A} (p q : Path (a ≡ a) refl refl)
   : ap (λ x → x ∙ refl) p ∙ ap (λ y → refl ∙ y) q
   ≡ ap (λ y → refl ∙ y) q ∙ ap (λ x → x ∙ refl) p
-slide = p-first p q ∙ q-first p q ⁻¹
+slide => p-first p q ∙ q-first p q ⁻¹
 
 -- Loops of dimension two commute, $p \cdot q = q \cdot p$. With `refl` put
 -- beside each of them this is `slide`, and the units take the `refl` away.
 eckmann-hilton {A : Type ℓ} {a : A} (p q : Path (a ≡ a) refl refl) : p ∙ q ≡ q ∙ p
-eckmann-hilton =
+eckmann-hilton =>
   transp
     (λ t →
       ap (right-unit ◌ (~ t)) p ∙ ap (left-unit ◌ (~ t)) q

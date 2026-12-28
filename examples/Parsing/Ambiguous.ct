@@ -6,26 +6,26 @@ open import Parsing.Reading
 open import Parsing.Language
 
 one-word : Grammar Token Label
-one-word V = named Function (exactly word)
+one-word V => named Function (exactly word)
 
 -- a word is a function or a value, and nothing says which
 either-word : Grammar Token Label
-either-word V = named Function (exactly word) ∣ named Value (exactly word)
+either-word V => named Function (exactly word) ∣ named Value (exactly word)
 
 a-word : List (Piece Token Unit)
-a-word = piece word star ∷ nil
+a-word => piece word star ∷ nil
 
 read-one : Tree Unit Token Label Unit a-word
-read-one = read language (nearest language) one-word refl star a-word
+read-one => read language (nearest language) one-word refl star a-word
 
 #refuse
   read-either : Tree Unit Token Label Unit a-word
-  read-either = read language (nearest language) either-word refl star a-word
+  read-either => read language (nearest language) either-word refl star a-word
 
 -- the conflict says in which part it is
 statement-of : Grammar Token Label
-statement-of V =
+statement-of V =>
   named Statement (exactly word ⨟ exactly colon ⨟ named Body (exactly word ∣ exactly comma ∣ exactly word))
 
 where-it-is : conflicts language statement-of ≡ (found (both-start-with word) (Statement ∷ Body ∷ nil) ∷ nil)
-where-it-is = refl
+where-it-is => refl

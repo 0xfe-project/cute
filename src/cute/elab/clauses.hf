@@ -1,4 +1,4 @@
-module cute.elab.clauses (compile, matching, parting, recursiveCall)
+module cute.elab.clauses (compile, matching, recursiveCall)
 
 import cute.elab.course
 import cute.elab.monad
@@ -16,7 +16,10 @@ import cute.kernel.value
 import cute.syntax.presyntax
 import std.ordmap as OrdMap
 
-type Leaf = Scope -> Expression -> Value -> Elab Term
+type Leaf =
+  { checks : Scope -> Expression -> Value -> Elab Term
+  , infers : Scope -> Expression -> Elab (Term, Value)
+  }
 
 type Row =
   { id : Int
@@ -91,6 +94,7 @@ splits : Pattern -> Bool
 splits p = case p of
   Variable _ -> False
   Part _ -> False
+  Beside _ -> False
   _ -> True
 
 partAt : Int -> Row -> Maybe Int
@@ -432,6 +436,9 @@ remapRow old new f r = { r | names = List.map (\(x, h) -> (x, remapHeld old new 
 partForArgument : String
 partForArgument = "a part of a pair where an argument is matched"
 
+besideNothing : String
+besideNothing = "| stands only below elim of what is no argument"
+
 pairedRow : Held -> Row -> Elab Row
 pairedRow whole r = located r.position $ case firstPattern r of
   Paired p q -> pure { r | patterns = p :: q :: List.drop 1 r.patterns }
@@ -444,6 +451,7 @@ pairedRow whole r = located r.position $ case firstPattern r of
   Constructed x _ -> fail "the constructor \(x) where a pair is matched"
   Impossible -> fail "a pair is matched, which is not impossible by itself"
   Part _ -> fail partForArgument
+  Beside _ -> fail besideNothing
 
 matchedRow : Scope
            -> Scope
@@ -474,6 +482,7 @@ matchedRow old new f c whole count r = located r.position $ case firstPattern
   Impossible -> pure []
   Paired _ _ -> pure []
   Part _ -> fail partForArgument
+  Beside _ -> fail besideNothing
   where
   kept : List Pattern -> Row
   kept ps = { remapRow old new f r | patterns = ps }
@@ -611,27 +620,73 @@ mutual
               p.rows
           reaching r
           step leaf s p goal
-      Eliminating name -> case placeOf name r of
-        Nothing -> fail "\(name) is no argument left to take apart here"
+      Eliminating e equation -> case placed e of
         Just n -> case List.index n p.targets of
           Nothing -> argument leaf s whole goal
           Just t -> do
             each (atLeast count) p.rows
             reaching r
-            let rows =
-              List.map
-                (\(q : Row) -> { q | patterns = inFront n q.patterns })
-                p.rows
-            split
-                leaf
-                s
-                (scrutineeOf s (here s t))
-                t
-                { p
-                | targets = List.drop 1 (inFront n p.targets)
-                , rows = rows
-                }
-                goal
+            takenApart leaf s equation n t p goal
+        Nothing ->
+          if List.length p.targets < count then argument leaf s whole goal
+          else if maybe False (\y -> List.elem y r.bound) (nameOf e)
+          then do
+            each (atLeast count) p.rows
+            reaching r
+            step leaf s p goal
+          else do
+            known <- withNames (List.zip r.patterns p.targets) r
+            (u, a) <- leaf.infers { s | names = known.names } e
+            rows <- traverse (besides count) p.rows
+            reaching r
+            let h = held s u (Element a)
+            let targets = List.take count p.targets ++ [h] ++ List.drop count p.targets
+            takenApart leaf s equation count h { p | targets = targets, rows = rows } goal
+    where
+    nameOf : Expression -> Maybe String
+    nameOf e = case e of
+      At _ u -> nameOf u
+      Name y -> Just y
+      _ -> Nothing
+    placed : Expression -> Maybe Int
+    placed e = maybe Nothing (\y -> placeOf y r) (nameOf e)
+    withNames : List (Pattern, Held) -> Row -> Elab Row
+    withNames pairs q = case pairs of
+      (Variable y, h) :: rest -> do
+        next <- binds y h q
+        withNames rest next
+      _ -> pure q
+    besides : Int -> Row -> Elab Row
+    besides n q =
+      located
+        q.position (case List.index n q.patterns of
+          Just (Beside c) ->
+            pure
+              { q | patterns = List.take n q.patterns ++ [c] ++ List.drop (n + 1) q.patterns }
+          _ -> fail "all the arguments, and | with what was taken apart, are wanted here")
+
+  takenApart : Leaf
+             -> Scope
+             -> Maybe String
+             -> Int
+             -> Held
+             -> Problem
+             -> Value
+             -> Elab Term
+  takenApart leaf s equation n t p goal = do
+    let rows = List.map (\(q : Row) -> { q | patterns = inFront n q.patterns }) p.rows
+    let u = here s t
+    split
+        leaf
+        s
+        (if isEquated equation then Whole u else scrutineeOf s u)
+        t
+        { p
+        | targets = List.drop 1 (inFront n p.targets)
+        , rows = rows
+        , equation = equation
+        }
+        goal
 
   automatic : Leaf -> Scope -> Problem -> Value -> Elab Term
   automatic leaf s p goal = case p.targets of
@@ -672,7 +727,7 @@ mutual
               (refine leaf s r x p goal)
           Gives e -> do
             reaching r
-            located r.position (leaf { s | names = r.names } e goal)
+            located r.position (leaf.checks { s | names = r.names } e goal)
         else argument leaf s p goal
 
   named : Held -> Row -> Elab Row
@@ -800,6 +855,7 @@ mutual
                    else failAbout d.name (\y -> "\(y) has constructors")
                  Paired _ _ -> failAbout d.name (\y -> "a pair where an element of \(y) is matched")
                  Part _ -> fail partForArgument
+                 Beside _ -> fail besideNothing
                  Variable _ -> pure ())
             p.rows
         let uniform = List.length ps - d.indices
@@ -1158,18 +1214,6 @@ matching leaf s u a equation clauses goal = do
   t <- case List.mapMaybe (refinementAt now) (List.take 1 rows) of
     [] -> split leaf s (if isEquated equation then Whole u else scrutineeOf s u) h p goal
     _ -> step leaf s { p | targets = [h] } goal
-  allReached rows
-  pure t
-
-parting : Leaf -> Scope -> List Clause -> Value -> Elab Term
-parting leaf s clauses goal = do
-  rows <- rowsOf s clauses
-  t <-
-    step
-      leaf
-      s
-      { targets = [], rows = rows, prefix = [], defining = False, equation = Nothing }
-      goal
   allReached rows
   pure t
 

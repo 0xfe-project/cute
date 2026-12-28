@@ -13,30 +13,30 @@ data Tee (X : Type 0) (b : Bool) : Type 0 where
        → Tee X b [ i = 0 ↦ e j | i = 1 ↦ u | j = 0 ↦ u | j = 1 ↦ e (~ i) ]
 
 tid : (X : Type 0) (b : Bool) → Tee X b → Tee X b
-tid X b (tip x) = tip x
-tid X b (node l r) = node (tid X true l) (tid X false r)
-tid X b (both f) = both (λ c → tid X c (f c))
-tid X b (seam c d q x y p i) = seam c d q x y (λ j → tid X (q j) (p j)) i
-tid X b (sq c g u v e i j) =
+tid X b (tip x) => tip x
+tid X b (node l r) => node (tid X true l) (tid X false r)
+tid X b (both f) => both (λ c → tid X c (f c))
+tid X b (seam c d q x y p i) => seam c d q x y (λ j → tid X (q j) (p j)) i
+tid X b (sq c g u v e i j) =>
   sq c (λ k → tid X (not c) (g k)) (tid X b u) (tid X b v) (λ k → tid X b (e k)) i j
 
 tmap : (X Y : Type 0) (f : X → Y) (b : Bool) → Tee X b → Tee Y b
-tmap X Y h b (tip x) = tip (h x)
-tmap X Y h b (node l r) = node (tmap X Y h true l) (tmap X Y h false r)
-tmap X Y h b (both f) = both (λ c → tmap X Y h c (f c))
-tmap X Y h b (seam c d q x y p i) = seam c d q (h x) (h y) (λ j → tmap X Y h (q j) (p j)) i
-tmap X Y h b (sq c g u v e i j) =
+tmap X Y h b (tip x) => tip (h x)
+tmap X Y h b (node l r) => node (tmap X Y h true l) (tmap X Y h false r)
+tmap X Y h b (both f) => both (λ c → tmap X Y h c (f c))
+tmap X Y h b (seam c d q x y p i) => seam c d q (h x) (h y) (λ j → tmap X Y h (q j) (p j)) i
+tmap X Y h b (sq c g u v e i j) =>
   sq c (λ k → tmap X Y h (not c) (g k)) (tmap X Y h b u) (tmap X Y h b v)
     (λ k → tmap X Y h b (e k))
     i
     j
 
 tid-is : (X : Type 0) (b : Bool) (t : Tee X b) → tid X b t ≡ t
-tid-is X b (tip x) = refl
-tid-is X b (node l r) = λ k → node (tid-is X true l k) (tid-is X false r k)
-tid-is X b (both f) = λ k → both (λ c → tid-is X c (f c) k)
-tid-is X b (seam c d q x y p i) = λ k → seam c d q x y (λ j → tid-is X (q j) (p j) k) i
-tid-is X b (sq c g u v e i j) =
+tid-is X b (tip x) => refl
+tid-is X b (node l r) => λ k → node (tid-is X true l k) (tid-is X false r k)
+tid-is X b (both f) => λ k → both (λ c → tid-is X c (f c) k)
+tid-is X b (seam c d q x y p i) => λ k → seam c d q x y (λ j → tid-is X (q j) (p j) k) i
+tid-is X b (sq c g u v e i j) =>
   λ k →
     sq c (λ z → tid-is X (not c) (g z) k) (tid-is X b u k) (tid-is X b v k)
       (λ z → tid-is X b (e z) k)
@@ -48,7 +48,7 @@ seam-transp {Z : Type 0} (A : Z → Type 0) {z w : Z} (r : z ≡ w) {a b c d : B
   (x y : A z)
   (p : PathP (λ i → Tee (A z) (q i)) (tip x) (tip y))
   : Unit
-seam-transp =
+seam-transp =>
   let t : Path (PathP (λ j → Tee (A (r j)) (s j)) _ _) _ _ =
     λ k j → transp (λ i → Tee (A (r (i ∧ j))) (s (i ∧ j))) (~ j) (seam c d q x y p k) in
   star
@@ -56,7 +56,7 @@ seam-transp =
 seam-map {X Y : Type 0} (h : X → Y) {a b c d : Bool} (s : a ≡ b) (q : c ≡ d) (x y : X)
   (p : PathP (λ i → Tee X (q i)) (tip x) (tip y))
   : Unit
-seam-map =
+seam-map =>
   let t : Path (PathP (λ j → Tee Y (s j)) _ _) _ _ =
     λ k j → tmap X Y h (s j) (transp (λ i → Tee X (s (i ∧ j))) (~ j) (seam c d q x y p k)) in
   star
@@ -67,14 +67,14 @@ sq-transp {Z : Type 0} (A : Z → Type 0) {z w : Z} (r : z ≡ w) {a b : Bool} (
   (u v : Tee (A z) a)
   (e : u ≡ v)
   : Unit
-sq-transp =
+sq-transp =>
   let t : Path (Path (PathP (λ j → Tee (A (r j)) (s j)) _ _) _ _) _ _ =
     λ l k j → transp (λ i → Tee (A (r (i ∧ j))) (s (i ∧ j))) (~ j) (sq c g u v e k l) in
   star
 
 sq-hcomp {X : Type 0} {a b : Bool} (s : a ≡ b) (u v w : Tee X a) (e : u ≡ v) (e2 : v ≡ w)
   : Unit
-sq-hcomp =
+sq-hcomp =>
   let t : Path (PathP (λ j → Tee X (s j)) _ _) _ _ =
     λ k j →
       tid X (s j)
@@ -85,7 +85,7 @@ sq-hcomp =
 seam-comp {X : Type 0} {a b c d : Bool} (s : a ≡ b) (q : c ≡ d) (x y : X)
   (p : PathP (λ i → Tee X (q i)) (tip x) (tip y))
   : Unit
-seam-comp =
+seam-comp =>
   let t : _ ≡ _ =
     λ k →
       tid X b
@@ -95,27 +95,27 @@ seam-comp =
   star
 
 tcount : (b : Bool) → Tee ℕ b → (ℕ → ℕ) → ℕ
-tcount b (tip x) f = f x
-tcount b (node l r) f = tcount true l f
-tcount b (both g) f = tcount false (g false) f
-tcount b (seam c d q x y p i) f = f x
-tcount b (sq c g u v e i j) f = tcount b (e (~ i ∧ j)) f
+tcount b (tip x) f => f x
+tcount b (node l r) f => tcount true l f
+tcount b (both g) f => tcount false (g false) f
+tcount b (seam c d q x y p i) f => f x
+tcount b (sq c g u v e i j) f => tcount b (e (~ i ∧ j)) f
 
 #refuse
   tcount-bad : (b : Bool) → Tee ℕ b → (ℕ → ℕ) → ℕ
-  tcount-bad b (tip x) f = f x
-  tcount-bad b (node l r) f = tcount-bad true l f
-  tcount-bad b (both g) f = 0
-  tcount-bad b (seam c d q x y p i) f = f x
-  tcount-bad b (sq c g u v e i j) f = tcount-bad b (e (~ i ∧ j)) f
+  tcount-bad b (tip x) f => f x
+  tcount-bad b (node l r) f => tcount-bad true l f
+  tcount-bad b (both g) f => 0
+  tcount-bad b (seam c d q x y p i) f => f x
+  tcount-bad b (sq c g u v e i j) f => tcount-bad b (e (~ i ∧ j)) f
 
 #refuse
   tcount-bad2 : (b : Bool) → Tee ℕ b → (ℕ → ℕ) → ℕ
-  tcount-bad2 b (tip x) f = f x
-  tcount-bad2 b (node l r) f = tcount-bad2 true l f
-  tcount-bad2 b (both g) f = tcount-bad2 true (g true) f
-  tcount-bad2 b (seam c d q x y p i) f = tcount-bad2 (q i) (p i) f
-  tcount-bad2 b (sq c g u v e i j) f = tcount-bad2 b (e (~ i ∧ j)) f
+  tcount-bad2 b (tip x) f => f x
+  tcount-bad2 b (node l r) f => tcount-bad2 true l f
+  tcount-bad2 b (both g) f => tcount-bad2 true (g true) f
+  tcount-bad2 b (seam c d q x y p i) f => tcount-bad2 (q i) (p i) f
+  tcount-bad2 b (sq c g u v e i j) f => tcount-bad2 b (e (~ i ∧ j)) f
 
 data Coat (A : Type 0) : Type 1 where
   leaf : (a : A) → Coat A
@@ -126,14 +126,14 @@ data Coat (A : Type 0) : Type 1 where
          → Coat A [ i = 0 ↦ knit t | i = 1 ↦ s 0 ]
 
 coat-id : (A : Type 0) → Coat A → Coat A
-coat-id A (leaf a) = leaf a
-coat-id A (knit t) = knit (coat-id (A × A) t)
-coat-id A (turn t B p s i) = turn (coat-id (A × A) t) B p (λ j → coat-id (p j) (s j)) i
+coat-id A (leaf a) => leaf a
+coat-id A (knit t) => knit (coat-id (A × A) t)
+coat-id A (turn t B p s i) => turn (coat-id (A × A) t) B p (λ j → coat-id (p j) (s j)) i
 
 coat-moves {A B : Type 0} (r : A ≡ B) (t : Coat (A × A)) (p : A ≡ A)
   (s : PathP (λ i → Coat (p i)) (knit t) (knit t))
   : Unit
-coat-moves =
+coat-moves =>
   let z : Path (PathP (λ j → Coat (r j)) _ _) _ _ =
     λ k j → coat-id (r j) (transp (λ i → Coat (r (i ∧ j))) (~ j) (turn t true p s k)) in
   star

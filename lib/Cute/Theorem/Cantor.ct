@@ -3,10 +3,10 @@ open import Cute.Equiv
 open import Cute.Data.Bool
 
 not-its-own-negation : (b : Bool) → ¬ b ≡ not b
-not-its-own-negation true p = true-is-not-false p
-not-its-own-negation false p = true-is-not-false (p ⁻¹)
+not-its-own-negation true p => true-is-not-false p
+not-its-own-negation false p => true-is-not-false (p ⁻¹)
 
 -- whatever f is, the subset of the a that f a leaves out is one that f does not reach
 cantor {A : Type ℓ} (f : A → A → Bool) : ¬ ((g : A → Bool) → fiber f g)
-cantor reaches = not-its-own-negation (f a a) (same ◌ a)
+cantor reaches => not-its-own-negation (f a a) (same ◌ a)
   where (a , same) = reaches (λ a → not (f a a))

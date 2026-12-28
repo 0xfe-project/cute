@@ -15,10 +15,10 @@ open import Cute.Data.Linear
 open ℤ
 
 next (x y : ℤ) (below : x < y) : x + 1 ≤ y
-next = linear
+next => linear
 
 between : (x y z : ℤ) → x ≤ y → y ≤ z → x ≤ z × x ≤ z + 1
-between = linear
+between => linear
 ```
 
 A checker proven in [`Cute.Data.Linear`](../api/Cute/Data/Linear.md)

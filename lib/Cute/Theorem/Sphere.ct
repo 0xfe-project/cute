@@ -11,13 +11,13 @@ open import Cute.HITs.Groupoid
 open import Cute.Theorem.Hopf
 
 isGroupoid-S1 : isGroupoid S1
-isGroupoid-S1 =
+isGroupoid-S1 =>
   circle-prop {λ x → (y : S1) → isSet (x ≡ y)} (λ x → isProp-pi (λ y → isProp-isSet))
     (circle-prop {λ y → isSet (base ≡ y)} (λ y → isProp-isSet) isSet-LoopS1)
 
 -- a square with one side still, read as a path between its other two sides
 folded {A : Type ℓ} {a c : A} (q r : a ≡ c) (s : PathP (q ◌ ≡ c) r refl) : q ≡ r
-folded =
+folded =>
   let middle : a ≡ c = λ k → s k k in
   let above : q ≡ middle = λ n k → s k (k ∧ n) in
   let below : r ≡ middle = λ n k → s (k ∧ n) k in
@@ -26,7 +26,7 @@ folded =
 -- if z goes to d along p, then d comes back to z, and the two ways to see it agree
 arrived {X Y : Type ℓ} (p : X ≡ Y) (z : X) {d : Y} (w : transport p z ≡ d)
   : (e : return p d ≡ z) × (ap (transport p) e ∙ w ≡ forth-return p d)
-arrived =
+arrived =>
   J {Y} {transport p z}
     (λ c v → (e : return p c ≡ z) × (ap (transport p) e ∙ v ≡ forth-return p c))
     (return-forth p z
@@ -40,8 +40,8 @@ wedge {Q : S1 → S1 → Type ℓ} (sets : (x y : S1) → isSet (Q x y)) (f : (y
   (g : (x : S1) → Q x base)
   (agree : g base ≡ f base)
   : (x y : S1) → Q x y
-wedge base = f
-wedge (loop i) = λ y →
+wedge base => f
+wedge (loop i) => λ y →
   circle-prop {λ z → PathP (λ j → Q (loop j) z) (f z) (f z)}
     (λ z → set-line (λ j → Q (loop j) z) (sets base z) (f z) (f z))
     (λ j →
@@ -54,32 +54,32 @@ wedge (loop i) = λ y →
 
 -- the paths of the sphere from the north, up to paths between paths between paths
 Reached : Susp S1 → Type 0
-Reached x = GroupoidTrunc (north {S1} ≡ x)
+Reached x => GroupoidTrunc (north {S1} ≡ x)
 
 still : Reached north
-still = point refl
+still => point refl
 
 down (y : S1) : Reached south
-down = point (merid y ◌)
+down => point (merid y ◌)
 
 onward : S1 → Reached north → Reached south
-onward x = transport (along Reached x)
+onward x => transport (along Reached x)
 
 lower : S1 → Reached north
-lower y = return (along Reached base) (down y)
+lower y => return (along Reached base) (down y)
 
 still-onward (x : S1) : onward x still ≡ down x
-still-onward =
+still-onward =>
   ap point (λ i → transp (λ j → north {S1} ≡ merid x (i ∨ j)) i (λ j → merid x (i ∧ j)))
 
 lower-base : lower base ≡ still
-lower-base = (arrived (along Reached base) still (still-onward base)).1
+lower-base => (arrived (along Reached base) still (still-onward base)).1
 
 along-base (x : S1) : onward x (lower base) ≡ down (times x base)
-along-base = ap (onward x) lower-base ∙ (still-onward x ∙ ap down (times-base x ⁻¹))
+along-base => ap (onward x) lower-base ∙ (still-onward x ∙ ap down (times-base x ⁻¹))
 
 spun : (x y : S1) → onward x (lower y) ≡ down (times x y)
-spun =
+spun =>
   wedge {λ x y → onward x (lower y) ≡ down (times x y)}
     (λ x y → isGroupoid-GroupoidTrunc (onward x (lower y)) (down (times x y)))
     (λ y → forth-return (along Reached base) (down y))
@@ -89,8 +89,8 @@ spun =
 
 -- a point of the Hopf fibre over x gives a way to x
 climb : (x : Susp S1) → Hopf x → Reached x
-climb north = lower
-climb south = down
+climb north => lower
+climb south => down
 climb (merid x i) u <= box k
   i = 0 ↦
     (ap (return (along Reached x)) (spun x u ⁻¹) ∙ return-forth (along Reached x) (lower u)) k
@@ -100,10 +100,10 @@ climb (merid x i) u <= box k
 
 -- a way to x turns the base point into a point of the fibre over x
 landing : Reached north → S1
-landing = into-groupoid isGroupoid-S1 (λ p → subst Hopf p base)
+landing => into-groupoid isGroupoid-S1 (λ p → subst Hopf p base)
 
 climb-landing : (t : Reached north) → lower (landing t) ≡ t
-climb-landing =
+climb-landing =>
   into-sets (λ t → isGroupoid-GroupoidTrunc (lower (landing t)) t)
     (λ p →
        J {Susp S1} {north} (λ x q → climb x (subst Hopf q base) ≡ point q) lower-base p)
@@ -111,26 +111,26 @@ climb-landing =
 -- turning along p and then back along m is turning along the way p, then m backwards
 turned-back {P : Susp S1 → Type ℓ} {a b c : Susp S1} (p : a ≡ b) (m : c ≡ b) (x : P a)
   : subst P (transp (λ i → a ≡ m (~ i)) 0 p) x ≡ return (λ i → P (m i)) (subst P p x)
-turned-back k =
+turned-back k =>
   transp (λ j → P (m (~ j ∧ k))) (~ k)
     (transp (λ j → P (transp (λ i → a ≡ m (~ i ∨ k)) k p j)) 0 x)
 
 landing-climb : (y : S1) → landing (lower y) ≡ y
-landing-climb y =
+landing-climb y =>
   turned-back {Hopf} (merid y ◌) (merid base ◌) base
     ∙ ap (return (along Hopf base))
         (turned-is-times base y ∙ times-base y ∙ turned-is-times y base ⁻¹)
     ∙ return-forth (along Hopf base) y
 
 circle-is-reached : S1 ≡ Reached north
-circle-is-reached = isoToPath lower landing climb-landing landing-climb
+circle-is-reached => isoToPath lower landing climb-landing landing-climb
 
 there : transport circle-is-reached base ≡ still
-there = uaBeta (isoToEquiv lower landing climb-landing landing-climb) base ∙ lower-base
+there => uaBeta (isoToEquiv lower landing climb-landing landing-climb) base ∙ lower-base
 
 -- π₂ of the sphere: its loops of dimension two, up to paths, are the integers
 second-homotopy-group : SetTrunc (Path (north {S1} ≡ north) refl refl) ≡ ℤ
-second-homotopy-group =
+second-homotopy-group =>
   ◌∙◌ (paths-of-points (refl {Susp S1} {north}) refl ⁻¹)
     (◌∙◌ (λ i → there (~ i) ≡ there (~ i))
        (◌∙◌

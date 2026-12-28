@@ -53,6 +53,7 @@ structural =
   , "of"
   , "where"
   , "<="
+  , "=>"
   , "Type"
   , "Path"
   , "PathP"
@@ -106,7 +107,7 @@ isPlainName : Tree -> Bool
 isPlainName t = case t of
   Leaf _ w ->
     not (List.elem w (structural ++ openers))
-    && not (List.elem w ["→", "×", "≡", "∧", "∨", "~", "=", ","])
+    && not (List.elem w ["→", "×", "≡", "∧", "∨", "~", "=", "=>", ","])
   _ -> False
 
 isBinder : Tree -> Bool
@@ -151,7 +152,7 @@ level row ts = case List.span (\t -> not (isLeaf "⊔" t)) ts of
       Nothing -> bad row "a level is raised by a numeral"
     _ -> bad row "a level is a name, a numeral, ℓ + 1 or ℓ ⊔ ℓ'"
 
-data Form = Defining String | Matching String | Parting
+data Form = Defining String | Continuing String | Matching
 
 data Item
   = Operand Position Expression
@@ -473,7 +474,7 @@ mutual
       Just (subject, block) -> do
         e <- expression f row subject
         lines <- blockOf block
-        cs <- all (clause f (Matching "→")) (alternatives lines)
+        cs <- all (clause f Matching) (alternatives lines)
         pure (Match e Nothing cs)
       Nothing -> bad row "match without of"
     "box" -> case cutAt (isLeaf "of") rest of
@@ -765,31 +766,21 @@ mutual
           Leaf _ "box" :: header -> do
             e <- boxed f row header block
             pure (MkClause place ps (Gives e))
-          Leaf _ "elim" :: subject ->
-            if repeatsName block then refined ps rule block
-            else do
-              let (value, named) = List.span (\t -> not (isLeaf "in" t)) subject
-              equation <- case named of
-                [] -> pure Nothing
-                [_, Leaf _ x] -> pure (Just x)
-                _ -> bad row "one name is wanted after in, for the equation"
-              e <- expression f row value
-              lines <- blockOf block
-              cs <- all (clause f (Matching "=")) lines
-              pure (MkClause place ps (Gives (At place (Match e equation cs))))
-          [Leaf _ "split"] ->
-            if repeatsName block then refined ps rule block
-            else do
-              lines <- blockOf block
-              cs <- all (clause f Parting) lines
-              pure (MkClause place ps (Gives (At place (Parts cs))))
-          _ -> refined ps rule block
+          _ -> do
+            r <- refinement f row rule
+            lines <- blockOf block
+            let within : Fixities = case r of
+              Showing (Opening space) -> opening space f
+              _ -> f
+            cs <- all (clause within (inner form)) lines
+            pure (MkClause place ps (Refines r cs))
       else do
         e <- case (form, cutAt (isLeaf "where") right) of
-          (Defining _, Just (body, _, block)) -> do
+          (Matching, _) -> expression f row right
+          (_, Just (body, _, block)) -> do
             b <- expression f row body
             lines <- blockOf block
-            folded (\inner l -> bound f (rowIn row l) l inner) b (List.reverse lines)
+            folded (\inner_ l -> bound f (rowIn row l) l inner_) b (List.reverse lines)
           _ -> expression f row right
         pure (MkClause place ps (Gives e))
     Nothing -> do
@@ -803,64 +794,67 @@ mutual
     row = rowIn 0 line
     place : Position
     place = placeIn 0 line
-    repeatsName : List Tree -> Bool
-    repeatsName block = case (form, block) of
-      (Defining x, Leaf _ w :: _) -> w == x
-      _ -> False
-    refined : List Pattern -> List Tree -> List Tree -> Result Clause
-    refined ps rule block = do
-      r <- refinement row rule
-      lines <- blockOf block
-      let within : Fixities = case r of
-        Showing (Opening space) -> opening space f
-        _ -> f
-      cs <- all (clause within form) lines
-      pure (MkClause place ps (Refines r cs))
+    inner : Form -> Form
+    inner around = case around of
+      Defining x -> Continuing x
+      _ -> around
     arrow : String
     arrow = case form of
-      Defining _ -> "="
-      Matching w -> w
-      Parting -> "="
+      Matching -> "→"
+      _ -> "=>"
     namesPart : Tree -> Bool
     namesPart t = isLeaf ".1" t || isLeaf ".2" t
+    single : List Tree -> Result Pattern
+    single ts = do
+      e <- expression f row ts
+      patternOf row e
     partsFrom : List Tree -> Result (List Pattern)
     partsFrom ts = case ts of
       [] -> pure []
       part :: rest -> do
         let (args, more) = List.span (\t -> not (namesPart t)) rest
-        ps <-
-          all
-            (\t -> do
-             e <- expression f row [t]
-             patternOf row e)
-            args
+        ps <- all (\t -> single [t]) args
         qs <- partsFrom more
         pure (Part (if isLeaf ".1" part then 1 else 2) :: ps ++ qs)
+    besideThenParts : List Tree -> Result (List Pattern)
+    besideThenParts ts = do
+      let (known, parts) = List.span (\t -> not (namesPart t)) ts
+      p <- single known
+      qs <- partsFrom parts
+      pure (Beside p :: qs)
+    arguments : List Tree -> Result (List Pattern)
+    arguments front = do
+      let apart : Result (List Pattern) = all (\t -> single [t]) front
+      case form of
+        Matching -> apart
+        Defining x -> do
+          e <- expression f row front
+          case unwound e [] of
+            (Name y, args) -> do
+              require (x == y) "line \(row): a clause of \(y) among those of \(x)"
+              all (patternOf row) args
+            _ -> bad row "a clause of \(x) is wanted"
+        Continuing x ->
+          if List.any (isLeaf x) (List.take 1 front) then all (\t -> single [t]) (List.drop 1 front)
+          else if not (String.contains "◌" x) || List.null front then apart
+          else do
+            e <- expression f row front
+            case unwound e [] of
+              (Name y, args) | x == y -> all (patternOf row) args
+              _ -> apart
     patterns : List Tree -> Result (List Pattern)
     patterns left = case form of
-      Matching _ ->
+      Matching ->
         if List.null left then pure []
-        else all
-            (\ts -> do
-             e <- expression f row ts
-             patternOf row e)
-            (piecesAt (isLeaf ",") left)
-      Parting -> do
-        require
-            (List.any namesPart (List.take 1 left))
-            "line \(row): a clause of a part, .1 or .2, is wanted"
-        partsFrom left
-      Defining x -> do
-        let (front, parts) = List.span (\t -> not (namesPart t)) left
-        e <- expression f row front
-        let (h, args) = unwound e []
-        case h of
-          Name y -> do
-            require (x == y) "line \(row): a clause of \(y) among those of \(x)"
-            ps <- all (patternOf row) args
-            qs <- partsFrom parts
-            pure (ps ++ qs)
-          _ -> bad row "a clause of \(x) is wanted"
+        else all single (piecesAt (isLeaf ",") left)
+      _ -> case piecesAt (isLeaf "|") left of
+        [] -> pure []
+        first :: known -> do
+          let (front, parts) = List.span (\t -> not (namesPart t)) first
+          ps <- arguments front
+          qs <- partsFrom parts
+          rs <- all besideThenParts known
+          pure (ps ++ qs ++ List.concat rs)
 
   unwound : Expression -> List Expression -> (Expression, List Expression)
   unwound e args = case e of
@@ -900,14 +894,20 @@ mutual
     Paired p q -> isImpossible p || isImpossible q
     Variable _ -> False
     Part _ -> False
+    Beside q -> isImpossible q
 
-  refinement : Int -> List Tree -> Result Refinement
-  refinement row ts = case ts of
+  refinement : Fixities -> Int -> List Tree -> Result Refinement
+  refinement f row ts = case ts of
     [Leaf _ "intro"] -> pure Introducing
     [Leaf _ "split"] -> pure Splitting
-    [Leaf _ "elim", x] -> do
-      name <- nameIn x
-      pure (Eliminating name)
+    Leaf _ "elim" :: subject -> do
+      let (value, named) = List.span (\t -> not (isLeaf "in" t)) subject
+      equation <- case named of
+        [] -> pure Nothing
+        [_, Leaf _ x] -> pure (Just x)
+        _ -> bad row "one name is wanted after in, for the equation"
+      e <- expression f row value
+      pure (Eliminating e equation)
     Leaf _ "unfolding" :: names -> do
       xs <- all nameIn names
       pure (Showing (Unfolding xs))
@@ -1029,7 +1029,7 @@ fixityWords = ["order", "left", "right", "none"]
 
 isFixity : List Tree -> Bool
 isFixity line = case line of
-  t :: _ :: _ -> isAny fixityWords t && not (List.any (isAny [":", "=", "<="]) line)
+  t :: _ :: _ -> isAny fixityWords t && not (List.any (isAny [":", "=", "=>", "<="]) line)
   _ -> False
 
 isClause : List Tree -> Bool
@@ -1037,7 +1037,7 @@ isClause line = case line of
   t :: _ ->
     not (isAny keywords t)
     && not (isFixity line)
-    && (case cutAt (isAny [":", "=", "<="]) line of
+    && (case cutAt (isAny [":", "=", "=>", "<="]) line of
         Just (_, u, _) -> not (isLeaf ":" u)
         Nothing -> True)
   [] -> False

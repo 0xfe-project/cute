@@ -4,38 +4,38 @@ open import Cute.Path
 
 goal : (f : ℕ → Bool) (n : ℕ) → not (not (f n)) ≡ f n
 goal f n <= elim f n
-  true = refl
-  false = refl
+  f n | true => refl
+  f n | false => refl
 
 argument : (f : ℕ → Bool) (n : ℕ) → isTrue (f n) → f n ≡ true
 argument f n p <= elim f n
-  true = refl
-  false = absurd p
+  f n p | true => refl
+  f n p | false => absurd p
 
 flipped : (f : ℕ → Bool) → ℕ → Bool
-flipped f n = not (f n)
+flipped f n => not (f n)
 
 under-a-definition : (f : ℕ → Bool) (n : ℕ) → not (flipped f n) ≡ f n
 under-a-definition f n <= elim f n
-  true = refl
-  false = refl
+  f n | true => refl
+  f n | false => refl
 
 along-with-another : (f : ℕ → Bool) (n : ℕ) (p : isTrue (f n)) → p ≡ p → (f n ≡ true) × (p ≡ p)
 along-with-another f n p q <= elim f n
-  true = refl , q
-  false = absurd p
+  f n p q | true => refl , q
+  f n p q | false => absurd p
 
 of-a-pair : (f : ℕ → Bool × Bool) (n : ℕ) → not (not (f n).1) ≡ (f n).1
 of-a-pair f n <= elim (f n).1
-  true = refl
-  false = refl
+  f n | true => refl
+  f n | false => refl
 
 one-in-another : (f g : ℕ → Bool) (n : ℕ) → isTrue (f n ∧ g n) → isTrue (g n ∧ f n)
 one-in-another f g n p <= elim f n
-  true <= elim g n
-    true = star
-    false = p
-  false = absurd p
+  f g n p | true <= elim g n
+    f g n p | true | true => star
+    f g n p | true | false => p
+  f g n p | false => absurd p
 
 kept-where-it-cannot-change
   (f : ℕ → Bool) (same : (n : ℕ) → f n ≡ f n) (n : ℕ)
@@ -43,41 +43,53 @@ kept-where-it-cannot-change
   (every : (b : Bool) (p : b ≡ b) → P b p)
   : P (f n) (same n)
 kept-where-it-cannot-change <= elim f n
-  true = every (f n) (same n)
-  false = every (f n) (same n)
+  | true => every (f n) (same n)
+  | false => every (f n) (same n)
 
 #refuse
   the-other-way : (f : ℕ → Bool) (n : ℕ) → isTrue (f n) → f n ≡ true
   the-other-way f n p <= elim f n
-    true = refl
-    false = p
+    f n p | true => refl
+    f n p | false => p
 
 with-the-equation
   (f : ℕ → Bool) (use : (n : ℕ) → f n ≡ true → ℕ) (n : ℕ) : isTrue (f n) → ℕ
 with-the-equation p <= elim f n in e
-  true = use n e
-  false = absurd p
+  p | true => use n e
+  p | false => absurd p
 
 of-a-variable (P : ℕ → Type 0) (use : (n k : ℕ) → n ≡ k → P k) (n : ℕ) : P n
 of-a-variable <= elim n in e
-  zero = use n zero e
-  suc k = use n (suc k) e
+  | zero => use n zero e
+  | suc k => use n (suc k) e
 
 one-equation-in-another
   (f g : ℕ → Bool) (use : (n : ℕ) → f n ≡ true → g n ≡ true → ℕ) (n : ℕ) : ℕ
 one-equation-in-another <= elim f n in e
-  true <= elim g n in d
-    true = use n e d
-    false = 0
-  false = 1
+  | true <= elim g n in d
+    | true | true => use n e d
+    | true | false => 0
+  | false => 1
 
 #refuse
   of-the-other-case (f : ℕ → Bool) (use : (n : ℕ) → f n ≡ true → ℕ) (n : ℕ) : ℕ
   of-the-other-case <= elim f n in e
-    true = 0
-    false = use n e
+    | true => 0
+    | false => use n e
 
 #refuse
   of-a-whole-pair (p : ℕ × ℕ) : ℕ
   of-a-whole-pair <= elim p in e
-    (a , b) = a
+    | (a , b) => a
+
+#refuse
+  cut-off : (m n : ℕ) → ℕ
+  cut-off m n <= elim m
+    zero => zero
+    (suc k) => k
+
+#refuse
+  cut-off-beside : (f : ℕ → Bool) (n : ℕ) → ℕ
+  cut-off-beside f n <= elim f n
+    true => 0
+    false => 1

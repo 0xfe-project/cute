@@ -19,98 +19,98 @@ data Awaited : Type 0 where
   Below : Awaited
 
 is : Token → Token → Bool
-is t u = number t ℕ.≟ number u
+is t u => number t ℕ.≟ number u
 
 ended-blocks : List Awaited → List Token
-ended-blocks nil = nil
-ended-blocks (Margin c ∷ rest) = block-closes ∷ ended-blocks rest
-ended-blocks (Closing ∷ rest) = ended-blocks rest
-ended-blocks (In ∷ rest) = ended-blocks rest
-ended-blocks (Below ∷ rest) = ended-blocks rest
+ended-blocks nil => nil
+ended-blocks (Margin c ∷ rest) => block-closes ∷ ended-blocks rest
+ended-blocks (Closing ∷ rest) => ended-blocks rest
+ended-blocks (In ∷ rest) => ended-blocks rest
+ended-blocks (Below ∷ rest) => ended-blocks rest
 
 -- whether a bracket, or an `in`, is awaited, and for an `in` whether nearer than any bracket
 awaits-bracket : List Awaited → Bool
-awaits-bracket nil = false
-awaits-bracket (Margin c ∷ rest) = awaits-bracket rest
-awaits-bracket (Closing ∷ rest) = true
-awaits-bracket (In ∷ rest) = awaits-bracket rest
-awaits-bracket (Below ∷ rest) = awaits-bracket rest
+awaits-bracket nil => false
+awaits-bracket (Margin c ∷ rest) => awaits-bracket rest
+awaits-bracket (Closing ∷ rest) => true
+awaits-bracket (In ∷ rest) => awaits-bracket rest
+awaits-bracket (Below ∷ rest) => awaits-bracket rest
 
 awaits-in : List Awaited → Bool
-awaits-in nil = false
-awaits-in (Margin c ∷ rest) = awaits-in rest
-awaits-in (Closing ∷ rest) = false
-awaits-in (In ∷ rest) = true
-awaits-in (Below ∷ rest) = awaits-in rest
+awaits-in nil => false
+awaits-in (Margin c ∷ rest) => awaits-in rest
+awaits-in (Closing ∷ rest) => false
+awaits-in (In ∷ rest) => true
+awaits-in (Below ∷ rest) => awaits-in rest
 
 Laid : Type 0
-Laid = List Awaited × List Token
+Laid => List Awaited × List Token
 
 and-closes : Laid → Laid
-and-closes (waiting , out) = waiting , (block-closes ∷ out)
+and-closes (waiting , out) => waiting , (block-closes ∷ out)
 
 up-to-bracket : (and-it : Bool) → List Awaited → Laid
-up-to-bracket and-it nil = nil , nil
-up-to-bracket and-it (Margin c ∷ rest) = and-closes (up-to-bracket and-it rest)
-up-to-bracket and-it (Closing ∷ rest) = (if and-it then rest else (Closing ∷ rest)) , nil
-up-to-bracket and-it (In ∷ rest) = up-to-bracket and-it rest
-up-to-bracket and-it (Below ∷ rest) = up-to-bracket and-it rest
+up-to-bracket and-it nil => nil , nil
+up-to-bracket and-it (Margin c ∷ rest) => and-closes (up-to-bracket and-it rest)
+up-to-bracket and-it (Closing ∷ rest) => (if and-it then rest else (Closing ∷ rest)) , nil
+up-to-bracket and-it (In ∷ rest) => up-to-bracket and-it rest
+up-to-bracket and-it (Below ∷ rest) => up-to-bracket and-it rest
 
 past-in : List Awaited → Laid
-past-in nil = nil , nil
-past-in (Margin c ∷ rest) = and-closes (past-in rest)
-past-in (Closing ∷ rest) = (Closing ∷ rest) , nil
-past-in (In ∷ rest) = rest , nil
-past-in (Below ∷ rest) = past-in rest
+past-in nil => nil , nil
+past-in (Margin c ∷ rest) => and-closes (past-in rest)
+past-in (Closing ∷ rest) => (Closing ∷ rest) , nil
+past-in (In ∷ rest) => rest , nil
+past-in (Below ∷ rest) => past-in rest
 
 margin-of : List Awaited → ℕ
-margin-of nil = 0
-margin-of (Margin c ∷ rest) = suc c
-margin-of (Closing ∷ rest) = 0
-margin-of (In ∷ rest) = margin-of rest
-margin-of (Below ∷ rest) = margin-of rest
+margin-of nil => 0
+margin-of (Margin c ∷ rest) => suc c
+margin-of (Closing ∷ rest) => 0
+margin-of (In ∷ rest) => margin-of rest
+margin-of (Below ∷ rest) => margin-of rest
 
 -- at the start of a line: the blocks further right end, and one at this column has a new line
 at-a-line : (column : ℕ) → List Awaited → Laid
-at-a-line column nil = nil , nil
-at-a-line column (Margin c ∷ rest) =
+at-a-line column nil => nil , nil
+at-a-line column (Margin c ∷ rest) =>
   if suc column ℕ.≤? c then and-closes (at-a-line column rest)
   else ((Margin c ∷ rest) , (if column ℕ.≟ c then (next-line ∷ nil) else nil))
-at-a-line column (Closing ∷ rest) = (Closing ∷ rest) , nil
-at-a-line column (In ∷ rest) =
+at-a-line column (Closing ∷ rest) => (Closing ∷ rest) , nil
+at-a-line column (In ∷ rest) =>
   let past : Laid = at-a-line column rest in
   match past.2 of
     nil → (In ∷ rest) , nil
     t ∷ ts → past
-at-a-line column (Below ∷ rest) =
+at-a-line column (Below ∷ rest) =>
   if margin-of rest ℕ.≤? column then ((Margin column ∷ rest) , (block-opens ∷ nil))
   else at-a-line column rest
 
 before-it : Token → List Awaited → Laid
-before-it t waiting =
+before-it t waiting =>
   if closing language t then (if awaits-bracket waiting then up-to-bracket true waiting else (waiting , nil))
   else if is t in-word then (if awaits-in waiting then past-in waiting else (waiting , nil))
   else if is t bar then (if awaits-bracket waiting then up-to-bracket false waiting else (waiting , nil))
   else (waiting , nil)
 
 after-it : Token → List Awaited → List Awaited
-after-it t waiting =
+after-it t waiting =>
   if opening language t then (Closing ∷ waiting)
   else if has language t (let-word ∷ frame-word ∷ nil) then (In ∷ waiting)
   else if is t leads-to then (Below ∷ waiting)
   else waiting
 
 put-in {A : Type 0} (none : A) : List Token → List (Piece Token A) → List (Piece Token A)
-put-in nil ps = ps
-put-in (t ∷ ts) ps = piece t none ∷ put-in none ts ps
+put-in nil ps => ps
+put-in (t ∷ ts) ps => piece t none ∷ put-in none ts ps
 
 -- blocks only after `of`, whose column is that of the first token in it, and on the line below
 -- a `<=`. A line that starts anywhere else goes on with the one before.
 -- `none` is the value of the tokens put in
 laid {A : Type 0} (none : A) : List (Placed A) → (waiting : List Awaited) → (due : Bool) → List (Piece Token A)
-laid nil waiting due =
+laid nil waiting due =>
   put-in none (if due then (block-opens ∷ block-closes ∷ nil) else nil) (put-in none (ended-blocks waiting) nil)
-laid (placed (piece t a) column first ∷ rest) waiting due =
+laid (placed (piece t a) column first ∷ rest) waiting due =>
   let line : Laid =
     if due then ((Margin column ∷ waiting) , (block-opens ∷ nil))
     else if first then at-a-line column waiting
@@ -120,25 +120,25 @@ laid (placed (piece t a) column first ∷ rest) waiting due =
     (put-in none before.2 (piece t a ∷ laid none rest (after-it t before.1) (is t of-word)))
 
 pieces : List Token
-pieces = semicolon ∷ next-line ∷ rule-line ∷ nil
+pieces => semicolon ∷ next-line ∷ rule-line ∷ nil
 
 -- the walls of a box, the lines between storeys and the floor
 storeys {V : Type 0} (e : Shape Token Label V) : Shape Token Label V
-storeys =
+storeys =>
   rec λ more →
     ε
     ∣ any-of pieces ⨟ more
     ∣ named Side (e ⨟ (ε ∣ exactly maps-to ⨟ e)) ⨟ (ε ∣ any-of pieces ⨟ more)
 
 alternatives {V : Type 0} (atom e : Shape Token Label V) : Shape Token Label V
-alternatives =
+alternatives =>
   rec λ more →
     ε
     ∣ any-of (semicolon ∷ next-line ∷ nil) ⨟ more
     ∣ named Branch
         (some atom
           ⨟ (ε
-              ∣ any-of (arrow ∷ equals ∷ nil) ⨟ e
+              ∣ any-of (arrow ∷ gives ∷ nil) ⨟ e
               ∣ exactly leads-to
                 ⨟ named Rule
                     (exactly box-word ⨟ many atom ⨟ in-block (storeys e)
@@ -146,21 +146,21 @@ alternatives =
       ⨟ (ε ∣ any-of (semicolon ∷ next-line ∷ nil) ⨟ more)
 
 sides {V : Type 0} (e : Shape Token Label V) : Shape Token Label V
-sides =
+sides =>
   rec λ more →
     ε
     ∣ exactly bar ⨟ more
     ∣ named Side (e ⨟ (ε ∣ exactly maps-to ⨟ e)) ⨟ (ε ∣ exactly bar ⨟ more)
 
 group {V : Type 0} (e : Shape Token Label V) : Shape Token Label V
-group =
+group =>
   inside round-opens round-closes (ε ∣ e ⨟ (ε ∣ exactly colon ⨟ named Annotation e))
   ∣ inside curly-opens curly-closes (ε ∣ e ⨟ (ε ∣ exactly colon ⨟ named Annotation e))
   ∣ inside square-opens square-closes (sides e)
 
 -- what begins with a word of its own, and goes on as far as it can
 opened {V : Type 0} (atom e tail : Shape Token Label V) : Shape Token Label V
-opened =
+opened =>
   named Function (exactly function-word ⨟ some atom ⨟ exactly arrow ⨟ e)
   ∣ named Let
       (exactly let-word ⨟ some atom
@@ -172,7 +172,7 @@ opened =
 
 -- operators are left in the order they are written, for their fixities are declared elsewhere
 term {V : Type 0} : Shape Token Label V
-term =
+term =>
   rec λ e →
   shared (exactly word ∣ exactly comma ∣ group e) λ atom →
   shared (atom ∣ exactly arrow ∣ exactly equals) λ item →
@@ -180,13 +180,13 @@ term =
     item ⨟ tail ∣ opened atom e tail
 
 expression : Grammar Token Label
-expression V = ε ∣ term
+expression V => ε ∣ term
 
 box-rule : Grammar Token Label
-box-rule V = shared term λ e → in-block (storeys e)
+box-rule V => shared term λ e → in-block (storeys e)
 
 expression-ready {A : Type 0} : Ready Unit Token Label A
-expression-ready = made-ready language (nearest language) expression refl
+expression-ready => made-ready language (nearest language) expression refl
 
 box-ready {A : Type 0} : Ready Unit Token Label A
-box-ready = made-ready language (nearest language) box-rule refl
+box-ready => made-ready language (nearest language) box-rule refl

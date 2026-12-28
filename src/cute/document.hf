@@ -238,6 +238,8 @@ linked r defines word scope =
          , "match"
          , "of"
          , "elim"
+         , "split"
+         , "intro"
          , "box"
          , "open"
          , "import"
@@ -250,7 +252,7 @@ linked r defines word scope =
          ]
        || String.startsWith "ℓ" w
     then "<span class=\"ct-kw\">\(escaped w)</span>"
-    else if List.elem w [":", "→", "λ", "=", "|", "↦"]
+    else if List.elem w [":", "→", "λ", "=", "=>", "<=", "|", "↦"]
     then "<span class=\"ct-sym\">\(escaped w)</span>"
     else if List.any (\(s : Source) -> s.name == w && List.elem s.path r.documented) r.sources
     then "<a class=\"ct-ref\" data-key=\"\(escaped w)\" href=\"\(pathFrom r.source.name w)\">\(escaped w)</a>"
@@ -327,7 +329,7 @@ localsIn r block = go [] [] [] (piecesIn text) []
     && not (OrdMap.member p.word r.visible)
     && not (p.word == shortOf block.place)
     && not (startsWithDigit p.word)
-    && not (List.elem p.word ["=", "λ", "→"])
+    && not (List.elem p.word ["=", "=>", "<=", "|", ".1", ".2", "λ", "→"])
   isTerm : Locals -> List Piece -> Bool
   isTerm locals names = case names of
     f :: _ :: _ ->
@@ -373,8 +375,10 @@ localsIn r block = go [] [] [] (piecesIn text) []
     && p.opens
     && (String.byteAt (p.at - 1) text == 10 || p.word == shortOf block.place)
   isArm : List Piece -> Bool
-  isArm ps = case headUpTo ["→", "=", ":", "λ", "let", "in", "match", "where", ";"] ps of
-    (_ :: _, q :: _) -> q.word == "→"
+  isArm ps = case headUpTo
+      ["→", "=>", "<=", "=", ":", "λ", "let", "in", "match", "where", ";"]
+      (List.take 1 ps ++ List.takeWhile (\q -> not q.opens) (List.drop 1 ps)) of
+    (_ :: _, q :: _) -> List.elem q.word ["→", "=>", "<="]
     _ -> False
   introducing : List Piece -> Locals
   introducing = List.map (\n -> keyed n n.word)
@@ -406,7 +410,7 @@ localsIn r block = go [] [] [] (piecesIn text) []
   go shared locals outer (p :: ps) done =
     if p.opens && List.elem p.word own then go shared shared [] ps done
     else if startsClause p
-    then let (left, rest) = headUpTo ["=", "<="] (p :: ps) in
+    then let (left, rest) = headUpTo ["=>", "<="] (p :: ps) in
          let names = List.keepIf isNew left ++ afterwards rest in
          let found = introducing names in
          go shared (found ++ shared) [] rest (marks names found ++ done)
@@ -434,7 +438,7 @@ localsIn r block = go [] [] [] (piecesIn text) []
          let found = introducing names in
          go shared (found ++ locals) outer after (marks names found ++ done)
     else if defines && (p.word == "of" || p.word == ";" || p.opens) && isArm (armFrom p ps)
-    then let (heads, after) = headUpTo ["→"] (armFrom p ps) in
+    then let (heads, after) = headUpTo ["→", "=>", "<="] (armFrom p ps) in
          let names = List.keepIf isNew heads in
          let found = introducing names in
          go shared (found ++ locals) outer after (marks names found ++ done)

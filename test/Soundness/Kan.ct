@@ -3,18 +3,18 @@ open import Cute.Equiv
 open import Cute.Data.Bool
 
 glue-transp-up {A B : Type 0} (e : A ≃ B) (a : A) : Unit
-glue-transp-up =
+glue-transp-up =>
   let x : PathP (λ j → ua e j) _ _ = λ j → transp (λ i → ua e (i ∧ j)) (~ j) a in star
 
 glue-transp-down {A B : Type 0} (e : A ≃ B) (b : B) : Unit
-glue-transp-down =
+glue-transp-down =>
   let x : PathP (λ j → ua e j) _ _ = λ j → transp (λ i → ua e (~ i ∨ j)) j b in star
 
 glue-back {A B : Type 0} (e : A ≃ B) (b : B) : A
-glue-back = transp (λ i → ua e (~ i)) 0 b
+glue-back => transp (λ i → ua e (~ i)) 0 b
 
 glue-gen {A B : Type 0} (e : A ≃ B) (a : A) : Unit
-glue-gen =
+glue-gen =>
   let x : PathP (λ j → B) _ _ =
     λ j →
       unglue
@@ -23,7 +23,7 @@ glue-gen =
   star
 
 glue-gen2 {A B : Type 0} (e : A ≃ B) (a : A) : Unit
-glue-gen2 =
+glue-gen2 =>
   let x : PathP (λ j → Glue B [ j = 1 ↦ B , idEquiv B ]) _ _ =
     λ j →
       transp (λ i → Glue B [ i = 0 ∧ j = 0 ∨ i = 1 ∧ j = 1 ↦ B , idEquiv B ]) 0
@@ -31,7 +31,7 @@ glue-gen2 =
   star
 
 glue-gen3 {A B : Type 0} (e : A ≃ B) (a : A) : Unit
-glue-gen3 =
+glue-gen3 =>
   let x : Path (Path (Glue B [ ]) _ _) _ _ =
     λ j k →
       transp
@@ -45,7 +45,7 @@ glue-gen3 =
 glue-stay {A B : Type 0} (e : A ≃ B) (P : B ≡ B) (Q : A ≡ A) (E : (r : Type 0) → Type 0)
   (a : A)
   : Unit
-glue-stay =
+glue-stay =>
   let x : PathP (λ j → Glue B [ j = 0 ↦ A , e | j = 1 ↦ B , idEquiv B ]) _ _ =
     λ j →
       transp (λ i → Glue B [ j = 0 ↦ A , e | j = 1 ↦ B , idEquiv B ]) 0
@@ -56,7 +56,7 @@ glue-family {X : Type 0} (A B : X → Type 0) (e : (x : X) → A x ≃ B x) {x y
   (p : x ≡ y)
   (a : A x)
   : Unit
-glue-family =
+glue-family =>
   let x : PathP (λ j → Glue (B (p 1)) [ j = 0 ↦ A (p 1) , e (p 1) | j = 1 ↦ B (p 1) , idEquiv (B (p 1)) ]) _ _ =
     λ j →
       transp
@@ -71,7 +71,7 @@ glue-family-r {X : Type 0} (A B : X → Type 0) (e : (x : X) → A x ≃ B x) {x
   (p : x ≡ y)
   (a : A x)
   : Unit
-glue-family-r =
+glue-family-r =>
   let x : PathP (λ k → PathP (λ j → Glue (B (p k)) [ j = 0 ↦ A (p k) , e (p k) | j = 1 ↦ B (p k) , idEquiv (B (p k)) ]) _ _) _ _ =
     λ k j →
       transp
@@ -87,13 +87,13 @@ glue-mixed {X : Type 0} (A B : X → Type 0) (e : (x : X) → A x ≃ B x) {x y 
   (p : x ≡ y)
   (b : B x)
   : Unit
-glue-mixed =
+glue-mixed =>
   let x : PathP (λ j → Glue (B (p 1)) [ j = 0 ↦ A (p 1) , e (p 1) ]) _ _ =
     λ j → transp (λ i → Glue (B (p i)) [ i = 1 ∧ j = 0 ↦ A (p i) , e (p i) ]) 0 (glue [ ] b) in
   star
 
 glue-hcomp {A B : Type 0} (e : A ≃ B) {a b c : A} (p : a ≡ b) (q : b ≡ c) : Unit
-glue-hcomp =
+glue-hcomp =>
   let x : PathP (λ j → Path (ua e j) _ _) _ _ =
     λ j i →
       box {ua e j} k of
@@ -104,21 +104,21 @@ glue-hcomp =
   star
 
 u-hcomp {A B C : Type 0} (p : A ≡ B) (q : B ≡ C) (a : A) : C
-u-hcomp = transp (λ i → (p ∙ q) i) 0 a
+u-hcomp => transp (λ i → (p ∙ q) i) 0 a
 
 u-hcomp-open {A B C : Type 0} (p : A ≡ B) (q : B ≡ C) (a : A) : Unit
-u-hcomp-open =
+u-hcomp-open =>
   let x : PathP (λ j → (p ∙ q) j) _ _ = λ j → transp (λ i → (p ∙ q) (i ∧ j)) (~ j) a in
   star
 
 u-hcomp-line {A B C : Type 0} (p : A ≡ B) (q : B ≡ C) (a : A) : Unit
-u-hcomp-line =
+u-hcomp-line =>
   let x : PathP (λ j → A ≡ q j) _ _ =
     λ j i → box k of i = 0 ↦ A ; i = 1 ↦ q (k ∧ j) ── p i in
   star
 
 u-hcomp-transp2 {A B C : Type 0} (p : A ≡ B) (q : B ≡ C) (a : A) : Unit
-u-hcomp-transp2 =
+u-hcomp-transp2 =>
   let x : PathP (λ j → q j) _ _ =
     λ j → transp (λ i → box k of i = 0 ↦ A ; i = 1 ↦ q (k ∧ j) ── p i) 0 a in
   star
@@ -126,7 +126,7 @@ u-hcomp-transp2 =
 u-hcomp-hcomp {A B C : Type 0} (p : A ≡ B) (q : B ≡ C) {a a' a'' : A} (r : a ≡ a')
   (s : a' ≡ a'')
   : Unit
-u-hcomp-hcomp =
+u-hcomp-hcomp =>
   let up : (x : A) → PathP (λ j → (p ∙ q) j) _ _ =
     λ x j → transp (λ i → (p ∙ q) (i ∧ j)) (~ j) x in
   let x : PathP (λ j → Path ((p ∙ q) j) _ _) _ _ =
@@ -136,15 +136,15 @@ u-hcomp-hcomp =
 
 sigma-kan {A : Type 0} (B : A → Type 0) {x y z : (a : A) × B a} (p : x ≡ y) (q : y ≡ z)
   : x ≡ z
-sigma-kan = p ∙ q
+sigma-kan => p ∙ q
 
 pi-kan {A : Type 0} (B : A → Type 0) {x y z : (a : A) → B a} (p : x ≡ y) (q : y ≡ z) : x ≡ z
-pi-kan = p ∙ q
+pi-kan => p ∙ q
 
 pi-transp {X : Type 0} (A : X → Type 0) (B : (x : X) → A x → Type 0) {x y : X} (p : x ≡ y)
   (f : (a : A x) → B x a)
   : Unit
-pi-transp =
+pi-transp =>
   let t : PathP (λ j → (a : A (p j)) → B (p j) a) _ _ =
     λ j → transp (λ i → (a : A (p (i ∧ j))) → B (p (i ∧ j)) a) (~ j) f in
   star
@@ -153,7 +153,7 @@ sigma-transp {X : Type 0} (A : X → Type 0) (B : (x : X) → A x → Type 0) {x
   (p : x ≡ y)
   (f : (a : A x) × B x a)
   : Unit
-sigma-transp =
+sigma-transp =>
   let t : PathP (λ j → (a : A (p j)) × B (p j) a) _ _ =
     λ j → transp (λ i → (a : A (p (i ∧ j))) × B (p (i ∧ j)) a) (~ j) f in
   star
@@ -161,16 +161,16 @@ sigma-transp =
 path-transp {X : Type 0} (A : X → Type 0) (u v : (x : X) → A x) {x y : X} (p : x ≡ y)
   (f : u x ≡ v x)
   : Unit
-path-transp =
+path-transp =>
   let t : PathP (λ j → u (p j) ≡ v (p j)) _ _ =
     λ j → transp (λ i → u (p (i ∧ j)) ≡ v (p (i ∧ j))) (~ j) f in
   star
 
 glue-in-pi {A B C : Type 0} (e : A ≃ B) (f : A → C) : B → C
-glue-in-pi = transp (λ i → ua e i → C) 0 f
+glue-in-pi => transp (λ i → ua e i → C) 0 f
 
 glue-in-path {A B : Type 0} (e : A ≃ B) {x y : A} (f : x ≡ y) : Unit
-glue-in-path =
+glue-in-path =>
   let t : PathP (λ j → Path (ua e j) _ _) _ _ =
     λ j k → transp (λ i → ua e (i ∧ j)) (~ j) (f k) in
   star
