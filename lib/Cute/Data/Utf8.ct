@@ -30,12 +30,10 @@ following zero => otherwise
 following (suc n) =>
   if is-following (n % 256) then found ((n % 256) ∸ 128) (n / 256) else otherwise
 
-or-replaced (n : ℕ) : isTrue (is-scalar n) ⊎ isTrue (not (is-scalar n)) → Rune
-or-replaced (left p) => rune n p
-or-replaced (right no) => Rune.replacement
-
 rune-of (n : ℕ) : Rune
-rune-of => or-replaced n (decide (is-scalar n))
+rune-of <= elim decide (is-scalar n)
+  | left p => rune n p
+  | right no => Rune.replacement
 
 lost (width behind : ℕ) : Reading
 lost => begins Rune.replacement width behind

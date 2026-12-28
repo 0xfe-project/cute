@@ -1,4 +1,12 @@
-module cute.elab.readback (Renaming, quote, quoteLine, escaped, occursIn)
+module cute.elab.readback
+  ( Renaming
+  , Sought
+  , soughtFrom
+  , quote
+  , quoteLine
+  , escaped
+  , occursIn
+  )
 
 import cute.elab.terms
 import cute.elab.text
@@ -12,12 +20,18 @@ import cute.util.result
 import std.ordmap as OrdMap
 import string as String
 
+type Sought =
+  { forms : List Neutral
+  , needed : List Int
+  }
+
 type Renaming =
   { base : Int
   , indexOf : Int -> Maybe Int
   , forbidden : Int
   , eager : Bool
   , refusal : String -> Maybe String = \_ -> Nothing
+  , sought : Maybe Sought = Nothing
   }
 
 escaped, occursIn : String
@@ -79,6 +93,54 @@ isOpenText ctx v = case folded ctx v of
 headOf : Renaming -> Context -> Value -> Value
 headOf n ctx v = if n.eager && not (isOpenText ctx v) then Eval.whnf ctx v else folded ctx v
 
+variablesIn : Context -> Int -> Value -> List Int
+variablesIn ctx depth v =
+  if depth == 0 then []
+  else case Eval.whnf ctx v of
+    VNeutral m _ -> go m
+    VCon _ _ _ _ args _ -> List.concatMap (variablesIn ctx (depth - 1)) args
+    VTuple a b -> variablesIn ctx (depth - 1) a ++ variablesIn ctx (depth - 1) b
+    _ -> []
+  where
+  branch : Eliminator -> Branch -> List Int
+  branch e (c, _, b) =
+    let (inner, vs) = branchArguments ctx e c in
+    List.keepIf (\l -> l < ctx.level) (variablesIn inner (depth - 1) (b [] inner vs))
+  go : Neutral -> List Int
+  go m = case m of
+    NVar l -> [l]
+    NApp f _ u -> go f ++ variablesIn ctx (depth - 1) u
+    NFst p -> go p
+    NSnd p -> go p
+    NPApp p _ _ _ -> go p
+    NUnglue _ p -> go p
+    NElim e p -> go p ++ List.concatMap (branch e) e.branches
+    _ -> []
+
+soughtFrom : Context -> Value -> Sought
+soughtFrom ctx v = { forms = unfoldingsOf ctx v, needed = variablesIn ctx 4 v }
+
+placeOf : Renaming -> Context -> Int
+placeOf n ctx = ctx.level - n.base
+
+isAt : Int -> Term -> Bool
+isAt i = occurs { nothing | variable = \k j -> j == i + k } 0
+
+isSought : Renaming -> Context -> Neutral -> Bool
+isSought n ctx m = case n.sought of
+  Nothing -> False
+  Just e -> List.any (convertNeutral ctx m) e.forms
+
+mayHide : Renaming -> Context -> Term -> Bool
+mayHide n ctx t = case n.sought of
+  Nothing -> False
+  Just e -> not (isAt (placeOf n ctx) t) && List.all needs e.needed
+  where
+  needs : Int -> Bool
+  needs l = case indexAt n ctx l of
+    Right i -> isAt i t
+    Left _ -> False
+
 settledIn : Context -> List Level -> List Level
 settledIn ctx ls = List.map (settledLevel ctx) ls
 
@@ -89,13 +151,13 @@ mutual
   quote : Renaming -> Context -> Value -> Result Term
   quote n ctx v = case (headOf n ctx v : Value) of
     VNeutral m u -> case quoteNeutral n ctx m of
-      Right t -> pure t
-      Left why -> case u of
-        Unfolds h w -> if ctx.visible h then quote n ctx (force w) else refuse why
-        Calculates h _ f vs ->
-          if ctx.visible h then quote n ctx (Eval.applyAll ctx (force f) vs)
-          else refuse why
-        Rigid -> refuse why
+      Left why -> quoteUnfolded n ctx u why
+      Right t ->
+        if mayHide n ctx t
+        then case quoteUnfolded n ctx u "" of
+          Right w | isAt (placeOf n ctx) w -> pure w
+          _ -> pure t
+        else pure t
     VUniv l -> pure (Univ (settledLevel ctx l))
     VNumeral d k -> pure (Numeral d k)
     VPi x a b -> do
@@ -142,6 +204,14 @@ mutual
     VHComp a bs u -> quoteComposition n ctx a bs u
     VLazy l -> quote n ctx (force l)
 
+  quoteUnfolded : Renaming -> Context -> Unfolding -> String -> Result Term
+  quoteUnfolded n ctx u why = case u of
+    Unfolds h w -> if ctx.visible h then quote n ctx (force w) else refuse why
+    Calculates h _ f vs ->
+      if ctx.visible h then quote n ctx (Eval.applyAll ctx (force f) vs)
+      else refuse why
+    Rigid -> refuse why
+
   quoteClosure : Renaming -> Context -> Clo -> Result Term
   quoteClosure n ctx b =
     let inner = extend ctx in
@@ -181,7 +251,10 @@ mutual
     pure (HComp "i" s ts t)
 
   quoteNeutral : Renaming -> Context -> Neutral -> Result Term
-  quoteNeutral n ctx m = case m of
+  quoteNeutral n ctx m = if isSought n ctx m then pure (Var (placeOf n ctx)) else quoteParts n ctx m
+
+  quoteParts : Renaming -> Context -> Neutral -> Result Term
+  quoteParts n ctx m = case m of
     NVar l -> do
       i <- indexAt n ctx l
       pure (Var i)

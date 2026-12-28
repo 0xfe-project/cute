@@ -431,26 +431,38 @@ motiveOver s split moved goal = do
 
 replacingNeutral : Scope -> Value -> Value -> Elab (Value -> Elab (Maybe Term))
 replacingNeutral s v a = do
-  short <- reading s False v
-  long <- reading s True v
   inner <- binding s "_" a
   pure (\w -> do
-    t <- reading s False w
-    r <- reading s True w
-    let unfolded = abstracting long r
-    case abstracting short t of
-      Nothing -> pure unfolded
-      Just found -> do
-        left <- evaluate inner found
-        remaining <- reading inner True left
-        pure (case abstracting (weaken 1 long) remaining of
-          Nothing -> Just found
-          Just _ -> unfolded))
+    found <- seeking s w
+    case found of
+      Nothing -> pure Nothing
+      Just t -> do
+        all <- remaining inner t
+        pure (Just all))
   where
-  reading : Scope -> Bool -> Value -> Elab Term
-  reading around eager w = do
+  place : Scope -> Int -> Maybe Int
+  place around l = case indexOfLevel around l of
+    Just i -> Just (i + 1)
+    Nothing -> Nothing
+  seeking : Scope -> Value -> Elab (Maybe Term)
+  seeking around w = do
     ctx <- context around
-    lifted (quote { renamingInto ctx (indexOfLevel around) | eager = eager } ctx w)
+    t <-
+      lifted
+        (quote
+           { renamingInto ctx (place around)
+           | sought = Just (soughtFrom ctx v)
+           }
+           ctx
+           w)
+    pure (if mentionsBelow 1 t then Just t else Nothing)
+  remaining : Scope -> Term -> Elab Term
+  remaining inner t = do
+    w <- evaluate inner t
+    found <- seeking inner w
+    case found of
+      Nothing -> pure t
+      Just more -> remaining inner (instantiateWith (Var 0) more)
 
 replacing : Scope -> Term -> Value -> Elab (Value -> Elab (Maybe Term))
 replacing s u a = do

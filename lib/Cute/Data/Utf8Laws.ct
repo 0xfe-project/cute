@@ -69,14 +69,14 @@ following-after =>
     ∙ (λ i → given (byte-front (128 + d) n byte i) (byte-behind (128 + d) n byte i))
     ∙ if-true (is-following (128 + d)) small
 
-code-kept (n : ℕ) (p : isTrue (is-scalar n))
-  : (d : isTrue (is-scalar n) ⊎ isTrue (not (is-scalar n))) → Rune.code (or-replaced n d) ≡ n
-code-kept (left q) => refl
-code-kept (right no) => absurd (contradiction (is-scalar n) p no)
+code-kept (n : ℕ) (p : isTrue (is-scalar n)) : Rune.code (rune-of n) ≡ n
+code-kept <= elim decide (is-scalar n)
+  | left q => refl
+  | right no => absurd (contradiction (is-scalar n) p no)
 
 rune-of-code : (c : Rune) → rune-of (Rune.code c) ≡ c
 rune-of-code (rune n p) =>
-  Rune.same-code (rune-of n) (rune n p) (code-kept n p (decide (is-scalar n)))
+  Rune.same-code (rune-of n) (rune n p) (code-kept n p)
 
 rune-rejoined (c : Rune) (width n : ℕ)
   : begins (rune-of (Rune.code c / 64 * 64 + Rune.code c % 64)) width n ≡ begins c width n

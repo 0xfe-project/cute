@@ -62,6 +62,8 @@
 - `Cute.Theorem.HomotopyGroup`: the homotopy groups of a space, which commute
   from dimension two on, what a function does to them, and the suspension
   from each dimension to the next.
+- `<= elim e`, where `e` is no variable, no longer unfolds the whole goal to
+  find `e` in it, so it is quick also beside what unfolds to something large.
 - Two uses of one definition are compared by their arguments before they
   are unfolded, so large proofs are checked much faster.
 - `cute check --times` says which definitions took long.

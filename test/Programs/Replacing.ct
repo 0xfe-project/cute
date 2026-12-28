@@ -1,5 +1,7 @@
 open import Cute.Data.Nat
 open import Cute.Data.Bool
+open import Cute.Data.Rune
+open import Cute.Data.Utf8
 open import Cute.Path
 
 goal : (f : ℕ → Bool) (n : ℕ) → not (not (f n)) ≡ f n
@@ -19,6 +21,27 @@ under-a-definition : (f : ℕ → Bool) (n : ℕ) → not (flipped f n) ≡ f n
 under-a-definition f n <= elim f n
   f n | true => refl
   f n | false => refl
+
+beside-what-unfolds-without-end
+  : (i n : ℕ) → (first-rune (reading (from-place i n))).2 ≡ (first-rune (reading (from-place (suc i) n))).2 → ℕ
+beside-what-unfolds-without-end i n p <= elim (first-rune (reading (from-place i n))).2
+  i n p | zero => 0
+  i n p | suc k => k
+
+found-in-what-unfolds-without-end
+  : (n : ℕ) (f : Rune × ℕ → Bool)
+  → isTrue (f (first-rune (reading (from-place n n)))) → f (first-rune (reading n)) ≡ f (first-rune (reading n))
+found-in-what-unfolds-without-end n f p <= elim reading n
+  n f p | at-end => refl
+  n f p | begins c width behind => refl
+
+first-of : ℕ → ℕ → ℕ
+first-of m n => m
+
+by-what-mentions-more : (f : ℕ → Bool) (m n : ℕ) → isTrue (not (f m)) → f m ≡ false
+by-what-mentions-more f m n p <= elim f (first-of m n)
+  f m n p | true => absurd p
+  f m n p | false => refl
 
 along-with-another : (f : ℕ → Bool) (n : ℕ) (p : isTrue (f n)) → p ≡ p → (f n ≡ true) × (p ≡ p)
 along-with-another f n p q <= elim f n
