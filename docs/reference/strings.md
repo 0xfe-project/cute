@@ -81,6 +81,10 @@ the order of the code points.
 as heff takes time linear in what comes out; `joined "" pieces` puts
 nothing between.
 
+`Cute.Data.StringLaws` shows that `◌++◌` is associative, that `""` is its
+unit on both sides, and that `from-runes` takes one list after another to
+one string before another.
+
 ## Literals
 
 `\n`, `\t` and `\r` are a line feed, a tab and a carriage return,
