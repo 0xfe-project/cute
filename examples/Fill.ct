@@ -38,15 +38,21 @@ fills-one-more (xs : Array) (n i : ℤ) (below : Filled xs n i)
   : Filled (xs.1 , put xs.2 (magnitude i) n) n (i ℤ.+ 1)
 fills-one-more k p q =>
   by-cases (λ m → isTrue (m ≟ n)) (magnitude k ℕ.≟ magnitude i) (λ _ → eq-refl n)
-    (λ apart →
-       match decide (k <? i) of
-         left early → below k p early
-         right late →
-           let here : k ≡ i = linear q late in
-           absurd
-             (contradiction (magnitude k ℕ.≟ magnitude i)
-                (subst (λ z → isTrue (magnitude k ℕ.≟ magnitude z)) here (eqNat-refl (magnitude k)))
-                apart))
+    (λ apart → elsewhere apart (decide (k <? i)))
+  where
+    elsewhere
+      : isTrue (not (magnitude k ℕ.≟ magnitude i))
+        → isTrue (k <? i) ⊎ isTrue (not (k <? i))
+        → isTrue (xs.2 (magnitude k) ≟ n)
+    elsewhere _ (left early) => below k p early
+    elsewhere apart (right late) =>
+      absurd
+        (contradiction (magnitude k ℕ.≟ magnitude i)
+           (subst (λ z → isTrue (magnitude k ℕ.≟ magnitude z)) here (eqNat-refl (magnitude k)))
+           apart)
+      where
+        here : k ≡ i
+        here => linear q late
 
 arguments : List Kind
 arguments => [ array int64 , one int64 ]

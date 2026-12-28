@@ -82,7 +82,7 @@ cases =
   , ("a definition on the line of where", "f : A\nf => a\n  where a : A\n        a => b")
   , ("another function's clause", "f : A\ng => a")
   , ("a signature missing", "f => a")
-  , ("indented too little", "f : A\nf => match x of\n    a → b\n  c → d")
+  , ("indented too little", "f : A\nf <= elim x\n    | a => b\n  | c => d")
   , ("a clause without its answer", "f : A → A\nf x")
   , ("an impossible clause", "f : A → A\nf ()")
   , ("a constructor of another type", "data D : Type 0 where\n  c : E")
@@ -97,7 +97,7 @@ cases =
   , ("a rule that takes no name", "f : A → A\nf x <= intro y")
   , ("a comment", "f : A -- its type\n-- f is a\nf => a ---")
   , ("names like comments", "f : A\nf => a--b")
-  , ("a match on one line", "f : A\nf => match x of a → b ; c → d")
+  , ("names that began an expression once", "f : A\nf => match box of")
   , ("operators of a namespace", spaced ^ "#normal open N in a + b\nopen N\n#normal a + b")
   , ("operators of a closed namespace", spaced ^ "#normal a + b")
   , ("operators after an inner open", spaced ^ "#normal (open N in a) + b")
@@ -119,18 +119,18 @@ cases =
   , ("a data type at a level", "data D (A : Type ℓ) : Type (ℓ + 1) where\n  c : D A")
   , ("a box without a floor", "f : A\nf i <= box\n  i => 0 ↦ a")
   , ("a box with two floors", "f : A\nf i <= box\n  i => 0 ↦ a\n  ___\n  a\n  b")
-  , ("a box with nothing beside its floor", "f : A\nf => box of ── a")
+  , ("a box with nothing beside its floor", "f : A\nf <= box\n  ───\n  a")
   , ("a wall that is no face", "f : A\nf i <= box\n  a\n  ___\n  b")
   , ("a box over two directions", "f : A\nf <= box i j\n  ___\n  a")
-  , ("a box without of", "f : A\nf => box i")
+  , ("a box that says its type", "f : A\nf <= box {A} i\n  ───\n  a")
   , ("lines of comp", "f : A\nf => comp (λ i → A) (λ j → [ ]) a")
   ]
 
 undrawn : String
 undrawn =
-  "f i <= box\n  i => 0 ↦ refl\n  ___\n  i => 1 ↦ q ⁻¹\n  ─────────────────────────\n  p i\n\ng =\n  (box of\n     i => 0 ↦ "
+  "f i <= box\n  i => 0 ↦ refl\n  ___\n  i => 1 ↦ q ⁻¹\n  ─────────────────────────\n  p i\n\ng <= box\n     i => 0 ↦ "
   ^ String.repeat 80 "a"
-  ^ "\n     ─\n     x)\nh => a ─ b ___\n"
+  ^ "\n     ─\n     x\nh => a ─ b ___\n"
 
 surface : Test
 surface = integration "surface" $ do

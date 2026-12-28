@@ -532,18 +532,18 @@ given-up => if may-be-empty v then s else lacking (starts v) s
 -- `most` is at least what remained then, and no case of it is left over
 turns {K N L A : Type 0} (step : Known N K L A → Reader N K L A) (v : Seen K)
   : (most before : ℕ) → isTrue (before ℕ.≤? most) → Reader N K L A
-turns zero before p whole stop s =>
-  step
-    (v , λ whole' stop' s' → match decide (suc (remaining s') ℕ.≤? before) of
-      left q → absurd (leNat-trans (suc (remaining s')) before 0 q p)
-      right q → given-up v s')
-    whole stop s
-turns (suc n) before p whole stop s =>
-  step
-    (v , λ whole' stop' s' → match decide (suc (remaining s') ℕ.≤? before) of
-      left q → turns step v n (remaining s') (leNat-trans (suc (remaining s')) before (suc n) q p) whole' stop' s'
-      right q → given-up v s')
-    whole stop s
+turns zero before p => step (v , again)
+  where
+    again : Reader N K L A
+    again whole stop s <= elim decide (suc (remaining s) ℕ.≤? before)
+      whole stop s | left q => absurd (leNat-trans (suc (remaining s)) before 0 q p)
+      whole stop s | right q => given-up v s
+turns (suc n) before p => step (v , again)
+  where
+    again : Reader N K L A
+    again whole stop s <= elim decide (suc (remaining s) ℕ.≤? before)
+      whole stop s | left q => turns step v n (remaining s) (leNat-trans (suc (remaining s)) before (suc n) q p) whole stop s
+      whole stop s | right q => given-up v s
 
 -- the readers of the `rec`s around a part, the outermost at 0
 Around : Type 0 → Type 0 → Type 0 → Type 0 → Type 0

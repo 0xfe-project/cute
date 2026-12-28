@@ -1,4 +1,4 @@
-module cute.elab.clauses (compile, matching, recursiveCall, Premise, premisesOf, isFound)
+module cute.elab.clauses (compile, recursiveCall, Premise, premisesOf, isFound)
 
 import cute.elab.course
 import cute.elab.monad
@@ -944,7 +944,7 @@ mutual
               { p | targets = targets, prefix = p.prefix ++ [h] }
               rest
         pure (Lam y t)
-      VPathP x a _ _ -> do
+      VPathP x a from to -> do
         let i = freshDim s.kernel.ctx
         let y = called x
         inner <- bindingDim s y
@@ -956,6 +956,11 @@ mutual
             inner
             { p | targets = p.targets ++ [h], prefix = p.prefix ++ [h] }
             (Eval.at a ctx i)
+        let line = Eval.line s.kernel.env t
+        now <- context s
+        unify now (Eval.at line now zero) from
+        after <- context s
+        unify after (Eval.at line after one) to
         pure (PLam y t)
       _ -> do
         shown <- display s ty
@@ -1340,19 +1345,6 @@ compile leaf s prefix clauses goal = do
       , equation = Nothing
       }
       goal
-  allReached rows
-  pure t
-
-matching : Leaf -> Scope -> Term -> Value -> Maybe String -> List Clause -> Value -> Elab Term
-matching leaf s u a equation clauses goal = do
-  rows <- rowsOf s clauses
-  now <- look
-  let h = held s u (Element a)
-  let p : Problem =
-    { targets = [], rows = rows, prefix = [], defining = False, equation = equation }
-  t <- case List.mapMaybe (ruleAt now) (List.take 1 rows) of
-    [] -> split leaf s (if isEquated equation then Whole u else scrutineeOf s u) h p goal
-    _ -> step leaf s { p | targets = [h] } goal
   allReached rows
   pure t
 

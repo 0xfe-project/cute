@@ -236,8 +236,6 @@ linked r defines word scope =
          , "Level"
          , "let"
          , "in"
-         , "match"
-         , "of"
          , "elim"
          , "split"
          , "intro"
@@ -377,9 +375,9 @@ localsIn r block = go [] [] [] (piecesIn text) []
     && (String.byteAt (p.at - 1) text == 10 || p.word == shortOf block.place)
   isArm : List Piece -> Bool
   isArm ps = case headUpTo
-      ["→", "=>", "<=", "=", ":", "λ", "let", "in", "match", "where", ";"]
+      ["=>", "<=", "=", ":", "λ", "let", "in", "where", ";"]
       (List.take 1 ps ++ List.takeWhile (\q -> not q.opens) (List.drop 1 ps)) of
-    (_ :: _, q :: _) -> List.elem q.word ["→", "=>", "<="]
+    (_ :: _, q :: _) -> List.elem q.word ["=>", "<="]
     _ -> False
   introducing : List Piece -> Locals
   introducing = List.map (\n -> keyed n n.word)
@@ -409,8 +407,6 @@ localsIn r block = go [] [] [] (piecesIn text) []
       ++ helpersFrom rest
   helpers : List String
   helpers = helpersFrom (piecesIn text)
-  armFrom : Piece -> List Piece -> List Piece
-  armFrom p ps = if List.elem p.word ["of", ";"] then ps else p :: ps
   go : Locals
      -> Locals
      -> List Locals
@@ -448,8 +444,8 @@ localsIn r block = go [] [] [] (piecesIn text) []
          let names = List.keepIf isName heads in
          let found = introducing names in
          go shared (found ++ locals) outer after (marks names found ++ done)
-    else if defines && (p.word == "of" || p.word == ";" || p.opens) && isArm (armFrom p ps)
-    then let (heads, after) = headUpTo ["→", "=>", "<="] (armFrom p ps) in
+    else if defines && p.opens && isArm (p :: ps)
+    then let (heads, after) = headUpTo ["=>", "<="] (p :: ps) in
          let (called, patterns) = List.span (\q -> q.opens && List.elem q.word helpers) heads in
          let names = List.keepIf isNew patterns in
          let found = introducing names in
@@ -479,7 +475,7 @@ builtins =
   , (".1", "p.1", "the first part of a pair")
   , (".2", "p.2", "the second part of a pair")
   , ("transp", "transp A r a", "a carried along the line of types A, staying as it is where r is 1")
-  , ("hcomp", "box k of\n  i = 0 ↦ q k\n  i = 1 ↦ r k\n  ───────────\n  p i", "the lid of a box")
+  , ("hcomp", "<= box k\n  i = 0 ↦ q k\n  i = 1 ↦ r k\n  ───────────\n  p i", "the lid of a box")
   , ("Glue", "Glue A [ … ]", "A with other types glued on along equivalences")
   ]
 

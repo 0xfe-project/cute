@@ -40,17 +40,18 @@ wedge {Q : S1 → S1 → Type ℓ} (sets : (x y : S1) → isSet (Q x y)) (f : (y
   (g : (x : S1) → Q x base)
   (agree : g base ≡ f base)
   : (x y : S1) → Q x y
-wedge base => f
-wedge (loop i) => λ y →
+wedge base y => f y
+wedge (loop i) y =>
   circle-prop {λ z → PathP (λ j → Q (loop j) z) (f z) (f z)}
     (λ z → set-line (λ j → Q (loop j) z) (sets base z) (f z) (f z))
-    (λ j →
-      box k of
-        j = 0 ↦ agree k
-        j = 1 ↦ agree k
-        ───────────────
-        g (loop j))
-    y i
+    at-base y i
+  where
+    at-base : PathP (λ j → Q (loop j) base) (f base) (f base)
+    at-base j <= box
+      j = 0 ↦ agree
+      j = 1 ↦ agree
+      ─────────────
+      g (loop j)
 
 -- the paths of the sphere from the north, up to paths between paths between paths
 Reached : Susp S1 → Type 0

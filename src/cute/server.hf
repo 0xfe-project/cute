@@ -91,12 +91,17 @@ fixitiesAt hole = List.foldr opened state.fixities state.frames
 readIn_ : Elab.Hole -> String -> Either String Expression
 readIn_ hole = Surface.expressionIn (fixitiesAt hole)
 
-ruled : Elab.Hole -> String -> Either String Expression
+written : Elab.Hole -> String -> Either String Body
+written hole e = case readIn_ hole e of
+  Left why -> Left why
+  Right u -> Right (Direct u)
+
+ruled : Elab.Hole -> String -> Either String Body
 ruled hole rule = case Surface.ruleIn (fixitiesAt hole) rule of
   Left why -> Left why
   Right r -> asked (around hole) (Program.refining hole r)
 
-filled : Session -> String -> Elab.Hole -> Either String Expression -> (Session, Sexp)
+filled : Session -> String -> Elab.Hole -> Either String Body -> (Session, Sexp)
 filled session path hole given = case given of
   Left why -> (session, form "wrong" [text why])
   Right u ->
@@ -158,7 +163,7 @@ answer session request = case parse request of
         }
         path
     ("holes", []) -> Says session (form "holes" (List.map holeAs session.holes))
-    ("try", [Atom _ n, Text _ e]) -> inside n (\path hole -> filled session path hole (readIn_ hole e))
+    ("try", [Atom _ n, Text _ e]) -> inside n (\path hole -> filled session path hole (written hole e))
     ("refine", [Atom _ n, Text _ rule]) ->
       inside n (\path hole -> filled session path hole (ruled hole rule))
     ("type", [Atom _ n, Text _ e]) -> inside n (\_ hole -> (session, typed hole e))

@@ -33,8 +33,11 @@ list-transp =>
 
 list-hcomp {A : Type 0} {a b c : A} (p : a ≡ b) (q : b ≡ c) (as : List A)
   : Path (List A) (cons a as) (cons c as)
-list-hcomp =>
-  λ i → box k of i = 0 ↦ cons a as ; i = 1 ↦ cons (q k) as ── cons (p i) as
+list-hcomp i <= box k
+  i = 0 ↦ cons a as
+  i = 1 ↦ cons (q k) as
+  ─────────────────────
+  cons (p i) as
 
 dep-transp {X : Type 0} (A : X → Type 0) (B : (x : X) → A x → Type 0) {x y : X} (p : x ≡ y)
   (a : A x)
@@ -52,15 +55,14 @@ dep-hcomp {A : Type 0} (B : A → Type 0) {a a' : A} {b : B a} {b' : B a'} (p : 
   (r : a' ≡ a')
   (m : PathP (λ i → B (r i)) b' b')
   : Unit
-dep-hcomp =>
-  let t : Path (Dep A B) _ _ =
-    λ i →
-      box k of
-        i = 0 ↦ dep a b refl refl
-        i = 1 ↦ dep (r k) (m k) refl refl
-        ─────────────────────────────────
-        dep (p i) (l i) refl refl in
-  star
+dep-hcomp => star
+  where
+    t : Path (Dep A B) _ _
+    t i <= box k
+      i = 0 ↦ dep a b refl refl
+      i = 1 ↦ dep (r k) (m k) refl refl
+      ─────────────────────────────────
+      dep (p i) (l i) refl refl
 
 w-transp {X : Type 0} (A : X → Type 0) (B : (x : X) → A x → Type 0) {x y : X} (p : x ≡ y)
   (a : A x)

@@ -4,7 +4,7 @@ open import Parsing.Reading
 -- the tokens of cute
 data Token : Type 0 where
   word colon equals leads-to where-word data-word namespace-word opaque-word postulate-word command refuse-word box-word local-word next-line block-opens block-closes round-opens round-closes curly-opens curly-closes square-opens square-closes
-    arrow comma function-word let-word match-word frame-word in-word of-word bar semicolon maps-to rule-line gives : Token
+    arrow comma function-word let-word frame-word in-word bar maps-to rule-line gives : Token
 
 number : Token → ℕ
 number word => 0
@@ -33,15 +33,12 @@ number arrow => 22
 number comma => 23
 number function-word => 24
 number let-word => 25
-number match-word => 26
-number frame-word => 27
-number in-word => 28
-number of-word => 29
-number bar => 30
-number semicolon => 31
-number maps-to => 32
-number rule-line => 33
-number gives => 34
+number frame-word => 26
+number in-word => 27
+number bar => 28
+number maps-to => 29
+number rule-line => 30
+number gives => 31
 
 does : Token → Role
 does word => stands
@@ -70,12 +67,9 @@ does arrow => stands
 does comma => stands
 does function-word => stands
 does let-word => stands
-does match-word => stands
 does frame-word => stands
 does in-word => stands
-does of-word => stands
 does bar => stands
-does semicolon => stands
 does maps-to => stands
 does rule-line => stands
 does gives => stands
@@ -86,7 +80,7 @@ language => tokens number does
 -- what a part of a file of cute is
 data Label : Type 0 where
   Statement Constructor Clause Binding Annotation Body Rule
-    Function Let Value Match Branch Box Side Frame : Label
+    Function Let Value Side Frame : Label
 
 in-block {V : Type 0} (a : Shape Token Label V) : Shape Token Label V
 in-block => inside block-opens block-closes a

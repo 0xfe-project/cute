@@ -97,27 +97,17 @@ later-clauses zero => unfold double in refl
 later-clauses n <= unfolding double
   (suc n) => refl
 
-in-match (n : ℕ) : double n ≡ n + n
-in-match =>
-  match n of
-    m <= unfolding double
-      zero → refl
-      suc m → refl
+under-elim (n : ℕ) : double n ≡ n + n
+under-elim <= elim n
+  | m <= unfolding double
+    | zero => refl
+    | suc m => refl
 
 Late : Type 0
 Late => (m : ℕ) × m + double 1 ≡ 3 × m ≡ 1
 
 postponed : Late
 postponed => (_ , (unfold double in refl) , refl)
-
-postponed-in-branch (n : ℕ) : Late
-postponed-in-branch =>
-  (_
-   , (match n of
-        k <= unfolding double
-          zero → refl
-          suc k → refl)
-   , refl)
 
 #refuse
   postponed-elsewhere : Late × pos 0 ≡ 0

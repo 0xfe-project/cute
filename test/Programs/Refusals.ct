@@ -58,8 +58,14 @@ open import Cute.HITs.Truncation
   p7 {A : Type 0} (x y : Trunc A) (i' : x ≡ y) : i' ≡ (λ i → squash x y i)
   p7 => refl
 
+never-walled {A : Type 0} (a : A) : A
+never-walled <= box _
+  0 ↦ a
+  ─────
+  a
+
 #refuse
-  p8 {A : Type 0} {a b : A} (p : a ≡ b) : Path ((box _ of 0 ↦ a ── a) ≡ a) refl refl
+  p8 {A : Type 0} {a b : A} (p : a ≡ b) : Path (never-walled a ≡ a) refl refl
   p8 => refl
 
 #refuse
@@ -68,7 +74,10 @@ open import Cute.HITs.Truncation
 
 #refuse
   q1 : true ≡ false
-  q1 => λ i → box j of i = 1 ↦ false ── true
+  q1 i <= box j
+    i = 1 ↦ false
+    ─────────────
+    true
 
 #refuse
   q2 : Bool

@@ -31,7 +31,8 @@ weigh (a , b) zero => a
 weigh (a , b) (suc n) => b ℕ.+ weigh (a , b) n
 
 firsts {A B : Type 0} : (n : ℕ) → (ℕ → A × B) → A
-firsts zero f => match f 0 of (a , _) → a
+firsts zero f <= elim f 0
+  zero f | (a , _) => a
 firsts (suc n) f => firsts n f
 
 nothing {A : Type 0} : ℕ × Empty → A

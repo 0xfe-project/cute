@@ -30,7 +30,9 @@ hcomp-sides-right : a ≡ b
 hcomp-sides-right => p ∙ q'
 
 hcomp-empty-left : A
-hcomp-empty-left => box _ of ── a
+hcomp-empty-left <= box _
+  ───
+  a
 
 hcomp-empty-right : A
 hcomp-empty-right => a
@@ -48,16 +50,24 @@ transp-line2-right : A
 transp-line2-right => transp (λ i → L (~ i)) 0 a
 
 elim-branch-left : ℕ
-elim-branch-left => match m of false → 0 ; true → 1
+elim-branch-left <= elim m
+  | false => 0
+  | true => 1
 
 elim-branch-right : ℕ
-elim-branch-right => match m of false → 1 ; true → 1
+elim-branch-right <= elim m
+  | false => 1
+  | true => 1
 
 elim-type-left : Type 0
-elim-type-left => match m of false → ℕ ; true → Bool
+elim-type-left <= elim m
+  | false => ℕ
+  | true => Bool
 
 elim-type-right : Type 0
-elim-type-right => match m of false → ℕ ; true → ℕ
+elim-type-right <= elim m
+  | false => ℕ
+  | true => ℕ
 
 ua-left : A ≡ B
 ua-left => ua e
@@ -120,16 +130,32 @@ eta-glue-right : PathP (λ i → ua e i) a (e.1 a) → PathP (λ i → ua e i) a
 eta-glue-right => λ x i → glue [ i = 0 ↦ a | i = 1 ↦ e.1 a ] (unglue (x i))
 
 split-left : a ≡ a
-split-left => λ i → box k of i = 1 ↦ a ; i = 0 ↦ a ── a
+split-left i <= box k
+  i = 1 ↦ a
+  i = 0 ↦ a
+  ─────────
+  a
 
 split-right : a ≡ a
-split-right => λ i → box k of i = 0 ↦ a ; i = 1 ∧ i = 0 ↦ a ; i = 1 ↦ a ── a
+split-right i <= box k
+  i = 0 ↦ a
+  i = 1 ∧ i = 0 ↦ a
+  i = 1 ↦ a
+  ─────────────────
+  a
 
 split2-left : a ≡ a
-split2-left => λ i → box k of i = 1 ∨ i = 0 ↦ a ── a
+split2-left i <= box k
+  i = 1 ∨ i = 0 ↦ a
+  ─────────────────
+  a
 
 split2-right : a ≡ a
-split2-right => λ i → box k of i = 0 ↦ a ; i = 1 ↦ a ── a
+split2-right i <= box k
+  i = 0 ↦ a
+  i = 1 ↦ a
+  ─────────
+  a
 
 lattice-left : a ≡ b
 lattice-left => λ i → p (i ∨ i ∧ ~ i)

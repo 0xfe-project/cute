@@ -220,8 +220,7 @@ named ts begin last done = case ts of
     "<=" -> LeadsTo
     "where" -> WhereWord
     "let" -> LocalWord
-    "match" -> LocalWord
-    "box" -> if before == "<=" then BoxWord else LocalWord
+    "box" -> if before == "<=" then BoxWord else Word_
     _ -> Word_
   fixity : List Spelled -> Token
   fixity here = if isCommand here 0 then Command else Word_
@@ -339,16 +338,12 @@ finer r = case r.text of
   "," -> Comma
   "λ" -> FunctionWord
   "let" -> LetWord
-  "match" -> MatchWord
   "unfold" -> FrameWord
   "fold" -> FrameWord
   "open" -> FrameWord
   "in" -> InWord
-  "of" -> OfWord
   "|" -> Bar
-  ";" -> Semicolon
   "↦" -> MapsTo
-  "box" -> BoxWord
   _ -> if isWord r.kind then (if isRule r.text then RuleLine else Word_) else r.kind
 
 placedAs : Raw -> Placed (Maybe Raw)

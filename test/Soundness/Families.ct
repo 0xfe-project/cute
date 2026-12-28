@@ -30,18 +30,18 @@ loc-hc {A B : Type 0} (h : A → B) {S : ℕ → A} {x y z : Loc A S} (p : x ≡
 loc-hc => let t : _ ≡ _ = λ i → loc-map h (isx (λ m → (p ∙ q) i) n i) in star
 
 set-hc {A B : Type 0} (h : A → B) {x y : SetTrunc A} (p q r : x ≡ y) : Unit
-set-hc =>
-  let t : Path (set-map h x ≡ set-map h y) _ _ =
-    λ i j →
-      set-map h
-        (box k of
-          i = 0 ↦ trunc x y p p k j
-          i = 1 ↦ trunc x y p r k j
-          j = 0 ↦ x
-          j = 1 ↦ y
-          ─────────────────────────
-          p j) in
-  star
+set-hc => star
+  where
+    lid : PathP (λ i → x ≡ y) _ _
+    lid i j <= box k
+      i = 0 ↦ trunc x y p p k j
+      i = 1 ↦ trunc x y p r k j
+      j = 0 ↦ x
+      j = 1 ↦ y
+      ─────────────────────────
+      p j
+    t : Path (set-map h x ≡ set-map h y) _ _
+    t i j => set-map h (lid i j)
 
 u-hit {A B : Type 0} (e : A ≃ B) (t : Trunc A) (u : Trunc A) : Unit
 u-hit =>

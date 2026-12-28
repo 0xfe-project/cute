@@ -30,13 +30,11 @@ vector-transp =>
 vector-hcomp {A : Type 0} {a b c : A} (p : a ≡ b) (q : b ≡ c) {n k : ℕ} (o : n ≡ suc k)
   (v : Vector A k)
   : Path (Vector A n) (cons-at k o a v) (cons-at k o c v)
-vector-hcomp =>
-  λ i →
-    box l of
-      i = 0 ↦ cons-at k o a v
-      i = 1 ↦ cons-at k o (q l) v
-      ───────────────────────────
-      cons-at k o (p i) v
+vector-hcomp i <= box l
+  i = 0 ↦ cons-at k o a v
+  i = 1 ↦ cons-at k o (q l) v
+  ───────────────────────────
+  cons-at k o (p i) v
 
 map {A B : Type 0} (f : A → B) : (n : ℕ) → Vector A n → Vector B n
 map n (empty-at p) => empty-at p
@@ -48,10 +46,16 @@ map-along => λ i → map f (q i) (transp (λ j → Vector A (q (i ∧ j))) (~ i
 
 map-hcomp {A B : Type 0} (f : A → B) {n : ℕ} {u v w : Vector A n} (p : u ≡ v) (q : v ≡ w)
   : Unit
-map-hcomp =>
-  let t : Path (Vector B n) _ _ =
-    λ i → map f n (box l of i = 0 ↦ u ; i = 1 ↦ q l ── p i) in
-  star
+map-hcomp => star
+  where
+    lid : u ≡ w
+    lid i <= box l
+      i = 0 ↦ u
+      i = 1 ↦ q l
+      ───────────
+      p i
+    t : Path (Vector B n) _ _
+    t i => map f n (lid i)
 
 walks : (b : Bool) → Walk b → Walk b → Walk b
 walks b start v => v
@@ -59,10 +63,16 @@ walks b (flip c w) v => v
 walks b (undo c w i) v => v
 
 walk-hcomp {b c : Bool} (r : b ≡ c) (w : Walk b) (v : Walk c) : Unit
-walk-hcomp =>
-  let t : Path (Walk c) _ _ =
-    λ i → walks c (box l of i = 0 ↦ undo b w l ; i = 1 ↦ start ── undo b w i) v in
-  star
+walk-hcomp => star
+  where
+    lid : _ ≡ _
+    lid i <= box l
+      i = 0 ↦ undo b w l
+      i = 1 ↦ start
+      ──────────────────
+      undo b w i
+    t : Path (Walk c) _ _
+    t i => walks c (lid i) v
 
 walk-transp {b c d : Bool} (r : b ≡ c) (w : Walk d) : Unit
 walk-transp =>
@@ -84,4 +94,6 @@ turned-transp =>
   star
 
 at-two {A : Type 0} {n : ℕ} (v : Vector A (suc n)) (w : v ≡ v) : v ≡ v
-at-two => match v of empty-at p → refl ; cons-at m p a t → refl
+at-two <= elim v
+  | empty-at p => refl
+  | cons-at m p a t => refl

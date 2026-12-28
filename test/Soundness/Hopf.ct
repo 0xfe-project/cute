@@ -4,29 +4,24 @@ open import Cute.Data.Int
 open import Cute.HITs.Circle
 
 rotLoop : (x : S1) → x ≡ x
-rotLoop base => loop
-rotLoop (loop i) =>
-  λ j →
-    box k of
-      i = 0 ↦ loop (j ∨ ~ k)
-      i = 1 ↦ loop (j ∧ k)
-      j = 0 ↦ loop (i ∨ ~ k)
-      j = 1 ↦ loop (i ∧ k)
-      ──────────────────────
-      base
+rotLoop base j => loop j
+rotLoop (loop i) j <= box k
+  i = 0 ↦ loop (j ∨ ~ k)
+  i = 1 ↦ loop (j ∧ k)
+  j = 0 ↦ loop (i ∨ ~ k)
+  j = 1 ↦ loop (i ∧ k)
+  ──────────────────────
+  base
 
 isPropIsContr {A : Type 0} : isProp (isContr A)
-isPropIsContr =>
-  λ u v j →
-    (u.2 v.1 j
-     , λ y i →
-         box k of
-           i = 0 ↦ u.2 (u.2 v.1 j) k
-           i = 1 ↦ u.2 y k
-           j = 0 ↦ u.2 (u.2 y i) k
-           j = 1 ↦ u.2 (v.2 y i) k
-           ─────────────────────────
-           u.1)
+isPropIsContr u v j .1 => u.2 v.1 j
+isPropIsContr u v j .2 y i <= box k
+  i = 0 ↦ u.2 (u.2 v.1 j) k
+  i = 1 ↦ u.2 y k
+  j = 0 ↦ u.2 (u.2 y i) k
+  j = 1 ↦ u.2 (v.2 y i) k
+  ─────────────────────────
+  u.1
 
 isPropIsEquiv {A B : Type 0} (f : A → B) : isProp (isEquiv f)
 isPropIsEquiv => λ p q i y → isPropIsContr (p y) (q y) i

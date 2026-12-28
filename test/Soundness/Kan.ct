@@ -93,15 +93,14 @@ glue-mixed =>
   star
 
 glue-hcomp {A B : Type 0} (e : A ≃ B) {a b c : A} (p : a ≡ b) (q : b ≡ c) : Unit
-glue-hcomp =>
-  let x : PathP (λ j → Path (ua e j) _ _) _ _ =
-    λ j i →
-      box {ua e j} k of
-        i = 0 ↦ glue [ j = 0 ↦ a | j = 1 ↦ e.1 a ] (e.1 a)
-        i = 1 ↦ glue [ j = 0 ↦ q k | j = 1 ↦ e.1 (q k) ] (e.1 (q k))
-        ────────────────────────────────────────────────────────────
-        glue [ j = 0 ↦ p i | j = 1 ↦ e.1 (p i) ] (e.1 (p i)) in
-  star
+glue-hcomp => star
+  where
+    x : PathP (λ j → Path (ua e j) _ _) _ _
+    x j i <= box k
+      i = 0 ↦ glue [ j = 0 ↦ a | j = 1 ↦ e.1 a ] (e.1 a)
+      i = 1 ↦ glue [ j = 0 ↦ q k | j = 1 ↦ e.1 (q k) ] (e.1 (q k))
+      ────────────────────────────────────────────────────────────
+      glue [ j = 0 ↦ p i | j = 1 ↦ e.1 (p i) ] (e.1 (p i))
 
 u-hcomp {A B C : Type 0} (p : A ≡ B) (q : B ≡ C) (a : A) : C
 u-hcomp => transp (λ i → (p ∙ q) i) 0 a
@@ -112,27 +111,40 @@ u-hcomp-open =>
   star
 
 u-hcomp-line {A B C : Type 0} (p : A ≡ B) (q : B ≡ C) (a : A) : Unit
-u-hcomp-line =>
-  let x : PathP (λ j → A ≡ q j) _ _ =
-    λ j i → box k of i = 0 ↦ A ; i = 1 ↦ q (k ∧ j) ── p i in
-  star
+u-hcomp-line => star
+  where
+    x : PathP (λ j → A ≡ q j) _ _
+    x j i <= box k
+      i = 0 ↦ A
+      i = 1 ↦ q (k ∧ j)
+      ─────────────────
+      p i
 
 u-hcomp-transp2 {A B C : Type 0} (p : A ≡ B) (q : B ≡ C) (a : A) : Unit
-u-hcomp-transp2 =>
-  let x : PathP (λ j → q j) _ _ =
-    λ j → transp (λ i → box k of i = 0 ↦ A ; i = 1 ↦ q (k ∧ j) ── p i) 0 a in
-  star
+u-hcomp-transp2 => star
+  where
+    line : PathP (λ j → A ≡ q j) _ _
+    line j i <= box k
+      i = 0 ↦ A
+      i = 1 ↦ q (k ∧ j)
+      ─────────────────
+      p i
+    x : PathP (λ j → q j) _ _
+    x j => transp (λ i → line j i) 0 a
 
 u-hcomp-hcomp {A B C : Type 0} (p : A ≡ B) (q : B ≡ C) {a a' a'' : A} (r : a ≡ a')
   (s : a' ≡ a'')
   : Unit
-u-hcomp-hcomp =>
-  let up : (x : A) → PathP (λ j → (p ∙ q) j) _ _ =
-    λ x j → transp (λ i → (p ∙ q) (i ∧ j)) (~ j) x in
-  let x : PathP (λ j → Path ((p ∙ q) j) _ _) _ _ =
-    λ j i →
-      box {(p ∙ q) j} k of i = 0 ↦ up a j ; i = 1 ↦ up (s k) j ── up (r i) j in
-  star
+u-hcomp-hcomp => star
+  where
+    up : (x : A) → PathP (λ j → (p ∙ q) j) _ _
+    up x j => transp (λ i → (p ∙ q) (i ∧ j)) (~ j) x
+    x : PathP (λ j → Path ((p ∙ q) j) _ _) _ _
+    x j i <= box k
+      i = 0 ↦ up a j
+      i = 1 ↦ up (s k) j
+      ──────────────────
+      up (r i) j
 
 sigma-kan {A : Type 0} (B : A → Type 0) {x y z : (a : A) × B a} (p : x ≡ y) (q : y ≡ z)
   : x ≡ z

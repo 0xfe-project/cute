@@ -7,6 +7,7 @@ module cute.elab.expression
   , sidesUnder
   , telescope
   , functionBy
+  , definedBy
   , dimensionOf
   )
 
@@ -480,9 +481,6 @@ mutual
       (inner, make) <- accompanied s d
       t <- check inner b goal
       pure (make t)
-    Match u equation clauses -> do
-      (t, a) <- inferred s u
-      matching { checks = check, infers = inferredAs } s t a equation clauses goal
     Unknown -> unknownOf s goal
     Goal x -> do
       t <- unknown s
@@ -913,7 +911,6 @@ mutual
       v <- evaluate s c
       t <- check s u v
       pure (annotated c t, v)
-    Match _ _ _ -> fail "a match whose type is not known"
     Framed frame u -> within frame (inferred s u)
     Glued _ _ -> fail "a glue element whose type is not known"
     Arithmetic _ -> fail "a proof by linear arithmetic of what is not known"

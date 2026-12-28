@@ -45,22 +45,26 @@ isomorphism-path i =>
 product-line {M N : (Monoid : Type (ℓ + 1))} (e : Isomorphism M N)
   : PathP (λ i → ua e.1 i → ua e.1 i → ua e.1 i) (◌·◌ {M}) (◌·◌ {N})
 product-line i x y =>
-  glue [ i = 0 ↦ ◌·◌ {M} x y | i = 1 ↦ ◌·◌ {N} x y ]
-    (box k of
-       i = 0 ↦ e.2.2 x y (~ k)
-       i = 1 ↦ ◌·◌ {N} x y
-       ──────────────────────────────
-       ◌·◌ {N} (unglue x) (unglue y))
+  glue [ i = 0 ↦ ◌·◌ {M} x y | i = 1 ↦ ◌·◌ {N} x y ] below
+  where
+    below : Element N
+    below <= box
+      i = 0 ↦ e.2.2 x y ⁻¹
+      i = 1 ↦ refl
+      ─────────────────────────────
+      ◌·◌ {N} (unglue x) (unglue y)
 
 unit-line {M N : (Monoid : Type (ℓ + 1))} (e : Isomorphism M N)
   : PathP (ua e.1 ◌) (unit M) (unit N)
 unit-line i =>
-  glue [ i = 0 ↦ unit M | i = 1 ↦ unit N ]
-    (box k of
-       i = 0 ↦ e.2.1 (~ k)
-       i = 1 ↦ unit N
-       ───────────────────
-       unit N)
+  glue [ i = 0 ↦ unit M | i = 1 ↦ unit N ] below
+  where
+    below : Element N
+    below <= box
+      i = 0 ↦ e.2.1 ⁻¹
+      i = 1 ↦ refl
+      ────────────────
+      unit N
 
 -- Isomorphic monoids are equal.
 monoid-path {M N : (Monoid : Type (ℓ + 1))} (e : Isomorphism M N) : M ≡ N

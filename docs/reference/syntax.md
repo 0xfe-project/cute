@@ -149,8 +149,8 @@ used <= elim f n in p
   | false => 0
 ```
 
-Inside an expression, `match e of` takes a value apart, with branches
-`pattern → e`.
+An expression never takes a value apart itself: a definition after
+[`where`](#clauses) does, or a rule.
 
 `=` is only for the names of `let` and the faces of a box.
 
@@ -247,8 +247,22 @@ joined i <= box
 ```
 
 A wall is a path up from the floor; `box j` names the way up instead.
-Another line stacks another box, whose floor is the lid below. In an
-expression it is `box j of`.
+Another line stacks another box, whose floor is the lid below. The lid
+of a box within an expression is a definition of its own, after `where`:
+
+```cute
+twofold {A : Type ℓ} {a b c : A} (p : a ≡ b) (q : b ≡ c) : Path (A × A) (a , a) (c , c)
+twofold i => lid i , lid i
+  where
+    lid : _ ≡ _
+    lid i <= box
+      i = 0 ↦ refl
+      i = 1 ↦ q
+      ────────────
+      p i
+```
+
+In messages the lid is `hcomp {A} (λ j → [ … ]) floor`.
 
 ## Remarks
 

@@ -16,33 +16,79 @@ data H : Type 0 where
   sq : (i j : 𝕀) → H [ i = 0 ∧ i = 1 ∧ j = 1 ↦ ed j | j = 0 ↦ ed i | j = 1 ↦ pt ]
 
 nums : Unit
-nums =>
-  let x : PathP (λ i → ℕ) _ _ = λ i → box {ℕ} k of i = 0 ∧ i = 1 ↦ 5 ── 5 in
-  let y : PathP (λ i → ℕ) _ _ = λ i → box {ℕ} k of i = 0 ∧ i = 1 ↦ 5 ; i = 1 ↦ 5 ── suc 4 in
-  let z : PathP (λ i → PathP (λ j → ℕ) _ _) _ _ = λ i j → box {ℕ} k of i = 0 ∧ i = 1 ∧ j = 0 ↦ zero ; j = 1 ∧ i = 0 ↦ 3 ── 3 in star
+nums => star
+  where
+    x : PathP (λ i → ℕ) _ _
+    x i <= box k
+      i = 0 ∧ i = 1 ↦ 5
+      ─────────────────
+      5
+    y : PathP (λ i → ℕ) _ _
+    y i <= box k
+      i = 0 ∧ i = 1 ↦ 5
+      i = 1 ↦ 5
+      ─────────────────
+      suc 4
+    z : PathP (λ i → PathP (λ j → ℕ) _ _) _ _
+    z i j <= box k
+      i = 0 ∧ i = 1 ∧ j = 0 ↦ zero
+      j = 1 ∧ i = 0 ↦ 3
+      ────────────────────────────
+      3
 
 junk : Unit
-junk =>
-  let x : PathP (λ i → ℕ) _ _ = λ i → box {ℕ} k of i = 0 ∧ i = 1 ↦ true ── 5 in star
+junk => star
+  where
+    x : PathP (λ i → ℕ) _ _
+    x i <= box k
+      i = 0 ∧ i = 1 ↦ true
+      ────────────────────
+      5
 
 lists {A : Type 0} {a b : A} (p : a ≡ b) (u v : L A) (q : u ≡ v) (n : ℕ) : Unit
-lists =>
-  let x : PathP (λ i → PathP (λ j → L A) _ _) _ _ =
-    λ i j → box {L A} k of i = 0 ∧ i = 1 ↦ cons a (q k) ; j = 1 ∧ i = 0 ↦ cons (p k) (q k) ── cons a u in
-  let y : PathP (λ i → PathP (λ j → L A) _ _) _ _ =
-    λ i j → box {L A} k of i = 0 ∧ i = 1 ↦ cons (p k) (q k) ; j = 1 ∧ j = 0 ↦ nil ── cons a u in
-  let z : PathP (λ i → L A) _ _ = λ i → box {L A} k of i = 0 ∧ i = 1 ↦ q k ── u in star
+lists => star
+  where
+    x : PathP (λ i → PathP (λ j → L A) _ _) _ _
+    x i j <= box k
+      i = 0 ∧ i = 1 ↦ cons a (q k)
+      j = 1 ∧ i = 0 ↦ cons (p k) (q k)
+      ────────────────────────────────
+      cons a u
+    y : PathP (λ i → PathP (λ j → L A) _ _) _ _
+    y i j <= box k
+      i = 0 ∧ i = 1 ↦ cons (p k) (q k)
+      j = 1 ∧ j = 0 ↦ nil
+      ────────────────────────────────
+      cons a u
+    z : PathP (λ i → L A) _ _
+    z i <= box k
+      i = 0 ∧ i = 1 ↦ q k
+      ───────────────────
+      u
 
 dependent {A : Type 0} (B : A → Type 0) {a b : A} (p : a ≡ b) (u : B a) : Unit
-dependent =>
-  let x : PathP (λ i → PathP (λ j → D A B) _ _) _ _ =
-    λ i j → box {D A B} k of i = 0 ∧ i = 1 ↦ mk (p k) (transp (λ l → B (p (l ∧ k))) (~ k) u) 3 ; j = 1 ∧ i = 0 ∨ j = 1 ∧ j = 0 ↦ mk (p k) (transp (λ l → B (p (l ∧ k))) (~ k) u) 3 ── mk a u 3 in star
+dependent => star
+  where
+    x : PathP (λ i → PathP (λ j → D A B) _ _) _ _
+    x i j <= box k
+      i = 0 ∧ i = 1 ↦ mk (p k) (transp (λ l → B (p (l ∧ k))) (~ k) u) 3
+      j = 1 ∧ i = 0 ∨ j = 1 ∧ j = 0 ↦ mk (p k) (transp (λ l → B (p (l ∧ k))) (~ k) u) 3
+      ────────────────────────────────────────────────────────────
+      mk a u 3
 
 hit : Unit
-hit =>
-  let x : PathP (λ i → H) _ _ = λ i → transp (λ _ → H) 0 (ed i) in
-  let y : PathP (λ i → PathP (λ j → H) _ _) _ _ = λ i j → transp (λ _ → H) (i ∧ ~ i) (sq i j) in
-  let z : PathP (λ i → PathP (λ j → H) _ _) _ _ = λ i j → box {H} k of i = 0 ∧ i = 1 ↦ sq i k ; j = 1 ↦ sq i (~ k) ── sq i 1 in star
+hit => star
+  where
+    x : PathP (λ i → H) _ _
+    x i => transp (λ _ → H) 0 (ed i)
+    y : PathP (λ i → PathP (λ j → H) _ _) _ _
+    y i j => transp (λ _ → H) (i ∧ ~ i) (sq i j)
+    z : PathP (λ i → PathP (λ j → H) _ _) _ _
+    z i j <= box k
+      i = 0 ∧ i = 1 ↦ sq i k
+      j = 1 ↦ sq i (~ k)
+      ──────────────────────
+      sq i 1
 
 folded : H → ℤ
 folded pt => 0
@@ -50,8 +96,16 @@ folded (ed i) => 0
 folded (sq i j) => 0
 
 through : Unit
-through =>
-  let z : PathP (λ i → PathP (λ j → ℤ) _ _) _ _ = λ i j → folded (box {H} k of i = 0 ∧ i = 1 ↦ sq i k ; j = 1 ↦ sq i (~ k) ── sq i 1) in star
+through => star
+  where
+    z : PathP (λ i → PathP (λ j → H) _ _) _ _
+    z i j <= box k
+      i = 0 ∧ i = 1 ↦ sq i k
+      j = 1 ↦ sq i (~ k)
+      ──────────────────────
+      sq i 1
+    w : PathP (λ i → PathP (λ j → ℤ) _ _) _ _
+    w i j => folded (z i j)
 
 stay {A B : Type 0} (p : A ≡ B) (a : A) : Unit
 stay =>

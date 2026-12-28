@@ -1,5 +1,5 @@
 -- Written by cute 0.1.0; to change it, change what it is written from.
--- sha256 f71a3a77152ff4ed6059cb2dd7fd6c4f33965f499a938220d2171a27f226b052
+-- sha256 a84deff070adae996e120c95fffaf597a269944ac44bcfc1d8a70c0375090065
 
 module test.parsing.parts
 
@@ -72,12 +72,9 @@ data Token
   | Comma
   | FunctionWord
   | LetWord
-  | MatchWord
   | FrameWord
   | InWord
-  | OfWord
   | Bar
-  | Semicolon
   | MapsTo
   | RuleLine
   | Gives
@@ -108,9 +105,6 @@ data Label
   | Function
   | Let_
   | Value
-  | Match_
-  | Branch
-  | Box
   | Side
   | Frame
 
@@ -118,7 +112,6 @@ data Awaited
   = Margin Int
   | Closing
   | In_
-  | Below
 
 data Placed a
   = Placed1 (Piece Token a) Int Bool
@@ -373,24 +366,18 @@ number1 a =
       24
     LetWord ->
       25
-    MatchWord ->
-      26
     FrameWord ->
-      27
+      26
     InWord ->
-      28
-    OfWord ->
-      29
+      27
     Bar ->
-      30
-    Semicolon ->
-      31
+      28
     MapsTo ->
-      32
+      29
     RuleLine ->
-      33
+      30
     Gives ->
-      34
+      31
 
 does1 : Token -> Role
 does1 a =
@@ -447,17 +434,11 @@ does1 a =
       Stands
     LetWord ->
       Stands
-    MatchWord ->
-      Stands
     FrameWord ->
       Stands
     InWord ->
       Stands
-    OfWord ->
-      Stands
     Bar ->
-      Stands
-    Semicolon ->
       Stands
     MapsTo ->
       Stands
@@ -821,18 +802,18 @@ givenUp whole v s =
 turns : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> ((Seen k, (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> Seen k -> Int -> Int -> List (Piece k a) -> List (Group k) -> State n k l a -> State n k l a
 turns step v most before whole xs a2 =
   if most == 0
-  then step (v, \whole' stop' s' ->
-       case decide (((remaining whole' s') + 1) <= before) of
+  then step (v, \whole1 stop s ->
+       case decide (((remaining whole1 s) + 1) <= before) of
          Left1 a3 ->
            absurd
          Right1 b ->
-           givenUp whole' v s') whole xs a2
-  else step (v, \whole' stop' s' ->
-       case decide (((remaining whole' s') + 1) <= before) of
+           givenUp whole1 v s) whole xs a2
+  else step (v, \whole1 stop s ->
+       case decide (((remaining whole1 s) + 1) <= before) of
          Left1 a3 ->
-           turns step v (most - 1) (remaining whole' s') whole' stop' s'
+           turns step v (most - 1) (remaining whole1 s) whole1 stop s
          Right1 b ->
-           givenUp whole' v s') whole xs a2
+           givenUp whole1 v s) whole xs a2
 
 withinOne : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> Int -> ((List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> Int -> List (Piece k a) -> List (Group k) -> State n k l a -> State n k l a
 withinOne depth r around k1 whole xs a1 =
@@ -1045,23 +1026,9 @@ group : {v : Type} -> Shape Token Label v -> Shape Token Label v
 group e =
   Or_ (Inside RoundOpens RoundCloses (Or_ Empty1 (Then_ e (Or_ Empty1 (Then_ (exactly Colon) (Named_ Annotation e)))))) (Or_ (Inside CurlyOpens CurlyCloses (Or_ Empty1 (Then_ e (Or_ Empty1 (Then_ (exactly Colon) (Named_ Annotation e)))))) (Inside SquareOpens SquareCloses (sides e)))
 
-pieces : List Token
-pieces =
-  Semicolon :: (NextLine :: (RuleLine :: []))
-
-storeys : {v : Type} -> Shape Token Label v -> Shape Token Label v
-storeys e =
-  rec (\more ->
-     Or_ Empty1 (Or_ (Then_ (anyOf pieces) more) (Then_ (Named_ Side (Then_ e (Or_ Empty1 (Then_ (exactly MapsTo) e)))) (Or_ Empty1 (Then_ (anyOf pieces) more)))))
-
-alternatives : {v : Type} -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v
-alternatives atom e =
-  rec (\more ->
-     Or_ Empty1 (Or_ (Then_ (anyOf (Semicolon :: (NextLine :: []))) more) (Then_ (Named_ Branch (Then_ (some atom) (Or_ Empty1 (Or_ (Then_ (anyOf (Arrow :: (Gives :: []))) e) (Then_ (exactly LeadsTo) (Named_ Rule (Or_ (Then_ (exactly BoxWord) (Then_ (many atom) (inBlock (storeys e)))) (Then_ (Or_ (exactly MatchWord) (Or_ (exactly FrameWord) atom)) (Then_ (many atom) (Or_ Empty1 (inBlock more))))))))))) (Or_ Empty1 (Then_ (anyOf (Semicolon :: (NextLine :: []))) more)))))
-
-opened : {v : Type} -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v
-opened atom e tail =
-  Or_ (Named_ Function (Then_ (exactly FunctionWord) (Then_ (some atom) (Then_ (exactly Arrow) e)))) (Or_ (Named_ Let_ (Then_ (exactly LetWord) (Then_ (some atom) (Then_ (Or_ Empty1 (Then_ (exactly Colon) (Named_ Annotation (some (Or_ atom (exactly Arrow)))))) (Then_ (exactly Equals) (Then_ (Named_ Value e) (Then_ (exactly InWord) e))))))) (Or_ (Named_ Frame (Then_ (exactly FrameWord) (Then_ (some (exactly Word_)) (Then_ (exactly InWord) e)))) (Or_ (Then_ (Named_ Match_ (Then_ (exactly MatchWord) (Then_ e (Then_ (exactly OfWord) (inBlock (alternatives atom e)))))) tail) (Then_ (Named_ Box (Then_ (exactly BoxWord) (Then_ (many atom) (Then_ (exactly OfWord) (inBlock (storeys e)))))) tail))))
+opened : {v : Type} -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v
+opened atom e =
+  Or_ (Named_ Function (Then_ (exactly FunctionWord) (Then_ (some atom) (Then_ (exactly Arrow) e)))) (Or_ (Named_ Let_ (Then_ (exactly LetWord) (Then_ (some atom) (Then_ (Or_ Empty1 (Then_ (exactly Colon) (Named_ Annotation (some (Or_ atom (exactly Arrow)))))) (Then_ (exactly Equals) (Then_ (Named_ Value e) (Then_ (exactly InWord) e))))))) (Named_ Frame (Then_ (exactly FrameWord) (Then_ (some (exactly Word_)) (Then_ (exactly InWord) e)))))
 
 term : {v : Type} -> Shape Token Label v
 term =
@@ -1069,8 +1036,8 @@ term =
      shared (Or_ (exactly Word_) (Or_ (exactly Comma) (group e))) (\atom ->
         shared (Or_ atom (Or_ (exactly Arrow) (exactly Equals))) (\item ->
            shared (rec (\tail ->
-               Or_ Empty1 (Or_ (Then_ item tail) (opened atom e tail)))) (\tail ->
-              Or_ (Then_ item tail) (opened atom e tail)))))
+               Or_ Empty1 (Or_ (Then_ item tail) (opened atom e)))) (\tail ->
+              Or_ (Then_ item tail) (opened atom e)))))
 
 expression : {v : Type} -> Shape Token Label v
 expression =
@@ -1083,6 +1050,15 @@ expressionReady =
 readExpression : {a : Type} -> List (Piece Token a) -> Tree Unit Token Label a
 readExpression input =
   readReady language (nearest language) expressionReady () input
+
+pieces : List Token
+pieces =
+  NextLine :: (RuleLine :: [])
+
+storeys : {v : Type} -> Shape Token Label v -> Shape Token Label v
+storeys e =
+  rec (\more ->
+     Or_ Empty1 (Or_ (Then_ (anyOf pieces) more) (Then_ (Named_ Side (Then_ e (Or_ Empty1 (Then_ (exactly MapsTo) e)))) (Or_ Empty1 (Then_ (anyOf pieces) more)))))
 
 boxRule : {v : Type} -> Shape Token Label v
 boxRule =
@@ -1118,29 +1094,11 @@ endedBlocks xs =
           endedBlocks as_
         In_ ->
           endedBlocks as_
-        Below ->
-          endedBlocks as_
 
 andCloses : (List Awaited, List Token) -> (List Awaited, List Token)
 andCloses a =
   ((\x x1 ->
      (x, BlockCloses :: x1)) : (List Awaited) -> (List Token) -> (List Awaited, List Token)) (fst a) (snd a)
-
-marginOf : List Awaited -> Int
-marginOf xs =
-  case xs of
-    [] ->
-      0
-    a :: as_ ->
-      case a of
-        Margin column ->
-          column + 1
-        Closing ->
-          0
-        In_ ->
-          marginOf as_
-        Below ->
-          marginOf as_
 
 atALine : Int -> List Awaited -> (List Awaited, List Token)
 atALine column xs =
@@ -1158,17 +1116,13 @@ atALine column xs =
         Closing ->
           (Closing :: as_, [])
         In_ ->
-          let past : (List Awaited, List Token) =
-              atALine column as_ in
-          case snd past of
-            [] ->
-              (In_ :: as_, [])
-            a1 :: as_1 ->
-              past
-        Below ->
-          if (marginOf as_) <= column
-          then ((Margin column) :: as_, BlockOpens :: [])
-          else atALine column as_
+          ((\x ->
+             ((\x1 x2 ->
+                case x2 of
+                  [] ->
+                    (In_ :: as_, [])
+                  a1 :: as_1 ->
+                    (x1, a1 :: as_1)) : (List Awaited) -> (List Token) -> (List Awaited, List Token)) (fst x) (snd x)) : (List Awaited, List Token) -> (List Awaited, List Token)) (atALine column as_)
 
 awaitsBracket : List Awaited -> Bool
 awaitsBracket xs =
@@ -1182,8 +1136,6 @@ awaitsBracket xs =
         Closing ->
           True
         In_ ->
-          awaitsBracket as_
-        Below ->
           awaitsBracket as_
 
 upToBracket : Bool -> List Awaited -> (List Awaited, List Token)
@@ -1200,8 +1152,6 @@ upToBracket andIt xs =
            then as_
            else Closing :: as_, [])
         In_ ->
-          upToBracket andIt as_
-        Below ->
           upToBracket andIt as_
 
 is : Token -> Token -> Bool
@@ -1221,8 +1171,6 @@ awaitsIn xs =
           False
         In_ ->
           True
-        Below ->
-          awaitsIn as_
 
 pastIn : List Awaited -> (List Awaited, List Token)
 pastIn xs =
@@ -1237,8 +1185,6 @@ pastIn xs =
           (Closing :: as_, [])
         In_ ->
           (as_, [])
-        Below ->
-          pastIn as_
 
 beforeIt : Token -> List Awaited -> (List Awaited, List Token)
 beforeIt t waiting =
@@ -1262,9 +1208,7 @@ afterIt t waiting =
   then Closing :: waiting
   else if has language t (LetWord :: (FrameWord :: []))
     then In_ :: waiting
-    else if is t LeadsTo
-      then Below :: waiting
-      else waiting
+    else waiting
 
 laid : {a : Type} -> a -> List (Placed a) -> List Awaited -> Bool -> List (Piece Token a)
 laid none xs waiting due =
@@ -1286,7 +1230,7 @@ laid none xs waiting due =
                     else (waiting, []) in
               let before : (List Awaited, List Token) =
                   beforeIt kind (fst line) in
-              putIn none (snd line) (putIn none (snd before) ((Piece1 kind value) :: (laid none as_ (afterIt kind (fst before)) (is kind OfWord))))
+              putIn none (snd line) (putIn none (snd before) ((Piece1 kind value) :: (laid none as_ (afterIt kind (fst before)) False)))
 
 laidOut : {a : Type} -> a -> Bool -> List (Placed a) -> List (Piece Token a)
 laidOut none due ts =

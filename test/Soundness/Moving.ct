@@ -74,13 +74,16 @@ sq-transp =>
 
 sq-hcomp {X : Type 0} {a b : Bool} (s : a ≡ b) (u v w : Tee X a) (e : u ≡ v) (e2 : v ≡ w)
   : Unit
-sq-hcomp =>
-  let t : Path (PathP (λ j → Tee X (s j)) _ _) _ _ =
-    λ k j →
-      tid X (s j)
-        (transp (λ i → Tee X (s (i ∧ j))) (~ j)
-           (box l of k = 0 ↦ u ; k = 1 ↦ e2 l ── e k)) in
-  star
+sq-hcomp => star
+  where
+    joined : u ≡ w
+    joined k <= box l
+      k = 0 ↦ u
+      k = 1 ↦ e2 l
+      ────────────
+      e k
+    t : Path (PathP (λ j → Tee X (s j)) _ _) _ _
+    t k j => tid X (s j) (transp (λ i → Tee X (s (i ∧ j))) (~ j) (joined k))
 
 seam-comp {X : Type 0} {a b c d : Bool} (s : a ≡ b) (q : c ≡ d) (x y : X)
   (p : PathP (λ i → Tee X (q i)) (tip x) (tip y))

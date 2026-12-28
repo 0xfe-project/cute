@@ -21,6 +21,9 @@
   prove, a hole for each clause.
 - `λ i → ?hole` where a path is wanted leaves a hole, and is no longer
   called wrong.
+- `match e of` and `box j of` are gone. What they did in an expression, a
+  definition after `where` does, by clauses or by `<= box`. Messages show
+  `elim e | c => …` and `hcomp {A} (λ j → [ … ]) floor` for them.
 - `<= lemma a` shows the goal by a lemma. What it still asks for is shown
   below, by clauses named after its parameters, `.name x => …`.
 - `[ a , b , c ]` and `[ ]` write lists, and other types with `nil` and

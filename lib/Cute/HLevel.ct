@@ -29,16 +29,14 @@ isProp-sigma u v i =>
   (h u.1 v.1 i , isProp-over {A} {B} k (h u.1 v.1) u.2 v.2 i)
 
 isProp-isContr {A : Type ℓ} : isProp (isContr A)
-isProp-isContr u v j =>
-  (u.2 v.1 j
-   , λ y i →
-       box of
-         i = 0 ↦ u.2 (u.2 v.1 j)
-         i = 1 ↦ u.2 y
-         j = 0 ↦ u.2 (u.2 y i)
-         j = 1 ↦ u.2 (v.2 y i)
-         ───────────────────────
-         u.1)
+isProp-isContr u v j .1 => u.2 v.1 j
+isProp-isContr u v j .2 y i <= box
+  i = 0 ↦ u.2 (u.2 v.1 j)
+  i = 1 ↦ u.2 y
+  j = 0 ↦ u.2 (u.2 y i)
+  j = 1 ↦ u.2 (v.2 y i)
+  ───────────────────────
+  u.1
 
 isProp-isProp {A : Type ℓ} : isProp (isProp A)
 isProp-isProp f g i x y => isProp->isSet f x y (f x y) (g x y) i

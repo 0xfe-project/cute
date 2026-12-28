@@ -174,12 +174,6 @@ mutual
           pure (List.foldr Accompanied e ds)
         Nothing -> bad s "(where DEFINITIONS ... BODY)"
       "the" -> binary s (\a e -> Annotated e a) args
-      "match" -> case args of
-        e :: cs -> do
-          u <- expression e
-          clauses <- all clause cs
-          pure (Match u Nothing clauses)
-        _ -> bad s "(match e CLAUSES)"
       "linear" -> do
         hypotheses <- all expression args
         pure (Arithmetic hypotheses)

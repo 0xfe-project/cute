@@ -163,12 +163,13 @@ mutual
         (spaced ["transp", line x a, argument (here r), argument (here u)])
     HComp x a bs u ->
       let y = unusedName names x in
-      trailing
+      applying
         (spaced
-           (["box", "{" ^ (here a).text ^ "}", y, "of"]
-            ++ (if List.null bs then []
-                else [String.join " ; " (List.map (wall (y :: names)) bs)])
-            ++ ["──", enclosed (here u)]))
+           [ "hcomp"
+           , "{" ^ (here a).text ^ "}"
+           , "(λ \(y) → \(system (y :: names) bs))"
+           , argument (here u)
+           ])
     Glue _ a bs -> applying (spaced ["Glue", argument (here a), system names bs])
     GlueElement _ bs u -> applying (spaced ["glue", system names bs, argument (here u)])
     Unglue _ u -> applying ("unglue " ^ argument (here u))
@@ -179,11 +180,7 @@ mutual
     Elim _ _ _ _ _ bs u ->
       trailing
         (spaced
-           [ "match"
-           , (here u).text
-           , "of"
-           , String.join " ; " (List.map branch bs)
-           ])
+           ("elim" :: (here u).text :: List.map (\b -> "| \(branch b)") bs))
     Let x a u b ->
       let y = unusedName names x.name in
       trailing
@@ -208,8 +205,6 @@ mutual
         _ -> (write f inner u).text
       in
       "\((face f names r).text) ↦ \(body)"
-    wall : List String -> (Term, Term) -> String
-    wall inner (r, u) = "\((face f names r).text) ↦ \(enclosed (write f inner u))"
     system : List String -> List (Term, Term) -> String
     system _ [] = "[ ]"
     system inner bs = "[ \(String.join " | " (List.map (side inner) bs)) ]"
@@ -226,7 +221,7 @@ mutual
     branch (c, xs, b) =
       let inner = List.foldl (\acc x -> unusedName acc x :: acc) names xs in
       let bound = List.reverse (List.take (List.length xs) inner) in
-      "\(patternText f c bound) → \(enclosed (write f inner b))"
+      "\(patternText f c bound) => \(enclosed (write f inner b))"
 
   face : Style -> List String -> Term -> Written
   face f names r = case r of

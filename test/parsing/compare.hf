@@ -55,7 +55,6 @@ mutual
         , told a
         ]
     Annotated a b -> say "ann" [told a, told b]
-    Match a _ cs -> say "match" [told a, list clause cs]
     Framed _ a -> say "frame" [told a]
     Arithmetic es -> say "linear" (List.map told es)
 
@@ -178,9 +177,6 @@ opensItself ls = case ls of
     (case l of
      Function -> ["λ"]
      Let_ -> ["let"]
-     Match_ -> ["match"]
-     Box -> ["box"]
-     Rule -> ["match", "box", "unfold", "fold"]
      Frame -> ["unfold", "fold"]
      _ -> [])
     ++ opensItself rest
@@ -193,7 +189,7 @@ astray ls gs = case gs of
     let isLost : List String -> Grown -> Bool = \allowed g ->
         List.any
           (\w -> isTip w g && not (List.elem w allowed))
-          ["λ", "let", "match", "box", "unfold", "fold"]
+          ["λ", "let", "unfold", "fold"]
     in
     List.concatMap
       (\g -> spoiling (rawsOf [g]))
@@ -217,12 +213,6 @@ marksIn g = case g of
         Let_ -> after "in"
         Frame -> after "in"
         Value -> part gs
-        Match_ ->
-          maybe
-            (spoiling (rawsOf gs))
-            (\(before, _) -> part (List.drop 1 before))
-            (cutAt_ "of" gs)
-        Branch -> maybe [] (\(_, rest) -> part rest) (cutAt_ "→" gs)
         Side -> case cutAt_ "↦" gs of
           Just (before, rest) -> part before ++ part rest
           Nothing -> if List.any (isTip ",") gs then [] else part gs

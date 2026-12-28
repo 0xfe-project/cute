@@ -32,25 +32,24 @@ prop-line u v k <= box m
 -- one that starts at a set joins them in one way at most: compare at the start, and come back
 set-line {X Y : Type ℓ} (l : X ≡ Y) (h : isSet X)
   : (u : X) (v : Y) → isProp (PathP (l ◌) u v)
-set-line u v p q =>
-  let back : (r : PathP (l ◌) u v) → u ≡ transp (λ i → l (~ i)) 0 v =
-    λ r k → transp (λ i → l (k ∧ ~ i)) (~ k) (r k) in
-  let forth : (r : PathP (l ◌) u v)
-    → PathP (λ n → PathP (l ◌) u (transp (λ i → l (i ∨ n)) n (transp (λ i → l (~ i ∨ n)) n v)))
-        (λ k → transp (λ i → l (k ∧ i)) (~ k) (back r k))
-        r =
-    λ r n k →
+set-line u v p q m k <= box n
+  m = 0 ↦ forth p n k
+  m = 1 ↦ forth q n k
+  k = 0 ↦ u
+  k = 1 ↦ transp (λ i → l (i ∨ n)) n (transp (λ i → l (~ i ∨ n)) n v)
+  ────────────────────────────────────────────────────────────
+  transp (λ i → l (k ∧ i)) (~ k)
+    (h u (transp (λ i → l (~ i)) 0 v) (back p) (back q) m k)
+  where
+    back : PathP (l ◌) u v → u ≡ transp (λ i → l (~ i)) 0 v
+    back r k => transp (λ i → l (k ∧ ~ i)) (~ k) (r k)
+    forth : (r : PathP (l ◌) u v)
+      → PathP (λ n → PathP (l ◌) u (transp (λ i → l (i ∨ n)) n (transp (λ i → l (~ i ∨ n)) n v)))
+          (λ k → transp (λ i → l (k ∧ i)) (~ k) (back r k))
+          r
+    forth r n k =>
       transp (λ i → l (k ∧ (i ∨ n))) (~ k ∨ n)
-        (transp (λ i → l (k ∧ (~ i ∨ n))) (~ k ∨ n) (r k)) in
-  λ m k →
-    box n of
-      m = 0 ↦ forth p n k
-      m = 1 ↦ forth q n k
-      k = 0 ↦ u
-      k = 1 ↦ transp (λ i → l (i ∨ n)) n (transp (λ i → l (~ i ∨ n)) n v)
-      ────────────────────────────────────────────────────────────
-      transp (λ i → l (k ∧ i)) (~ k)
-        (h u (transp (λ i → l (~ i)) 0 v) (back p) (back q) m k)
+        (transp (λ i → l (k ∧ (~ i ∨ n))) (~ k ∨ n) (r k))
 
 into-groupoid {A : Type ℓ} {B : Type ℓ'} (h : isGroupoid B) (f : A → B)
   : GroupoidTrunc A → B
