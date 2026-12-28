@@ -21,3 +21,11 @@ read-one = read language (nearest language) one-word refl star a-word
 #refuse
   read-either : Tree Unit Token Label Unit a-word
   read-either = read language (nearest language) either-word refl star a-word
+
+-- the conflict says in which part it is
+statement-of : Grammar Token Label
+statement-of V =
+  named Statement (exactly word ⨟ exactly colon ⨟ named Body (exactly word ∣ exactly comma ∣ exactly word))
+
+where-it-is : conflicts language statement-of ≡ (found (both-start-with word) (Statement ∷ Body ∷ nil) ∷ nil)
+where-it-is = refl

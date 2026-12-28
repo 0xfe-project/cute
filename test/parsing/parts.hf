@@ -808,8 +808,8 @@ withinOne depth r around k1 whole xs a1 =
   then r whole xs a1
   else around k1 whole xs a1
 
-ready : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> Tokens k -> ((Trouble k a) -> n -> (n, Int)) -> Shape k l (Seen k, (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> Int -> (Seen k, (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a)
-ready lang h a1 n1 =
+unchecked : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> Tokens k -> ((Trouble k a) -> n -> (n, Int)) -> Shape k l (Seen k, (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> Int -> (Seen k, (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a)
+unchecked lang h a1 n1 =
   case a1 of
     OneOf ts ->
       let these : ~(Group k) =
@@ -821,7 +821,7 @@ ready lang h a1 n1 =
          s)
     Inside from to a2 ->
       let inner : ~(Seen k, (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) =
-          ~(ready lang h a2 n1) in
+          ~(unchecked lang h a2 n1) in
       let from1 : ~(Group k) =
           ~(grouped lang (from :: [])) in
       let to1 : ~(Group k) =
@@ -832,18 +832,18 @@ ready lang h a1 n1 =
           else asked whole lang h ~(from :: []) stop s))
     Then_ a2 b ->
       let former : (Seen k, (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) =
-          ready lang h a2 n1 in
+          unchecked lang h a2 n1 in
       let latter : (Seen k, (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) =
-          ready lang h b n1 in
+          unchecked lang h b n1 in
       let next : ~(Group k) =
           ~(grouped lang (starts (fst latter))) in
       (sequence lang (fst former) (fst latter), \around whole stop s ->
          (snd latter) around whole stop ((snd former) around whole ((force next) :: stop) s))
     Or_ a2 b ->
       let former : (Seen k, (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) =
-          ready lang h a2 n1 in
+          unchecked lang h a2 n1 in
       let latter : (Seen k, (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) =
-          ready lang h b n1 in
+          unchecked lang h b n1 in
       let first : ~(Group k) =
           ~(grouped lang (starts (fst former))) in
       let second : ~(Group k) =
@@ -858,24 +858,24 @@ ready lang h a1 n1 =
       v
     Named_ l1 a2 ->
       let inner : (Seen k, (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) =
-          ready lang h a2 n1 in
+          unchecked lang h a2 n1 in
       (fst inner, \around whole stop s ->
          naming l1 ((snd inner) around) whole stop s)
     Loop f ->
       let seenOfIt : (Seen k) =
           sight lang unready (Loop f) in
       let body : ~(Seen k, (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) =
-          ~(ready lang h (f (sight lang unready (Loop f), \around ->
+          ~(unchecked lang h (f (sight lang unready (Loop f), \around ->
                around n1)) (n1 + 1)) in
       (seenOfIt, \around whole stop s ->
          turns (\v ->
             (snd (force body)) (withinOne n1 (snd v) around)) seenOfIt (remaining whole s) (remaining whole s) whole stop s)
     Share a2 f ->
-      ready lang h (f (ready lang h a2 n1)) n1
+      unchecked lang h (f (unchecked lang h a2 n1)) n1
 
 madeReady : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> Tokens k -> ((Trouble k a) -> n -> (n, Int)) -> ({v : Type} -> Shape k l v) -> (Seen k, (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a)
 madeReady lang h g =
-  ready lang h g 0
+  unchecked lang h g 0
 
 shared : {k : Type} -> {l : Type} -> {v : Type} -> Shape k l v -> ((Shape k l v) -> Shape k l v) -> Shape k l v
 shared a f =

@@ -168,33 +168,47 @@ marked (seen e o c f l m) = seen e o true f l m
 comes-to-itself {K : Type 0} : Seen K → Bool
 comes-to-itself (seen e o c f l m) = c
 
+-- a conflict and the named parts it is in, the outermost first
+data Found (K L : Type 0) : Type 0 where
+  found : (conflict : Conflict K) (inside-of : List L) → Found K L
+
+here {K L : Type 0} : List (Conflict K) → List (Found K L)
+here nil = nil
+here (c ∷ cs) = found c nil ∷ here cs
+
+under {K L : Type 0} (l : L) : List (Found K L) → List (Found K L)
+under nil = nil
+under (found c ls ∷ fs) = found c (l ∷ ls) ∷ under l fs
+
 -- what a part may start with and so on, and the conflicts in it, each part looked at once
-checked {K L : Type 0} (lang : Tokens K) : Shape K L (Seen K) → Seen K × List (Conflict K)
+checked {K L : Type 0} (lang : Tokens K) : Shape K L (Seen K) → Seen K × List (Found K L)
 checked (one-of ts) = one ts , nil
 checked ε = nothing , nil
 checked (inside b c a) = bracketed b , (checked lang a).2
 checked (a ⨟ b) =
-  let p : Seen K × List (Conflict K) = checked lang a in
-  let q : Seen K × List (Conflict K) = checked lang b in
-  sequence lang p.1 q.1 , joined p.2 (joined q.2 (between lang p.1 q.1))
+  let p : Seen K × List (Found K L) = checked lang a in
+  let q : Seen K × List (Found K L) = checked lang b in
+  sequence lang p.1 q.1 , joined p.2 (joined q.2 (here (between lang p.1 q.1)))
 checked (a ∣ b) =
-  let p : Seen K × List (Conflict K) = checked lang a in
-  let q : Seen K × List (Conflict K) = checked lang b in
-  choice lang p.1 q.1 , joined p.2 (joined q.2 (against lang p.1 q.1))
+  let p : Seen K × List (Found K L) = checked lang a in
+  let q : Seen K × List (Found K L) = checked lang b in
+  choice lang p.1 q.1 , joined p.2 (joined q.2 (here (against lang p.1 q.1)))
 checked (known v) = v , nil
-checked (named l a) = checked lang a
+checked (named l a) =
+  let p : Seen K × List (Found K L) = checked lang a in
+  p.1 , under l p.2
 checked (loop f) =
   let v : Seen K = look lang (f (look lang (f bottom))) in
-  v , joined (when (comes-to-itself (look lang (f (marked v)))) goes-round-before-reading) (checked lang (f v)).2
+  v , joined (here (when (comes-to-itself (look lang (f (marked v)))) goes-round-before-reading)) (checked lang (f v)).2
 checked (share a f) =
-  let p : Seen K × List (Conflict K) = checked lang a in
-  let q : Seen K × List (Conflict K) = checked lang (f p.1) in
+  let p : Seen K × List (Found K L) = checked lang a in
+  let q : Seen K × List (Found K L) = checked lang (f p.1) in
   q.1 , joined p.2 q.2
 
 Grammar : Type 0 → Type 0 → Type 1
 Grammar K L = (V : Type 0) → Shape K L V
 
-conflicts {K L : Type 0} (lang : Tokens K) : Grammar K L → List (Conflict K)
+conflicts {K L : Type 0} (lang : Tokens K) : Grammar K L → List (Found K L)
 conflicts g = (checked lang (g (Seen K))).2
 
 any-of {K L V : Type 0} : List K → Shape K L V
@@ -531,28 +545,28 @@ within-one k = if k ℕ.≟ depth then r else around k
 
 -- a grammar made ready to read: it is looked at here, and not again while reading.
 -- `depth` counts the `rec`s around the part
-ready {K N L A : Type 0} (lang : Tokens K) (h : Seek N K A) : Shape K L (Ready N K L A) → ℕ → Ready N K L A
-ready (one-of ts) depth =
+unchecked {K N L A : Type 0} (lang : Tokens K) (h : Seek N K A) : Shape K L (Ready N K L A) → ℕ → Ready N K L A
+unchecked (one-of ts) depth =
   let these : Group K = grouped lang ts in
   one ts , λ around whole stop s → expecting lang h these whole stop s
-ready ε depth = nothing , λ around whole stop s → s
-ready (inside b c a) depth =
-  let inner : Ready N K L A = ready lang h a depth in
+unchecked ε depth = nothing , λ around whole stop s → s
+unchecked (inside b c a) depth =
+  let inner : Ready N K L A = unchecked lang h a depth in
   let from : Group K = grouped lang (b ∷ nil) in
   let to : Group K = grouped lang (c ∷ nil) in
   bracketed b
   , λ around whole stop s →
       entering lang h from to (inner.2 around) (if fits lang from s then s else asked lang h (b ∷ nil) stop s)
-ready (a ⨟ b) depth =
-  let former : Ready N K L A = ready lang h a depth in
-  let latter : Ready N K L A = ready lang h b depth in
+unchecked (a ⨟ b) depth =
+  let former : Ready N K L A = unchecked lang h a depth in
+  let latter : Ready N K L A = unchecked lang h b depth in
   let next : Group K = grouped lang (starts latter.1) in
   sequence lang former.1 latter.1
   , λ around whole stop s →
       latter.2 around whole stop (former.2 around whole (next ∷ stop) s)
-ready (a ∣ b) depth =
-  let former : Ready N K L A = ready lang h a depth in
-  let latter : Ready N K L A = ready lang h b depth in
+unchecked (a ∣ b) depth =
+  let former : Ready N K L A = unchecked lang h a depth in
+  let latter : Ready N K L A = unchecked lang h b depth in
   let first : Group K = grouped lang (starts former.1) in
   let second : Group K = grouped lang (starts latter.1) in
   choice lang former.1 latter.1
@@ -560,23 +574,23 @@ ready (a ∣ b) depth =
       if fits lang first s then former.2 around whole stop s
       else if fits lang second s then latter.2 around whole stop s
       else undecided lang h (former.1 , former.2 around) (latter.1 , latter.2 around) whole stop s
-ready (known v) depth = v
-ready (named l a) depth =
-  let inner : Ready N K L A = ready lang h a depth in
+unchecked (known v) depth = v
+unchecked (named l a) depth =
+  let inner : Ready N K L A = unchecked lang h a depth in
   inner.1 , λ around whole stop s → naming l (inner.2 around) whole stop s
-ready (loop f) depth =
+unchecked (loop f) depth =
   let seen-of-it : Seen K = sight lang unready (loop f) in
-  let body : Ready N K L A = ready lang h (f (seen-of-it , λ around → around depth)) (suc depth) in
+  let body : Ready N K L A = unchecked lang h (f (seen-of-it , λ around → around depth)) (suc depth) in
   seen-of-it
   , λ around whole stop s →
       turns (λ v → body.2 (within-one depth v.2 around)) seen-of-it
         (remaining s) (remaining s) (leNat-refl (remaining s)) whole stop s
-ready (share a f) depth = ready lang h (f (ready lang h a depth)) depth
+unchecked (share a f) depth = unchecked lang h (f (unchecked lang h a depth)) depth
 
 -- only a grammar without conflicts can be read with
 made-ready {K N L A : Type 0} (lang : Tokens K) (h : Seek N K A)
   (g : Grammar K L) (clear : conflicts lang g ≡ nil) : Ready N K L A
-made-ready = ready lang h (g (Ready N K L A)) 0
+made-ready = unchecked lang h (g (Ready N K L A)) 0
 
 run {K N L A : Type 0} (r : Ready N K L A) : Reader N K L A
 run = r.2 (λ k → nobody)
