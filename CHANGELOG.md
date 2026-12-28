@@ -15,6 +15,8 @@
   arguments, and after a `|` what was taken apart that is none of them.
 - `cute serve` says where each hole, problem and note ends, not only
   where it starts.
+- Adding and subtracting in ℤ no longer counts down, in cute and in the heff
+  written from it. `m ∸ 0` is `m` by computing.
 - `append-empty`: a vector followed by nothing is itself.
 - `Cute.Algebra`: monoids, groups, abelian groups, rings and commutative
   rings, with their basic laws. Among them are ℕ, ℤ, lists as the free

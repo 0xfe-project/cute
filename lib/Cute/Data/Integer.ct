@@ -9,10 +9,13 @@ namespace ℕ where
   left ◌∸◌ stronger than ◌∷◌
   none ◌≤?◌ ◌≟◌ stronger than ◌∧◌ ◌∨◌, weaker than ◌+◌ ◌*◌ ◌∸◌
 
-  ◌∸◌ : ℕ → ℕ → ℕ
-  m ∸ zero => m
-  zero ∸ suc n => 0
-  suc m ∸ suc n => m ∸ n
+  without : ℕ → ℕ → ℕ
+  without zero m => m
+  without (suc n) zero => 0
+  without (suc n) (suc m) => without n m
+
+  ◌∸◌ (m n : ℕ) : ℕ
+  ◌∸◌ => without n m
 
   accelerate ◌∸◌ subtraction
 
@@ -61,9 +64,9 @@ namespace ℕ where
   m % suc n => remainderFrom 0 n m n
 
 subNat : ℕ → ℕ → ℤ
-subNat m zero => pos m
-subNat zero (suc n) => negsuc n
-subNat (suc m) (suc n) => subNat m n
+subNat m n <= elim n ℕ.≤? m
+  m n | true => pos (m ℕ.∸ n)
+  m n | false => negsuc (n ℕ.∸ suc m)
 
 negNat : ℕ → ℤ
 negNat zero => 0

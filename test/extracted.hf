@@ -1,5 +1,5 @@
 -- Written by cute 0.1.0; to change it, change what it is written from.
--- sha256 24d3994db9222c47ad34105da52de80e3463a190c3b495776d37d7c6811a7765
+-- sha256 19cd607df070f7200fac080c11efea102201211a24d7fa052f96981e512cbe8c
 
 module test.extracted
 
@@ -83,3 +83,101 @@ orElse xs xs1 =
 filled : List Int -> List Int
 filled ns =
   orElse ns ~(below 3)
+
+subNat : Int -> Int -> Int
+subNat m n =
+  if n <= m
+  then max 0 (m - n)
+  else (-1) - (max 0 (n - (m + 1)))
+
+plus : Int -> Int -> Int
+plus a a1 =
+  if a >= 0
+  then if a1 >= 0
+    then a + a1
+    else subNat a (0 - a1)
+  else if a1 >= 0
+    then subNat a1 (0 - a)
+    else (-1) - ((((-1) - a) + ((-1) - a1)) + 1)
+
+minusCeiling : Int -> Int -> Int
+minusCeiling m n =
+  if m == 0
+  then 0
+  else (-1) - (over (m - 1) (n + 1))
+
+over1 : Int -> Int -> Int
+over1 a a1 =
+  if a >= 0
+  then if a1 >= 0
+    then over a a1
+    else minusCeiling a ((-1) - a1)
+  else if a1 >= 0
+    then if a1 == 0
+      then 0
+      else minusCeiling (0 - a) (a1 - 1)
+    else over (0 - a) (0 - a1)
+
+negNat : Int -> Int
+negNat n =
+  if n == 0
+  then 0
+  else 0 - n
+
+minus : Int -> Int
+minus a =
+  if a >= 0
+  then negNat a
+  else 0 - a
+
+minus1 : Int -> Int -> Int
+minus1 a b =
+  plus a (minus b)
+
+middle : Int -> Int -> Int
+middle lo hi =
+  plus lo (over1 (minus1 hi lo) 2)
+
+atMost : Int -> Int -> Bool
+atMost a a1 =
+  if a >= 0
+  then if a1 >= 0
+    then a <= a1
+    else False
+  else if a1 >= 0
+    then True
+    else ((-1) - a1) <= ((-1) - a)
+
+below1 : Int -> Int -> Bool
+below1 a b =
+  if atMost b a
+  then False
+  else True
+
+magnitude : Int -> Int
+magnitude a =
+  if a >= 0
+  then a
+  else 0 - a
+
+read : (Int, Int -> Int) -> Int -> Int
+read xs i =
+  (snd xs) (magnitude i)
+
+searchBetween : (Int, Int -> Int) -> Int -> Int -> Int -> Int -> Int
+searchBetween xs key n a a1 =
+  if n == 0
+  then (-1)
+  else let mid : Int =
+        middle a a1 in
+    if below1 a a1
+    then if below1 (read xs mid) key
+      then searchBetween xs key (n - 1) (plus mid 1) a1
+      else if below1 key (read xs mid)
+        then searchBetween xs key (n - 1) a mid
+        else mid
+    else (-1)
+
+search : (Int, Int -> Int) -> Int -> Int
+search xs key =
+  searchBetween xs key ((fst xs) + 1) 0 (fst xs)
