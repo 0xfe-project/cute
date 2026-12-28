@@ -3,29 +3,29 @@ open import Cute.Data.Nat
 open import Cute.Data.Bool
 open import Cute.Data.List
 open import Parsing.Reading
-open import Parsing.Labels
+open import Parsing.Language
 open import Parsing.Statements
 open import Parsing.Expressions
 
-statements-ready {A : Type 0} : Ready Unit Label A
-statements-ready = made-ready nearest file
+statements-ready {A : Type 0} : Ready Unit Token Label A
+statements-ready = made-ready language (nearest language) file
 
-expression-ready {A : Type 0} : Ready Unit Label A
-expression-ready = made-ready nearest expression
+expression-ready {A : Type 0} : Ready Unit Token Label A
+expression-ready = made-ready language (nearest language) expression
 
-box-ready {A : Type 0} : Ready Unit Label A
-box-ready = made-ready nearest box-rule
+box-ready {A : Type 0} : Ready Unit Token Label A
+box-ready = made-ready language (nearest language) box-rule
 
-read-statements {A : Type 0} (input : List (Piece A)) : Tree Unit Label A input
-read-statements = read-ready nearest statements-ready star input
+read-statements {A : Type 0} (input : List (Piece Token A)) : Tree Unit Token Label A input
+read-statements = read-ready language (nearest language) statements-ready star input
 
-read-expression {A : Type 0} (input : List (Piece A)) : Tree Unit Label A input
-read-expression = read-ready nearest expression-ready star input
+read-expression {A : Type 0} (input : List (Piece Token A)) : Tree Unit Token Label A input
+read-expression = read-ready language (nearest language) expression-ready star input
 
-read-box {A : Type 0} (input : List (Piece A)) : Tree Unit Label A input
-read-box = read-ready nearest box-ready star input
+read-box {A : Type 0} (input : List (Piece Token A)) : Tree Unit Token Label A input
+read-box = read-ready language (nearest language) box-ready star input
 
-laid-out {A : Type 0} (none : A) (due : Bool) (ts : List (Placed A)) : List (Piece A)
+laid-out {A : Type 0} (none : A) (due : Bool) (ts : List (Placed A)) : List (Piece Token A)
 laid-out = laid none ts nil due
 
 #extract read-statements read-expression read-box laid-out as test.parsing.parts to "parts.hf"

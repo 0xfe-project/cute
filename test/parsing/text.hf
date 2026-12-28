@@ -8,9 +8,9 @@ type Raw = { kind : Token, text : String, col : Int, fresh : Bool, start : Int, 
 
 type Spelled = { kind : Token, raw : Maybe Raw }
 
-type Word = Piece (Maybe Raw)
+type Word = Piece Token (Maybe Raw)
 
-type Read_ = Forest Label (Maybe Raw)
+type Read_ = Forest Token Label (Maybe Raw)
 
 textOf : Spelled -> String
 textOf w = maybe "" (\(r : Raw) -> r.text) w.raw
@@ -249,22 +249,22 @@ troubles f n = case f of
       _ -> n + 1)
   Node _ inner rest -> troubles rest (troubles inner n)
 
-forestOf : Tree Unit Label (Maybe Raw) -> Read_
+forestOf : Tree Unit Token Label (Maybe Raw) -> Read_
 forestOf t = case t of
   Tree1 _ f -> f
 
 type Region = { due : Bool, words : List Raw }
 
-heldBy : Event (Maybe Raw) -> Maybe Raw
+heldBy : Event Token (Maybe Raw) -> Maybe Raw
 heldBy e = case e of
   Got (Piece1 _ r) -> r
   Skipped (Piece1 _ r) -> r
   Absent _ -> Nothing
 
-starting : Token -> Event (Maybe Raw) -> Bool
+starting : Token -> Event Token (Maybe Raw) -> Bool
 starting t e = case e of
-  Got (Piece1 u _) -> code u == code t
-  Skipped (Piece1 u _) -> code u == code t
+  Got (Piece1 u _) -> code language u == code language t
+  Skipped (Piece1 u _) -> code language u == code language t
   Absent _ -> False
 
 rawsIn : Read_ -> List Raw -> List Raw

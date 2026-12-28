@@ -7,81 +7,40 @@ open import Cute.Data.List
 open import Cute.Data.Sum
 open import Cute.Data.Order
 
-data Token : Type 0 where
-  word colon equals leads-to where-word data-word namespace-word opaque-word postulate-word command refuse-word box-word local-word next-line block-opens block-closes round-opens round-closes curly-opens curly-closes square-opens square-closes
-    arrow comma function-word let-word match-word frame-word in-word of-word bar semicolon maps-to rule-line : Token
+-- what a token does to those around it
+data Role : Type 0 where
+  opens closes stands : Role
 
-code : Token → ℕ
-code word = 0
-code colon = 1
-code equals = 2
-code leads-to = 3
-code where-word = 4
-code data-word = 5
-code namespace-word = 6
-code opaque-word = 7
-code postulate-word = 8
-code command = 9
-code refuse-word = 10
-code box-word = 11
-code local-word = 12
-code next-line = 13
-code block-opens = 14
-code block-closes = 15
-code round-opens = 16
-code round-closes = 17
-code curly-opens = 18
-code curly-closes = 19
-code square-opens = 20
-code square-closes = 21
-code arrow = 22
-code comma = 23
-code function-word = 24
-code let-word = 25
-code match-word = 26
-code frame-word = 27
-code in-word = 28
-code of-word = 29
-code bar = 30
-code semicolon = 31
-code maps-to = 32
-code rule-line = 33
+-- the tokens of a language: `code` tells them apart, `role` says which are brackets
+data Tokens (K : Type 0) : Type 0 where
+  tokens : (number : K → ℕ) (does : K → Role) → Tokens K
 
-data Bracket : Type 0 where
-  block round curly square : Bracket
+code {K : Type 0} : Tokens K → K → ℕ
+code (tokens c r) = c
 
-opens : Bracket → Token
-opens block = block-opens
-opens round = round-opens
-opens curly = curly-opens
-opens square = square-opens
-
-closes : Bracket → Token
-closes block = block-closes
-closes round = round-closes
-closes curly = curly-closes
-closes square = square-closes
+role {K : Type 0} : Tokens K → K → Role
+role (tokens c r) = r
 
 -- a token of the input with what its reader wants to keep of it: its text, its place
-data Piece (A : Type 0) : Type 0 where
-  piece : (kind : Token) (value : A) → Piece A
+data Piece (K A : Type 0) : Type 0 where
+  piece : (kind : K) (value : A) → Piece K A
 
-kind-of {A : Type 0} : Piece A → Token
+kind-of {K A : Type 0} : Piece K A → K
 kind-of (piece t a) = t
 
 -- `L` names the parts of the tree
-data Shape (L V : Type 0) : Type 0 where
-  one-of : (ts : List Token) → Shape L V
-  ε : Shape L V
-  inside : (b : Bracket) (a : Shape L V) → Shape L V
-  ◌⨟◌ : (a b : Shape L V) → Shape L V
-  ◌∣◌ : (a b : Shape L V) → Shape L V
-  known : (v : V) → Shape L V
-  named : (l : L) (a : Shape L V) → Shape L V
-  loop : (f : V → Shape L V) → Shape L V
-  share : (a : Shape L V) (f : V → Shape L V) → Shape L V
+data Shape (K L V : Type 0) : Type 0 where
+  one-of : (ts : List K) → Shape K L V
+  ε : Shape K L V
+  inside : (from to : K) (a : Shape K L V) → Shape K L V
+  ◌⨟◌ : (a b : Shape K L V) → Shape K L V
+  ◌∣◌ : (a b : Shape K L V) → Shape K L V
+  known : (v : V) → Shape K L V
+  named : (l : L) (a : Shape K L V) → Shape K L V
+  loop : (f : V → Shape K L V) → Shape K L V
+  share : (a : Shape K L V) (f : V → Shape K L V) → Shape K L V
 
-exactly {L V : Type 0} (t : Token) : Shape L V
+exactly {K L V : Type 0} (t : K) : Shape K L V
 exactly = one-of (t ∷ nil)
 
 order parts
@@ -89,42 +48,60 @@ order choices weaker than parts
 right ◌⨟◌ in parts
 right ◌∣◌ in choices
 
-rec◌ {L V : Type 0} (f : Shape L V → Shape L V) : Shape L V
+rec◌ {K L V : Type 0} (f : Shape K L V → Shape K L V) : Shape K L V
 rec◌ = loop (λ v → f (known v))
 
 -- a part used in many places, looked at once
-shared {L V : Type 0} (a : Shape L V) (f : Shape L V → Shape L V) : Shape L V
+shared {K L V : Type 0} (a : Shape K L V) (f : Shape K L V → Shape K L V) : Shape K L V
 shared = share a (λ v → f (known v))
 
-data Conflict : Type 0 where
-  both-start-with : (t : Token) → Conflict
-  unclear-whether-to-go-on-at : (t : Token) → Conflict
-  both-may-be-empty : Conflict
-  goes-round-before-reading : Conflict
+data Conflict (K : Type 0) : Type 0 where
+  both-start-with : (t : K) → Conflict K
+  unclear-whether-to-go-on-at : (t : K) → Conflict K
+  both-may-be-empty : Conflict K
+  goes-round-before-reading : Conflict K
 
-data Seen : Type 0 where
-  seen : (empty single itself : Bool) (first follow late : List Token) → Seen
+data Seen (K : Type 0) : Type 0 where
+  seen : (empty single itself : Bool) (first follow late : List K) → Seen K
 
 joined {A : Type 0} : List A → List A → List A
 joined nil ys = ys
 joined (x ∷ xs) ys = x ∷ joined xs ys
 
-flat : List (List Token) → List Token
+is-one-of : ℕ → ℕ → List ℕ → Bool
+is-one-of n m nil = n ℕ.≟ m
+is-one-of n m (k ∷ ks) = if n ℕ.≟ m then true else is-one-of n k ks
+
+numbered {K : Type 0} (lang : Tokens K) (t : K) : List ℕ → Bool
+numbered nil = false
+numbered (m ∷ ms) = is-one-of (code lang t) m ms
+
+numbers-of {K : Type 0} (lang : Tokens K) : List K → List ℕ
+numbers-of nil = nil
+numbers-of (x ∷ xs) = code lang x ∷ numbers-of lang xs
+
+has {K : Type 0} (lang : Tokens K) : K → List K → Bool
+has t xs = numbered lang t (numbers-of lang xs)
+
+-- tokens whose numbers are known, so that looking for one asks nothing of the language
+data Group (K : Type 0) : Type 0 where
+  group-of : (members : List K) (numbers : List ℕ) → Group K
+
+grouped {K : Type 0} (lang : Tokens K) (ts : List K) : Group K
+grouped = group-of ts (numbers-of lang ts)
+
+members {K : Type 0} : Group K → List K
+members (group-of ts ns) = ts
+
+flat {K : Type 0} : List (Group K) → List K
 flat nil = nil
-flat (xs ∷ more) = joined xs (flat more)
+flat (g ∷ more) = joined (members g) (flat more)
 
-has-code : ℕ → List Token → Bool
-has-code n nil = false
-has-code n (x ∷ xs) = if n ℕ.≟ code x then true else has-code n xs
-
-has : Token → List Token → Bool
-has t = has-code (code t)
-
-common : (Token → Conflict) → List Token → List Token → List Conflict
+common {K : Type 0} (lang : Tokens K) : (K → Conflict K) → List K → List K → List (Conflict K)
 common blame ys nil = nil
-common blame ys (x ∷ xs) = if has x ys then blame x ∷ common blame ys xs else common blame ys xs
+common blame ys (x ∷ xs) = if has lang x ys then blame x ∷ common lang blame ys xs else common lang blame ys xs
 
-when : Bool → Conflict → List Conflict
+when {K : Type 0} : Bool → Conflict K → List (Conflict K)
 when true c = c ∷ nil
 when false c = nil
 
@@ -137,153 +114,150 @@ either true b = true
 either false b = b
 
 -- the tokens of both, each once
-union : List Token → List Token → List Token
+union {K : Type 0} (lang : Tokens K) : List K → List K → List K
 union nil ys = ys
-union (x ∷ xs) ys = if has x ys then union xs ys else (x ∷ union xs ys)
+union (x ∷ xs) ys = if has lang x ys then union lang xs ys else (x ∷ union lang xs ys)
 
 -- `itself` says that the part may come to the marked one before it has read a token,
 -- `late` is what a part goes on with when the token it starts with is left out
-sequence : Seen → Seen → Seen
+sequence {K : Type 0} (lang : Tokens K) : Seen K → Seen K → Seen K
 sequence (seen e o c f l m) (seen e' o' c' f' l' m') =
   seen (both e e') false (either c (both e c'))
-    (union f (if e then f' else nil))
-    (union l' (if e' then union f' l else nil))
-    (union m (if o then f' else if e then m' else nil))
+    (union lang f (if e then f' else nil))
+    (union lang l' (if e' then union lang f' l else nil))
+    (union lang m (if o then f' else if e then m' else nil))
 
-choice : Seen → Seen → Seen
+choice {K : Type 0} (lang : Tokens K) : Seen K → Seen K → Seen K
 choice (seen e o c f l m) (seen e' o' c' f' l' m') =
-  seen (either e e') false (either c c') (union f f') (union l l') (union m m')
+  seen (either e e') false (either c c') (union lang f f') (union lang l l') (union lang m m')
 
-bottom : Seen
+bottom {K : Type 0} : Seen K
 bottom = seen false false false nil nil nil
 
-one : List Token → Seen
+one {K : Type 0} : List K → Seen K
 one ts = seen false true false ts nil nil
 
-nothing : Seen
+nothing {K : Type 0} : Seen K
 nothing = seen true false false nil nil nil
 
-bracketed : Bracket → Seen
-bracketed b = seen false false false (opens b ∷ nil) nil nil
+bracketed {K : Type 0} : K → Seen K
+bracketed t = seen false false false (t ∷ nil) nil nil
 
-look {L : Type 0} : Shape L Seen → Seen
+look {K L : Type 0} (lang : Tokens K) : Shape K L (Seen K) → Seen K
 look (one-of ts) = one ts
 look ε = nothing
-look (inside b a) = bracketed b
-look (a ⨟ b) = sequence (look a) (look b)
-look (a ∣ b) = choice (look a) (look b)
+look (inside b c a) = bracketed b
+look (a ⨟ b) = sequence lang (look lang a) (look lang b)
+look (a ∣ b) = choice lang (look lang a) (look lang b)
 look (known v) = v
-look (named l a) = look a
-look (loop f) = look (f (look (f bottom)))
-look (share a f) = look (f (look a))
+look (named l a) = look lang a
+look (loop f) = look lang (f (look lang (f bottom)))
+look (share a f) = look lang (f (look lang a))
 
-between : Seen → Seen → List Conflict
+between {K : Type 0} (lang : Tokens K) : Seen K → Seen K → List (Conflict K)
 between (seen e o c f l m) (seen e' o' c' f' l' m') =
-  common (λ t → unclear-whether-to-go-on-at t) f' (joined (if e then f else nil) l)
+  common lang (λ t → unclear-whether-to-go-on-at t) f' (joined (if e then f else nil) l)
 
-against : Seen → Seen → List Conflict
+against {K : Type 0} (lang : Tokens K) : Seen K → Seen K → List (Conflict K)
 against (seen e o c f l m) (seen e' o' c' f' l' m') =
-  joined (when (both e e') both-may-be-empty) (common (λ t → both-start-with t) f' f)
+  joined (when (both e e') both-may-be-empty) (common lang (λ t → both-start-with t) f' f)
 
-marked : Seen → Seen
+marked {K : Type 0} : Seen K → Seen K
 marked (seen e o c f l m) = seen e o true f l m
 
-comes-to-itself : Seen → Bool
+comes-to-itself {K : Type 0} : Seen K → Bool
 comes-to-itself (seen e o c f l m) = c
 
 -- what a part may start with and so on, and the conflicts in it, each part looked at once
-checked {L : Type 0} : Shape L Seen → Seen × List Conflict
+checked {K L : Type 0} (lang : Tokens K) : Shape K L (Seen K) → Seen K × List (Conflict K)
 checked (one-of ts) = one ts , nil
 checked ε = nothing , nil
-checked (inside b a) = bracketed b , (checked a).2
+checked (inside b c a) = bracketed b , (checked lang a).2
 checked (a ⨟ b) =
-  let p : Seen × List Conflict = checked a in
-  let q : Seen × List Conflict = checked b in
-  sequence p.1 q.1 , joined p.2 (joined q.2 (between p.1 q.1))
+  let p : Seen K × List (Conflict K) = checked lang a in
+  let q : Seen K × List (Conflict K) = checked lang b in
+  sequence lang p.1 q.1 , joined p.2 (joined q.2 (between lang p.1 q.1))
 checked (a ∣ b) =
-  let p : Seen × List Conflict = checked a in
-  let q : Seen × List Conflict = checked b in
-  choice p.1 q.1 , joined p.2 (joined q.2 (against p.1 q.1))
+  let p : Seen K × List (Conflict K) = checked lang a in
+  let q : Seen K × List (Conflict K) = checked lang b in
+  choice lang p.1 q.1 , joined p.2 (joined q.2 (against lang p.1 q.1))
 checked (known v) = v , nil
-checked (named l a) = checked a
+checked (named l a) = checked lang a
 checked (loop f) =
-  let v : Seen = look (f (look (f bottom))) in
-  v , joined (when (comes-to-itself (look (f (marked v)))) goes-round-before-reading) (checked (f v)).2
+  let v : Seen K = look lang (f (look lang (f bottom))) in
+  v , joined (when (comes-to-itself (look lang (f (marked v)))) goes-round-before-reading) (checked lang (f v)).2
 checked (share a f) =
-  let p : Seen × List Conflict = checked a in
-  let q : Seen × List Conflict = checked (f p.1) in
+  let p : Seen K × List (Conflict K) = checked lang a in
+  let q : Seen K × List (Conflict K) = checked lang (f p.1) in
   q.1 , joined p.2 q.2
 
-Grammar : Type 0 → Type 1
-Grammar L = (V : Type 0) → Shape L V
+Grammar : Type 0 → Type 0 → Type 1
+Grammar K L = (V : Type 0) → Shape K L V
 
-conflicts {L : Type 0} : Grammar L → List Conflict
-conflicts g = (checked (g Seen)).2
+conflicts {K L : Type 0} (lang : Tokens K) : Grammar K L → List (Conflict K)
+conflicts g = (checked lang (g (Seen K))).2
 
-data Parser (L : Type 0) : Type 1 where
-  parser : (g : Grammar L) (clear : conflicts g ≡ nil) → Parser L
+data Parser {K : Type 0} (lang : Tokens K) (L : Type 0) : Type 1 where
+  parser : (g : Grammar K L) (clear : conflicts lang g ≡ nil) → Parser lang L
 
-any-of {L V : Type 0} : List Token → Shape L V
+any-of {K L V : Type 0} : List K → Shape K L V
 any-of nil = ε
 any-of (t ∷ ts) = one-of (t ∷ ts)
 
-many {L V : Type 0} (a : Shape L V) : Shape L V
+many {K L V : Type 0} (a : Shape K L V) : Shape K L V
 many = rec λ more → ε ∣ a ⨟ more
 
-some {L V : Type 0} (a : Shape L V) : Shape L V
+some {K L V : Type 0} (a : Shape K L V) : Shape K L V
 some = a ⨟ many a
 
-lines {L V : Type 0} (line : Shape L V) : Shape L V
-lines = rec λ more → line ⨟ (ε ∣ exactly next-line ⨟ more)
+separated-by {K L V : Type 0} (mark : K) (line : Shape K L V) : Shape K L V
+separated-by = rec λ more → line ⨟ (ε ∣ exactly mark ⨟ more)
 
-around {L V : Type 0} (a : Shape L V) : Shape L V
-around = inside round a ∣ inside curly a ∣ inside square a
-
-data Trouble (A : Type 0) : Type 0 where
-  trouble : (wanted : List Token) (outside : List Token) (ahead : List (Piece A)) → Trouble A
+data Trouble (K A : Type 0) : Type 0 where
+  trouble : (wanted : List K) (outside : List K) (ahead : List (Piece K A)) → Trouble K A
 
 -- what the outside keeps for itself, and how many tokens ahead to go on
-Seek : Type 0 → Type 0 → Type 0
-Seek N A = Trouble A → N → N × ℕ
+Seek : Type 0 → Type 0 → Type 0 → Type 0
+Seek N K A = Trouble K A → N → N × ℕ
 
-data Event (A : Type 0) : Type 0 where
-  got : (p : Piece A) → Event A
-  skipped : (p : Piece A) → Event A
-  absent : (wanted : List Token) → Event A
+data Event (K A : Type 0) : Type 0 where
+  got : (p : Piece K A) → Event K A
+  skipped : (p : Piece K A) → Event K A
+  absent : (wanted : List K) → Event K A
 
 -- what was read, with a node for each part that has a name
-data Forest (L A : Type 0) : Type 0 where
-  end : Forest L A
-  leaf : (e : Event A) (rest : Forest L A) → Forest L A
-  node : (l : L) (inner : Forest L A) (rest : Forest L A) → Forest L A
+data Forest (K L A : Type 0) : Type 0 where
+  end : Forest K L A
+  leaf : (e : Event K A) (rest : Forest K L A) → Forest K L A
+  node : (l : L) (inner : Forest K L A) (rest : Forest K L A) → Forest K L A
 
-heard {A : Type 0} : Event A → List (Piece A) → List (Piece A)
+heard {K A : Type 0} : Event K A → List (Piece K A) → List (Piece K A)
 heard (got t) ts = t ∷ ts
 heard (skipped t) ts = t ∷ ts
 heard (absent wanted) ts = ts
 
-tokens-of {L A : Type 0} : Forest L A → List (Piece A)
+tokens-of {K L A : Type 0} : Forest K L A → List (Piece K A)
 tokens-of end = nil
 tokens-of (leaf e rest) = heard e (tokens-of rest)
 tokens-of (node l inner rest) = joined (tokens-of inner) (tokens-of rest)
 
 -- the input again, from what was read, the last first, and what is still ahead
-behind {L A : Type 0} : Forest L A → List (Piece A) → List (Piece A)
+behind {K L A : Type 0} : Forest K L A → List (Piece K A) → List (Piece K A)
 behind end ts = ts
 behind (leaf e f) ts = behind f (heard e ts)
 behind (node l inner f) ts = behind f (joined (tokens-of inner) ts)
 
-turned {L A : Type 0} : Forest L A → Forest L A → Forest L A
+turned {K L A : Type 0} : Forest K L A → Forest K L A → Forest K L A
 turned end g = g
 turned (leaf e f) g = turned f (leaf e g)
 turned (node l inner f) g = turned f (node l inner g)
 
-over {L A : Type 0} : Forest L A → Forest L A → Forest L A
+over {K L A : Type 0} : Forest K L A → Forest K L A → Forest K L A
 over end g = g
 over (leaf e f) g = leaf e (over f g)
 over (node l inner f) g = node l inner (over f g)
 
-unread {L A : Type 0} : List (Piece A) → Forest L A → Forest L A
+unread {K L A : Type 0} : List (Piece K A) → Forest K L A → Forest K L A
 unread nil f = f
 unread (x ∷ xs) f = unread xs (leaf (skipped x) f)
 
@@ -303,28 +277,28 @@ joined-twice {A : Type 0} : (xs ys zs : List A) → joined (joined xs ys) zs ≡
 joined-twice nil ys zs = refl
 joined-twice (x ∷ xs) ys zs = ap (x ∷◌) (joined-twice xs ys zs)
 
-heard-joined {A : Type 0} : (e : Event A) (xs ys : List (Piece A)) → heard e (joined xs ys) ≡ joined (heard e xs) ys
+heard-joined {K A : Type 0} : (e : Event K A) (xs ys : List (Piece K A)) → heard e (joined xs ys) ≡ joined (heard e xs) ys
 heard-joined (got t) xs ys = refl
 heard-joined (skipped t) xs ys = refl
 heard-joined (absent wanted) xs ys = refl
 
-behind-joined {L A : Type 0} : (f : Forest L A) (xs ys : List (Piece A)) → behind f (joined xs ys) ≡ joined (behind f xs) ys
+behind-joined {K L A : Type 0} : (f : Forest K L A) (xs ys : List (Piece K A)) → behind f (joined xs ys) ≡ joined (behind f xs) ys
 behind-joined end xs ys = refl
 behind-joined (leaf e f) xs ys = ap (behind f) (heard-joined e xs ys) ∙ behind-joined f (heard e xs) ys
 behind-joined (node l inner f) xs ys =
   ap (behind f) (joined-twice (tokens-of inner) xs ys ⁻¹)
     ∙ behind-joined f (joined (tokens-of inner) xs) ys
 
-behind-over {L A : Type 0} : (f g : Forest L A) (ts : List (Piece A)) → behind (over f g) ts ≡ behind g (behind f ts)
+behind-over {K L A : Type 0} : (f g : Forest K L A) (ts : List (Piece K A)) → behind (over f g) ts ≡ behind g (behind f ts)
 behind-over end g ts = refl
 behind-over (leaf e f) g ts = behind-over f g (heard e ts)
 behind-over (node l inner f) g ts = behind-over f g (joined (tokens-of inner) ts)
 
-behind-unread {L A : Type 0} : (xs : List (Piece A)) (f : Forest L A) → behind (unread xs f) nil ≡ behind f xs
+behind-unread {K L A : Type 0} : (xs : List (Piece K A)) (f : Forest K L A) → behind (unread xs f) nil ≡ behind f xs
 behind-unread nil f = refl
 behind-unread (x ∷ xs) f = behind-unread xs (leaf (skipped x) f)
 
-turned-keeps {L A : Type 0} : (f g : Forest L A) (ts : List (Piece A))
+turned-keeps {K L A : Type 0} : (f g : Forest K L A) (ts : List (Piece K A))
   → joined (tokens-of (turned f g)) ts ≡ behind f (joined (tokens-of g) ts)
 turned-keeps end g ts = refl
 turned-keeps (leaf e f) g ts =
@@ -342,69 +316,79 @@ without nil ys = less-nothing (length ys)
 without (x ∷ xs) ys = without xs ys
 
 -- `whole` is the input. No step can be written that loses a token of it, or makes one up
-data State (N L A : Type 0) (whole : List (Piece A)) : Type 0 where
+data State (N K L A : Type 0) (whole : List (Piece K A)) : Type 0 where
   state :
-    (notes : N) (sought : Bool) (done : Forest L A) (ahead : List (Piece A)) (remains : ℕ)
+    (notes : N) (sought : Bool) (done : Forest K L A) (ahead : List (Piece K A)) (remains : ℕ)
     (kept : behind done ahead ≡ whole) (counted : length ahead ≡ remains)
-    → State N L A whole
+    → State N K L A whole
 
-Reader : Type 0 → Type 0 → Type 0 → Type 0
-Reader N L A = (whole : List (Piece A)) → List (List Token) → State N L A whole → State N L A whole
+Reader : Type 0 → Type 0 → Type 0 → Type 0 → Type 0
+Reader N K L A = (whole : List (Piece K A)) → List (Group K) → State N K L A whole → State N K L A whole
 
-Known : Type 0 → Type 0 → Type 0 → Type 0
-Known N L A = Seen × Reader N L A
+Known : Type 0 → Type 0 → Type 0 → Type 0 → Type 0
+Known N K L A = Seen K × Reader N K L A
 
-nobody {N L A : Type 0} : Reader N L A
+nobody {K N L A : Type 0} : Reader N K L A
 nobody whole stop s = s
 
-starts : Seen → List Token
+starts {K : Type 0} : Seen K → List K
 starts (seen e o c f l m) = f
 
-late : Seen → List Token
+late {K : Type 0} : Seen K → List K
 late (seen e o c f l m) = m
 
-may-be-empty : Seen → Bool
+may-be-empty {K : Type 0} : Seen K → Bool
 may-be-empty (seen e o c f l m) = e
 
 -- what a part may start with, be followed by and so on; `idle` stands where nothing is read yet
-sight {L R : Type 0} (idle : R) : Shape L (Seen × R) → Seen
+sight {K L R : Type 0} (lang : Tokens K) (idle : R) : Shape K L (Seen K × R) → Seen K
 sight (one-of ts) = one ts
 sight ε = nothing
-sight (inside b a) = bracketed b
-sight (a ⨟ b) = sequence (sight idle a) (sight idle b)
-sight (a ∣ b) = choice (sight idle a) (sight idle b)
+sight (inside b c a) = bracketed b
+sight (a ⨟ b) = sequence lang (sight lang idle a) (sight lang idle b)
+sight (a ∣ b) = choice lang (sight lang idle a) (sight lang idle b)
 sight (known v) = v.1
-sight (named l a) = sight idle a
-sight (loop f) = sight idle (f (sight idle (f (bottom , idle)) , idle))
-sight (share a f) = sight idle (f (sight idle a , idle))
+sight (named l a) = sight lang idle a
+sight (loop f) = sight lang idle (f (sight lang idle (f (bottom , idle)) , idle))
+sight (share a f) = sight lang idle (f (sight lang idle a , idle))
 
-opening : Token → Bool
-opening t = has t (block-opens ∷ round-opens ∷ curly-opens ∷ square-opens ∷ nil)
+is-opening : Role → Bool
+is-opening opens = true
+is-opening closes = false
+is-opening stands = false
 
-closing : Token → Bool
-closing t = has t (block-closes ∷ round-closes ∷ curly-closes ∷ square-closes ∷ nil)
+is-closing : Role → Bool
+is-closing opens = false
+is-closing closes = true
+is-closing stands = false
+
+opening {K : Type 0} (lang : Tokens K) : K → Bool
+opening t = is-opening (role lang t)
+
+closing {K : Type 0} (lang : Tokens K) : K → Bool
+closing t = is-closing (role lang t)
 
 -- what stands before the bracket that closes what is open, and the rest from there
-data Split (A : Type 0) (xs : List (Piece A)) : Type 0 where
-  split : (before after : List (Piece A)) (all : joined before after ≡ xs) → Split A xs
+data Split (K A : Type 0) (xs : List (Piece K A)) : Type 0 where
+  split : (before after : List (Piece K A)) (all : joined before after ≡ xs) → Split K A xs
 
-put {A : Type 0} (x : Piece A) {xs : List (Piece A)} : Split A xs → Split A (x ∷ xs)
+put {K A : Type 0} (x : Piece K A) {xs : List (Piece K A)} : Split K A xs → Split K A (x ∷ xs)
 put (split a b p) = split (x ∷ a) b (ap (x ∷◌) p)
 
-within {A : Type 0} : (xs : List (Piece A)) → ℕ → Split A xs
+within {K A : Type 0} (lang : Tokens K) : (xs : List (Piece K A)) → ℕ → Split K A xs
 within nil d = split nil nil refl
-within (x ∷ xs) d =
-  if opening (kind-of x) then put x (within xs (suc d))
-  else if closing (kind-of x) then (match d of
+within (x ∷ xs) d = match role lang (kind-of x) of
+  opens → put x (within lang xs (suc d))
+  closes → (match d of
     zero → split nil (x ∷ xs) refl
-    suc c → put x (within xs c))
-  else put x (within xs d)
+    suc c → put x (within lang xs c))
+  stands → put x (within lang xs d)
 
-before-closing {A : Type 0} : List (Piece A) → ℕ
-before-closing xs = match within xs 0 of
+before-closing {K A : Type 0} (lang : Tokens K) : List (Piece K A) → ℕ
+before-closing xs = match within lang xs 0 of
   split a b p → length a
 
-passed {N L A : Type 0} {whole : List (Piece A)} : State N L A whole → State N L A whole
+passed {K N L A : Type 0} {whole : List (Piece K A)} : State N K L A whole → State N K L A whole
 passed (state n q f nil l kept counted) = state n q f nil l kept counted
 passed (state n q f (x ∷ xs) l kept counted) =
   state n q (leaf (skipped x) f) xs (one-less l) kept (ap one-less counted)
@@ -414,85 +398,85 @@ repeated zero a = a
 repeated (suc n) a = repeated step n (step a)
 
 -- how many tokens the next one is, with all it holds if it opens a bracket
-extent {A : Type 0} : List (Piece A) → ℕ
+extent {K A : Type 0} (lang : Tokens K) : List (Piece K A) → ℕ
 extent nil = 0
-extent (x ∷ xs) = if opening (kind-of x) then suc (suc (before-closing xs)) else 1
+extent (x ∷ xs) = if opening lang (kind-of x) then suc (suc (before-closing lang xs)) else 1
 
-extent-ahead {N L A : Type 0} {whole : List (Piece A)} : State N L A whole → ℕ
-extent-ahead (state n q f ts l kept counted) = extent ts
+extent-ahead {K N L A : Type 0} {whole : List (Piece K A)} (lang : Tokens K) : State N K L A whole → ℕ
+extent-ahead (state n q f ts l kept counted) = extent lang ts
 
-past-one {N L A : Type 0} {whole : List (Piece A)} (s : State N L A whole) : State N L A whole
-past-one = repeated passed (extent-ahead s) s
+past-one {K N L A : Type 0} {whole : List (Piece K A)} (lang : Tokens K) (s : State N K L A whole) : State N K L A whole
+past-one = repeated passed (extent-ahead lang s) s
 
-asked {N L A : Type 0} {whole : List (Piece A)} (h : Seek N A) (wanted : List Token) (stop : List (List Token)) : State N L A whole → State N L A whole
+asked {K N L A : Type 0} {whole : List (Piece K A)} (lang : Tokens K) (h : Seek N K A) (wanted : List K) (stop : List (Group K)) : State N K L A whole → State N K L A whole
 asked (state n true f ts l kept counted) = state n true f ts l kept counted
 asked (state n false f ts l kept counted) =
   let a : N × ℕ = h (trouble wanted (flat stop) ts) n in
-  repeated past-one a.2 (state a.1 true f ts l kept counted)
+  repeated (past-one lang) a.2 (state a.1 true f ts l kept counted)
 
-lacking {N L A : Type 0} {whole : List (Piece A)} (wanted : List Token) : State N L A whole → State N L A whole
+lacking {K N L A : Type 0} {whole : List (Piece K A)} (wanted : List K) : State N K L A whole → State N K L A whole
 lacking (state n q f ts l kept counted) = state n q (leaf (absent wanted) f) ts l kept counted
 
-accepting {N L A : Type 0} {whole : List (Piece A)} : State N L A whole → State N L A whole
+accepting {K N L A : Type 0} {whole : List (Piece K A)} : State N K L A whole → State N K L A whole
 accepting (state n q f nil l kept counted) = state n q f nil l kept counted
 accepting (state n q f (x ∷ xs) l kept counted) =
   state n false (leaf (got x) f) xs (one-less l) kept (ap one-less counted)
 
-fits {N L A : Type 0} {whole : List (Piece A)} (ts : List Token) : State N L A whole → Bool
-fits (state n q f nil l kept counted) = false
-fits (state n q f (x ∷ xs) l kept counted) = has (kind-of x) ts
+fits {K N L A : Type 0} {whole : List (Piece K A)} (lang : Tokens K) : Group K → State N K L A whole → Bool
+fits g (state n q f nil l kept counted) = false
+fits (group-of ts ns) (state n q f (x ∷ xs) l kept counted) = numbered lang (kind-of x) ns
 
-fits-any {N L A : Type 0} {whole : List (Piece A)} : List (List Token) → State N L A whole → Bool
+fits-any {K N L A : Type 0} {whole : List (Piece K A)} (lang : Tokens K) : List (Group K) → State N K L A whole → Bool
 fits-any nil s = false
-fits-any (ts ∷ more) s = if fits ts s then true else fits-any more s
+fits-any (ts ∷ more) s = if fits lang ts s then true else fits-any lang more s
 
-take {N L A : Type 0} {whole : List (Piece A)} (ts : List Token) (s : State N L A whole) : State N L A whole
-take = if fits ts s then accepting s else lacking ts s
+take {K N L A : Type 0} {whole : List (Piece K A)} (lang : Tokens K) (ts : Group K) (s : State N K L A whole) : State N K L A whole
+take = if fits lang ts s then accepting s else lacking (members ts) s
 
-ended {N L A : Type 0} {whole : List (Piece A)} : State N L A whole → Bool
+ended {K N L A : Type 0} {whole : List (Piece K A)} : State N K L A whole → Bool
 ended (state n q f nil l kept counted) = true
 ended (state n q f (x ∷ xs) l kept counted) = false
 
-remaining {N L A : Type 0} {whole : List (Piece A)} : State N L A whole → ℕ
+remaining {K N L A : Type 0} {whole : List (Piece K A)} : State N K L A whole → ℕ
 remaining (state n q f ts l kept counted) = l
 
-expecting {N L A : Type 0} (h : Seek N A) (ts : List Token) : Reader N L A
+expecting {K N L A : Type 0} (lang : Tokens K) (h : Seek N K A) (ts : Group K) : Reader N K L A
 expecting whole stop s =
-  if fits ts s then accepting s else take ts (asked h ts stop s)
+  if fits lang ts s then accepting s else take lang ts (asked lang h (members ts) stop s)
 
-settled {N L A : Type 0} {whole : List (Piece A)} (by : Seen → List Token) (a b : Known N L A) (stop : List (List Token))
-  (s otherwise : State N L A whole) : State N L A whole
+settled {K N L A : Type 0} {whole : List (Piece K A)} (lang : Tokens K) (by : Seen K → List K) (a b : Known N K L A) (stop : List (Group K))
+  (s otherwise : State N K L A whole) : State N K L A whole
 settled =
-  if fits (by a.1) s then a.2 whole stop s
-  else if fits (by b.1) s then b.2 whole stop s
+  if fits lang (grouped lang (by a.1)) s then a.2 whole stop s
+  else if fits lang (grouped lang (by b.1)) s then b.2 whole stop s
   else otherwise
 
 -- neither starts with the next token
-undecided {N L A : Type 0} (h : Seek N A) (a b : Known N L A) : Reader N L A
+undecided {K N L A : Type 0} (lang : Tokens K) (h : Seek N K A) (a b : Known N K L A) : Reader N K L A
 undecided whole stop s =
   let empty : Bool = either (may-be-empty a.1) (may-be-empty b.1) in
-  let wanted : List Token = joined (starts a.1) (starts b.1) in
-  if both empty (either (fits-any stop s) (ended s)) then s
-  else let u : State N L A whole = asked h (joined wanted (joined (late a.1) (late b.1))) stop s in
-    let last : State N L A whole = if empty then u else lacking wanted u in
-    settled starts a b stop u (if fits-any stop u then last else settled late a b stop u last)
+  let wanted : List K = joined (starts a.1) (starts b.1) in
+  if both empty (either (fits-any lang stop s) (ended s)) then s
+  else let u : State N K L A whole = asked lang h (joined wanted (joined (late a.1) (late b.1))) stop s in
+    let last : State N K L A whole = if empty then u else lacking wanted u in
+    settled lang starts a b stop u (if fits-any lang stop u then last else settled lang late a b stop u last)
 
 -- what a part of the input was read as, all of it
-data Done (N L A : Type 0) (whole : List (Piece A)) : Type 0 where
-  done : (notes : N) (f : Forest L A) (kept : behind f nil ≡ whole) → Done N L A whole
+data Done (N K L A : Type 0) (whole : List (Piece K A)) : Type 0 where
+  done : (notes : N) (f : Forest K L A) (kept : behind f nil ≡ whole) → Done N K L A whole
 
-exhausted {N L A : Type 0} {whole : List (Piece A)} : State N L A whole → Done N L A whole
+exhausted {K N L A : Type 0} {whole : List (Piece K A)} : State N K L A whole → Done N K L A whole
 exhausted (state n q f ts l kept counted) = done n (unread ts f) (behind-unread ts f ∙ kept)
 
-completed {N L A : Type 0} {whole : List (Piece A)} (h : Seek N A) (s : State N L A whole) : Done N L A whole
-completed = exhausted (if ended s then s else asked h nil nil s)
+completed {K N L A : Type 0} {whole : List (Piece K A)} (lang : Tokens K) (h : Seek N K A) (s : State N K L A whole) : Done N K L A whole
+completed = exhausted (if ended s then s else asked lang h nil nil s)
 
-enclosed {N L A : Type 0} {whole : List (Piece A)} (h : Seek N A) (b : Bracket) (r : Reader N L A) : State N L A whole → State N L A whole
-enclosed (state n q f ts l kept counted) = match within ts 0 of
+enclosed {K N L A : Type 0} {whole : List (Piece K A)} (lang : Tokens K) (h : Seek N K A) (c : Group K) (r : Reader N K L A) : State N K L A whole → State N K L A whole
+enclosed (state n q f ts l kept counted) = match within lang ts 0 of
   split before after all →
-    match completed h (r before nil (state n q end before (length before) refl refl)) of
+    match completed lang h (r before nil (state n q end before (length before) refl refl)) of
       done n' g whole-of-it →
-        take (closes b ∷ nil)
+        take lang c
           (state n' false (over g f) after (l ℕ.∸ length before)
             (behind-over g f after
               ∙ ap (behind f) (behind-joined g nil after ∙ ap (λ xs → joined xs after) whole-of-it ∙ all)
@@ -500,28 +484,28 @@ enclosed (state n q f ts l kept counted) = match within ts 0 of
             (without before after ∙ ap (λ xs → length xs ℕ.∸ length before) all
               ∙ ap (λ n → n ℕ.∸ length before) counted))
 
-entering {N L A : Type 0} {whole : List (Piece A)} (h : Seek N A) (b : Bracket) (r : Reader N L A) (s : State N L A whole) : State N L A whole
+entering {K N L A : Type 0} {whole : List (Piece K A)} (lang : Tokens K) (h : Seek N K A) (b c : Group K) (r : Reader N K L A) (s : State N K L A whole) : State N K L A whole
 entering =
-  if fits (opens b ∷ nil) s then enclosed h b r (accepting s) else lacking (opens b ∷ nil) s
+  if fits lang b s then enclosed lang h c r (accepting s) else lacking (members b) s
 
-gathered {N L A : Type 0} {whole : List (Piece A)} (l : L) (f : Forest L A) {ts : List (Piece A)} (kept : behind f ts ≡ whole)
-  : State N L A ts → State N L A whole
+gathered {K N L A : Type 0} {whole : List (Piece K A)} (l : L) (f : Forest K L A) {ts : List (Piece K A)} (kept : behind f ts ≡ whole)
+  : State N K L A ts → State N K L A whole
 gathered (state n q g us m kept' counted) =
   state n q (node l (turned g end) f) us m
     (ap (behind f) (turned-keeps g end us ∙ kept') ∙ kept)
     counted
 
-naming {N L A : Type 0} (l : L) (r : Reader N L A) : Reader N L A
+naming {K N L A : Type 0} (l : L) (r : Reader N K L A) : Reader N K L A
 naming whole stop (state n q f ts m kept counted) =
   gathered l f kept (r ts stop (state n q end ts m refl counted))
 
-given-up {N L A : Type 0} {whole : List (Piece A)} (v : Seen) (s : State N L A whole) : State N L A whole
+given-up {K N L A : Type 0} {whole : List (Piece K A)} (v : Seen K) (s : State N K L A whole) : State N K L A whole
 given-up = if may-be-empty v then s else lacking (starts v) s
 
 -- goes round only when a token was passed since the last time, so at most once for each.
 -- `most` is at least what remained then, and no case of it is left over
-turns {N L A : Type 0} (step : Known N L A → Reader N L A) (v : Seen)
-  : (most before : ℕ) → isTrue (before ℕ.≤? most) → Reader N L A
+turns {K N L A : Type 0} (step : Known N K L A → Reader N K L A) (v : Seen K)
+  : (most before : ℕ) → isTrue (before ℕ.≤? most) → Reader N K L A
 turns zero before p whole stop s =
   step
     (v , λ whole' stop' s' → match decide (suc (remaining s') ℕ.≤? before) of
@@ -536,97 +520,104 @@ turns (suc n) before p whole stop s =
     whole stop s
 
 -- the readers of the `rec`s around a part, the outermost at 0
-Around : Type 0 → Type 0 → Type 0 → Type 0
-Around N L A = ℕ → Reader N L A
+Around : Type 0 → Type 0 → Type 0 → Type 0 → Type 0
+Around N K L A = ℕ → Reader N K L A
 
-Ready : Type 0 → Type 0 → Type 0 → Type 0
-Ready N L A = Seen × (Around N L A → Reader N L A)
+Ready : Type 0 → Type 0 → Type 0 → Type 0 → Type 0
+Ready N K L A = Seen K × (Around N K L A → Reader N K L A)
 
-unready {N L A : Type 0} : Around N L A → Reader N L A
+unready {K N L A : Type 0} : Around N K L A → Reader N K L A
 unready around = nobody
 
-within-one {N L A : Type 0} (depth : ℕ) (r : Reader N L A) (around : Around N L A) : Around N L A
+within-one {K N L A : Type 0} (depth : ℕ) (r : Reader N K L A) (around : Around N K L A) : Around N K L A
 within-one k = if k ℕ.≟ depth then r else around k
 
 -- a grammar made ready to read: it is looked at here, and not again while reading.
 -- `depth` counts the `rec`s around the part
-ready {N L A : Type 0} (h : Seek N A) : Shape L (Ready N L A) → ℕ → Ready N L A
-ready (one-of ts) depth = one ts , λ around whole stop s → expecting h ts whole stop s
+ready {K N L A : Type 0} (lang : Tokens K) (h : Seek N K A) : Shape K L (Ready N K L A) → ℕ → Ready N K L A
+ready (one-of ts) depth =
+  let these : Group K = grouped lang ts in
+  one ts , λ around whole stop s → expecting lang h these whole stop s
 ready ε depth = nothing , λ around whole stop s → s
-ready (inside b a) depth =
-  let inner : Ready N L A = ready h a depth in
+ready (inside b c a) depth =
+  let inner : Ready N K L A = ready lang h a depth in
+  let from : Group K = grouped lang (b ∷ nil) in
+  let to : Group K = grouped lang (c ∷ nil) in
   bracketed b
   , λ around whole stop s →
-      entering h b (inner.2 around) (if fits (opens b ∷ nil) s then s else asked h (opens b ∷ nil) stop s)
+      entering lang h from to (inner.2 around) (if fits lang from s then s else asked lang h (b ∷ nil) stop s)
 ready (a ⨟ b) depth =
-  let former : Ready N L A = ready h a depth in
-  let latter : Ready N L A = ready h b depth in
-  sequence former.1 latter.1
+  let former : Ready N K L A = ready lang h a depth in
+  let latter : Ready N K L A = ready lang h b depth in
+  let next : Group K = grouped lang (starts latter.1) in
+  sequence lang former.1 latter.1
   , λ around whole stop s →
-      latter.2 around whole stop (former.2 around whole (starts latter.1 ∷ stop) s)
+      latter.2 around whole stop (former.2 around whole (next ∷ stop) s)
 ready (a ∣ b) depth =
-  let former : Ready N L A = ready h a depth in
-  let latter : Ready N L A = ready h b depth in
-  choice former.1 latter.1
+  let former : Ready N K L A = ready lang h a depth in
+  let latter : Ready N K L A = ready lang h b depth in
+  let first : Group K = grouped lang (starts former.1) in
+  let second : Group K = grouped lang (starts latter.1) in
+  choice lang former.1 latter.1
   , λ around whole stop s →
-      if fits (starts former.1) s then former.2 around whole stop s
-      else if fits (starts latter.1) s then latter.2 around whole stop s
-      else undecided h (former.1 , former.2 around) (latter.1 , latter.2 around) whole stop s
+      if fits lang first s then former.2 around whole stop s
+      else if fits lang second s then latter.2 around whole stop s
+      else undecided lang h (former.1 , former.2 around) (latter.1 , latter.2 around) whole stop s
 ready (known v) depth = v
 ready (named l a) depth =
-  let inner : Ready N L A = ready h a depth in
+  let inner : Ready N K L A = ready lang h a depth in
   inner.1 , λ around whole stop s → naming l (inner.2 around) whole stop s
 ready (loop f) depth =
-  let seen-of-it : Seen = sight unready (loop f) in
-  let body : Ready N L A = ready h (f (seen-of-it , λ around → around depth)) (suc depth) in
+  let seen-of-it : Seen K = sight lang unready (loop f) in
+  let body : Ready N K L A = ready lang h (f (seen-of-it , λ around → around depth)) (suc depth) in
   seen-of-it
   , λ around whole stop s →
       turns (λ v → body.2 (within-one depth v.2 around)) seen-of-it
         (remaining s) (remaining s) (leNat-refl (remaining s)) whole stop s
-ready (share a f) depth = ready h (f (ready h a depth)) depth
+ready (share a f) depth = ready lang h (f (ready lang h a depth)) depth
 
-made-ready {N L A : Type 0} (h : Seek N A) (g : Grammar L) : Ready N L A
-made-ready = ready h (g (Ready N L A)) 0
+made-ready {K N L A : Type 0} (lang : Tokens K) (h : Seek N K A) (g : Grammar K L) : Ready N K L A
+made-ready = ready lang h (g (Ready N K L A)) 0
 
-run {N L A : Type 0} (r : Ready N L A) : Reader N L A
+run {K N L A : Type 0} (r : Ready N K L A) : Reader N K L A
 run = r.2 (λ k → nobody)
 
 -- a tree of the input, and that its tokens are the input
-data Tree (N L A : Type 0) (input : List (Piece A)) : Type 0 where
-  tree : (notes : N) (f : Forest L A) (kept : tokens-of f ≡ input) → Tree N L A input
+data Tree (N K L A : Type 0) (input : List (Piece K A)) : Type 0 where
+  tree : (notes : N) (f : Forest K L A) (kept : tokens-of f ≡ input) → Tree N K L A input
 
-planted {N L A : Type 0} {input : List (Piece A)} : Done N L A input → Tree N L A input
+planted {K N L A : Type 0} {input : List (Piece K A)} : Done N K L A input → Tree N K L A input
 planted (done n f kept) =
   tree n (turned f end) (joined-nil (tokens-of (turned f end)) ⁻¹ ∙ turned-keeps f end nil ∙ kept)
 
 -- reading with a grammar made ready before, so that one serves for many inputs
-read-ready {N L A : Type 0} (h : Seek N A) (r : Ready N L A) (n : N) (input : List (Piece A)) : Tree N L A input
-read-ready = planted (completed h (run r input nil (state n false end input (length input) refl refl)))
+read-ready {K N L A : Type 0} (lang : Tokens K) (h : Seek N K A) (r : Ready N K L A) (n : N) (input : List (Piece K A)) : Tree N K L A input
+read-ready = planted (completed lang h (run r input nil (state n false end input (length input) refl refl)))
 
-read {N L A : Type 0} (h : Seek N A) (g : Grammar L) (n : N) (input : List (Piece A)) : Tree N L A input
-read = read-ready h (made-ready h g) n input
+read {K N L A : Type 0} (lang : Tokens K) (h : Seek N K A) (g : Grammar K L) (n : N) (input : List (Piece K A)) : Tree N K L A input
+read = read-ready lang h (made-ready lang h g) n input
 
-data Said (A : Type 0) : Type 0 where
-  more-is-wanted-at-the-end : Said A
-  something-is-left-out-before : (p : Piece A) → Said A
-  does-not-belong-here : (p : Piece A) → Said A
+data Said (K A : Type 0) : Type 0 where
+  more-is-wanted-at-the-end : Said K A
+  something-is-left-out-before : (p : Piece K A) → Said K A
+  does-not-belong-here : (p : Piece K A) → Said K A
 
-to-a-known-place {A : Type 0} : List Token → List (Piece A) → ℕ → ℕ
+to-a-known-place {K A : Type 0} (lang : Tokens K) : List K → List (Piece K A) → ℕ → ℕ
 to-a-known-place places nil d = 0
 to-a-known-place places (x ∷ xs) (suc d) =
-  if opening (kind-of x) then to-a-known-place places xs (suc (suc d))
-  else if closing (kind-of x) then to-a-known-place places xs d
-  else to-a-known-place places xs (suc d)
+  if opening lang (kind-of x) then to-a-known-place lang places xs (suc (suc d))
+  else if closing lang (kind-of x) then to-a-known-place lang places xs d
+  else to-a-known-place lang places xs (suc d)
 to-a-known-place places (x ∷ xs) zero =
-  if has (kind-of x) places then 0
-  else suc (to-a-known-place places xs (if opening (kind-of x) then 1 else 0))
+  if has lang (kind-of x) places then 0
+  else suc (to-a-known-place lang places xs (if opening lang (kind-of x) then 1 else 0))
 
-careful {A : Type 0} : Seek (List (Said A)) A
+careful {K A : Type 0} (lang : Tokens K) : Seek (List (Said K A)) K A
 careful (trouble wanted outside nil) said = (more-is-wanted-at-the-end ∷ said) , 0
 careful (trouble wanted outside (x ∷ xs)) said =
-  ((if has (kind-of x) outside then something-is-left-out-before x else does-not-belong-here x) ∷ said)
-  , to-a-known-place (joined wanted outside) (x ∷ xs) 0
+  ((if has lang (kind-of x) outside then something-is-left-out-before x else does-not-belong-here x) ∷ said)
+  , to-a-known-place lang (joined wanted outside) (x ∷ xs) 0
 
 -- goes on at the nearest token that somebody can take
-nearest {A : Type 0} : Seek Unit A
-nearest (trouble wanted outside ahead) u = u , to-a-known-place (joined wanted outside) ahead 0
+nearest {K A : Type 0} (lang : Tokens K) : Seek Unit K A
+nearest (trouble wanted outside ahead) u = u , to-a-known-place lang (joined wanted outside) ahead 0

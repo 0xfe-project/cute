@@ -1,5 +1,47 @@
 module test.parsing.parts
 
+data Piece k a
+  = Piece1 k a
+
+data Event k a
+  = Got (Piece k a)
+  | Skipped (Piece k a)
+  | Absent (List k)
+
+data Forest k l a
+  = End
+  | Leaf (Event k a) (Forest k l a)
+  | Node l (Forest k l a) (Forest k l a)
+
+data Tree n k l a
+  = Tree1 n (Forest k l a)
+
+data Done n k l a
+  = Done1 n (Forest k l a)
+
+data State n k l a
+  = State1 n Bool (Forest k l a) (List (Piece k a)) Int
+
+data Group k
+  = GroupOf (List k) (List Int)
+
+data Role
+  = Opens
+  | Closes
+  | Stands
+
+data Tokens k
+  = Tokens1 (k -> Int) (k -> Role)
+
+data Split k a
+  = Split1 (List (Piece k a)) (List (Piece k a))
+
+data Trouble k a
+  = Trouble1 (List k) (List k) (List (Piece k a))
+
+data Seen k
+  = Seen1 Bool Bool Bool (List k) (List k) (List k)
+
 data Token
   = Word_
   | Colon
@@ -36,53 +78,16 @@ data Token
   | MapsTo
   | RuleLine
 
-data Piece a
-  = Piece1 Token a
-
-data Event a
-  = Got (Piece a)
-  | Skipped (Piece a)
-  | Absent (List Token)
-
-data Forest l a
-  = End
-  | Leaf (Event a) (Forest l a)
-  | Node l (Forest l a) (Forest l a)
-
-data Tree n l a
-  = Tree1 n (Forest l a)
-
-data Done n l a
-  = Done1 n (Forest l a)
-
-data State n l a
-  = State1 n Bool (Forest l a) (List (Piece a)) Int
-
-data Split a
-  = Split1 (List (Piece a)) (List (Piece a))
-
-data Trouble a
-  = Trouble1 (List Token) (List Token) (List (Piece a))
-
-data Seen
-  = Seen1 Bool Bool Bool (List Token) (List Token) (List Token)
-
-data Bracket
-  = Block
-  | Round
-  | Curly
-  | Square
-
-data Shape l v
-  = OneOf (List Token)
+data Shape k l v
+  = OneOf (List k)
   | Empty1
-  | Inside Bracket (Shape l v)
-  | Then_ (Shape l v) (Shape l v)
-  | Or_ (Shape l v) (Shape l v)
+  | Inside k k (Shape k l v)
+  | Then_ (Shape k l v) (Shape k l v)
+  | Or_ (Shape k l v) (Shape k l v)
   | Known v
-  | Named_ l (Shape l v)
-  | Loop (v -> Shape l v)
-  | Share (Shape l v) (v -> Shape l v)
+  | Named_ l (Shape k l v)
+  | Loop (v -> Shape k l v)
+  | Share (Shape k l v) (v -> Shape k l v)
 
 data Either1 a b
   = Left1 a
@@ -112,9 +117,9 @@ data Awaited
   | Below
 
 data Placed a
-  = Placed1 (Piece a) Int Bool
+  = Placed1 (Piece Token a) Int Bool
 
-turned : {l : Type} -> {a : Type} -> Forest l a -> Forest l a -> Forest l a
+turned : {k : Type} -> {l : Type} -> {a : Type} -> Forest k l a -> Forest k l a -> Forest k l a
 turned a1 a2 =
   case a1 of
     End ->
@@ -124,13 +129,13 @@ turned a1 a2 =
     Node l1 inner rest ->
       turned rest (Node l1 inner a2)
 
-planted : {n : Type} -> {l : Type} -> {a : Type} -> List (Piece a) -> Done n l a -> Tree n l a
+planted : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> List (Piece k a) -> Done n k l a -> Tree n k l a
 planted input a1 =
   case a1 of
     Done1 notes f ->
       Tree1 notes (turned f End)
 
-unread : {l : Type} -> {a : Type} -> List (Piece a) -> Forest l a -> Forest l a
+unread : {k : Type} -> {l : Type} -> {a : Type} -> List (Piece k a) -> Forest k l a -> Forest k l a
 unread xs a1 =
   case xs of
     [] ->
@@ -138,13 +143,13 @@ unread xs a1 =
     a2 :: as_ ->
       unread as_ (Leaf (Skipped a2) a1)
 
-exhausted : {n : Type} -> {l : Type} -> {a : Type} -> List (Piece a) -> State n l a -> Done n l a
+exhausted : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> List (Piece k a) -> State n k l a -> Done n k l a
 exhausted whole a1 =
   case a1 of
     State1 notes sought done ahead remains ->
       Done1 notes (unread ahead done)
 
-ended : {n : Type} -> {l : Type} -> {a : Type} -> List (Piece a) -> State n l a -> Bool
+ended : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> List (Piece k a) -> State n k l a -> Bool
 ended whole a1 =
   case a1 of
     State1 notes sought done ahead remains ->
@@ -162,13 +167,19 @@ joined xs xs1 =
     a1 :: as_ ->
       a1 :: (joined as_ xs1)
 
-flat : List (List Token) -> List Token
+members1 : {k : Type} -> Group k -> List k
+members1 a =
+  case a of
+    GroupOf members numbers ->
+      members
+
+flat : {k : Type} -> List (Group k) -> List k
 flat xs =
   case xs of
     [] ->
       []
     a :: as_ ->
-      joined a (flat as_)
+      joined (members1 a) (flat as_)
 
 repeated : {s : Type} -> ~(s -> s) -> Int -> s -> s
 repeated step n a =
@@ -182,7 +193,7 @@ oneLess n =
   then 0
   else n - 1
 
-passed : {n : Type} -> {l : Type} -> {a : Type} -> List (Piece a) -> State n l a -> State n l a
+passed : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> List (Piece k a) -> State n k l a -> State n k l a
 passed whole a1 =
   case a1 of
     State1 notes sought done ahead remains ->
@@ -192,8 +203,119 @@ passed whole a1 =
         a2 :: as_ ->
           State1 notes sought (Leaf (Skipped a2) done) as_ (oneLess remains)
 
-code : Token -> Int
-code a =
+isOpening : Role -> Bool
+isOpening a =
+  case a of
+    Opens ->
+      True
+    Closes ->
+      False
+    Stands ->
+      False
+
+role : {k : Type} -> Tokens k -> k -> Role
+role a a1 =
+  case a of
+    Tokens1 number does ->
+      does a1
+
+opening : {k : Type} -> Tokens k -> k -> Bool
+opening lang t =
+  isOpening (role lang t)
+
+kindOf : {k : Type} -> {a : Type} -> Piece k a -> k
+kindOf a1 =
+  case a1 of
+    Piece1 kind value ->
+      kind
+
+put : {k : Type} -> {a : Type} -> Piece k a -> List (Piece k a) -> Split k a -> Split k a
+put x xs a1 =
+  case a1 of
+    Split1 before after ->
+      Split1 (x :: before) after
+
+within : {k : Type} -> {a : Type} -> Tokens k -> List (Piece k a) -> Int -> Split k a
+within lang xs n =
+  case xs of
+    [] ->
+      Split1 [] []
+    a1 :: as_ ->
+      case role lang (kindOf a1) of
+        Opens ->
+          put a1 as_ (within lang as_ (n + 1))
+        Closes ->
+          if n == 0
+          then Split1 [] (a1 :: as_)
+          else put a1 as_ (within lang as_ (n - 1))
+        Stands ->
+          put a1 as_ (within lang as_ n)
+
+length : {a : Type} -> List a -> Int
+length xs =
+  case xs of
+    [] ->
+      0
+    a1 :: as_ ->
+      (length as_) + 1
+
+beforeClosing : {k : Type} -> {a : Type} -> Tokens k -> List (Piece k a) -> Int
+beforeClosing lang xs =
+  case within lang xs 0 of
+    Split1 before after ->
+      length before
+
+extent : {k : Type} -> {a : Type} -> Tokens k -> List (Piece k a) -> Int
+extent lang xs =
+  case xs of
+    [] ->
+      0
+    a1 :: as_ ->
+      if opening lang (kindOf a1)
+      then (beforeClosing lang as_) + 2
+      else 1
+
+extentAhead : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> List (Piece k a) -> Tokens k -> State n k l a -> Int
+extentAhead whole lang a1 =
+  case a1 of
+    State1 notes sought done ahead remains ->
+      extent lang ahead
+
+pastOne : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> List (Piece k a) -> Tokens k -> State n k l a -> State n k l a
+pastOne whole lang s =
+  repeated ~(passed whole) (extentAhead whole lang s) s
+
+asked : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> List (Piece k a) -> Tokens k -> ((Trouble k a) -> n -> (n, Int)) -> ~(List k) -> List (Group k) -> State n k l a -> State n k l a
+asked whole lang h wanted stop a1 =
+  case a1 of
+    State1 notes sought done ahead remains ->
+      if sought
+      then State1 notes True done ahead remains
+      else let a2 : (n, Int) =
+            h (Trouble1 (force wanted) (flat stop) ahead) notes in
+        repeated ~(pastOne whole lang) (snd a2) (State1 (fst a2) True done ahead remains)
+
+completed : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> List (Piece k a) -> Tokens k -> ((Trouble k a) -> n -> (n, Int)) -> State n k l a -> Done n k l a
+completed whole lang h s =
+  exhausted whole (if ended whole s
+   then s
+   else asked whole lang h ~[] [] s)
+
+nobody : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> List (Piece k a) -> List (Group k) -> State n k l a -> State n k l a
+nobody whole stop s =
+  s
+
+run : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> (Seen k, (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> List (Piece k a) -> List (Group k) -> State n k l a -> State n k l a
+run r whole xs a1 =
+  (snd r) (\k1 ->
+     nobody) whole xs a1
+
+readReady : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> Tokens k -> ((Trouble k a) -> n -> (n, Int)) -> (Seen k, (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> n -> List (Piece k a) -> Tree n k l a
+readReady lang h r n1 input =
+  planted input (completed input lang h (run r input [] (State1 n1 False End input (length input))))
+
+number1 : Token -> Int
+number1 a =
   case a of
     Word_ ->
       0
@@ -264,156 +386,177 @@ code a =
     RuleLine ->
       33
 
-hasCode : Int -> List Token -> Bool
-hasCode n xs =
+does1 : Token -> Role
+does1 a =
+  case a of
+    Word_ ->
+      Stands
+    Colon ->
+      Stands
+    Equals ->
+      Stands
+    LeadsTo ->
+      Stands
+    WhereWord ->
+      Stands
+    DataWord ->
+      Stands
+    NamespaceWord ->
+      Stands
+    OpaqueWord ->
+      Stands
+    PostulateWord ->
+      Stands
+    Command ->
+      Stands
+    RefuseWord ->
+      Stands
+    BoxWord ->
+      Stands
+    LocalWord ->
+      Stands
+    NextLine ->
+      Stands
+    BlockOpens ->
+      Opens
+    BlockCloses ->
+      Closes
+    RoundOpens ->
+      Opens
+    RoundCloses ->
+      Closes
+    CurlyOpens ->
+      Opens
+    CurlyCloses ->
+      Closes
+    SquareOpens ->
+      Opens
+    SquareCloses ->
+      Closes
+    Arrow ->
+      Stands
+    Comma ->
+      Stands
+    FunctionWord ->
+      Stands
+    LetWord ->
+      Stands
+    MatchWord ->
+      Stands
+    FrameWord ->
+      Stands
+    InWord ->
+      Stands
+    OfWord ->
+      Stands
+    Bar ->
+      Stands
+    Semicolon ->
+      Stands
+    MapsTo ->
+      Stands
+    RuleLine ->
+      Stands
+
+language : Tokens Token
+language =
+  Tokens1 number1 does1
+
+isOneOf : Int -> Int -> List Int -> Bool
+isOneOf n m xs =
+  case xs of
+    [] ->
+      n == m
+    a :: as_ ->
+      if n == m
+      then True
+      else isOneOf n a as_
+
+code : {k : Type} -> Tokens k -> k -> Int
+code a a1 =
+  case a of
+    Tokens1 number does ->
+      number a1
+
+numbered : {k : Type} -> Tokens k -> k -> List Int -> Bool
+numbered lang t xs =
   case xs of
     [] ->
       False
     a :: as_ ->
-      if n == (code a)
-      then True
-      else hasCode n as_
+      isOneOf (code lang t) a as_
 
-has : Token -> List Token -> Bool
-has t xs =
-  hasCode (code t) xs
-
-opening : Token -> Bool
-opening t =
-  has t (BlockOpens :: (RoundOpens :: (CurlyOpens :: (SquareOpens :: []))))
-
-kindOf : {a : Type} -> Piece a -> Token
-kindOf a1 =
-  case a1 of
-    Piece1 kind value ->
-      kind
-
-put : {a : Type} -> Piece a -> List (Piece a) -> Split a -> Split a
-put x xs a1 =
-  case a1 of
-    Split1 before after ->
-      Split1 (x :: before) after
-
-closing : Token -> Bool
-closing t =
-  has t (BlockCloses :: (RoundCloses :: (CurlyCloses :: (SquareCloses :: []))))
-
-within : {a : Type} -> List (Piece a) -> Int -> Split a
-within xs n =
+numbersOf : {k : Type} -> Tokens k -> List k -> List Int
+numbersOf lang xs =
   case xs of
     [] ->
-      Split1 [] []
-    a1 :: as_ ->
-      if opening (kindOf a1)
-      then put a1 as_ (within as_ (n + 1))
-      else if closing (kindOf a1)
-        then if n == 0
-          then Split1 [] (a1 :: as_)
-          else put a1 as_ (within as_ (n - 1))
-        else put a1 as_ (within as_ n)
+      []
+    a :: as_ ->
+      (code lang a) :: (numbersOf lang as_)
 
-length : {a : Type} -> List a -> Int
-length xs =
-  case xs of
-    [] ->
-      0
-    a1 :: as_ ->
-      (length as_) + 1
+has : {k : Type} -> Tokens k -> k -> List k -> Bool
+has lang t xs =
+  numbered lang t (numbersOf lang xs)
 
-beforeClosing : {a : Type} -> List (Piece a) -> Int
-beforeClosing xs =
-  case within xs 0 of
-    Split1 before after ->
-      length before
+isClosing : Role -> Bool
+isClosing a =
+  case a of
+    Opens ->
+      False
+    Closes ->
+      True
+    Stands ->
+      False
 
-extent : {a : Type} -> List (Piece a) -> Int
-extent xs =
-  case xs of
-    [] ->
-      0
-    a1 :: as_ ->
-      if opening (kindOf a1)
-      then (beforeClosing as_) + 2
-      else 1
+closing : {k : Type} -> Tokens k -> k -> Bool
+closing lang t =
+  isClosing (role lang t)
 
-extentAhead : {n : Type} -> {l : Type} -> {a : Type} -> List (Piece a) -> State n l a -> Int
-extentAhead whole a1 =
-  case a1 of
-    State1 notes sought done ahead remains ->
-      extent ahead
-
-pastOne : {n : Type} -> {l : Type} -> {a : Type} -> List (Piece a) -> State n l a -> State n l a
-pastOne whole s =
-  repeated ~(passed whole) (extentAhead whole s) s
-
-asked : {n : Type} -> {l : Type} -> {a : Type} -> List (Piece a) -> ((Trouble a) -> n -> (n, Int)) -> ~(List Token) -> List (List Token) -> State n l a -> State n l a
-asked whole h wanted stop a1 =
-  case a1 of
-    State1 notes sought done ahead remains ->
-      if sought
-      then State1 notes True done ahead remains
-      else let a2 : (n, Int) =
-            h (Trouble1 (force wanted) (flat stop) ahead) notes in
-        repeated ~(pastOne whole) (snd a2) (State1 (fst a2) True done ahead remains)
-
-completed : {n : Type} -> {l : Type} -> {a : Type} -> List (Piece a) -> ((Trouble a) -> n -> (n, Int)) -> State n l a -> Done n l a
-completed whole h s =
-  exhausted whole (if ended whole s
-   then s
-   else asked whole h ~[] [] s)
-
-nobody : {n : Type} -> {l : Type} -> {a : Type} -> List (Piece a) -> List (List Token) -> State n l a -> State n l a
-nobody whole stop s =
-  s
-
-run : {n : Type} -> {l : Type} -> {a : Type} -> (Seen, (Int -> (List (Piece a)) -> (List (List Token)) -> (State n l a) -> State n l a) -> (List (Piece a)) -> (List (List Token)) -> (State n l a) -> State n l a) -> List (Piece a) -> List (List Token) -> State n l a -> State n l a
-run r whole xs a1 =
-  (snd r) (\k ->
-     nobody) whole xs a1
-
-readReady : {n : Type} -> {l : Type} -> {a : Type} -> ((Trouble a) -> n -> (n, Int)) -> (Seen, (Int -> (List (Piece a)) -> (List (List Token)) -> (State n l a) -> State n l a) -> (List (Piece a)) -> (List (List Token)) -> (State n l a) -> State n l a) -> n -> List (Piece a) -> Tree n l a
-readReady h r n1 input =
-  planted input (completed input h (run r input [] (State1 n1 False End input (length input))))
-
-toAKnownPlace : {a : Type} -> ~(List Token) -> List (Piece a) -> ~Int -> Int
-toAKnownPlace places xs n =
+toAKnownPlace : {k : Type} -> {a : Type} -> Tokens k -> ~(List k) -> List (Piece k a) -> ~Int -> Int
+toAKnownPlace lang places xs n =
   case xs of
     [] ->
       0
     a1 :: as_ ->
       if (force n) == 0
-      then if has (kindOf a1) (force places)
+      then if has lang (kindOf a1) (force places)
         then 0
-        else (toAKnownPlace places as_ ~((if opening (kindOf a1)
+        else (toAKnownPlace lang places as_ ~((if opening lang (kindOf a1)
               then 1
               else 0) : Int)) + 1
-      else if opening (kindOf a1)
-        then toAKnownPlace places as_ ~((force n) + 1)
-        else if closing (kindOf a1)
-          then toAKnownPlace places as_ ~((force n) - 1)
-          else toAKnownPlace places as_ n
+      else if opening lang (kindOf a1)
+        then toAKnownPlace lang places as_ ~((force n) + 1)
+        else if closing lang (kindOf a1)
+          then toAKnownPlace lang places as_ ~((force n) - 1)
+          else toAKnownPlace lang places as_ n
 
-nearest : {a : Type} -> Trouble a -> Unit -> (Unit, Int)
-nearest a1 a2 =
+nearest : {k : Type} -> {a : Type} -> Tokens k -> Trouble k a -> Unit -> (Unit, Int)
+nearest lang a1 a2 =
   case a1 of
     Trouble1 wanted outside ahead ->
-      (a2, toAKnownPlace ~(joined wanted outside) ahead ~0)
+      (a2, toAKnownPlace lang ~(joined wanted outside) ahead ~0)
 
-one1 : List Token -> Seen
+grouped : {k : Type} -> Tokens k -> List k -> Group k
+grouped lang ts =
+  GroupOf ts (numbersOf lang ts)
+
+one1 : {k : Type} -> List k -> Seen k
 one1 ts =
   Seen1 False True False ts [] []
 
-fits : {n : Type} -> {l : Type} -> {a : Type} -> List (Piece a) -> ~(List Token) -> State n l a -> Bool
-fits whole ts a1 =
-  case a1 of
-    State1 notes sought done ahead remains ->
-      case ahead of
-        [] ->
-          False
-        a2 :: as_ ->
-          has (kindOf a2) (force ts)
+fits : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> List (Piece k a) -> Tokens k -> Group k -> State n k l a -> Bool
+fits whole lang g a1 =
+  case g of
+    GroupOf members numbers ->
+      case a1 of
+        State1 notes sought done ahead remains ->
+          case ahead of
+            [] ->
+              False
+            a2 :: as_ ->
+              numbered lang (kindOf a2) numbers
 
-accepting : {n : Type} -> {l : Type} -> {a : Type} -> List (Piece a) -> State n l a -> State n l a
+accepting : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> List (Piece k a) -> State n k l a -> State n k l a
 accepting whole a1 =
   case a1 of
     State1 notes sought done ahead remains ->
@@ -423,57 +566,33 @@ accepting whole a1 =
         a2 :: as_ ->
           State1 notes False (Leaf (Got a2) done) as_ (oneLess remains)
 
-lacking : {n : Type} -> {l : Type} -> {a : Type} -> List (Piece a) -> List Token -> State n l a -> State n l a
+lacking : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> List (Piece k a) -> List k -> State n k l a -> State n k l a
 lacking whole wanted a1 =
   case a1 of
     State1 notes sought done ahead remains ->
       State1 notes sought (Leaf (Absent wanted) done) ahead remains
 
-take : {n : Type} -> {l : Type} -> {a : Type} -> List (Piece a) -> List Token -> State n l a -> State n l a
-take whole ts s =
-  if fits whole ~ts s
+take : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> List (Piece k a) -> Tokens k -> Group k -> State n k l a -> State n k l a
+take whole lang ts s =
+  if fits whole lang ts s
   then accepting whole s
-  else lacking whole ts s
+  else lacking whole (members1 ts) s
 
-expecting : {n : Type} -> {l : Type} -> {a : Type} -> ((Trouble a) -> n -> (n, Int)) -> List Token -> List (Piece a) -> List (List Token) -> State n l a -> State n l a
-expecting h ts whole stop s =
-  if fits whole ~ts s
+expecting : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> Tokens k -> ((Trouble k a) -> n -> (n, Int)) -> Group k -> List (Piece k a) -> List (Group k) -> State n k l a -> State n k l a
+expecting lang h ts whole stop s =
+  if fits whole lang ts s
   then accepting whole s
-  else take whole ts (asked whole h ~ts stop s)
+  else take whole lang ts (asked whole lang h ~(members1 ts) stop s)
 
-nothing : Seen
+nothing : {k : Type} -> Seen k
 nothing =
   Seen1 True False False [] [] []
 
-opens : Bracket -> Token
-opens a =
-  case a of
-    Block ->
-      BlockOpens
-    Round ->
-      RoundOpens
-    Curly ->
-      CurlyOpens
-    Square ->
-      SquareOpens
+bracketed : {k : Type} -> k -> Seen k
+bracketed t =
+  Seen1 False False False (t :: []) [] []
 
-bracketed : Bracket -> Seen
-bracketed b =
-  Seen1 False False False ((opens b) :: []) [] []
-
-closes : Bracket -> Token
-closes a =
-  case a of
-    Block ->
-      BlockCloses
-    Round ->
-      RoundCloses
-    Curly ->
-      CurlyCloses
-    Square ->
-      SquareCloses
-
-over : {l : Type} -> {a : Type} -> Forest l a -> Forest l a -> Forest l a
+over : {k : Type} -> {l : Type} -> {a : Type} -> Forest k l a -> Forest k l a -> Forest k l a
 over a1 a2 =
   case a1 of
     End ->
@@ -483,34 +602,40 @@ over a1 a2 =
     Node l1 inner rest ->
       Node l1 inner (over rest a2)
 
-enclosed : {n : Type} -> {l : Type} -> {a : Type} -> List (Piece a) -> ((Trouble a) -> n -> (n, Int)) -> Bracket -> ((List (Piece a)) -> (List (List Token)) -> (State n l a) -> State n l a) -> State n l a -> State n l a
-enclosed whole h b r a1 =
+enclosed : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> List (Piece k a) -> Tokens k -> ((Trouble k a) -> n -> (n, Int)) -> Group k -> ((List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> State n k l a -> State n k l a
+enclosed whole lang h c r a1 =
   case a1 of
     State1 notes sought done ahead remains ->
-      case within ahead 0 of
+      case within lang ahead 0 of
         Split1 before after ->
-          case completed before h (r before [] (State1 notes sought End before (length before))) of
+          case completed before lang h (r before [] (State1 notes sought End before (length before))) of
             Done1 notes1 f ->
-              take whole ((closes b) :: []) (State1 notes1 False (over f done) after (max 0 (remains - (length before))))
+              take whole lang c (State1 notes1 False (over f done) after (max 0 (remains - (length before))))
 
-entering : {n : Type} -> {l : Type} -> {a : Type} -> List (Piece a) -> ((Trouble a) -> n -> (n, Int)) -> Bracket -> ~((List (Piece a)) -> (List (List Token)) -> (State n l a) -> State n l a) -> State n l a -> State n l a
-entering whole h b r s =
-  if fits whole ~((opens b) :: []) s
-  then enclosed whole h b (force r) (accepting whole s)
-  else lacking whole ((opens b) :: []) s
+entering : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> List (Piece k a) -> Tokens k -> ((Trouble k a) -> n -> (n, Int)) -> Group k -> Group k -> ~((List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> State n k l a -> State n k l a
+entering whole lang h b c r s =
+  if fits whole lang b s
+  then enclosed whole lang h c (force r) (accepting whole s)
+  else lacking whole (members1 b) s
 
-union : List Token -> List Token -> List Token
-union xs xs1 =
+starts : {k : Type} -> Seen k -> List k
+starts a =
+  case a of
+    Seen1 empty single itself first follow late ->
+      first
+
+union : {k : Type} -> Tokens k -> List k -> List k -> List k
+union lang xs xs1 =
   case xs of
     [] ->
       xs1
     a :: as_ ->
-      if has a xs1
-      then union as_ xs1
-      else a :: (union as_ xs1)
+      if has lang a xs1
+      then union lang as_ xs1
+      else a :: (union lang as_ xs1)
 
-sequence : Seen -> Seen -> Seen
-sequence a a1 =
+sequence : {k : Type} -> Tokens k -> Seen k -> Seen k -> Seen k
+sequence lang a a1 =
   case a of
     Seen1 empty single itself first follow late ->
       case a1 of
@@ -521,24 +646,18 @@ sequence a a1 =
            then True
            else if empty
              then itself1
-             else False) (union first (if empty
+             else False) (union lang first (if empty
             then first1
-            else [])) (union follow1 (if empty1
-            then union first1 follow
-            else [])) (union late (if single
+            else [])) (union lang follow1 (if empty1
+            then union lang first1 follow
+            else [])) (union lang late (if single
             then first1
             else if empty
               then late1
               else []))
 
-starts : Seen -> List Token
-starts a =
-  case a of
-    Seen1 empty single itself first follow late ->
-      first
-
-choice : Seen -> Seen -> Seen
-choice a a1 =
+choice : {k : Type} -> Tokens k -> Seen k -> Seen k -> Seen k
+choice lang a a1 =
   case a of
     Seen1 empty single itself first follow late ->
       case a1 of
@@ -547,101 +666,101 @@ choice a a1 =
            then True
            else empty1) False (if itself
            then True
-           else itself1) (union first first1) (union follow follow1) (union late late1)
+           else itself1) (union lang first first1) (union lang follow follow1) (union lang late late1)
 
-mayBeEmpty : Seen -> Bool
+mayBeEmpty : {k : Type} -> Seen k -> Bool
 mayBeEmpty a =
   case a of
     Seen1 empty single itself first follow late ->
       empty
 
-fitsAny : {n : Type} -> {l : Type} -> {a : Type} -> List (Piece a) -> List (List Token) -> State n l a -> Bool
-fitsAny whole xs a1 =
+fitsAny : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> List (Piece k a) -> Tokens k -> List (Group k) -> State n k l a -> Bool
+fitsAny whole lang xs a1 =
   case xs of
     [] ->
       False
     a2 :: as_ ->
-      if fits whole ~a2 a1
+      if fits whole lang a2 a1
       then True
-      else fitsAny whole as_ a1
+      else fitsAny whole lang as_ a1
 
-late2 : Seen -> List Token
+late2 : {k : Type} -> Seen k -> List k
 late2 a =
   case a of
     Seen1 empty single itself first follow late ->
       late
 
-settled : {n : Type} -> {l : Type} -> {a : Type} -> List (Piece a) -> (Seen -> List Token) -> (Seen, (List (Piece a)) -> (List (List Token)) -> (State n l a) -> State n l a) -> (Seen, (List (Piece a)) -> (List (List Token)) -> (State n l a) -> State n l a) -> List (List Token) -> State n l a -> ~(State n l a) -> State n l a
-settled whole by a1 b stop s otherwise =
-  if fits whole ~(by (fst a1)) s
+settled : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> List (Piece k a) -> Tokens k -> ((Seen k) -> List k) -> (Seen k, (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (Seen k, (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> List (Group k) -> State n k l a -> ~(State n k l a) -> State n k l a
+settled whole lang by a1 b stop s otherwise =
+  if fits whole lang (grouped lang (by (fst a1))) s
   then (snd a1) whole stop s
-  else if fits whole ~(by (fst b)) s
+  else if fits whole lang (grouped lang (by (fst b))) s
     then (snd b) whole stop s
     else force otherwise
 
-undecided : {n : Type} -> {l : Type} -> {a : Type} -> ((Trouble a) -> n -> (n, Int)) -> (Seen, (List (Piece a)) -> (List (List Token)) -> (State n l a) -> State n l a) -> ~(Seen, (List (Piece a)) -> (List (List Token)) -> (State n l a) -> State n l a) -> List (Piece a) -> List (List Token) -> State n l a -> State n l a
-undecided h a1 b whole stop s =
+undecided : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> Tokens k -> ((Trouble k a) -> n -> (n, Int)) -> (Seen k, (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> ~(Seen k, (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> List (Piece k a) -> List (Group k) -> State n k l a -> State n k l a
+undecided lang h a1 b whole stop s =
   let empty : Bool =
       if mayBeEmpty (fst a1)
       then True
       else mayBeEmpty (fst (force b)) in
-  let wanted : ~(List Token) =
+  let wanted : ~(List k) =
       ~(joined (starts (fst a1)) (starts (fst (force b)))) in
   if ((if empty
-   then if fitsAny whole stop s
+   then if fitsAny whole lang stop s
      then True
      else ended whole s
    else False) : Bool)
   then s
-  else let u : (State n l a) =
-        asked whole h ~(joined (force wanted) (joined (late2 (fst a1)) (late2 (fst (force b))))) stop s in
-    let last : (State n l a) =
+  else let u : (State n k l a) =
+        asked whole lang h ~(joined (force wanted) (joined (late2 (fst a1)) (late2 (fst (force b))))) stop s in
+    let last : (State n k l a) =
         if empty
         then u
         else lacking whole (force wanted) u in
-    settled whole starts a1 (force b) stop u ~((if fitsAny whole stop u
+    settled whole lang starts a1 (force b) stop u ~((if fitsAny whole lang stop u
        then last
-       else settled whole late2 a1 (force b) stop u ~last) : State n l a)
+       else settled whole lang late2 a1 (force b) stop u ~last) : State n k l a)
 
-gathered : {n : Type} -> {l : Type} -> {a : Type} -> List (Piece a) -> l -> Forest l a -> List (Piece a) -> State n l a -> State n l a
+gathered : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> List (Piece k a) -> l -> Forest k l a -> List (Piece k a) -> State n k l a -> State n k l a
 gathered whole l1 f ts a1 =
   case a1 of
     State1 notes sought done ahead remains ->
       State1 notes sought (Node l1 (turned done End) f) ahead remains
 
-naming : {n : Type} -> {l : Type} -> {a : Type} -> l -> ((List (Piece a)) -> (List (List Token)) -> (State n l a) -> State n l a) -> List (Piece a) -> List (List Token) -> State n l a -> State n l a
+naming : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> l -> ((List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> List (Piece k a) -> List (Group k) -> State n k l a -> State n k l a
 naming l1 r whole stop a1 =
   case a1 of
     State1 notes sought done ahead remains ->
       gathered whole l1 done ahead (r ahead stop (State1 notes sought End ahead remains))
 
-bottom : Seen
+bottom : {k : Type} -> Seen k
 bottom =
   Seen1 False False False [] [] []
 
-sight : {l : Type} -> {r : Type} -> r -> Shape l (Seen, r) -> Seen
-sight idle a =
+sight : {k : Type} -> {l : Type} -> {r : Type} -> Tokens k -> r -> Shape k l (Seen k, r) -> Seen k
+sight lang idle a =
   case a of
     OneOf ts ->
       one1 ts
     Empty1 ->
       nothing
-    Inside b a1 ->
-      bracketed b
+    Inside from to a1 ->
+      bracketed from
     Then_ a1 b ->
-      sequence (sight idle a1) (sight idle b)
+      sequence lang (sight lang idle a1) (sight lang idle b)
     Or_ a1 b ->
-      choice (sight idle a1) (sight idle b)
+      choice lang (sight lang idle a1) (sight lang idle b)
     Known v ->
       fst v
     Named_ l1 a1 ->
-      sight idle a1
+      sight lang idle a1
     Loop f ->
-      sight idle (f (sight idle (f (bottom, idle)), idle))
+      sight lang idle (f (sight lang idle (f (bottom, idle)), idle))
     Share a1 f ->
-      sight idle (f (sight idle a1, idle))
+      sight lang idle (f (sight lang idle a1, idle))
 
-unready : {n : Type} -> {l : Type} -> {a : Type} -> (Int -> (List (Piece a)) -> (List (List Token)) -> (State n l a) -> State n l a) -> List (Piece a) -> List (List Token) -> State n l a -> State n l a
+unready : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> List (Piece k a) -> List (Group k) -> State n k l a -> State n k l a
 unready around whole xs a1 =
   nobody whole xs a1
 
@@ -651,7 +770,7 @@ decide b =
   then Left1 ()
   else Right1 ()
 
-remaining : {n : Type} -> {l : Type} -> {a : Type} -> List (Piece a) -> State n l a -> Int
+remaining : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> List (Piece k a) -> State n k l a -> Int
 remaining whole a1 =
   case a1 of
     State1 notes sought done ahead remains ->
@@ -661,13 +780,13 @@ absurd : {a : Type} -> a
 absurd =
   abandonWith "a case that cannot be"
 
-givenUp : {n : Type} -> {l : Type} -> {a : Type} -> List (Piece a) -> Seen -> State n l a -> State n l a
+givenUp : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> List (Piece k a) -> Seen k -> State n k l a -> State n k l a
 givenUp whole v s =
   if mayBeEmpty v
   then s
   else lacking whole (starts v) s
 
-turns : {n : Type} -> {l : Type} -> {a : Type} -> ((Seen, (List (Piece a)) -> (List (List Token)) -> (State n l a) -> State n l a) -> (List (Piece a)) -> (List (List Token)) -> (State n l a) -> State n l a) -> Seen -> Int -> Int -> List (Piece a) -> List (List Token) -> State n l a -> State n l a
+turns : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> ((Seen k, (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> Seen k -> Int -> Int -> List (Piece k a) -> List (Group k) -> State n k l a -> State n k l a
 turns step v most before whole xs a2 =
   if most == 0
   then step (v, \whole' stop' s' ->
@@ -683,80 +802,92 @@ turns step v most before whole xs a2 =
          Right1 b ->
            givenUp whole' v s') whole xs a2
 
-withinOne : {n : Type} -> {l : Type} -> {a : Type} -> Int -> ((List (Piece a)) -> (List (List Token)) -> (State n l a) -> State n l a) -> (Int -> (List (Piece a)) -> (List (List Token)) -> (State n l a) -> State n l a) -> Int -> List (Piece a) -> List (List Token) -> State n l a -> State n l a
-withinOne depth r around k whole xs a1 =
-  if k == depth
+withinOne : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> Int -> ((List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> Int -> List (Piece k a) -> List (Group k) -> State n k l a -> State n k l a
+withinOne depth r around k1 whole xs a1 =
+  if k1 == depth
   then r whole xs a1
-  else around k whole xs a1
+  else around k1 whole xs a1
 
-ready : {n : Type} -> {l : Type} -> {a : Type} -> ((Trouble a) -> n -> (n, Int)) -> Shape l (Seen, (Int -> (List (Piece a)) -> (List (List Token)) -> (State n l a) -> State n l a) -> (List (Piece a)) -> (List (List Token)) -> (State n l a) -> State n l a) -> Int -> (Seen, (Int -> (List (Piece a)) -> (List (List Token)) -> (State n l a) -> State n l a) -> (List (Piece a)) -> (List (List Token)) -> (State n l a) -> State n l a)
-ready h a1 n1 =
+ready : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> Tokens k -> ((Trouble k a) -> n -> (n, Int)) -> Shape k l (Seen k, (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> Int -> (Seen k, (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a)
+ready lang h a1 n1 =
   case a1 of
     OneOf ts ->
+      let these : ~(Group k) =
+          ~(grouped lang ts) in
       (one1 ts, \around whole stop s ->
-         expecting h ts whole stop s)
+         expecting lang h (force these) whole stop s)
     Empty1 ->
       (nothing, \around whole stop s ->
          s)
-    Inside b a2 ->
-      let inner : ~(Seen, (Int -> (List (Piece a)) -> (List (List Token)) -> (State n l a) -> State n l a) -> (List (Piece a)) -> (List (List Token)) -> (State n l a) -> State n l a) =
-          ~(ready h a2 n1) in
-      (bracketed b, \around whole stop s ->
-         entering whole h b ~((snd (force inner)) around) (if fits whole ~((opens b) :: []) s
+    Inside from to a2 ->
+      let inner : ~(Seen k, (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) =
+          ~(ready lang h a2 n1) in
+      let from1 : ~(Group k) =
+          ~(grouped lang (from :: [])) in
+      let to1 : ~(Group k) =
+          ~(grouped lang (to :: [])) in
+      (bracketed from, \around whole stop s ->
+         entering whole lang h (force from1) (force to1) ~((snd (force inner)) around) (if fits whole lang (force from1) s
           then s
-          else asked whole h ~((opens b) :: []) stop s))
+          else asked whole lang h ~(from :: []) stop s))
     Then_ a2 b ->
-      let former : (Seen, (Int -> (List (Piece a)) -> (List (List Token)) -> (State n l a) -> State n l a) -> (List (Piece a)) -> (List (List Token)) -> (State n l a) -> State n l a) =
-          ready h a2 n1 in
-      let latter : (Seen, (Int -> (List (Piece a)) -> (List (List Token)) -> (State n l a) -> State n l a) -> (List (Piece a)) -> (List (List Token)) -> (State n l a) -> State n l a) =
-          ready h b n1 in
-      (sequence (fst former) (fst latter), \around whole stop s ->
-         (snd latter) around whole stop ((snd former) around whole ((starts (fst latter)) :: stop) s))
+      let former : (Seen k, (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) =
+          ready lang h a2 n1 in
+      let latter : (Seen k, (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) =
+          ready lang h b n1 in
+      let next : ~(Group k) =
+          ~(grouped lang (starts (fst latter))) in
+      (sequence lang (fst former) (fst latter), \around whole stop s ->
+         (snd latter) around whole stop ((snd former) around whole ((force next) :: stop) s))
     Or_ a2 b ->
-      let former : (Seen, (Int -> (List (Piece a)) -> (List (List Token)) -> (State n l a) -> State n l a) -> (List (Piece a)) -> (List (List Token)) -> (State n l a) -> State n l a) =
-          ready h a2 n1 in
-      let latter : (Seen, (Int -> (List (Piece a)) -> (List (List Token)) -> (State n l a) -> State n l a) -> (List (Piece a)) -> (List (List Token)) -> (State n l a) -> State n l a) =
-          ready h b n1 in
-      (choice (fst former) (fst latter), \around whole stop s ->
-         if fits whole ~(starts (fst former)) s
+      let former : (Seen k, (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) =
+          ready lang h a2 n1 in
+      let latter : (Seen k, (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) =
+          ready lang h b n1 in
+      let first : ~(Group k) =
+          ~(grouped lang (starts (fst former))) in
+      let second : ~(Group k) =
+          ~(grouped lang (starts (fst latter))) in
+      (choice lang (fst former) (fst latter), \around whole stop s ->
+         if fits whole lang (force first) s
          then (snd former) around whole stop s
-         else if fits whole ~(starts (fst latter)) s
+         else if fits whole lang (force second) s
            then (snd latter) around whole stop s
-           else undecided h (fst former, (snd former) around) ~(fst latter, (snd latter) around) whole stop s)
+           else undecided lang h (fst former, (snd former) around) ~(fst latter, (snd latter) around) whole stop s)
     Known v ->
       v
     Named_ l1 a2 ->
-      let inner : (Seen, (Int -> (List (Piece a)) -> (List (List Token)) -> (State n l a) -> State n l a) -> (List (Piece a)) -> (List (List Token)) -> (State n l a) -> State n l a) =
-          ready h a2 n1 in
+      let inner : (Seen k, (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) =
+          ready lang h a2 n1 in
       (fst inner, \around whole stop s ->
          naming l1 ((snd inner) around) whole stop s)
     Loop f ->
-      let seenOfIt : Seen =
-          sight unready (Loop f) in
-      let body : ~(Seen, (Int -> (List (Piece a)) -> (List (List Token)) -> (State n l a) -> State n l a) -> (List (Piece a)) -> (List (List Token)) -> (State n l a) -> State n l a) =
-          ~(ready h (f (sight unready (Loop f), \around ->
+      let seenOfIt : (Seen k) =
+          sight lang unready (Loop f) in
+      let body : ~(Seen k, (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) =
+          ~(ready lang h (f (sight lang unready (Loop f), \around ->
                around n1)) (n1 + 1)) in
       (seenOfIt, \around whole stop s ->
          turns (\v ->
             (snd (force body)) (withinOne n1 (snd v) around)) seenOfIt (remaining whole s) (remaining whole s) whole stop s)
     Share a2 f ->
-      ready h (f (ready h a2 n1)) n1
+      ready lang h (f (ready lang h a2 n1)) n1
 
-madeReady : {n : Type} -> {l : Type} -> {a : Type} -> ((Trouble a) -> n -> (n, Int)) -> ({v : Type} -> Shape l v) -> (Seen, (Int -> (List (Piece a)) -> (List (List Token)) -> (State n l a) -> State n l a) -> (List (Piece a)) -> (List (List Token)) -> (State n l a) -> State n l a)
-madeReady h g =
-  ready h g 0
+madeReady : {k : Type} -> {n : Type} -> {l : Type} -> {a : Type} -> Tokens k -> ((Trouble k a) -> n -> (n, Int)) -> ({v : Type} -> Shape k l v) -> (Seen k, (Int -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a) -> (List (Piece k a)) -> (List (Group k)) -> (State n k l a) -> State n k l a)
+madeReady lang h g =
+  ready lang h g 0
 
-shared : {l : Type} -> {v : Type} -> Shape l v -> ((Shape l v) -> Shape l v) -> Shape l v
+shared : {k : Type} -> {l : Type} -> {v : Type} -> Shape k l v -> ((Shape k l v) -> Shape k l v) -> Shape k l v
 shared a f =
   Share a (\v1 ->
      f (Known v1))
 
-rec : {l : Type} -> {v : Type} -> ((Shape l v) -> Shape l v) -> Shape l v
+rec : {k : Type} -> {l : Type} -> {v : Type} -> ((Shape k l v) -> Shape k l v) -> Shape k l v
 rec f =
   Loop (\v1 ->
      f (Known v1))
 
-anyOf : {l : Type} -> {v : Type} -> List Token -> Shape l v
+anyOf : {k : Type} -> {l : Type} -> {v : Type} -> List k -> Shape k l v
 anyOf xs =
   case xs of
     [] ->
@@ -768,138 +899,146 @@ notBrackets : List Token
 notBrackets =
   Word_ :: (Colon :: (Equals :: (LeadsTo :: (WhereWord :: (DataWord :: (NamespaceWord :: (OpaqueWord :: (PostulateWord :: (Command :: (RefuseWord :: (BoxWord :: (LocalWord :: []))))))))))))
 
-around1 : {l : Type} -> {v : Type} -> Shape l v -> Shape l v
+around1 : {v : Type} -> Shape Token Label v -> Shape Token Label v
 around1 a =
-  Or_ (Inside Round a) (Or_ (Inside Curly a) (Inside Square a))
+  Or_ (Inside RoundOpens RoundCloses a) (Or_ (Inside CurlyOpens CurlyCloses a) (Inside SquareOpens SquareCloses a))
 
-anything1 : {v : Type} -> Shape Label v
+inBlock : {v : Type} -> Shape Token Label v -> Shape Token Label v
+inBlock a =
+  Inside BlockOpens BlockCloses a
+
+anything1 : {v : Type} -> Shape Token Label v
 anything1 =
   rec (\more ->
-     Or_ Empty1 (Then_ (Or_ (anyOf (NextLine :: notBrackets)) (Or_ (around1 more) (Inside Block more))) more))
+     Or_ Empty1 (Then_ (Or_ (anyOf (NextLine :: notBrackets)) (Or_ (around1 more) (inBlock more))) more))
 
-exactly : {l : Type} -> {v : Type} -> Token -> Shape l v
+exactly : {k : Type} -> {l : Type} -> {v : Type} -> k -> Shape k l v
 exactly t =
   OneOf (t :: [])
 
-goingOn : {v : Type} -> Shape Label v -> Shape Label v -> Shape Label v
+goingOn : {v : Type} -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v
 goingOn anything one =
   rec (\more ->
      Or_ Empty1 (Or_ (Then_ (exactly LocalWord) anything) (Then_ one more)))
 
-many : {l : Type} -> {v : Type} -> Shape l v -> Shape l v
+many : {k : Type} -> {l : Type} -> {v : Type} -> Shape k l v -> Shape k l v
 many a =
   rec (\more ->
      Or_ Empty1 (Then_ a more))
 
-some : {l : Type} -> {v : Type} -> Shape l v -> Shape l v
+some : {k : Type} -> {l : Type} -> {v : Type} -> Shape k l v -> Shape k l v
 some a =
   Then_ a (many a)
 
-loose : {v : Type} -> Shape Label v -> Shape Label v
+loose : {v : Type} -> Shape Token Label v -> Shape Token Label v
 loose piece =
   Or_ piece (anyOf (LocalWord :: (Colon :: (Equals :: []))))
 
-lines : {l : Type} -> {v : Type} -> Shape l v -> Shape l v
-lines line =
+separatedBy : {k : Type} -> {l : Type} -> {v : Type} -> k -> Shape k l v -> Shape k l v
+separatedBy mark line =
   rec (\more ->
-     Then_ line (Or_ Empty1 (Then_ (exactly NextLine) more)))
+     Then_ line (Or_ Empty1 (Then_ (exactly mark) more)))
 
-inner1 : {v : Type} -> Shape Label v -> Shape Label v -> Shape Label v -> Shape Label v
+lines : {v : Type} -> Shape Token Label v -> Shape Token Label v
+lines line =
+  separatedBy NextLine line
+
+inner1 : {v : Type} -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v
 inner1 anything piece binding_ =
   rec (\more ->
-     Or_ Empty1 (Or_ (Then_ (exactly WhereWord) (Or_ (Inside Block (lines binding_)) (Or_ (Then_ (exactly NextLine) (lines binding_)) (lines binding_)))) (Then_ (Or_ (loose piece) (Or_ (anyOf (LeadsTo :: (NextLine :: (Command :: [])))) (Inside Block anything))) more)))
+     Or_ Empty1 (Or_ (Then_ (exactly WhereWord) (Or_ (inBlock (lines binding_)) (Or_ (Then_ (exactly NextLine) (lines binding_)) (lines binding_)))) (Then_ (Or_ (loose piece) (Or_ (anyOf (LeadsTo :: (NextLine :: (Command :: [])))) (inBlock anything))) more)))
 
-bodyWith : {v : Type} -> Shape Label v -> Shape Label v -> Shape Label v -> Shape Label v
+bodyWith : {v : Type} -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v
 bodyWith anything piece binding_ =
-  shared (Or_ (loose piece) (Inside Block (inner1 anything piece binding_))) (\one ->
+  shared (Or_ (loose piece) (inBlock (inner1 anything piece binding_))) (\one ->
      Then_ one (rec (\more ->
-         Or_ Empty1 (Or_ (Then_ (exactly WhereWord) (Or_ (Inside Block (lines binding_)) binding_)) (Then_ one more)))))
+         Or_ Empty1 (Or_ (Then_ (exactly WhereWord) (Or_ (inBlock (lines binding_)) binding_)) (Then_ one more)))))
 
-bindingWith : {v : Type} -> Shape Label v -> Shape Label v -> Shape Label v -> Shape Label v
+bindingWith : {v : Type} -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v
 bindingWith anything piece partOfType =
   rec (\more ->
      Named_ Binding_ (Then_ (some piece) (Then_ (Or_ Empty1 (Then_ (exactly Colon) (Named_ Annotation (some partOfType)))) (Then_ (exactly Equals) (Named_ Body (bodyWith anything piece more))))))
 
-knownParts : {v : Type} -> ((Shape Label v) -> (Shape Label v) -> (Shape Label v) -> (Shape Label v) -> (Shape Label v) -> (Shape Label v) -> (Shape Label v) -> Shape Label v) -> Shape Label v
+knownParts : {v : Type} -> ((Shape Token Label v) -> (Shape Token Label v) -> (Shape Token Label v) -> (Shape Token Label v) -> (Shape Token Label v) -> (Shape Token Label v) -> (Shape Token Label v) -> Shape Token Label v) -> Shape Token Label v
 knownParts use =
   shared anything1 (\any ->
      shared (Or_ (exactly Word_) (around1 any)) (\piece ->
         shared (rec (\all ->
-            goingOn any (Or_ piece (Or_ (exactly NextLine) (Inside Block all))))) (\further ->
-           shared (Or_ piece (Inside Block further)) (\part ->
-              shared (many (Or_ (anyOf notBrackets) (Or_ (around1 any) (Inside Block any)))) (\inLine ->
+            goingOn any (Or_ piece (Or_ (exactly NextLine) (inBlock all))))) (\further ->
+           shared (Or_ piece (inBlock further)) (\part ->
+              shared (many (Or_ (anyOf notBrackets) (Or_ (around1 any) (inBlock any)))) (\inLine ->
                  shared (Named_ Annotation (Or_ (Then_ (exactly LocalWord) inLine) (Then_ part (goingOn inLine part)))) (\type_ ->
                     shared (bindingWith any piece part) (\binding_ ->
                        shared (Named_ Body (bodyWith any piece binding_)) (\body ->
                           use any piece further part type_ body binding_))))))))
 
-rule1 : {v : Type} -> Shape Label v -> Shape Label v -> Shape Label v -> Shape Label v
+rule1 : {v : Type} -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v
 rule1 anything piece clause =
-  Named_ Rule (Or_ (Then_ (exactly BoxWord) (Then_ (many piece) (Inside Block anything))) (Then_ (some piece) (Or_ Empty1 (Inside Block (lines clause)))))
+  Named_ Rule (Or_ (Then_ (exactly BoxWord) (Then_ (many piece) (inBlock anything))) (Then_ (some piece) (Or_ Empty1 (inBlock (lines clause)))))
 
-head1 : {v : Type} -> Shape Label v -> Shape Label v -> Shape Label v -> Shape Label v -> Shape Label v
+head1 : {v : Type} -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v
 head1 piece further inner rule =
   rec (\more ->
      Or_ Empty1 (Or_ (Then_ (Or_ piece (exactly NextLine)) more) (Or_ (Then_ (exactly Colon) (Named_ Annotation further)) (Or_ (Then_ (exactly Equals) (Named_ Body inner)) (Then_ (exactly LeadsTo) rule)))))
 
-signature1 : {v : Type} -> Shape Label v -> Shape Label v -> Shape Label v -> Shape Label v
+signature1 : {v : Type} -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v
 signature1 piece further type_ =
-  Then_ (exactly Word_) (Then_ (many piece) (Or_ (Then_ (exactly Colon) type_) (Inside Block (rec (\more ->
+  Then_ (exactly Word_) (Then_ (many piece) (Or_ (Then_ (exactly Colon) type_) (inBlock (rec (\more ->
          Or_ (Then_ (Or_ piece (exactly NextLine)) more) (Then_ (exactly Colon) (Named_ Annotation further)))))))
 
-statement : {v : Type} -> Shape Label v -> Shape Label v -> Shape Label v -> Shape Label v -> Shape Label v -> Shape Label v -> Shape Label v -> Shape Label v
+statement : {v : Type} -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v
 statement statements piece type_ signature body rule head =
   rec (\more ->
-     Named_ Statement (Or_ (Then_ (exactly DataWord) (Then_ (exactly Word_) (Then_ (many piece) (Then_ (exactly Colon) (Then_ (exactly Word_) (Then_ piece (Or_ Empty1 (Then_ (exactly WhereWord) (Or_ (Inside Block (lines (Named_ Constructor signature))) (Named_ Constructor signature)))))))))) (Or_ (Then_ (exactly NamespaceWord) (Then_ (exactly Word_) (Then_ (exactly WhereWord) (Inside Block statements)))) (Or_ (Then_ (exactly OpaqueWord) signature) (Or_ (Then_ (exactly PostulateWord) signature) (Or_ (Then_ (exactly Command) type_) (Or_ (Then_ (exactly RefuseWord) (Or_ (Inside Block statements) more)) (Then_ (some piece) (Or_ Empty1 (Or_ (Then_ (exactly Colon) type_) (Or_ (Then_ (exactly Equals) body) (Or_ (Then_ (exactly LeadsTo) rule) (Inside Block head)))))))))))))
+     Named_ Statement (Or_ (Then_ (exactly DataWord) (Then_ (exactly Word_) (Then_ (many piece) (Then_ (exactly Colon) (Then_ (exactly Word_) (Then_ piece (Or_ Empty1 (Then_ (exactly WhereWord) (Or_ (inBlock (lines (Named_ Constructor signature))) (Named_ Constructor signature)))))))))) (Or_ (Then_ (exactly NamespaceWord) (Then_ (exactly Word_) (Then_ (exactly WhereWord) (inBlock statements)))) (Or_ (Then_ (exactly OpaqueWord) signature) (Or_ (Then_ (exactly PostulateWord) signature) (Or_ (Then_ (exactly Command) type_) (Or_ (Then_ (exactly RefuseWord) (Or_ (inBlock statements) more)) (Then_ (some piece) (Or_ Empty1 (Or_ (Then_ (exactly Colon) type_) (Or_ (Then_ (exactly Equals) body) (Or_ (Then_ (exactly LeadsTo) rule) (inBlock head)))))))))))))
 
-file : {v : Type} -> Shape Label v
+file : {v : Type} -> Shape Token Label v
 file =
   knownParts (\any piece further part type_ body binding_ ->
      shared (inner1 any piece binding_) (\inner ->
         shared (rec (\clause ->
-            Named_ Clause (Then_ (some piece) (Or_ Empty1 (Or_ (Then_ (exactly Equals) body) (Or_ (Then_ (exactly LeadsTo) (rule1 any piece clause)) (Inside Block (head1 piece further inner (rule1 any piece clause))))))))) (\clause ->
+            Named_ Clause (Then_ (some piece) (Or_ Empty1 (Or_ (Then_ (exactly Equals) body) (Or_ (Then_ (exactly LeadsTo) (rule1 any piece clause)) (inBlock (head1 piece further inner (rule1 any piece clause))))))))) (\clause ->
            shared (rule1 any piece clause) (\rule ->
               shared (head1 piece further inner rule) (\head ->
                  shared (signature1 piece further type_) (\signature ->
                     Or_ Empty1 (rec (\statements ->
                         lines (statement statements piece type_ signature body rule head)))))))))
 
-statementsReady : {a : Type} -> (Seen, (Int -> (List (Piece a)) -> (List (List Token)) -> (State Unit Label a) -> State Unit Label a) -> (List (Piece a)) -> (List (List Token)) -> (State Unit Label a) -> State Unit Label a)
+statementsReady : {a : Type} -> (Seen Token, (Int -> (List (Piece Token a)) -> (List (Group Token)) -> (State Unit Token Label a) -> State Unit Token Label a) -> (List (Piece Token a)) -> (List (Group Token)) -> (State Unit Token Label a) -> State Unit Token Label a)
 statementsReady =
-  madeReady nearest file
+  madeReady language (nearest language) file
 
-readStatements : {a : Type} -> List (Piece a) -> Tree Unit Label a
+readStatements : {a : Type} -> List (Piece Token a) -> Tree Unit Token Label a
 readStatements input =
-  readReady nearest statementsReady () input
+  readReady language (nearest language) statementsReady () input
 
-sides : {v : Type} -> Shape Label v -> Shape Label v
+sides : {v : Type} -> Shape Token Label v -> Shape Token Label v
 sides e =
   rec (\more ->
      Or_ Empty1 (Or_ (Then_ (exactly Bar) more) (Then_ (Named_ Side (Then_ e (Or_ Empty1 (Then_ (exactly MapsTo) e)))) (Or_ Empty1 (Then_ (exactly Bar) more)))))
 
-group : {v : Type} -> Shape Label v -> Shape Label v
+group : {v : Type} -> Shape Token Label v -> Shape Token Label v
 group e =
-  Or_ (Inside Round (Or_ Empty1 (Then_ e (Or_ Empty1 (Then_ (exactly Colon) (Named_ Annotation e)))))) (Or_ (Inside Curly (Or_ Empty1 (Then_ e (Or_ Empty1 (Then_ (exactly Colon) (Named_ Annotation e)))))) (Inside Square (sides e)))
+  Or_ (Inside RoundOpens RoundCloses (Or_ Empty1 (Then_ e (Or_ Empty1 (Then_ (exactly Colon) (Named_ Annotation e)))))) (Or_ (Inside CurlyOpens CurlyCloses (Or_ Empty1 (Then_ e (Or_ Empty1 (Then_ (exactly Colon) (Named_ Annotation e)))))) (Inside SquareOpens SquareCloses (sides e)))
 
 pieces : List Token
 pieces =
   Semicolon :: (NextLine :: (RuleLine :: []))
 
-storeys : {v : Type} -> Shape Label v -> Shape Label v
+storeys : {v : Type} -> Shape Token Label v -> Shape Token Label v
 storeys e =
   rec (\more ->
      Or_ Empty1 (Or_ (Then_ (anyOf pieces) more) (Then_ (Named_ Side (Then_ e (Or_ Empty1 (Then_ (exactly MapsTo) e)))) (Or_ Empty1 (Then_ (anyOf pieces) more)))))
 
-alternatives : {v : Type} -> Shape Label v -> Shape Label v -> Shape Label v
+alternatives : {v : Type} -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v
 alternatives atom e =
   rec (\more ->
-     Or_ Empty1 (Or_ (Then_ (anyOf (Semicolon :: (NextLine :: []))) more) (Then_ (Named_ Branch (Then_ (some atom) (Or_ Empty1 (Or_ (Then_ (anyOf (Arrow :: (Equals :: []))) e) (Then_ (exactly LeadsTo) (Named_ Rule (Or_ (Then_ (exactly BoxWord) (Then_ (many atom) (Inside Block (storeys e)))) (Then_ (Or_ (exactly MatchWord) (Or_ (exactly FrameWord) atom)) (Then_ (many atom) (Or_ Empty1 (Inside Block more))))))))))) (Or_ Empty1 (Then_ (anyOf (Semicolon :: (NextLine :: []))) more)))))
+     Or_ Empty1 (Or_ (Then_ (anyOf (Semicolon :: (NextLine :: []))) more) (Then_ (Named_ Branch (Then_ (some atom) (Or_ Empty1 (Or_ (Then_ (anyOf (Arrow :: (Equals :: []))) e) (Then_ (exactly LeadsTo) (Named_ Rule (Or_ (Then_ (exactly BoxWord) (Then_ (many atom) (inBlock (storeys e)))) (Then_ (Or_ (exactly MatchWord) (Or_ (exactly FrameWord) atom)) (Then_ (many atom) (Or_ Empty1 (inBlock more))))))))))) (Or_ Empty1 (Then_ (anyOf (Semicolon :: (NextLine :: []))) more)))))
 
-opened : {v : Type} -> Shape Label v -> Shape Label v -> Shape Label v -> Shape Label v
+opened : {v : Type} -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v -> Shape Token Label v
 opened atom e tail =
-  Or_ (Named_ Function (Then_ (exactly FunctionWord) (Then_ (some atom) (Then_ (exactly Arrow) e)))) (Or_ (Named_ Let_ (Then_ (exactly LetWord) (Then_ (some atom) (Then_ (Or_ Empty1 (Then_ (exactly Colon) (Named_ Annotation (some (Or_ atom (exactly Arrow)))))) (Then_ (exactly Equals) (Then_ (Named_ Value e) (Then_ (exactly InWord) e))))))) (Or_ (Named_ Frame (Then_ (exactly FrameWord) (Then_ (some (exactly Word_)) (Then_ (exactly InWord) e)))) (Or_ (Then_ (Named_ Match_ (Then_ (exactly MatchWord) (Then_ e (Then_ (exactly OfWord) (Inside Block (alternatives atom e)))))) tail) (Then_ (Named_ Box (Then_ (exactly BoxWord) (Then_ (many atom) (Then_ (exactly OfWord) (Inside Block (storeys e)))))) tail))))
+  Or_ (Named_ Function (Then_ (exactly FunctionWord) (Then_ (some atom) (Then_ (exactly Arrow) e)))) (Or_ (Named_ Let_ (Then_ (exactly LetWord) (Then_ (some atom) (Then_ (Or_ Empty1 (Then_ (exactly Colon) (Named_ Annotation (some (Or_ atom (exactly Arrow)))))) (Then_ (exactly Equals) (Then_ (Named_ Value e) (Then_ (exactly InWord) e))))))) (Or_ (Named_ Frame (Then_ (exactly FrameWord) (Then_ (some (exactly Word_)) (Then_ (exactly InWord) e)))) (Or_ (Then_ (Named_ Match_ (Then_ (exactly MatchWord) (Then_ e (Then_ (exactly OfWord) (inBlock (alternatives atom e)))))) tail) (Then_ (Named_ Box (Then_ (exactly BoxWord) (Then_ (many atom) (Then_ (exactly OfWord) (inBlock (storeys e)))))) tail))))
 
-term : {v : Type} -> Shape Label v
+term : {v : Type} -> Shape Token Label v
 term =
   rec (\e ->
      shared (Or_ (exactly Word_) (Or_ (exactly Comma) (group e))) (\atom ->
@@ -908,32 +1047,32 @@ term =
                Or_ Empty1 (Or_ (Then_ item tail) (opened atom e tail)))) (\tail ->
               Or_ (Then_ item tail) (opened atom e tail)))))
 
-expression : {v : Type} -> Shape Label v
+expression : {v : Type} -> Shape Token Label v
 expression =
   Or_ Empty1 term
 
-expressionReady : {a : Type} -> (Seen, (Int -> (List (Piece a)) -> (List (List Token)) -> (State Unit Label a) -> State Unit Label a) -> (List (Piece a)) -> (List (List Token)) -> (State Unit Label a) -> State Unit Label a)
+expressionReady : {a : Type} -> (Seen Token, (Int -> (List (Piece Token a)) -> (List (Group Token)) -> (State Unit Token Label a) -> State Unit Token Label a) -> (List (Piece Token a)) -> (List (Group Token)) -> (State Unit Token Label a) -> State Unit Token Label a)
 expressionReady =
-  madeReady nearest expression
+  madeReady language (nearest language) expression
 
-readExpression : {a : Type} -> List (Piece a) -> Tree Unit Label a
+readExpression : {a : Type} -> List (Piece Token a) -> Tree Unit Token Label a
 readExpression input =
-  readReady nearest expressionReady () input
+  readReady language (nearest language) expressionReady () input
 
-boxRule : {v : Type} -> Shape Label v
+boxRule : {v : Type} -> Shape Token Label v
 boxRule =
   shared term (\e ->
-     Inside Block (storeys e))
+     inBlock (storeys e))
 
-boxReady : {a : Type} -> (Seen, (Int -> (List (Piece a)) -> (List (List Token)) -> (State Unit Label a) -> State Unit Label a) -> (List (Piece a)) -> (List (List Token)) -> (State Unit Label a) -> State Unit Label a)
+boxReady : {a : Type} -> (Seen Token, (Int -> (List (Piece Token a)) -> (List (Group Token)) -> (State Unit Token Label a) -> State Unit Token Label a) -> (List (Piece Token a)) -> (List (Group Token)) -> (State Unit Token Label a) -> State Unit Token Label a)
 boxReady =
-  madeReady nearest boxRule
+  madeReady language (nearest language) boxRule
 
-readBox : {a : Type} -> List (Piece a) -> Tree Unit Label a
+readBox : {a : Type} -> List (Piece Token a) -> Tree Unit Token Label a
 readBox input =
-  readReady nearest boxReady () input
+  readReady language (nearest language) boxReady () input
 
-putIn : {a : Type} -> a -> List Token -> List (Piece a) -> List (Piece a)
+putIn : {a : Type} -> a -> List Token -> List (Piece Token a) -> List (Piece Token a)
 putIn none xs xs1 =
   case xs of
     [] ->
@@ -1042,7 +1181,7 @@ upToBracket andIt xs =
 
 is : Token -> Token -> Bool
 is t u =
-  (code t) == (code u)
+  (number1 t) == (number1 u)
 
 awaitsIn : List Awaited -> Bool
 awaitsIn xs =
@@ -1078,7 +1217,7 @@ pastIn xs =
 
 beforeIt : Token -> List Awaited -> (List Awaited, List Token)
 beforeIt t waiting =
-  if closing t
+  if closing language t
   then if awaitsBracket waiting
     then upToBracket True waiting
     else (waiting, [])
@@ -1094,15 +1233,15 @@ beforeIt t waiting =
 
 afterIt : Token -> List Awaited -> List Awaited
 afterIt t waiting =
-  if opening t
+  if opening language t
   then Closing :: waiting
-  else if has t (LetWord :: (FrameWord :: []))
+  else if has language t (LetWord :: (FrameWord :: []))
     then In_ :: waiting
     else if is t LeadsTo
       then Below :: waiting
       else waiting
 
-laid : {a : Type} -> a -> List (Placed a) -> List Awaited -> Bool -> List (Piece a)
+laid : {a : Type} -> a -> List (Placed a) -> List Awaited -> Bool -> List (Piece Token a)
 laid none xs waiting due =
   case xs of
     [] ->
@@ -1124,6 +1263,6 @@ laid none xs waiting due =
                   beforeIt kind (fst line) in
               putIn none (snd line) (putIn none (snd before) ((Piece1 kind value) :: (laid none as_ (afterIt kind (fst before)) (is kind OfWord))))
 
-laidOut : {a : Type} -> a -> Bool -> List (Placed a) -> List (Piece a)
+laidOut : {a : Type} -> a -> Bool -> List (Placed a) -> List (Piece Token a)
 laidOut none due ts =
   laid none ts [] due

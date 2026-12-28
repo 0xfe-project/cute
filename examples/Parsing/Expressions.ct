@@ -5,10 +5,10 @@ open import Cute.Data.If
 open import Cute.Data.Integer
 open import Cute.Data.List
 open import Parsing.Reading
-open import Parsing.Labels
+open import Parsing.Language
 
 data Placed (A : Type 0) : Type 0 where
-  placed : (p : Piece A) (column : ℕ) (begins-a-line : Bool) → Placed A
+  placed : (p : Piece Token A) (column : ℕ) (begins-a-line : Bool) → Placed A
 
 -- what is not closed yet: a block with its column, a bracket, a `let` before its `in`,
 -- and a `<=` whose clauses begin on the next line
@@ -19,7 +19,7 @@ data Awaited : Type 0 where
   Below : Awaited
 
 is : Token → Token → Bool
-is t u = code t ℕ.≟ code u
+is t u = number t ℕ.≟ number u
 
 ended-blocks : List Awaited → List Token
 ended-blocks nil = nil
@@ -88,26 +88,26 @@ at-a-line column (Below ∷ rest) =
 
 before-it : Token → List Awaited → Laid
 before-it t waiting =
-  if closing t then (if awaits-bracket waiting then up-to-bracket true waiting else (waiting , nil))
+  if closing language t then (if awaits-bracket waiting then up-to-bracket true waiting else (waiting , nil))
   else if is t in-word then (if awaits-in waiting then past-in waiting else (waiting , nil))
   else if is t bar then (if awaits-bracket waiting then up-to-bracket false waiting else (waiting , nil))
   else (waiting , nil)
 
 after-it : Token → List Awaited → List Awaited
 after-it t waiting =
-  if opening t then (Closing ∷ waiting)
-  else if has t (let-word ∷ frame-word ∷ nil) then (In ∷ waiting)
+  if opening language t then (Closing ∷ waiting)
+  else if has language t (let-word ∷ frame-word ∷ nil) then (In ∷ waiting)
   else if is t leads-to then (Below ∷ waiting)
   else waiting
 
-put-in {A : Type 0} (none : A) : List Token → List (Piece A) → List (Piece A)
+put-in {A : Type 0} (none : A) : List Token → List (Piece Token A) → List (Piece Token A)
 put-in nil ps = ps
 put-in (t ∷ ts) ps = piece t none ∷ put-in none ts ps
 
 -- blocks only after `of`, whose column is that of the first token in it, and on the line below
 -- a `<=`. A line that starts anywhere else goes on with the one before.
 -- `none` is the value of the tokens put in
-laid {A : Type 0} (none : A) : List (Placed A) → (waiting : List Awaited) → (due : Bool) → List (Piece A)
+laid {A : Type 0} (none : A) : List (Placed A) → (waiting : List Awaited) → (due : Bool) → List (Piece Token A)
 laid nil waiting due =
   put-in none (if due then (block-opens ∷ block-closes ∷ nil) else nil) (put-in none (ended-blocks waiting) nil)
 laid (placed (piece t a) column first ∷ rest) waiting due =
@@ -123,14 +123,14 @@ pieces : List Token
 pieces = semicolon ∷ next-line ∷ rule-line ∷ nil
 
 -- the walls of a box, the lines between storeys and the floor
-storeys {V : Type 0} (e : Shape Label V) : Shape Label V
+storeys {V : Type 0} (e : Shape Token Label V) : Shape Token Label V
 storeys =
   rec λ more →
     ε
     ∣ any-of pieces ⨟ more
     ∣ named Side (e ⨟ (ε ∣ exactly maps-to ⨟ e)) ⨟ (ε ∣ any-of pieces ⨟ more)
 
-alternatives {V : Type 0} (atom e : Shape Label V) : Shape Label V
+alternatives {V : Type 0} (atom e : Shape Token Label V) : Shape Token Label V
 alternatives =
   rec λ more →
     ε
@@ -141,25 +141,25 @@ alternatives =
               ∣ any-of (arrow ∷ equals ∷ nil) ⨟ e
               ∣ exactly leads-to
                 ⨟ named Rule
-                    (exactly box-word ⨟ many atom ⨟ inside block (storeys e)
-                    ∣ (exactly match-word ∣ exactly frame-word ∣ atom) ⨟ many atom ⨟ (ε ∣ inside block more))))
+                    (exactly box-word ⨟ many atom ⨟ in-block (storeys e)
+                    ∣ (exactly match-word ∣ exactly frame-word ∣ atom) ⨟ many atom ⨟ (ε ∣ in-block more))))
       ⨟ (ε ∣ any-of (semicolon ∷ next-line ∷ nil) ⨟ more)
 
-sides {V : Type 0} (e : Shape Label V) : Shape Label V
+sides {V : Type 0} (e : Shape Token Label V) : Shape Token Label V
 sides =
   rec λ more →
     ε
     ∣ exactly bar ⨟ more
     ∣ named Side (e ⨟ (ε ∣ exactly maps-to ⨟ e)) ⨟ (ε ∣ exactly bar ⨟ more)
 
-group {V : Type 0} (e : Shape Label V) : Shape Label V
+group {V : Type 0} (e : Shape Token Label V) : Shape Token Label V
 group =
-  inside round (ε ∣ e ⨟ (ε ∣ exactly colon ⨟ named Annotation e))
-  ∣ inside curly (ε ∣ e ⨟ (ε ∣ exactly colon ⨟ named Annotation e))
-  ∣ inside square (sides e)
+  inside round-opens round-closes (ε ∣ e ⨟ (ε ∣ exactly colon ⨟ named Annotation e))
+  ∣ inside curly-opens curly-closes (ε ∣ e ⨟ (ε ∣ exactly colon ⨟ named Annotation e))
+  ∣ inside square-opens square-closes (sides e)
 
 -- what begins with a word of its own, and goes on as far as it can
-opened {V : Type 0} (atom e tail : Shape Label V) : Shape Label V
+opened {V : Type 0} (atom e tail : Shape Token Label V) : Shape Token Label V
 opened =
   named Function (exactly function-word ⨟ some atom ⨟ exactly arrow ⨟ e)
   ∣ named Let
@@ -167,11 +167,11 @@ opened =
         ⨟ (ε ∣ exactly colon ⨟ named Annotation (some (atom ∣ exactly arrow)))
         ⨟ exactly equals ⨟ named Value e ⨟ exactly in-word ⨟ e)
   ∣ named Frame (exactly frame-word ⨟ some (exactly word) ⨟ exactly in-word ⨟ e)
-  ∣ named Match (exactly match-word ⨟ e ⨟ exactly of-word ⨟ inside block (alternatives atom e)) ⨟ tail
-  ∣ named Box (exactly box-word ⨟ many atom ⨟ exactly of-word ⨟ inside block (storeys e)) ⨟ tail
+  ∣ named Match (exactly match-word ⨟ e ⨟ exactly of-word ⨟ in-block (alternatives atom e)) ⨟ tail
+  ∣ named Box (exactly box-word ⨟ many atom ⨟ exactly of-word ⨟ in-block (storeys e)) ⨟ tail
 
 -- operators are left in the order they are written, for their fixities are declared elsewhere
-term {V : Type 0} : Shape Label V
+term {V : Type 0} : Shape Token Label V
 term =
   rec λ e →
   shared (exactly word ∣ exactly comma ∣ group e) λ atom →
@@ -179,14 +179,14 @@ term =
   shared (rec λ tail → ε ∣ item ⨟ tail ∣ opened atom e tail) λ tail →
     item ⨟ tail ∣ opened atom e tail
 
-expression : Grammar Label
+expression : Grammar Token Label
 expression V = ε ∣ term
 
-box-rule : Grammar Label
-box-rule V = shared term λ e → inside block (storeys e)
+box-rule : Grammar Token Label
+box-rule V = shared term λ e → in-block (storeys e)
 
-fine : Parser Label
+fine : Parser language Label
 fine = parser expression refl
 
-fine-too : Parser Label
+fine-too : Parser language Label
 fine-too = parser box-rule refl

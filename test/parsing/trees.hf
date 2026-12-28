@@ -28,7 +28,7 @@ labelled l = case l of
   Frame -> "frame"
 
 codes : List Token -> String
-codes ts = String.join "," (List.map (\t -> show (code t)) ts)
+codes ts = String.join "," (List.map (\t -> show (code language t)) ts)
 
 written : Read_ -> List String -> List String
 written f out = case f of
@@ -37,8 +37,8 @@ written f out = case f of
     written
       rest
       ((case e of
-        Got (Piece1 t _) -> show (code t)
-        Skipped (Piece1 t _) -> "-\(code t)"
+        Got (Piece1 t _) -> show (code language t)
+        Skipped (Piece1 t _) -> "-\(code language t)"
         Absent ts -> "?\(codes ts)")
        :: out)
   Node l inner rest -> written rest (")" :: written inner ("(\(labelled l)" :: out))

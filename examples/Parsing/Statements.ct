@@ -1,40 +1,40 @@
 open import Cute.Path
 open import Cute.Data.List
 open import Parsing.Reading
-open import Parsing.Labels
+open import Parsing.Language
 
 not-brackets : List Token
 not-brackets =
   word ∷ colon ∷ equals ∷ leads-to ∷ where-word ∷ data-word ∷ namespace-word ∷ opaque-word
     ∷ postulate-word ∷ command ∷ refuse-word ∷ box-word ∷ local-word ∷ nil
 
-anything {V : Type 0} : Shape Label V
+anything {V : Type 0} : Shape Token Label V
 anything =
-  rec λ more → ε ∣ (any-of (next-line ∷ not-brackets) ∣ around more ∣ inside block more) ⨟ more
+  rec λ more → ε ∣ (any-of (next-line ∷ not-brackets) ∣ around more ∣ in-block more) ⨟ more
 
 -- a type may begin a `let`, and what is after that is not looked into here
-going-on {V : Type 0} (anything one : Shape Label V) : Shape Label V
+going-on {V : Type 0} (anything one : Shape Token Label V) : Shape Token Label V
 going-on = rec λ more → ε ∣ exactly local-word ⨟ anything ∣ one ⨟ more
 
-loose {V : Type 0} (piece : Shape Label V) : Shape Label V
+loose {V : Type 0} (piece : Shape Token Label V) : Shape Token Label V
 loose = piece ∣ any-of (local-word ∷ colon ∷ equals ∷ nil)
 
-inner {V : Type 0} (anything piece binding : Shape Label V) : Shape Label V
+inner {V : Type 0} (anything piece binding : Shape Token Label V) : Shape Token Label V
 inner =
   rec λ more →
     ε
     ∣ exactly where-word
-      ⨟ (inside block (lines binding) ∣ exactly next-line ⨟ lines binding ∣ lines binding)
-    ∣ (loose piece ∣ any-of (leads-to ∷ next-line ∷ command ∷ nil) ∣ inside block anything) ⨟ more
+      ⨟ (in-block (lines binding) ∣ exactly next-line ⨟ lines binding ∣ lines binding)
+    ∣ (loose piece ∣ any-of (leads-to ∷ next-line ∷ command ∷ nil) ∣ in-block anything) ⨟ more
 
-body-with {V : Type 0} (anything piece binding : Shape Label V) : Shape Label V
+body-with {V : Type 0} (anything piece binding : Shape Token Label V) : Shape Token Label V
 body-with =
-  shared (loose piece ∣ inside block (inner anything piece binding)) λ one →
+  shared (loose piece ∣ in-block (inner anything piece binding)) λ one →
     one
       ⨟ (rec λ more →
-          ε ∣ exactly where-word ⨟ (inside block (lines binding) ∣ binding) ∣ one ⨟ more)
+          ε ∣ exactly where-word ⨟ (in-block (lines binding) ∣ binding) ∣ one ⨟ more)
 
-binding-with {V : Type 0} (anything piece part-of-type : Shape Label V) : Shape Label V
+binding-with {V : Type 0} (anything piece part-of-type : Shape Token Label V) : Shape Token Label V
 binding-with =
   rec λ more →
     named Binding (some piece
@@ -43,26 +43,26 @@ binding-with =
       ⨟ named Body (body-with anything piece more))
 
 Parts : Type 0 → Type 0
-Parts V = (anything piece further part-of-type type body binding : Shape Label V) → Shape Label V
+Parts V = (anything piece further part-of-type type body binding : Shape Token Label V) → Shape Token Label V
 
-known-parts {V : Type 0} (use : Parts V) : Shape Label V
+known-parts {V : Type 0} (use : Parts V) : Shape Token Label V
 known-parts =
   shared anything λ any →
   shared (exactly word ∣ around any) λ piece →
-  shared (rec λ all → going-on any (piece ∣ exactly next-line ∣ inside block all)) λ further →
-  shared (piece ∣ inside block further) λ part →
-  shared (many (any-of not-brackets ∣ around any ∣ inside block any)) λ in-line →
+  shared (rec λ all → going-on any (piece ∣ exactly next-line ∣ in-block all)) λ further →
+  shared (piece ∣ in-block further) λ part →
+  shared (many (any-of not-brackets ∣ around any ∣ in-block any)) λ in-line →
   shared (named Annotation (exactly local-word ⨟ in-line ∣ part ⨟ going-on in-line part)) λ type →
   shared (binding-with any piece part) λ binding →
   shared (named Body (body-with any piece binding)) λ body →
     use any piece further part type body binding
 
-rule {V : Type 0} (anything piece clause : Shape Label V) : Shape Label V
+rule {V : Type 0} (anything piece clause : Shape Token Label V) : Shape Token Label V
 rule =
-  named Rule (exactly box-word ⨟ many piece ⨟ inside block anything
-  ∣ some piece ⨟ (ε ∣ inside block (lines clause)))
+  named Rule (exactly box-word ⨟ many piece ⨟ in-block anything
+  ∣ some piece ⨟ (ε ∣ in-block (lines clause)))
 
-head {V : Type 0} (piece further inner rule : Shape Label V) : Shape Label V
+head {V : Type 0} (piece further inner rule : Shape Token Label V) : Shape Token Label V
 head =
   rec λ more →
     ε
@@ -71,31 +71,31 @@ head =
     ∣ exactly equals ⨟ named Body inner
     ∣ exactly leads-to ⨟ rule
 
-signature {V : Type 0} (piece further type : Shape Label V) : Shape Label V
+signature {V : Type 0} (piece further type : Shape Token Label V) : Shape Token Label V
 signature =
   exactly word ⨟ many piece
     ⨟ (exactly colon ⨟ type
-        ∣ inside block
+        ∣ in-block
             (rec λ more → (piece ∣ exactly next-line) ⨟ more ∣ exactly colon ⨟ named Annotation further))
 
-statement {V : Type 0} (statements piece type signature body rule head : Shape Label V) : Shape Label V
+statement {V : Type 0} (statements piece type signature body rule head : Shape Token Label V) : Shape Token Label V
 statement =
   rec λ more →
     named Statement (exactly data-word ⨟ exactly word ⨟ many piece ⨟ exactly colon ⨟ exactly word ⨟ piece
-      ⨟ (ε ∣ exactly where-word ⨟ (inside block (lines (named Constructor signature)) ∣ named Constructor signature))
-    ∣ exactly namespace-word ⨟ exactly word ⨟ exactly where-word ⨟ inside block statements
+      ⨟ (ε ∣ exactly where-word ⨟ (in-block (lines (named Constructor signature)) ∣ named Constructor signature))
+    ∣ exactly namespace-word ⨟ exactly word ⨟ exactly where-word ⨟ in-block statements
     ∣ exactly opaque-word ⨟ signature
     ∣ exactly postulate-word ⨟ signature
     ∣ exactly command ⨟ type
-    ∣ exactly refuse-word ⨟ (inside block statements ∣ more)
+    ∣ exactly refuse-word ⨟ (in-block statements ∣ more)
     ∣ some piece
       ⨟ (ε
           ∣ exactly colon ⨟ type
           ∣ exactly equals ⨟ body
           ∣ exactly leads-to ⨟ rule
-          ∣ inside block head))
+          ∣ in-block head))
 
-file : Grammar Label
+file : Grammar Token Label
 file V =
   known-parts λ any piece further part type body binding →
   shared (inner any piece binding) λ inner →
@@ -105,19 +105,19 @@ file V =
         ⨟ (ε
             ∣ exactly equals ⨟ body
             ∣ exactly leads-to ⨟ rule any piece clause
-            ∣ inside block (head piece further inner (rule any piece clause)))))
+            ∣ in-block (head piece further inner (rule any piece clause)))))
     λ clause →
   shared (rule any piece clause) λ rule →
   shared (head piece further inner rule) λ head →
   shared (signature piece further type) λ signature →
     ε ∣ (rec λ statements → lines (statement statements piece type signature body rule head))
 
-fine : Parser Label
+fine : Parser language Label
 fine = parser file refl
 
 -- `x : let … in T = e` does not say whose the `=` is
 #refuse
-  doubtful : Parser Label
+  doubtful : Parser language Label
   doubtful =
     parser
       (λ V → known-parts (λ any piece further part type body binding →
@@ -126,5 +126,5 @@ fine = parser file refl
 
 
 #refuse
-  endless : Parser Label
+  endless : Parser language Label
   endless = parser (λ V → rec λ x → x) refl
