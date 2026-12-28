@@ -38,7 +38,7 @@ The file goes beside the one that says so, and only files named to
 | a type that is an argument             | an implicit argument                       |
 | a proof                                | left out, or `()` inside a value           |
 | `accelerate`d functions                | the operations of `Int`                    |
-| an argument only some branches need    | a lazy one, `~T`                           |
+| an argument only some branches need    | a lazy one, `~T`, if it may take long      |
 | a name heff cannot spell               | one close to it: `◌<?◌` is `below`         |
 
 - cute computes an argument when it is needed, and heff before the call.

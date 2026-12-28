@@ -45,17 +45,17 @@ listed a1 xs =
     Fork leftSide value rightSide ->
       listed leftSide (value :: (listed rightSide xs))
 
-grown : Int -> ~Int -> Tree Int
+grown : Int -> Int -> Tree Int
 grown n n1 =
   if n == 0
   then Leaf
-  else if (force n1) <= 0
+  else if n1 <= 0
     then Leaf
-    else Fork (grown (n - 1) ~(over (force n1) 2)) (force n1) (grown (n - 1) ~(max 0 ((force n1) - 3)))
+    else Fork (grown (n - 1) (over n1 2)) n1 (grown (n - 1) (max 0 (n1 - 3)))
 
 told : Int -> List Int
 told n =
-  listed (grown 5 ~n) []
+  listed (grown 5 n) []
 
 kept : Int -> (Int, Int)
 kept n =
@@ -68,3 +68,15 @@ negated a =
     then 0
     else 0 - a
   else 0 - a
+
+orElse : {a : Type} -> List a -> ~(List a) -> List a
+orElse xs xs1 =
+  case xs of
+    [] ->
+      force xs1
+    a1 :: as_ ->
+      a1 :: as_
+
+filled : List Int -> List Int
+filled ns =
+  orElse ns ~(below 3)

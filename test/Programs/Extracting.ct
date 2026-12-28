@@ -27,7 +27,6 @@ listed {A : Type 0} : Tree A → List A → List A
 listed leaf rest = rest
 listed (fork l a r) rest = listed l (a ∷ listed r rest)
 
--- a tree that would not end if both branches were computed
 grown : ℕ → ℕ → Tree ℕ
 grown zero n = leaf
 grown (suc fuel) n =
@@ -47,7 +46,15 @@ halves n = mapped (λ k → k ℕ./ 2) (below n)
 told (n : ℕ) : List ℕ
 told = listed (grown 5 n) nil
 
-#extract onto halves told kept negated as test.extracted to "../extracted.hf"
+or-else {A : Type 0} : List A → List A → List A
+or-else nil spare = spare
+or-else (a ∷ as) spare = a ∷ as
+
+-- the spare one takes long, and is computed only for an empty list
+filled : List ℕ → List ℕ
+filled ns = or-else ns (below 3)
+
+#extract onto halves told kept negated filled as test.extracted to "../extracted.hf"
 
 #normal onto {ℕ} (1 ∷ 2 ∷ 3 ∷ nil) (4 ∷ nil)
 #normal halves 7

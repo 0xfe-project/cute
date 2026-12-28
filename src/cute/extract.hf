@@ -1389,18 +1389,31 @@ surely lazy x c = case c of
   Unreachable -> True
   _ -> List.any (surely lazy x) (partsOf c)
 
-works : Code -> Bool
-works c = case c of
+works : List String -> Code -> Bool
+works quick c = case c of
   Function _ _ -> False
-  Call _ (_ :: _) -> True
+  Call x (_ :: _) -> not (List.elem x quick) || List.any (works quick) (partsOf c)
   Apply _ _ -> True
-  _ -> List.any works (partsOf c)
+  Looping _ _ _ -> True
+  _ -> List.any (works quick) (partsOf c)
+
+quickOf : List Function_ -> List String
+quickOf fs = settle []
+  where
+  settle : List String -> List String
+  settle before =
+    let after =
+      List.map
+        (\(f : Function_) -> f.name)
+        (List.dropIf (\(f : Function_) -> works before f.body) fs)
+    in
+    if after == before then before else settle after
 
 realOf : Function_ -> List Parameter
 realOf f = List.keepIf (\(p : Parameter) -> p.kind == Real) f.parameters
 
-lazinessOf : List String -> List Function_ -> Laziness
-lazinessOf roots fs = settle []
+lazinessOf : List String -> List String -> List Function_ -> Laziness
+lazinessOf roots quick fs = settle []
   where
   calls : List (String, List Code)
   calls = List.concatMap (\(f : Function_) -> callsIn f.body) fs
@@ -1412,7 +1425,7 @@ lazinessOf roots fs = settle []
     else List.mapMaybe
         (\(i, p) ->
            if List.all (\(_, args) -> List.length args > i) mine
-              && List.any (\(_, args) -> maybe False works (List.index i args)) mine
+              && List.any (\(_, args) -> maybe False (works quick) (List.index i args)) mine
               && not (surely before (parameterName p) f.body)
            then Just i
            else Nothing)
@@ -1422,19 +1435,19 @@ lazinessOf roots fs = settle []
   settle before =
     let after = List.map (one before) fs in if after == before then before else settle after
 
-delaying : Laziness -> Code -> Code
-delaying lazy c = case c of
+delaying : List String -> Laziness -> Code -> Code
+delaying quick lazy c = case c of
   Call x args ->
     Call
       x
       (List.map
-         (\(i, a) -> let b = delaying lazy a in if isLazy lazy x i then delayed_ b else b)
+         (\(i, a) -> let b = delaying quick lazy a in if isLazy lazy x i then delayed_ b else b)
          (List.indexed args))
   Bound x t r b ->
-    if works r && not (surely lazy x b)
-    then Bound x t (delayed_ (delaying lazy r)) (forcing x (delaying lazy b))
-    else rebuilt (delaying lazy) c
-  _ -> rebuilt (delaying lazy) c
+    if works quick r && not (surely lazy x b)
+    then Bound x t (delayed_ (delaying quick lazy r)) (forcing x (delaying quick lazy b))
+    else rebuilt (delaying quick lazy) c
+  _ -> rebuilt (delaying quick lazy) c
   where
   delayed_ : Code -> Code
   delayed_ a = case a of
@@ -1546,8 +1559,8 @@ written n depth c = case c of
     in
     "\(newline (depth + 2))\(left) ->\(newline (depth + 4))\(written n (depth + 4) b)"
 
-functionWritten : Names -> Laziness -> Function_ -> String
-functionWritten n lazy f =
+functionWritten : Names -> List String -> Laziness -> Function_ -> String
+functionWritten n quick lazy f =
   let name = looked n.functions f.name in
   let reals = realOf f in
   let lazies =
@@ -1570,7 +1583,7 @@ functionWritten n lazy f =
       (List.mapMaybe typed f.parameters ++ [typeWritten n False f.result])
   in
   let heads = String.join " " (name :: List.map (\(p : Parameter) -> p.name) reals) in
-  "\(name) : \(signature)\n\(heads) =\n  \(written n 2 (delaying lazy body))\n"
+  "\(name) : \(signature)\n\(heads) =\n  \(written n 2 (delaying quick lazy body))\n"
   where
   isArrow : Shown -> Bool
   isArrow t = case t of
@@ -1600,7 +1613,8 @@ extracted ctx name roots = do
          typesIn f.result ++ List.concatMap (\(p : Parameter) -> typesIn p.typ) (realOf f))
       fs
   ds <- families [] mentioned
-  let lazy = lazinessOf roots fs
+  let quick = quickOf fs
+  let lazy = lazinessOf roots quick fs
   let rootNames = naming plainName reserved (List.unique roots)
   let others = List.dropIf (\x -> List.elem x roots) (List.map (\(f : Function_) -> f.name) fs)
   let locals =
@@ -1627,7 +1641,7 @@ extracted ctx name roots = do
          "\n"
          (["module \(name)\n"]
           ++ List.map (familyWritten names) ds
-          ++ List.map (functionWritten names lazy) fs))
+          ++ List.map (functionWritten names quick lazy) fs))
   where
   reachable : List Function_ -> List String -> Result (List Function_)
   reachable done [] = pure done
