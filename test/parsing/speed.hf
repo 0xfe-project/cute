@@ -1,0 +1,67 @@
+module test.parsing.speed
+
+import bench as Bench
+import co
+import custodian
+import exception
+import test.parsing.text
+import std.filesystem
+import std.io
+import std.port as Port
+import std.process
+import string as String
+
+type Prepared = List Raw
+
+prepared : String -> Prepared
+prepared s = scanned s 0 0 True []
+
+sized : Prepared -> Int
+sized = List.length
+
+worked : Prepared -> Int
+worked rs =
+  List.foldl
+    (\n g ->
+       let r = readRegion g in
+       n + 1000000 * r.trouble + List.length (List.concatMap rawsIn r.trees))
+    0
+    (regionsFrom rs)
+
+rounds : {a : Type} -> (a -> Int) -> Int -> List a -> Int -> Int
+rounds work n xs total =
+  if n == 0 then total
+  else rounds work (n - 1) xs (List.foldl (\k x -> k + work (Bench.keep x)) total xs)
+
+gathered : {e : HFunctor}
+         -> {{disk : filesystem <: e}}
+         -> {{ex : exception FileError <: e}}
+         -> List String
+         -> Port
+         -> Co e (List String)
+gathered done input = do
+  next <- Port.readLine input
+  case next of
+    Nothing -> pure (List.reverse done)
+    Just p -> do
+      r <- op (disk (ReadFile p (\x -> x))) val
+      case r of
+        Left e -> throw e
+        Right text -> gathered (text :: done) input
+
+main : Co (stdio <+> filesystem <+> custodian <+> process) Unit
+main = do
+  argv <- args
+  result <-
+    handle
+      (attempted FileError (stdio <+> filesystem <+> custodian <+> process))
+      (Port.withStdin (gathered []))
+  case result of
+    Left _ -> print "unreadable"
+    Right texts -> do
+      let xs = List.map prepared texts
+      let n = fromMaybe 1 (parseInt (fromMaybe "1" (List.head argv)))
+      let total : Int =
+        if List.elem "whole" argv then rounds (\s -> worked (prepared s)) n texts 0
+        else rounds worked n xs 0
+      print "\(List.length xs) files, \(List.foldl (\k x -> k + sized x) 0 xs) tokens, \(total)"

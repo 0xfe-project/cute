@@ -1,0 +1,55 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Data.Bool
+open import Cute.Data.List
+open import Parsing.Reading
+open import Parsing.Statements
+open import Parsing.Expressions
+
+group-of-lines {V : Type 0} (block : Shape V) : Shape V
+group-of-lines =
+  rec λ more →
+    ε
+    ∣ (exactly word
+        ∣ exactly round-opens ⨟ more ⨟ exactly round-closes
+        ∣ exactly curly-opens ⨟ more ⨟ exactly curly-closes
+        ∣ exactly square-opens ⨟ more ⨟ exactly square-closes
+        ∣ block)
+      ⨟ more
+
+blocks : Grammar
+blocks V =
+  lines (group-of-lines
+    (rec λ block → exactly block-opens ⨟ lines (group-of-lines block) ⨟ exactly block-closes))
+
+fine-blocks : Parser
+fine-blocks = parser blocks refl
+
+blocks-ready : Ready Unit
+blocks-ready = made-ready nearest blocks
+
+statements-ready : Ready Unit
+statements-ready = made-ready nearest file
+
+expression-ready : Ready Unit
+expression-ready = made-ready nearest expression
+
+box-ready : Ready Unit
+box-ready = made-ready nearest box-rule
+
+read-blocks (input : List Token) : Tree Unit input
+read-blocks = read-ready nearest blocks-ready star input
+
+read-statements (input : List Token) : Tree Unit input
+read-statements = read-ready nearest statements-ready star input
+
+read-expression (input : List Token) : Tree Unit input
+read-expression = read-ready nearest expression-ready star input
+
+read-box (input : List Token) : Tree Unit input
+read-box = read-ready nearest box-ready star input
+
+laid-out (due : Bool) (ts : List Placed) : List Token
+laid-out = laid ts nil due
+
+#extract read-blocks read-statements read-expression read-box laid-out as test.parsing.parts to "parts.hf"

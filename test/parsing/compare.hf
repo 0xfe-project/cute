@@ -1,0 +1,210 @@
+module test.parsing.compare
+
+import co
+import cute.project
+import cute.syntax.presyntax
+import cute.syntax.surface as Surface
+import std.filesystem
+import std.io
+import std.process
+import string as String
+import test.parsing.parts
+import test.parsing.text
+
+list : {a : Type} -> (a -> String) -> List a -> String
+list f xs = "[" ^ String.join " " (List.map f xs) ^ "]"
+
+optional : {a : Type} -> (a -> String) -> Maybe a -> String
+optional f x = maybe "-" f x
+
+mutual
+  told : Expression -> String
+  told e = case e of
+    At _ a -> told a
+    Name x -> x
+    Unknown -> "_"
+    Goal x -> "?" ^ x
+    Digits n -> show n
+    Letters s -> debug s
+    Universe _ -> "Type"
+    Function _ x a b -> say "fun" [x, told a, told b]
+    Abstraction _ x a b -> say "lam" [x, optional told a, told b]
+    Application _ a b -> say "app" [told a, told b]
+    Pairs x a b -> say "sig" [x, told a, told b]
+    PairOf a b -> say "pair" [told a, told b]
+    FirstOf a -> say "fst" [told a]
+    SecondOf a -> say "snd" [told a]
+    Path a b -> say "path" [told a, told b]
+    PathOver x a b c -> say "pathp" [x, told a, told b, told c]
+    Meet a b -> say "meet" [told a, told b]
+    Join a b -> say "join" [told a, told b]
+    Negated a -> say "neg" [told a]
+    Transport x a b c -> say "transp" [x, told a, told b, told c]
+    Composition x a ss b -> say "hcomp" [x, optional told a, list side ss, told b]
+    Heterogeneous x a ss b -> say "comp" [x, told a, list side ss, told b]
+    Filling x a ss b c -> say "hfill" [x, optional told a, list side ss, told b, told c]
+    GlueType a ts -> say "Glue" [told a, list (\(x, y, z) -> say "" [told x, told y, told z]) ts]
+    Glued ss a -> say "glue" [list side ss, told a]
+    Unglued a -> say "unglue" [told a]
+    Local x a b c -> say "let" [x, optional told a, told b, told c]
+    Annotated a b -> say "ann" [told a, told b]
+    Match a cs -> say "match" [told a, list clause cs]
+    Framed _ a -> say "frame" [told a]
+    Arithmetic es -> say "linear" (List.map told es)
+
+  say : String -> List String -> String
+  say h xs = "(" ^ String.join " " (h :: xs) ^ ")"
+
+  side : Side -> String
+  side (MkSide a b) = say "side" [told a, told b]
+
+  clause : Clause -> String
+  clause (MkClause _ ps a) = say "clause" [list pattern_ ps, answer a]
+
+  answer : Answer -> String
+  answer a = case a of
+    Gives e -> told e
+    Refines _ cs -> say "refines" [list clause cs]
+
+  pattern_ : Pattern -> String
+  pattern_ p = case p of
+    Variable x -> x
+    Constructed c ps -> say c (List.map pattern_ ps)
+    Paired a b -> say "pair" [pattern_ a, pattern_ b]
+    Impossible -> "()"
+
+statement : Statement -> String
+statement s = case s of
+  Define _ x ps t b ->
+    say "define" [x, list (\(p : Parameter) -> p.name ^ ":" ^ told p.typ) ps, told t, body b]
+  Assume x t -> say "assume" [x, told t]
+  Inductively x _ _ cs ->
+    say
+      "data"
+      [ x
+      , list
+        (\(c : ConstructorSyntax) ->
+           say
+             c.name
+             [ list (\(p : Parameter) -> p.name ^ ":" ^ told p.typ) c.arguments
+             , list side c.boundary
+             ])
+        cs
+      ]
+  Namespace x ss -> say "namespace" [x, list (\(_, t) -> statement t) ss]
+  Refuse t -> say "refuse" [statement t]
+  Write e _ -> say "write" [told e]
+  _ -> "other"
+  where
+  body : Body -> String
+  body b = case b of
+    Direct e -> told e
+    Clauses cs -> list clause cs
+    Unreadable why -> "UNREADABLE " ^ why
+
+type Mark = { at : Int, text : String }
+
+isSome : Maybe Int -> Bool
+isSome m = case m of
+  Just _ -> True
+  Nothing -> False
+
+around_ : List Raw -> List Mark
+around_ rs = case (rs, List.last rs) of
+  (first :: _ :: _, Just last) ->
+    if isWhole rs then [] else [{ at = first.start, text = "(" }, { at = last.end, text = ")" }]
+  _ -> []
+  where
+  closesLast : List Raw -> Int -> Bool
+  closesLast xs depth = case xs of
+    [] -> True
+    x :: more ->
+      if depth == 0 then False
+      else closesLast
+          more
+          (if isSome (bracketOf x.kind) then depth + 1
+           else if isSome (openerOf x.kind) then depth - 1
+           else depth)
+  isWhole : List Raw -> Bool
+  isWhole xs = case xs of
+    x :: more -> maybe False (\_ -> closesLast more 1) (bracketOf x.kind)
+    [] -> False
+
+rawsOf : List Grown -> List Raw
+rawsOf = List.concatMap rawsIn
+
+cutAt_ : String -> List Grown -> Maybe (List Grown, List Grown)
+cutAt_ w gs = case List.span (\g -> not (isTip w g)) gs of
+  (before, _ :: after) -> Just (before, after)
+  _ -> Nothing
+
+marksIn : Grown -> List Mark
+marksIn g = case g of
+  Tip _ -> []
+  Bough l gs ->
+    let deeper = List.concatMap marksIn gs in
+    let after : String -> List Mark = \w ->
+        maybe [] (\(_, rest) -> around_ (rawsOf rest)) (cutAt_ w gs)
+    in
+    deeper
+    ++ (case l of
+        Function -> after "→"
+        Let_ -> after "in"
+        Frame -> after "in"
+        Value -> around_ (rawsOf gs)
+        Match_ -> maybe [] (\(before, _) -> around_ (rawsOf (List.drop 1 before))) (cutAt_ "of" gs)
+        Branch -> after "→"
+        Side -> case cutAt_ "↦" gs of
+          Just (before, rest) -> around_ (rawsOf before) ++ around_ (rawsOf rest)
+          Nothing -> around_ (rawsOf gs)
+        _ -> [])
+
+inserted : String -> List Mark -> String
+inserted s marks =
+  let sorted = List.sortOn (\(m : Mark) -> m.at) marks in
+  go 0 sorted
+  where
+  go : Int -> List Mark -> String
+  go i ms = case ms of
+    [] -> String.slice i (String.length s) s
+    m :: rest -> String.slice i m.at s ^ m.text ^ go m.at rest
+
+bracketed : String -> (String, Int, Int)
+bracketed s =
+  let reads = List.map readRegion (regionsOf s) in
+  let marks = List.concatMap (\(r : Read_) -> List.concatMap marksIn r.trees) reads in
+  ( inserted s marks
+  , List.foldl (\n (r : Read_) -> n + r.trouble) 0 reads
+  , List.length marks / 2
+  )
+
+statementsAt : String -> List Source -> List String
+statementsAt p sources =
+  List.concatMap
+    (\(x : Source) ->
+       if String.endsWith p x.path then List.map (\l -> statement l.statement) x.statements else [])
+    sources
+
+main : Co (stdio <+> filesystem <+> process) Unit
+main = do
+  argv <- args
+  for p in argv do
+    text <- contentsOf p
+    case text of
+      Left _ -> print "\(p): unreadable"
+      Right before -> do
+        let (after, trouble, count) = bracketed before
+        first <- load [p]
+        second <- loadGiven [(p, after)] [p]
+        case (first, second) of
+          (Right xs, Right ys) -> do
+            let as_ = statementsAt p xs
+            let bs = statementsAt p ys
+            let wrong = List.keepIf (\(a, b) -> a /= b) (List.zip as_ bs)
+            print
+                "\(p): brackets \(count) trouble \(trouble) statements \(List.length as_) different \(List.length wrong)"
+            for (a, b) in List.take 2 wrong do
+              print "   now  \(String.slice 0 600 a)"
+              print "   then \(String.slice 0 600 b)"
+          (Left why, _) -> print "\(p): not read now: \(why)"
+          (_, Left why) -> print "\(p): brackets \(count) trouble \(trouble) not read then: \(why)"

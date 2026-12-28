@@ -1,0 +1,373 @@
+module test.parsing.text
+
+import cute.syntax.rule
+import string as String
+import test.parsing.parts
+
+type Raw = { kind : Token, text : String, col : Int, fresh : Bool, start : Int, end : Int }
+
+type Spelled = { kind : Token, raw : Maybe Raw }
+
+textOf : Spelled -> String
+textOf w = maybe "" (\(r : Raw) -> r.text) w.raw
+
+endOfWord : String -> Int -> Int
+endOfWord s i =
+  let b = String.byteAt i s in
+  if b <= 32
+     || b == 40
+     || b == 41
+     || b == 91
+     || b == 93
+     || b == 123
+     || b == 125
+     || b == 34
+     || b == 44
+     || b == 59
+  then i
+  else endOfWord s (i + 1)
+
+endOfLine : String -> Int -> Int
+endOfLine s i = let b = String.byteAt i s in if b == 10 || b < 0 then i else endOfLine s (i + 1)
+
+endOfQuote : String -> Int -> Int
+endOfQuote s i = case String.byteAt i s of
+  34 -> i + 1
+  10 -> i
+  -1 -> i
+  92 -> endOfQuote s (i + 2)
+  _ -> endOfQuote s (i + 1)
+
+runesIn : String -> Int -> Int -> Int -> Int
+runesIn s i end n =
+  if i >= end then n
+  else let b = String.byteAt i s in runesIn s (i + 1) end (if b >= 128 && b < 192 then n else n + 1)
+
+isRemark : String -> Int -> Bool
+isRemark s i =
+  String.byteAt i s == 45
+  && String.byteAt (i + 1) s == 45
+  && (let b = String.byteAt (i + 2) s in b < 0 || b == 32 || b == 10 || b == 45)
+
+isWord : Token -> Bool
+isWord t = case t of
+  Word_ -> True
+  _ -> False
+
+scanned : String -> Int -> Int -> Bool -> List Raw -> List Raw
+scanned s i col fresh done =
+  let b = String.byteAt i s in
+  if b < 0 then List.reverse done
+  else if b == 10 then scanned s (i + 1) 0 True done
+  else if b <= 32 then scanned s (i + 1) (col + 1) fresh done
+  else if isRemark s i then scanned s (endOfLine s i) col fresh done
+  else let kind : Token = case b of
+         40 -> RoundOpens
+         41 -> RoundCloses
+         123 -> CurlyOpens
+         125 -> CurlyCloses
+         91 -> SquareOpens
+         93 -> SquareCloses
+         _ -> Word_
+       in
+       let end : Int =
+         if b == 34 then endOfQuote s (i + 1)
+         else if b == 44 || b == 59 then i + 1
+         else if isWord kind then endOfWord s i
+         else i + 1
+       in
+       scanned
+         s
+         end
+         (col + runesIn s i end 0)
+         False
+         ({ kind = kind
+          , text = String.slice i end s
+          , col = col
+          , fresh = fresh
+          , start = i
+          , end = end
+          }
+          :: done)
+
+openerOf : Token -> Maybe Int
+openerOf t = case t of
+  RoundCloses -> Just 0
+  CurlyCloses -> Just 1
+  SquareCloses -> Just 2
+  _ -> Nothing
+
+bracketOf : Token -> Maybe Int
+bracketOf t = case t of
+  RoundOpens -> Just 0
+  CurlyOpens -> Just 1
+  SquareOpens -> Just 2
+  _ -> Nothing
+
+data Open_ = Margin Int | Bracket_ Int
+
+marginIn : List Open_ -> Int
+marginIn st = case st of
+  Margin c :: _ -> c
+  _ :: rest -> marginIn rest
+  [] -> -1
+
+margins : List Open_ -> Int
+margins st =
+  List.length
+    (List.keepIf
+       (\o -> case o of
+        Margin _ -> True
+        Bracket_ _ -> False)
+       st)
+
+virtual : Token -> Spelled
+virtual t = { kind = t, raw = Nothing }
+
+dedented : Int -> List Open_ -> List Spelled -> (List Open_, List Spelled)
+dedented col st out = if margins st > 1 && col < marginIn st then dropped st else (st, out)
+  where
+  dropped : List Open_ -> (List Open_, List Spelled)
+  dropped open = case open of
+    Margin _ :: rest -> dedented col rest (virtual BlockCloses :: out)
+    _ :: rest -> dropped rest
+    [] -> (open, out)
+
+shut : Int -> List Open_ -> List Spelled -> (List Open_, List Spelled)
+shut k st out = case st of
+  Margin _ :: rest -> shut k rest (virtual BlockCloses :: out)
+  Bracket_ j :: rest -> if j == k then (rest, out) else shut k rest out
+  [] -> ([], out)
+
+holds : Int -> List Open_ -> Bool
+holds k st =
+  List.any
+    (\o -> case o of
+     Bracket_ j -> j == k
+     Margin _ -> False)
+    st
+
+indented : List Raw -> List Open_ -> List Spelled -> List Spelled
+indented ts st out = case ts of
+  [] -> List.reverse (List.generate (max 0 (margins st - 1)) (\_ -> virtual BlockCloses) ++ out)
+  t :: rest ->
+    let placed : (List Open_, List Spelled) =
+      if List.null st then ([Margin t.col], out)
+      else if t.fresh then begun t (dedented t.col st out)
+      else (st, out)
+    in
+    let closed : (List Open_, List Spelled) = case openerOf t.kind of
+      Just k -> if holds k (fst placed) then shut k (fst placed) (snd placed) else placed
+      Nothing -> placed
+    in
+    let opened : List Open_ = case bracketOf t.kind of
+      Just k -> Bracket_ k :: fst closed
+      Nothing -> fst closed
+    in
+    indented rest opened ({ kind = t.kind, raw = Just t } :: snd closed)
+  where
+  begun : Raw -> (List Open_, List Spelled) -> (List Open_, List Spelled)
+  begun t (open, before) =
+    if t.col > marginIn open then (Margin t.col :: open, virtual BlockOpens :: before)
+    else if t.text /= "|" || t.col < marginIn open then (open, virtual NextLine :: before)
+    else (open, before)
+
+isCommand : List Spelled -> Int -> Bool
+isCommand ts depth = case ts of
+  [] -> True
+  t :: rest -> case t.kind of
+    NextLine -> if depth == 0 then True else isCommand rest depth
+    RoundOpens -> isCommand rest (depth + 1)
+    CurlyOpens -> isCommand rest (depth + 1)
+    SquareOpens -> isCommand rest (depth + 1)
+    BlockOpens -> isCommand rest (depth + 1)
+    RoundCloses -> if depth == 0 then True else isCommand rest (depth - 1)
+    CurlyCloses -> if depth == 0 then True else isCommand rest (depth - 1)
+    SquareCloses -> if depth == 0 then True else isCommand rest (depth - 1)
+    BlockCloses -> if depth == 0 then True else isCommand rest (depth - 1)
+    _ ->
+      if depth == 0 && (textOf t == ":" || textOf t == "=" || textOf t == "<=") then False
+      else isCommand rest depth
+
+named : List Spelled -> Bool -> String -> List Token -> List Token
+named ts begin last done = case ts of
+  [] -> List.reverse done
+  t :: rest ->
+    let kind : Token = if isWord t.kind then meant (textOf t) begin last ts else t.kind in
+    let next : Bool = case t.kind of
+      NextLine -> True
+      BlockOpens -> True
+      _ -> False
+    in
+    named rest next (if textOf t == "" then last else textOf t) (kind :: done)
+  where
+  plain : String -> String -> Token
+  plain w before = case w of
+    ":" -> Colon
+    "=" -> Equals
+    "<=" -> LeadsTo
+    "where" -> WhereWord
+    "let" -> LocalWord
+    "match" -> LocalWord
+    "box" -> if before == "<=" then BoxWord else LocalWord
+    _ -> Word_
+  fixity : List Spelled -> Token
+  fixity here = if isCommand here 0 then Command else Word_
+  meant : String -> Bool -> String -> List Spelled -> Token
+  meant w first before here =
+    if not first then plain w before
+    else case w of
+      "data" -> DataWord
+      "namespace" -> NamespaceWord
+      "opaque" -> OpaqueWord
+      "postulate" -> PostulateWord
+      "open" -> Command
+      "import" -> Command
+      "accelerate" -> Command
+      "#normal" -> Command
+      "#write" -> Command
+      "#refuse" -> RefuseWord
+      "order" -> fixity here
+      "left" -> fixity here
+      "right" -> fixity here
+      "none" -> fixity here
+      _ -> plain w before
+
+wordsOf : String -> List Spelled
+wordsOf s = indented (scanned s 0 0 True []) [] []
+
+counted : Forest -> Int -> Int
+counted f n = case f of
+  End -> n
+  Leaf (Absent _) rest -> counted rest (n + 1000000)
+  Leaf (Skipped _) rest -> counted rest (n + 1000000)
+  Leaf (Got _) rest -> counted rest (n + 1)
+  Node _ inner rest -> counted rest (counted inner n)
+
+forestOf : Tree Unit -> Forest
+forestOf t = case t of
+  Tree1 _ f -> f
+
+type Region = { due : Bool, words : List Raw }
+
+data Grown
+  = Tip Spelled
+  | Bough Label (List Grown)
+
+grown : Forest -> List Spelled -> (List Grown, List Spelled)
+grown f ws = case f of
+  End -> ([], ws)
+  Node l inner rest ->
+    let (these, after) = grown inner ws in
+    let (those, left) = grown rest after in
+    (Bough l these :: those, left)
+  Leaf e rest -> case e of
+    Absent _ -> grown rest ws
+    _ -> case ws of
+      w :: more ->
+        let (those, left) = grown rest more in
+        (Tip w :: those, left)
+      [] -> grown rest []
+
+rawsIn : Grown -> List Raw
+rawsIn g = case g of
+  Tip w -> maybe [] (\r -> [r]) w.raw
+  Bough _ gs -> List.concatMap rawsIn gs
+
+isTip : String -> Grown -> Bool
+isTip w g = case g of
+  Tip s -> textOf s == w
+  Bough _ _ -> False
+
+isVirtual : Grown -> Bool
+isVirtual g = case g of
+  Tip s -> maybe True (\_ -> False) s.raw
+  Bough _ _ -> False
+
+regionsIn : Grown -> List Region
+regionsIn g = case g of
+  Tip _ -> []
+  Bough l gs -> case l of
+    Annotation -> [{ due = False, words = List.concatMap rawsIn gs }]
+    Body ->
+      let (own, later) = List.span (\x -> not (isTip "where" x)) gs in
+      { due = False, words = List.concatMap rawsIn own } :: List.concatMap regionsIn later
+    Rule -> case List.span (\x -> not (isOpening x)) gs of
+      (first :: _, block) ->
+        if isTip "box" first then [{ due = True, words = List.concatMap rawsIn block }]
+        else List.concatMap regionsIn gs
+      _ -> []
+    Statement ->
+      if List.any (\w -> maybe False (isTip w) (List.head gs)) unread then []
+      else List.concatMap regionsIn gs
+    _ -> List.concatMap regionsIn gs
+  where
+  unread : List String
+  unread = ["open", "import", "accelerate", "order", "left", "right", "none"]
+  isOpening : Grown -> Bool
+  isOpening x = case x of
+    Tip s -> case s.kind of
+      BlockOpens -> True
+      _ -> False
+    Bough _ _ -> False
+
+finer : Raw -> Token
+finer r = case r.text of
+  ":" -> Colon
+  "=" -> Equals
+  "<=" -> LeadsTo
+  "→" -> Arrow
+  "," -> Comma
+  "λ" -> FunctionWord
+  "let" -> LetWord
+  "match" -> MatchWord
+  "unfold" -> FrameWord
+  "fold" -> FrameWord
+  "open" -> FrameWord
+  "in" -> InWord
+  "of" -> OfWord
+  "|" -> Bar
+  ";" -> Semicolon
+  "↦" -> MapsTo
+  "box" -> BoxWord
+  _ -> if isWord r.kind then (if isRule r.text then RuleLine else Word_) else r.kind
+
+respelled : List Token -> List Raw -> List Spelled
+respelled ts rs = case ts of
+  [] -> []
+  t :: rest -> case t of
+    NextLine -> virtual t :: respelled rest rs
+    BlockOpens -> virtual t :: respelled rest rs
+    BlockCloses -> virtual t :: respelled rest rs
+    _ -> case rs of
+      r :: more -> { kind = t, raw = Just r } :: respelled rest more
+      [] -> []
+
+placedAs : Raw -> Placed
+placedAs r = Placed1 (finer r) r.col r.fresh
+
+type Read_ = { trees : List Grown, trouble : Int, words : List Raw }
+
+readRegion : Region -> Read_
+readRegion g =
+  let ts = laidOut g.due (List.map placedAs g.words) in
+  let f = forestOf (if g.due then readBox ts else readExpression ts) in
+  { trees = fst (grown f (respelled ts g.words))
+  , trouble = counted f 0 / 1000000
+  , words = g.words
+  }
+
+statementsOf : List Spelled -> Forest
+statementsOf ws =
+  let firsts = List.map (\w -> w.kind) ws in
+  if counted (forestOf (readBlocks firsts)) 0 == List.length ws
+  then forestOf (readStatements (named ws True "" []))
+  else End
+
+regionsFrom : List Raw -> List Region
+regionsFrom rs =
+  let ws = indented rs [] [] in
+  List.concatMap regionsIn (fst (grown (statementsOf ws) ws))
+
+regionsOf : String -> List Region
+regionsOf s = regionsFrom (scanned s 0 0 True [])
