@@ -117,6 +117,27 @@ arrays-in nil n => nil
 arrays-in (one t ∷ ks) n => arrays-in ks (suc n)
 arrays-in (array t ∷ ks) n => n ∷ arrays-in ks (suc n)
 
+lines (depth : ℕ) : List Text → Text
+lines nil => nil
+lines (t ∷ ts) => line depth t ++ lines depth ts
+
+loop-contract {r : Scalar} (x : Naming) (arrays : List ℕ) (i : Claim Here) (c : Code Here r)
+  (n : ℕ)
+  (known : List ℕ)
+  (ending : List Text)
+  (depth : ℕ)
+  : Text
+loop-contract =>
+  line depth "/*@"
+  ++ clauses x (suc depth) "loop invariant" i
+  ++ line (suc depth)
+       ("loop "
+        ++ assigns
+             (chosen (λ y → not (spares y c n)) x known
+              ++ chosen (λ b → not (spares-array b c n)) (whole x) arrays))
+  ++ lines (suc depth) ending
+  ++ line depth "*/"
+
 statement {r : Scalar} (x : Naming) (arrays : List ℕ)
   : Code Here r → ℕ → List ℕ → ℕ → Text
 statement skip n known depth => nil
@@ -134,15 +155,12 @@ statement (if p then c else d end) n known depth =>
   ++ statement x arrays d n known (suc depth)
   ++ line depth "}"
 statement (while◌invariant◌decreases◌do◌done p i s v c) n known depth =>
-  line depth "/*@"
-  ++ clauses x (suc depth) "loop invariant" i
-  ++ line (suc depth)
-       ("loop "
-        ++ assigns
-             (chosen (λ y → not (spares y c n)) x known
-              ++ chosen (λ b → not (spares-array b c n)) (whole x) arrays))
-  ++ line (suc depth) ("loop variant " ++ exact x v ++ ";")
-  ++ line depth "*/"
+  loop-contract x arrays i c n known ["loop variant " ++ exact x v ++ ";"] depth
+  ++ line depth ("while " ++ condition x p ++ " {")
+  ++ statement x arrays c n known (suc depth)
+  ++ line depth "}"
+statement (while◌invariant◌do◌done p i c) n known depth =>
+  loop-contract x arrays i c n known [] depth
   ++ line depth ("while " ++ condition x p ++ " {")
   ++ statement x arrays c n known (suc depth)
   ++ line depth "}"
@@ -186,6 +204,7 @@ contract (requires p ensures q do c) =>
   ++ valid x c free (arrays-in ks 0)
   ++ apart x (arrays-in ks 0)
   ++ clauses x 1 "requires" p
+  ++ lines 1 (if goes-on c free then ["terminates \\false;"] else [])
   ++ line 1 (assigns (chosen (λ b → not (spares-array b c free)) (whole x) (arrays-in ks 0)))
   ++ clauses (put x free "\\result") 1 "ensures" (q (variable free))
   ++ line 0 "*/"

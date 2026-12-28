@@ -1,0 +1,64 @@
+open import Cute.Data.Nat
+open import Cute.Data.Int
+open import Cute.Data.Bool
+open import Cute.Data.List
+open import Cute.Data.Sum
+open import Cute.Data.Integer renaming (◌<◌ to ◌<ᶻ◌; ◌≤◌ to ◌≤ᶻ◌)
+open import Cute.Data.Linear
+open import Cute.Data.Division
+open import Cute.Program
+
+-- nobody knows whether this ends for every number; it gives 0 where the next number
+-- would not fit
+descending (V : Kind → Type 0) (n : Term V int64) : Method V int64
+descending =>
+  requires 0 < n
+  ensures (λ r → r == 0 or r == 1)
+  do
+    while 1 < n
+      invariant 0 < n and n ≤ 9223372036854775807
+    do
+      if n % 2 == 0 then n ≔ n / 2
+      else if n ≤ 3074457345618258602 then n ≔ 3 * n + 1
+      else return 0 end end
+    done ⨟
+    return n
+
+arguments : List Kind
+arguments => [one int64]
+
+descending-meaningful : Meaningful arguments (descending Here (variable 0))
+descending-meaningful s given =>
+  ((star , star) , λ now n t kept → ((star , star) , star , star))
+
+half (n : ℤ) (more : 1 <ᶻ n) : 0 <ᶻ ℤ.quot n 2 × ℤ.quot n 2 ≤ᶻ n
+half => linear more
+
+tripled (n : ℤ) (above : 0 <ᶻ n) (small : n ≤ᶻ 3074457345618258602)
+  : Fits int64 (3 ℤ.* n) × Fits int64 (3 ℤ.* n ℤ.+ 1) × 0 <ᶻ 3 ℤ.* n ℤ.+ 1
+tripled => linear above small
+
+one-left (n : ℤ) (above : 0 <ᶻ n) (stop : isTrue (not (1 <? n))) : isTrue (n ≟ 1)
+one-left => linear above stop
+
+descending-correct : Correct arguments (descending Here (variable 0))
+descending-correct s (fits , _) now =>
+  ((now , fits.2)
+   , λ t kept (above , below) →
+       (((linear , linear) , star)
+        , (λ more →
+             let h = half (t.1 0) more in
+             (((star , (linear , linear) , star , linear h , linear h below) , linear , linear)
+              , (λ even → ((star , (linear , linear) , star , linear h , linear h below) , h.1 , linear h below))
+              , λ odd →
+                  ((star , linear , linear)
+                   , (λ small →
+                        let (product-fits , sum-fits , still) = tripled (t.1 0) above small in
+                        ((((linear , linear) , star , product-fits) , (linear , linear) , sum-fits)
+                         , still
+                         , sum-fits.2))
+                   , λ large → ((linear , linear) , left star))))
+        , λ stop → (star , right (one-left (t.1 0) above stop))))
+
+collatz : Verified arguments int64
+collatz => (descending , descending-meaningful , descending-correct)

@@ -58,6 +58,16 @@ and-right p <= elim a
   p | true => p
   p | false => absurd p
 
+or-left {a b : Bool} : isTrue a → isTrue (a ∨ b)
+or-left p <= elim a
+  p | true => star
+  p | false => absurd p
+
+or-right {a b : Bool} : isTrue b → isTrue (a ∨ b)
+or-right p <= elim a
+  p | true => star
+  p | false => p
+
 choose {A : Type ℓ} : Bool → A → A → A
 choose true a _ => a
 choose false _ b => b

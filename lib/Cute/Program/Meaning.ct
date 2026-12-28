@@ -158,13 +158,14 @@ store =>
 data Outcome : Type 0 where
   finished : (s : State) → Outcome
   returned : (n : ℤ) (s : State) → Outcome
-  fault exhausted : Outcome
+  fault exhausted running : Outcome
 
 continue : Outcome → (State → Outcome) → Outcome
 continue (finished s) k => k s
 continue (returned n s) k => returned n s
 continue fault k => fault
 continue exhausted k => exhausted
+continue running k => running
 
 checked (b : Bool) (o : Outcome) : Outcome
 checked => if b then o else fault
@@ -175,21 +176,24 @@ assign (◌!◌ u xs i) =>
   checked (defined s i ∧ inside (s.2.1 xs) (value s i)) (finished (store s xs (value s i) n))
 assign _ => fault
 
--- looks at the test at most as often as the first number says
-loop (ok go : State → Bool) (step : State → Outcome) : ℕ → State → Outcome
-loop zero s => exhausted
+-- looks at the test at most as often as the first number says, and is then cut off
+loop (cut : Outcome) (ok go : State → Bool) (step : State → Outcome) : ℕ → State → Outcome
+loop zero s => cut
 loop (suc k) s =>
-  checked (ok s) (if go s then continue (step s) (loop ok go step k) else finished s)
+  checked (ok s) (if go s then continue (step s) (loop cut ok go step k) else finished s)
 
--- names from n on are free
-run {r : Scalar} : Code Here r → ℕ → State → Outcome
+-- names from n on are free; a loop that need not end goes round at most fuel times,
+-- and is then still running
+run {r : Scalar} (fuel : ℕ) : Code Here r → ℕ → State → Outcome
 run skip n s => finished s
-run (c ⨟ d) n s => continue (run c n s) (run d n)
+run (c ⨟ d) n s => continue (run fuel c n s) (run fuel d n)
 run (return a) n s => checked (defined s a) (returned (value s a) s)
 run (◌≔◌ t x a) n s => checked (defined s a) (assign s (value s a) x)
 run (var◌as◌ t a c) n s =>
-  checked (defined s a) (run (c (variable n)) (suc n) (keep s n (value s a)))
+  checked (defined s a) (run fuel (c (variable n)) (suc n) (keep s n (value s a)))
 run (if p then c else d end) n s =>
-  checked (testable s p) (Cute.Data.If.if◌then◌else◌ (test s p) (run c n s) (run d n s))
+  checked (testable s p) (Cute.Data.If.if◌then◌else◌ (test s p) (run fuel c n s) (run fuel d n s))
 run (while◌invariant◌decreases◌do◌done p i u v c) n s =>
-  loop (λ t → testable t p) (λ t → test t p) (run c n) (suc (suc (magnitude (value s v)))) s
+  loop exhausted (λ t → testable t p) (λ t → test t p) (run fuel c n) (suc (suc (magnitude (value s v)))) s
+run (while◌invariant◌do◌done p i c) n s =>
+  loop running (λ t → testable t p) (λ t → test t p) (run fuel c n) fuel s

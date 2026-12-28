@@ -41,6 +41,9 @@ searching =>
   [`examples/Cap.ct`](https://github.com/0xfe-project/cute/blob/main/examples/Cap.ct).
   A program cannot read it.
 - A loop states its `invariant` and what it `decreases`.
+- `while p invariant i do c done` says nothing of `decreases`, and need
+  not end, as in
+  [`examples/Collatz.ct`](https://github.com/0xfe-project/cute/blob/main/examples/Collatz.ct).
 
 ## What is proven
 
@@ -56,7 +59,9 @@ proofs of two things:
 The conditions are computed from the method, and `linear` settles most
 of them. [`returns`](../api/Cute/Program/Verified.md) is the theorem
 that they are enough: running the method gives a result, and `ensures`
-holds of it.
+holds of it. A method with a loop that need not end may instead still be
+running, however long it is run; it never faults, and what it returns is
+what it promises.
 
 A method cannot call another one yet.
 

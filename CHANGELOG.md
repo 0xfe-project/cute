@@ -30,6 +30,8 @@
   gone.
 - `xs !old i` in the contract of a method, or in an invariant, is what the
   array held when the method started.
+- A loop of a method may leave out `decreases`, and then need not end. The
+  C of such a method says `terminates \false`.
 - `append-empty`: a vector followed by nothing is itself.
 - `Cute.Algebra`: monoids, groups, abelian groups, rings and commutative
   rings, with their basic laws. Among them are ℕ, ℤ, lists as the free
