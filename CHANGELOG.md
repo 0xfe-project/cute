@@ -43,6 +43,8 @@
   `Cute.Tactic`, and `Cute.Tactic.Assumption` for a small one.
 - A verified method can call another one, by `call` and `callable`, and is
   proved from the contract of what it calls.
+- `cute check` says which postulates each file rests on, by name, file and
+  line, and `cute serve` answers `(rests "FILE" "NAME")` for one definition.
 - `append-empty`: a vector followed by nothing is itself.
 - `Cute.Algebra`: monoids, groups, abelian groups, rings and commutative
   rings, with their basic laws. Among them are ℕ, ℤ, lists as the free

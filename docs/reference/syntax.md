@@ -40,7 +40,7 @@ Other statements:
 | Statement                |                                                                                    |
 | ------------------------ | ---------------------------------------------------------------------------------- |
 | `data T : Type ℓ where`  | a type and its constructors, paths among them                                      |
-| `postulate x : A`        | takes `x` as given                                                                 |
+| `postulate x : A`        | takes `x` as given; `cute check` [says what rests on it](trust.md#postulates)      |
 | `opaque f`               | a definition that unfolds only where asked to                                      |
 | `#normal e`              | prints what `e` computes to, and stops at a definition that did not go through     |
 | `tactic f`               | a definition that [finds proofs](tactics.md) where it is used                      |

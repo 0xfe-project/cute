@@ -20,6 +20,7 @@ A request may run over several lines. In strings `\"`, `\\`, `\n` and
 | `(type HOLE "TERM")`    | `(type "TYPE")` or `(wrong "WHY")`                                                    |
 | `(normal HOLE "TERM")`  | `(normal "TERM")` or `(wrong "WHY")`                                                  |
 | `(names "FILE" "PART")` | `(names ("NAME" "TYPE") …)`: what FILE sees whose name has PART in it                 |
+| `(rests "FILE" "NAME")` | `(rests RELIED …)`: the postulates and contracts that NAME, as FILE sees it, rests on  |
 | `(quit)`                | nothing: it ends                                                                      |
 
 In a request, HOLE is the number of a hole. In an answer:
@@ -31,6 +32,7 @@ In a request, HOLE is the number of a hole. In an answer:
   `N` is its number until the next `check`. A hole left by `try` counts
   its rows and columns in TERM.
 - PROBLEM and NOTE are `(problem "FILE" SPAN "MESSAGE")` and `(note …)`.
+- RELIED is `(postulate "NAME" "FILE" ROW)` or `(contract "NAME" "FILE" ROW)`.
 - A hole left by `refine` stands where HOLE does, and its NAME is the
   pattern of its clause: `(refine 1 "elim n")` leaves holes named `zero`
   and `suc n1`. What a lemma leaves has a dot before its name:

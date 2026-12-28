@@ -1,0 +1,25 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Programs.Trusting.Given
+
+postulate Thing : Type 0
+postulate thing : Thing
+postulate unused : ℕ
+
+data Boxed : Type 0 where
+  boxed : (t : Thing) → Boxed
+
+lifted : (1 : ℕ) ≡ 2
+lifted => ap suc odd-fact
+
+again : (1 : ℕ) ≡ 2
+again => through
+  where
+  through : (1 : ℕ) ≡ 2
+  through => lifted
+
+deeper : (3 : ℕ) ≡ 4
+deeper => Deep.used
+
+plain : (0 : ℕ) ≡ 0
+plain => sound

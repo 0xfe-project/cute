@@ -16,7 +16,8 @@ title: Commands
 
 `check` ends with 0 when everything holds, and with 1 when there is a
 mistake or a hole. A message starts with where it is,
-`FILE:LINE:COLUMN:`.
+`FILE:LINE:COLUMN:`. When all holds, it says which
+[postulates](trust.md#postulates) and contracts each file rests on.
 
 ## Where the time goes
 

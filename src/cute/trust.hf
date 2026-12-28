@@ -1,49 +1,79 @@
-module cute.trust (trusted)
+module cute.trust (Basis(..), Relied, reliedOn, trusted)
 
 import cute.elab.monad as Elab
 import cute.kernel.reach
+import cute.kernel.value
 import cute.project
 import cute.syntax.namespace
 import cute.syntax.presyntax
 import std.ordmap as OrdMap
 import string as String
 
-type Contracted = { name : String, place : String, shown : String }
+data Basis = Postulated | Contracted
+  deriving (Equality)
+
+type Relied = { basis : Basis, name : String, shown : String, path : String, row : Int }
+
+type Globals = OrdMap.OrdMap String Global
+
+reliedOn : List Source -> Globals -> List String -> List Relied
+reliedOn sources globals names = case List.concatMap givenIn sources of
+  [] -> []
+  given ->
+    let seen = (reachedFrom globals names).seen in
+    List.keepIf (\(r : Relied) -> OrdMap.member r.name seen) given
+  where
+  within : Source -> String -> List Located -> List Relied
+  within s space =
+    List.concatMap
+      (\(l : Located) ->
+         let given : Basis -> String -> List Relied = \basis x ->
+             let shown = qualified space x in
+             [ { basis = basis
+               , name = qualified s.name shown
+               , shown = shown
+               , path = s.path
+               , row = l.position.row
+               }
+             ]
+         in
+         case l.statement of
+         Assume x _ -> given Postulated x
+         Define _ x _ _ _ -> if isForeign s.path then given Contracted x else []
+         Namespace name ls ->
+           within
+             s
+             (qualified space name)
+             (List.map (\(p, inner) -> ({ position = p, statement = inner } : Located)) ls)
+         _ -> [])
+  givenIn : Source -> List Relied
+  givenIn s = within s "" s.statements
 
 trusted : List Source -> Report -> Source -> List String
-trusted sources report s = case List.concatMap contractsIn sources of
-  [] -> []
-  contracts ->
-    let globals = (stateOf report s.path).globals in
-    let own =
-      List.keepIf
-        (\x -> maybe False (\(o : Source) -> o.path == s.path) (ownerOf x))
-        (List.map (\(x, _) -> x) (OrdMap.toList globals))
-    in
-    let seen = (reachedFrom globals own).seen in
-    case List.keepIf (\(c : Contracted) -> OrdMap.member c.name seen) contracts of
-    [] -> []
-    used ->
-      "\(s.path) rests on these contracts, whose bodies are not read:"
-      :: List.map (\(c : Contracted) -> "  \(c.shown), \(c.place)") used
+trusted sources report s =
+  let relied = reliedOn sources globals own in
+  listed "\(s.path) rests on these postulates:" Postulated relied
+  ++ listed
+    "\(s.path) rests on these contracts, whose bodies are not read:"
+    Contracted
+    relied
   where
-  contractsIn : Source -> List Contracted
-  contractsIn c =
-    if isForeign c.path
-    then List.mapMaybe
-        (\(l : Located) -> case l.statement of
-         Define _ x _ _ _ ->
-           Just
-             { name = qualified c.name x
-             , place = "\(c.path):\(l.position.row)"
-             , shown = x
-             }
-         _ -> Nothing)
-        c.statements
-    else []
+  globals : Globals
+  globals = (stateOf report s.path).globals
   longer : Maybe Source -> Source -> Maybe Source
   longer found c = case found of
     Just o -> if String.length c.name > String.length o.name then Just c else found
     Nothing -> Just c
   ownerOf : String -> Maybe Source
   ownerOf x = List.foldl longer Nothing (List.keepIf (\(c : Source) -> covers c.name x) sources)
+  own : List String
+  own =
+    List.mapMaybe
+      (\(x, g) -> case g of
+       Assumed _ _ -> Nothing
+       _ -> if maybe False (\(o : Source) -> o.path == s.path) (ownerOf x) then Just x else Nothing)
+      (OrdMap.toList globals)
+  listed : String -> Basis -> List Relied -> List String
+  listed heading basis relied = case List.keepIf (\(r : Relied) -> r.basis == basis) relied of
+    [] -> []
+    used -> heading :: List.map (\(r : Relied) -> "  \(r.shown), \(r.path):\(r.row)") used

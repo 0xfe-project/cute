@@ -25,6 +25,23 @@ condition that was not checked in full. A new shortcut in the kernel
 needs its condition written down, and a case where the condition fails
 in `test/Programs/Refusals.ct` or `test/soundness.hf`.
 
+## Postulates
+
+`cute check` ends by saying which postulates the definitions of each file
+it is given rest on, those of imported files too:
+
+```text
+test/Programs/Trusting.ct rests on these postulates:
+  odd-fact, test/Programs/Trusting/Given.ct:4
+  Deep.fact, test/Programs/Trusting/Given.ct:8
+  Thing, test/Programs/Trusting.ct:5
+```
+
+A postulate that nothing uses is not listed. The contracts that are taken
+on trust are listed [in the same way](contracts.md#what-is-believed). The
+library has no postulates. For one definition, ask
+[`(rests "FILE" "NAME")`](server.md) of `cute serve`.
+
 ## What is written out
 
 `Cute.Program.C` is a cute function, yet nothing is proven of the C it

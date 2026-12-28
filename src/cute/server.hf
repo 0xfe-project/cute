@@ -8,6 +8,7 @@ import cute.syntax.fixity
 import cute.syntax.presyntax
 import cute.syntax.sexp
 import cute.syntax.surface as Surface
+import cute.trust
 import cute.util.result as Result
 import std.ordmap as OrdMap
 import string as String
@@ -132,23 +133,48 @@ normal hole e = case readIn_ hole e of
     Left why -> form "wrong" [text why]
     Right a -> form "normal" [text a]
 
-names : Session -> String -> String -> Sexp
-names session path part = case List.find
+checkedAt : Session -> String -> (Checked -> Sexp) -> Sexp
+checkedAt session path use = case List.find
     (\(c : Checked) -> c.source.path == path)
     (List.map snd (OrdMap.toList session.modules)) of
   Nothing -> wrongly "\(path) is not checked"
-  Just c ->
+  Just c -> use c
+
+seenIn : Checked -> List (String, String)
+seenIn c =
+  List.map
+    (\global -> (Elab.calledIn c.state global, global))
+    (List.unique (List.concatMap snd (OrdMap.toList c.state.scope)))
+
+names : String -> Checked -> Sexp
+names part c =
+  form
+    "names"
+    (List.mapMaybe
+       (\(x, global) ->
+          if String.contains part x
+          then maybeMap
+              (\a -> Nested 0 Round [text x, text a])
+              (Program.globalShown c.state global)
+          else Nothing)
+       (seenIn c))
+
+rests : Session -> String -> Checked -> Sexp
+rests session name c = case List.lookup name (seenIn c) of
+  Nothing -> wrongly "no name \(name)"
+  Just global ->
+    let sources =
+      List.map (\(m : Checked) -> m.source) (List.map snd (OrdMap.toList session.modules))
+    in
+    form "rests" (List.map reliedAs (reliedOn sources c.state.globals [global]))
+  where
+  reliedAs : Relied -> Sexp
+  reliedAs r =
     form
-      "names"
-      (List.mapMaybe
-         (\global ->
-            let x = Elab.calledIn c.state global in
-            if String.contains part x
-            then maybeMap
-                (\a -> Nested 0 Round [text x, text a])
-                (Program.globalShown c.state global)
-            else Nothing)
-         (List.unique (List.concatMap snd (OrdMap.toList c.state.scope))))
+      (case r.basis of
+       Postulated -> "postulate"
+       Contracted -> "contract")
+      [text r.shown, text r.path, number r.row]
 
 answer : Session -> String -> Answer
 answer session request = case parse request of
@@ -163,12 +189,15 @@ answer session request = case parse request of
         }
         path
     ("holes", []) -> Says session (form "holes" (List.map holeAs session.holes))
-    ("try", [Atom _ n, Text _ e]) -> inside n (\path hole -> filled session path hole (written hole e))
+    ("try", [Atom _ n, Text _ e]) ->
+      inside n (\path hole -> filled session path hole (written hole e))
     ("refine", [Atom _ n, Text _ rule]) ->
       inside n (\path hole -> filled session path hole (ruled hole rule))
     ("type", [Atom _ n, Text _ e]) -> inside n (\_ hole -> (session, typed hole e))
     ("normal", [Atom _ n, Text _ e]) -> inside n (\_ hole -> (session, normal hole e))
-    ("names", [Text _ path, Text _ part]) -> Says session (names session path part)
+    ("names", [Text _ path, Text _ part]) -> Says session (checkedAt session path (names part))
+    ("rests", [Text _ path, Text _ name]) ->
+      Says session (checkedAt session path (rests session name))
     ("quit", []) -> Leaves
     _ -> Says session (wrongly usage)
   Right _ -> Says session (wrongly usage)
@@ -176,7 +205,8 @@ answer session request = case parse request of
   usage : String
   usage =
     "a request is (check \"FILE\"), (check \"FILE\" \"TEXT\"), (holes), (try HOLE \"TERM\"), "
-    ^ "(refine HOLE \"RULE\"), (type HOLE \"TERM\"), (normal HOLE \"TERM\"), (names \"FILE\" \"PART\") or (quit)"
+    ^ "(refine HOLE \"RULE\"), (type HOLE \"TERM\"), (normal HOLE \"TERM\"), (names \"FILE\" \"PART\"), "
+    ^ "(rests \"FILE\" \"NAME\") or (quit)"
   inside : String -> (String -> Elab.Hole -> (Session, Sexp)) -> Answer
   inside n use = case List.find
       (\(k, _, _) -> "\(k)" == n)
@@ -200,8 +230,7 @@ files session report path =
   let holes = numbered 1 found in
   let onlyHoles : Said -> Bool = \p ->
       List.any
-        (\(_, at, hole) ->
-           at == p.path && samePlace (Elab.partsOf hole).place p.place)
+        (\(_, at, hole) -> at == p.path && samePlace (Elab.partsOf hole).place p.place)
         holes
   in
   let wrong = List.dropIf onlyHoles report.problems in
