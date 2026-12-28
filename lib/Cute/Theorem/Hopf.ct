@@ -11,14 +11,13 @@ open import Cute.Univalence
 -- the circle turns itself: y → x · y
 turn : (y : S1) → y ≡ y
 turn base = (loop ◌)
-turn (loop j) = λ i →
-  box k of
-    i = 0 ↦ loop (j ∨ ~ k)
-    i = 1 ↦ loop (j ∧ k)
-    j = 0 ↦ loop (i ∨ ~ k)
-    j = 1 ↦ loop (i ∧ k)
-    ──────────────────────
-    base
+turn (loop j) i <= box k
+  i = 0 ↦ loop (j ∨ ~ k)
+  i = 1 ↦ loop (j ∧ k)
+  j = 0 ↦ loop (i ∨ ~ k)
+  j = 1 ↦ loop (i ∧ k)
+  ──────────────────────
+  base
 
 times : S1 → S1 → S1
 times base y = y

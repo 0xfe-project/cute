@@ -96,24 +96,22 @@ reached {A : Type ℓ} {B : Type ℓ'} (f : Susp B → A) (q : f north ≡ f sou
   : (s : Susp B) → f north ≡ f s
 reached north = refl
 reached south = q
-reached (merid b i) = λ j →
-  box k of
-    i = 0 ↦ f north
-    i = 1 ↦ e b (~ k) j
-    j = 0 ↦ f north
-    j = 1 ↦ f (merid b i)
-    ─────────────────────
-    f (merid b (i ∧ j))
+reached (merid b i) j <= box k
+  i = 0 ↦ f north
+  i = 1 ↦ e b (~ k) j
+  j = 0 ↦ f north
+  j = 1 ↦ f (merid b i)
+  ─────────────────────
+  f (merid b (i ∧ j))
 
 -- from a path at the start of a line of types to one along it
 carried {X Y : Type ℓ} (l : X ≡ Y) {u : X} (v : Y) (p : u ≡ transp (λ i → l (~ i)) 0 v)
   : PathP (l ◌) u v
-carried i =
-  box k of
-    i = 0 ↦ p (~ k)
-    i = 1 ↦ v
-    ──────────────────────────────
-    transp (λ j → l (i ∨ ~ j)) i v
+carried i <= box k
+  i = 0 ↦ p (~ k)
+  i = 1 ↦ v
+  ──────────────────────────────
+  transp (λ j → l (i ∨ ~ j)) i v
 
 -- a sphere in a type of that level has a centre: over its poles, the meridians agree
 level-centred {A : Type ℓ} : (n : ℕ) → hasLevel (suc n) A → Centred (suc n) A

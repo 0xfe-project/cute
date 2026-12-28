@@ -23,12 +23,11 @@ isGroupoid-GroupoidTrunc x y p q r s i j k = cube x y p q r s i j k
 
 -- a line of types that starts at a proposition joins any two ends
 prop-line {X Y : Type ℓ} (l : X ≡ Y) (h : isProp X) : (u : X) (v : Y) → PathP (l ◌) u v
-prop-line u v k =
-  box m of
-    k = 0 ↦ h (transp (λ i → l (~ i)) 0 v) u m
-    k = 1 ↦ v
-    ──────────────────────────────────────────
-    transp (λ i → l (k ∨ ~ i)) k v
+prop-line u v k <= box m
+  k = 0 ↦ h (transp (λ i → l (~ i)) 0 v) u m
+  k = 1 ↦ v
+  ──────────────────────────────────────────
+  transp (λ i → l (k ∨ ~ i)) k v
 
 -- one that starts at a set joins them in one way at most: compare at the start, and come back
 set-line {X Y : Type ℓ} (l : X ≡ Y) (h : isSet X)
@@ -101,14 +100,13 @@ isSet-subtype d e p q i j =
 isSet-retract {A : Type ℓ} {B : Type ℓ'} (f : A → B) (g : B → A) (t : (a : A) → g (f a) ≡ a)
   (h : isSet B)
   : isSet A
-isSet-retract x y p q i j =
-  box m of
-    i = 0 ↦ t (p j) m
-    i = 1 ↦ t (q j) m
-    j = 0 ↦ t x m
-    j = 1 ↦ t y m
-    ─────────────────────────────────────────────────────
-    g (h (f x) (f y) (λ n → f (p n)) (λ n → f (q n)) i j)
+isSet-retract x y p q i j <= box m
+  i = 0 ↦ t (p j) m
+  i = 1 ↦ t (q j) m
+  j = 0 ↦ t x m
+  j = 1 ↦ t y m
+  ─────────────────────────────────────────────────────
+  g (h (f x) (f y) (λ n → f (p n)) (λ n → f (q n)) i j)
 
 isSet-Equiv {A : Type ℓ} {B : Type ℓ'} (h : isSet B) : isSet (A ≃ B)
 isSet-Equiv = isSet-subtype (isSet-pi (λ _ → h)) isProp-isEquiv

@@ -91,13 +91,12 @@ spun =
 climb : (x : Susp S1) → Hopf x → Reached x
 climb north = lower
 climb south = down
-climb (merid x i) = λ u →
-  box k of
-    i = 0 ↦
-      (ap (return (along Reached x)) (spun x u ⁻¹) ∙ return-forth (along Reached x) (lower u)) k
-    i = 1 ↦ down u
-    ────────────────────────────────────────────────────────────
-    transp (λ j → Reached (merid x (i ∨ ~ j))) i (down (unglue u))
+climb (merid x i) u <= box k
+  i = 0 ↦
+    (ap (return (along Reached x)) (spun x u ⁻¹) ∙ return-forth (along Reached x) (lower u)) k
+  i = 1 ↦ down u
+  ────────────────────────────────────────────────────────────
+  transp (λ j → Reached (merid x (i ∨ ~ j))) i (down (unglue u))
 
 -- a way to x turns the base point into a point of the fibre over x
 landing : Reached north → S1

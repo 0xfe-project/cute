@@ -108,18 +108,17 @@ isGroupoid-subtype d e p q r s =
 isGroupoid-retract {A : Type ℓ} {B : Type ℓ'} (f : A → B) (g : B → A) (t : (a : A) → g (f a) ≡ a)
   (h : isGroupoid B)
   : isGroupoid A
-isGroupoid-retract x y p q r s i j k =
-  box m of
-    i = 0 ↦ t (r j k) m
-    i = 1 ↦ t (s j k) m
-    j = 0 ↦ t (p k) m
-    j = 1 ↦ t (q k) m
-    k = 0 ↦ t x m
-    k = 1 ↦ t y m
-    ────────────────────────────────────────────────────────────
-    g
-      (h (f x) (f y) (λ o → f (p o)) (λ o → f (q o)) (λ n o → f (r n o)) (λ n o → f (s n o)) i j
-         k)
+isGroupoid-retract x y p q r s i j k <= box m
+  i = 0 ↦ t (r j k) m
+  i = 1 ↦ t (s j k) m
+  j = 0 ↦ t (p k) m
+  j = 1 ↦ t (q k) m
+  k = 0 ↦ t x m
+  k = 1 ↦ t y m
+  ────────────────────────────────────────────────────────────
+  g
+    (h (f x) (f y) (λ o → f (p o)) (λ o → f (q o)) (λ n o → f (r n o)) (λ n o → f (s n o)) i j
+       k)
 
 isGroupoid-pi {A : Type ℓ} {B : A → Type ℓ'} (h : (x : A) → isGroupoid (B x))
   : isGroupoid ((x : A) → B x)

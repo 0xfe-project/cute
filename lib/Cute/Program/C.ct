@@ -31,10 +31,9 @@ constant uint64 = "UINT64_C"
 
 -- C has no literal below zero: the smallest number is one less than minus the largest
 literal (t : Scalar) (n : ℤ) : Text
-literal =
-  match n of
-    pos m → constant t ++ "(" ++ decimal m ++ ")"
-    negsuc m → "(-" ++ constant t ++ "(" ++ decimal m ++ ") - 1)"
+literal <= elim n
+  pos m = constant t ++ "(" ++ decimal m ++ ")"
+  negsuc m = "(-" ++ constant t ++ "(" ++ decimal m ++ ") - 1)"
 
 infixed (a op b : Text) : Text
 infixed = "(" ++ a ++ " " ++ op ++ " " ++ b ++ ")"
@@ -99,9 +98,9 @@ chosen nil = nil
 chosen (n ∷ ns) = if keep n then show n ∷ chosen keep show ns else chosen keep show ns
 
 assigns (places : List Text) : Text
-assigns = match places of
-  nil → "assigns \\nothing;"
-  _ ∷ _ → "assigns " ++ joined ", " places ++ ";"
+assigns <= elim places
+  nil = "assigns \\nothing;"
+  _ ∷ _ = "assigns " ++ joined ", " places ++ ";"
 
 whole (x : Naming) (xs : ℕ) : Text
 whole = x xs ++ "[0 .. " ++ x xs ++ "_length - 1]"
@@ -166,16 +165,14 @@ valid (n ∷ ns) =
   ++ valid x c free ns
 
 apart (x : Naming) (arrays : List ℕ) : Text
-apart =
-  match arrays of
-    nil → nil
-    _ ∷ others → match others of
-      nil → nil
-      _ ∷ _ →
-        line 1
-          ("requires \\separated("
-           ++ joined ", " (chosen (λ _ → true) (λ n → x n ++ " + (0 .. " ++ x n ++ "_length - 1)") arrays)
-           ++ ");")
+apart <= elim arrays
+  nil = nil
+  _ ∷ nil = nil
+  _ ∷ _ ∷ _ =
+    line 1
+      ("requires \\separated("
+       ++ joined ", " (chosen (λ _ → true) (λ n → x n ++ " + (0 .. " ++ x n ++ "_length - 1)") arrays)
+       ++ ");")
 
 signature {r : Scalar} (name : Text) (x : Naming) (ks : List Kind) (c : Code Here r) : Text
 signature = type r ++ " " ++ name ++ "(" ++ joined ", " (parameters x c (count ks) ks 0) ++ ")"

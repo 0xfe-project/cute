@@ -37,26 +37,24 @@ FromSouth (merid p i) = holds h p (~ i)
 path-from-north {P : Type ℓ} (h : isProp P) : (y : Susp P) → FromNorth h y → north ≡ y
 path-from-north north _ = refl
 path-from-north south p = (merid p ◌)
-path-from-north (merid p i) = λ u j →
-  box k of
-    i = 0 ↦ north
-    i = 1 ↦ merid (h p u k) j
-    j = 0 ↦ north
-    j = 1 ↦ merid p i
-    ─────────────────────────
-    merid p (i ∧ j)
+path-from-north (merid p i) u j <= box k
+  i = 0 ↦ north
+  i = 1 ↦ merid (h p u k) j
+  j = 0 ↦ north
+  j = 1 ↦ merid p i
+  ─────────────────────────
+  merid p (i ∧ j)
 
 path-from-south {P : Type ℓ} (h : isProp P) : (y : Susp P) → FromSouth h y → south ≡ y
 path-from-south north p = (merid p ◌) ⁻¹
 path-from-south south _ = refl
-path-from-south (merid p i) = λ u j →
-  box k of
-    i = 0 ↦ merid (h p u k) (~ j)
-    i = 1 ↦ south
-    j = 0 ↦ south
-    j = 1 ↦ merid p i
-    ─────────────────────────────
-    merid p (i ∨ ~ j)
+path-from-south (merid p i) u j <= box k
+  i = 0 ↦ merid (h p u k) (~ j)
+  i = 1 ↦ south
+  j = 0 ↦ south
+  j = 1 ↦ merid p i
+  ─────────────────────────────
+  merid p (i ∨ ~ j)
 
 -- a type whose elements determine every path from x makes those paths equal
 paths-agree {A : Type ℓ} {x : A} (F : A → Type ℓ') (prop : (y : A) → isProp (F y)) (f : F x)

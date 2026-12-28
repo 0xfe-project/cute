@@ -404,16 +404,16 @@ put (split a b p) = split (x ∷ a) b (ap (x ∷◌) p)
 
 within {K A : Type 0} (lang : Tokens K) : (xs : List (Piece K A)) → ℕ → Split K A xs
 within nil d = split nil nil refl
-within (x ∷ xs) d = match role lang (kind-of x) of
-  opens → put x (within lang xs (suc d))
-  closes → (match d of
-    zero → split nil (x ∷ xs) refl
-    suc c → put x (within lang xs c))
-  stands → put x (within lang xs d)
+within (x ∷ xs) d <= elim role lang (kind-of x)
+  opens = put x (within lang xs (suc d))
+  closes <= elim d
+    zero = split nil (x ∷ xs) refl
+    suc c = put x (within lang xs c)
+  stands = put x (within lang xs d)
 
 before-closing {K A : Type 0} (lang : Tokens K) : List (Piece K A) → ℕ
-before-closing xs = match within lang xs 0 of
-  split a b p → length a
+before-closing xs <= elim within lang xs 0
+  split a b p = length a
 
 passed {K N L A : Type 0} {whole : List (Piece K A)} : State N K L A whole → State N K L A whole
 passed (state n q f nil l kept counted) = state n q f nil l kept counted
@@ -499,17 +499,16 @@ completed {K N L A : Type 0} {whole : List (Piece K A)} (lang : Tokens K) (h : S
 completed = exhausted (if ended s then s else asked lang h nil nil s)
 
 enclosed {K N L A : Type 0} {whole : List (Piece K A)} (lang : Tokens K) (h : Seek N K A) (c : Group K) (r : Reader N K L A) : State N K L A whole → State N K L A whole
-enclosed (state n q f ts l kept counted) = match within lang ts 0 of
-  split before after all →
-    match completed lang h (r before nil (state n q end before (length before) refl refl)) of
-      done n' g whole-of-it →
-        take lang c
-          (state n' false (over g f) after (l ℕ.∸ length before)
-            (behind-over g f after
-              ∙ ap (behind f) (behind-joined g nil after ∙ ap (λ xs → joined xs after) whole-of-it ∙ all)
-              ∙ kept)
-            (without before after ∙ ap (λ xs → length xs ℕ.∸ length before) all
-              ∙ ap (λ n → n ℕ.∸ length before) counted))
+enclosed (state n q f ts l kept counted) <= elim within lang ts 0
+  split before after all <= elim completed lang h (r before nil (state n q end before (length before) refl refl))
+    done n' g whole-of-it =
+      take lang c
+        (state n' false (over g f) after (l ℕ.∸ length before)
+          (behind-over g f after
+            ∙ ap (behind f) (behind-joined g nil after ∙ ap (λ xs → joined xs after) whole-of-it ∙ all)
+            ∙ kept)
+          (without before after ∙ ap (λ xs → length xs ℕ.∸ length before) all
+            ∙ ap (λ n → n ℕ.∸ length before) counted))
 
 entering {K N L A : Type 0} {whole : List (Piece K A)} (lang : Tokens K) (h : Seek N K A) (b c : Group K) (r : Reader N K L A) (s : State N K L A whole) : State N K L A whole
 entering =
