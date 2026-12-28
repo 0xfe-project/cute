@@ -665,22 +665,17 @@ namespace Searching where
     combined-from : (m : ℕ) (p : Origin) (n : ℕ) (q : Origin) → Origin
     cut : (divisor : ℕ) (upper : Linear) (below : Origin) → Origin
 
+  half : ℕ
+  half => 500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+
+  -- What is on the left less what is on the right, packed, and above the
+  -- middle: `half` at each place.
   data Row : Type 0 where
-    row : (left right : ℕ) (from : Origin) → Row
+    row : (sum : ℕ) (from : Origin) → Row
 
-  is-flat : Row → Bool
-  is-flat (row l r o) => l / base ≟ r / base
-
-  is-contradiction : Row → Bool
-  is-contradiction (row l r o) => suc (r % base) ≤? l % base ∧ l / base ≟ r / base
-
-  origin-of : Row → Origin
-  origin-of (row l r o) => o
-
-  contradiction-in : List Row → Maybe Origin
-  contradiction-in nil => none
-  contradiction-in (r ∷ rs) =>
-    if is-contradiction r then some (origin-of r) else contradiction-in rs
+  data Rows : Type 0 where
+    contradictory : (from : Origin) → Rows
+    remaining : (rows : List Row) → Rows
 
   length : {A : Type 0} → List A → ℕ
   length nil => 0
@@ -690,12 +685,11 @@ namespace Searching where
     split-by : (lefts rights : List (ℕ × Row)) (level : List Row) → Split
 
   placed (place : ℕ) : Row → Split → Split
-  placed (row l r o) (split-by lefts rights level) =>
-    let m = l / place % base in
-    let n = r / place % base in
-    if m ≟ n then split-by lefts rights (row l r o ∷ level)
-    else if n ≤? m then split-by ((m ∸ n , row l r o) ∷ lefts) rights level
-    else split-by lefts ((n ∸ m , row l r o) ∷ rights) level
+  placed (row u o) (split-by lefts rights level) =>
+    let m = u / place % base in
+    if m ≟ half then split-by lefts rights (row u o ∷ level)
+    else if half ≤? m then split-by ((m ∸ half , row u o) ∷ lefts) rights level
+    else split-by lefts ((half ∸ m , row u o) ∷ rights) level
 
   divided (place : ℕ) : List Row → Split
   divided nil => split-by nil nil nil
@@ -726,104 +720,114 @@ namespace Searching where
   common zero a b => a
   common (suc fuel) a b => if b ≟ 0 then a else common fuel b (a % b)
 
-  crossed : ℕ → Row → ℕ → Row → Row
-  crossed m (row l r o) n (row l' r' o') =>
-    if m ≟ n then row (l + l') (r + r') (combined-from 1 o 1 o')
+  crossed (middle : ℕ) : ℕ → Row → ℕ → Row → Row
+  crossed m (row u o) n (row v o') =>
+    if m ≟ n then row ((u + v) ∸ middle) (combined-from 1 o 1 o')
     else
       let g = common (suc m) m n in
       let p = n / g in
       let q = m / g in
-      row (p * l + q * l') (p * r + q * r') (combined-from p o q o')
+      row ((p * u + q * v) ∸ (((p + q) ∸ 1) * middle)) (combined-from p o q o')
 
-  telling (tightened : Row → Row) (r : Row) (others : List Row) : List Row
-  telling =>
-    let now = tightened r in
-    if is-flat now then (if is-contradiction now then (now ∷ others) else others)
-    else (now ∷ others)
+  told (middle : ℕ) (rows : List Row) : Row → Rows
+  told (row u o) =>
+    if u / base ≟ middle / base
+    then (if suc half ≤? u % base then contradictory o else remaining rows)
+    else remaining (row u o ∷ rows)
 
-  crossed-with (tightened : Row → Row) (m : ℕ) (r : Row) : List (ℕ × Row) → List Row → List Row
+  telling (middle : ℕ) (tightened : Row → Row) (r : Row) : Rows → Rows
+  telling (contradictory o) => contradictory o
+  telling (remaining rows) => told middle rows (tightened r)
+
+  crossed-with (middle : ℕ) (tightened : Row → Row) (m : ℕ) (r : Row)
+    : List (ℕ × Row) → Rows → Rows
   crossed-with nil others => others
   crossed-with ((n , q) ∷ qs) others =>
-    telling tightened (crossed m r n q) (crossed-with tightened m r qs others)
+    telling middle tightened (crossed middle m r n q)
+      (crossed-with middle tightened m r qs others)
 
-  all-crossed (tightened : Row → Row) (rights : List (ℕ × Row))
-    : List (ℕ × Row) → List Row → List Row
+  all-crossed (middle : ℕ) (tightened : Row → Row) (rights : List (ℕ × Row))
+    : List (ℕ × Row) → Rows → Rows
   all-crossed nil others => others
   all-crossed ((m , p) ∷ ps) others =>
-    crossed-with tightened m p rights (all-crossed tightened rights ps others)
+    crossed-with middle tightened m p rights
+      (all-crossed middle tightened rights ps others)
 
   most-rows : ℕ
   most-rows => 4000
 
-  or-else {A : Type 0} (other : Maybe A) : Maybe A → Maybe A
-  or-else none => other
-  or-else (some a) => some a
+  going-on (again : List Row → Maybe Origin) : Rows → Maybe Origin
+  going-on (contradictory o) => some o
+  going-on (remaining rows) => if length rows ≤? most-rows then again rows else none
 
-  eliminating (again : List ℕ → List Row → Maybe Origin) (tightened : Row → Row)
-    (places : List ℕ)
+  eliminating (again : List ℕ → List Row → Maybe Origin) (middle : ℕ)
+    (tightened : Row → Row) (places : List ℕ)
     : Choice → Maybe Origin
   eliminating (choice place cost (split-by lefts rights level)) =>
-    let next = all-crossed tightened rights lefts level in
-    if length next ≤? most-rows then again (without place places) next else none
+    going-on (again (without place places))
+      (all-crossed middle tightened rights lefts (remaining level))
 
-  eliminated (tightened : Row → Row) : ℕ → List ℕ → List Row → Maybe Origin
-  eliminated zero places rows => contradiction-in rows
-  eliminated (suc fuel) nil rows => contradiction-in rows
+  eliminated (middle : ℕ) (tightened : Row → Row) : ℕ → List ℕ → List Row → Maybe Origin
+  eliminated zero places rows => none
+  eliminated (suc fuel) nil rows => none
   eliminated (suc fuel) (p ∷ ps) rows =>
     let first = divided p rows in
-    or-else
-      (eliminating (eliminated tightened fuel) tightened (p ∷ ps)
-        (cheaper rows ps (choice p (growth first) first)))
-      (contradiction-in rows)
-
-  all-telling (tightened : Row → Row) : List Row → List Row
-  all-telling nil => nil
-  all-telling (r ∷ rs) => telling tightened r (all-telling tightened rs)
-
-  refutation (tightened : Row → Row) (places : List ℕ) (rows : List Row) : Maybe Origin
-  refutation =>
-    eliminated tightened (length places) places (all-telling tightened rows)
+    eliminating (eliminated middle tightened fuel) middle tightened (p ∷ ps)
+      (cheaper rows ps (choice p (growth first) first))
 
   places-of : List Atom → ℕ → List ℕ
   places-of nil place => nil
   places-of (a ∷ as) place => place ∷ places-of as (place * base)
 
-  rows-of : List Fact-known → ℕ → List Row
-  rows-of nil place => nil
-  rows-of (fact it l r told ∷ fs) place => row l r (fact-at place) ∷ rows-of fs (place * base)
+  rows-of (middle : ℕ) (tightened : Row → Row) : List Fact-known → ℕ → Rows
+  rows-of nil place => remaining nil
+  rows-of (fact it l r told ∷ fs) place =>
+    telling middle tightened (row ((middle + l) ∸ r) (fact-at place))
+      (rows-of middle tightened fs (place * base))
 
-  divisor-of (l r : ℕ) : List ℕ → ℕ
+  middle-of : List ℕ → ℕ
+  middle-of nil => half
+  middle-of (place ∷ places) => half * place + middle-of places
+
+  divisor-of (u : ℕ) : List ℕ → ℕ
   divisor-of nil => 0
   divisor-of (place ∷ places) =>
-    let m = l / place % base in
-    let n = r / place % base in
-    let d = (m ∸ n) + (n ∸ m) in
-    common (suc d) d (divisor-of l r places)
+    let m = u / place % base in
+    let d = (m ∸ half) + (half ∸ m) in
+    common (suc d) d (divisor-of u places)
 
-  lowered (l r g : ℕ) (o : Origin) : List ℕ → ℕ → (left right : ℕ) → Linear → Row
-  lowered nil k left right upper => row left right (cut g upper o)
-  lowered (place ∷ places) k left right upper =>
-    let m = l / place % base in
-    let n = r / place % base in
-    if m ≟ n then lowered l r g o places (suc k) left right upper
-    else if n ≤? m
-      then (let f = (m ∸ n) / g in
-        lowered l r g o places (suc k) (left + f * place) right
-          (sum upper (scaled (negNat f) (atom k))))
-      else let f = (n ∸ m) / g in
-        lowered l r g o places (suc k) left (right + f * place)
-          (sum upper (scaled (pos f) (atom k)))
+  lowered (u g : ℕ) (o : Origin) : List ℕ → ℕ → (sum : ℕ) → Linear → Row
+  lowered nil k v upper => row v (cut g upper o)
+  lowered (place ∷ places) k v upper =>
+    let m = u / place % base in
+    if m ≟ half then lowered u g o places (suc k) v upper
+    else if half ≤? m
+      then (let f = (m ∸ half) / g in
+        lowered u g o places (suc k) (v + f * place) (sum upper (scaled (negNat f) (atom k))))
+      else let f = (half ∸ m) / g in
+        lowered u g o places (suc k) (v ∸ (f * place)) (sum upper (scaled (pos f) (atom k)))
 
-  rounded (places : List ℕ) : Row → Row
-  rounded (row l r o) =>
-    let g = divisor-of l r places in
-    let m = l % base in
-    let n = r % base in
-    if g ≤? 1 then row l r o
-    else if ((m ∸ n) + (n ∸ m)) % g ≟ 0 then row l r o
-    else if m ≤? n
-      then (let c = (n ∸ m) / g in lowered l r g o places 0 0 c (constant (pos c)))
-      else let c = ((m ∸ n) + (g ∸ 1)) / g in lowered l r g o places 0 c 0 (constant (negNat c))
+  rounded (middle : ℕ) (places : List ℕ) : Row → Row
+  rounded (row u o) =>
+    let g = divisor-of u places in
+    let m = u % base in
+    if g ≤? 1 then row u o
+    else if ((m ∸ half) + (half ∸ m)) % g ≟ 0 then row u o
+    else if m ≤? half
+      then (let c = (half ∸ m) / g in lowered u g o places 0 (middle ∸ c) (constant (pos c)))
+      else let c = ((m ∸ half) + (g ∸ 1)) / g in
+        lowered u g o places 0 (middle + c) (constant (negNat c))
+
+  as-is : Row → Row
+  as-is r => r
+
+  refutation (rounding : Bool) (atoms : List Atom) (facts : List Fact-known) : Maybe Origin
+  refutation =>
+    let places = places-of atoms base in
+    let middle = middle-of places in
+    let tightened : Row → Row = if rounding then rounded middle places else as-is in
+    going-on (eliminated middle tightened (length places) places)
+      (rows-of middle tightened facts 1)
 
 namespace Proving where
   open Naming
@@ -934,9 +938,6 @@ namespace Proving where
   deeper-known (known atoms facts looked shares around) =>
     known (deeper-atoms atoms) (deeper-facts facts) looked (deeper-shares shares) around
 
-  as-is : Row → Row
-  as-is r => r
-
   linear-of : Shape → Linear
   linear-of (shape a p m) => a
 
@@ -979,16 +980,15 @@ namespace Proving where
         (Building.given-to Term.not-lt (x' ∷ y' ∷ variable 0 ∷ nil)) nil t s
       else compared true
         (Building.given-to Term.lt-next (y' ∷ x' ∷ variable 0 ∷ nil)) nil t s in
-    let places = places-of atoms base in
     if rounding
     then
       (let whole = refused ∷ deeper-facts facts in
       by-denial
         (if strict then Term.below-test else Term.at-most-test)
         atoms whole x y
-        (refutation (rounded places) places (rows-of whole 1)))
+        (refutation true atoms whole))
     else
-      directly strict atoms facts s t (refutation as-is places (rows-of (refused ∷ facts) 1))
+      directly strict atoms facts s t (refutation false atoms (refused ∷ facts))
 
   absurdly (atoms : List Atom) (facts : List Fact-known) : Maybe Origin → Maybe Quoted
   absurdly none => none
@@ -997,9 +997,7 @@ namespace Proving where
 
   contradicting : Attempt
   contradicting rounding (known atoms facts looked shares around) =>
-    let places = places-of atoms base in
-    absurdly atoms facts
-      (refutation (if rounding then rounded places else as-is) places (rows-of facts 1))
+    absurdly atoms facts (refutation rounding atoms facts)
 
 namespace Sharing where
   open Naming
