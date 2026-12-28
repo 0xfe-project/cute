@@ -30,8 +30,9 @@ Holding => Fits int64 (Size xs) × ((i : ℤ) → Inside xs i → Fits t (read x
 Here : Kind → Type 0
 Here k => ℕ
 
+-- the numbers, the arrays, and the arrays as they were at the start
 State : Type 0
-State => (ℕ → ℤ) × (ℕ → Array)
+State => (ℕ → ℤ) × (ℕ → Array) × (ℕ → Array)
 
 value {t : Scalar} (s : State) : Term Here t → ℤ
 value (variable x) => s.1 x
@@ -41,8 +42,9 @@ value (a - b) => value s a ℤ.- value s b
 value (a * b) => value s a ℤ.* value s b
 value (a / b) => ℤ.quot (value s a) (value s b)
 value (a % b) => ℤ.rem (value s a) (value s b)
-value (size◌ u xs) => Size (s.2 xs)
-value (◌!◌ u xs i) => read (s.2 xs) (value s i)
+value (size◌ u xs) => Size (s.2.1 xs)
+value (◌!◌ u xs i) => read (s.2.1 xs) (value s i)
+value (◌!old◌ u xs i) => read (s.2.2 xs) (value s i)
 
 test (s : State) : Test Here → Bool
 test (◌<◌ t a b) => value s a <? value s b
@@ -65,9 +67,10 @@ Readable (a * b) => Readable s a × Readable s b
 Readable (a / b) => Readable s a × Readable s b × Divides (value s b)
 Readable (a % b) => Readable s a × Readable s b × Divides (value s b)
 Readable (size◌ u xs) => Unit
-Readable (◌!◌ u xs i) => Readable s i × Inside (s.2 xs) (value s i)
+Readable (◌!◌ u xs i) => Readable s i × Inside (s.2.1 xs) (value s i)
+Readable (◌!old◌ u xs i) => Readable s i × Inside (s.2.2 xs) (value s i)
 
--- and besides, each result fits its type; C has a remainder only where the quotient fits
+-- and besides, a program has no old elements to read, and each result fits its type; C has a remainder only where the quotient fits
 Defined {t : Scalar} (s : State) : Term Here t → Type 0
 Defined (variable x) => Unit
 Defined (# n) => Fits t n
@@ -78,8 +81,9 @@ Defined (a / b) =>
   Defined s a × Defined s b × Divides (value s b) × Fits t (ℤ.quot (value s a) (value s b))
 Defined (a % b) =>
   Defined s a × Defined s b × Divides (value s b) × Fits t (ℤ.quot (value s a) (value s b))
-Defined (size◌ u xs) => Fits t (Size (s.2 xs))
-Defined (◌!◌ u xs i) => Defined s i × Inside (s.2 xs) (value s i)
+Defined (size◌ u xs) => Fits t (Size (s.2.1 xs))
+Defined (◌!◌ u xs i) => Defined s i × Inside (s.2.1 xs) (value s i)
+Defined (◌!old◌ u xs i) => Empty
 
 Testable (s : State) : Test Here → Type 0
 Testable (◌<◌ t a b) => Defined s a × Defined s b
@@ -128,8 +132,9 @@ defined (a / b) =>
   defined s a ∧ defined s b ∧ not (value s b ≟ 0) ∧ fits t (ℤ.quot (value s a) (value s b))
 defined (a % b) =>
   defined s a ∧ defined s b ∧ not (value s b ≟ 0) ∧ fits t (ℤ.quot (value s a) (value s b))
-defined (size◌ u xs) => fits t (Size (s.2 xs))
-defined (◌!◌ u xs i) => defined s i ∧ inside (s.2 xs) (value s i)
+defined (size◌ u xs) => fits t (Size (s.2.1 xs))
+defined (◌!◌ u xs i) => defined s i ∧ inside (s.2.1 xs) (value s i)
+defined (◌!old◌ u xs i) => false
 
 testable (s : State) : Test Here → Bool
 testable (◌<◌ t a b) => defined s a ∧ defined s b
@@ -147,8 +152,8 @@ keep => (put s.1 x n , s.2)
 
 store (s : State) (xs : ℕ) (i n : ℤ) : State
 store =>
-  let (long , cells) = s.2 xs in
-  (s.1 , put s.2 xs (long , put cells (magnitude i) n))
+  let (long , cells) = s.2.1 xs in
+  (s.1 , put s.2.1 xs (long , put cells (magnitude i) n) , s.2.2)
 
 data Outcome : Type 0 where
   finished : (s : State) → Outcome
@@ -167,7 +172,7 @@ checked => if b then o else fault
 assign {t : Scalar} (s : State) (n : ℤ) : Term Here t → Outcome
 assign (variable x) => finished (keep s x n)
 assign (◌!◌ u xs i) =>
-  checked (defined s i ∧ inside (s.2 xs) (value s i)) (finished (store s xs (value s i) n))
+  checked (defined s i ∧ inside (s.2.1 xs) (value s i)) (finished (store s xs (value s i) n))
 assign _ => fault
 
 -- looks at the test at most as often as the first number says

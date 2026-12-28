@@ -48,6 +48,7 @@ term (a / b) => infixed (term x a) "/" (term x b)
 term (a % b) => infixed (term x a) "%" (term x b)
 term (size◌ s xs) => "(" ++ type t ++ ")" ++ x xs ++ "_length"
 term (◌!◌ s xs i) => x xs ++ "[" ++ term x i ++ "]"
+term (◌!old◌ s xs i) => nil
 
 condition (x : Naming) : Test Here → Text
 condition (◌<◌ t a b) => infixed (term x a) "<" (term x b)
@@ -68,6 +69,7 @@ exact (a / b) => infixed (exact x a) "/" (exact x b)
 exact (a % b) => infixed (exact x a) "%" (exact x b)
 exact (size◌ s xs) => x xs ++ "_length"
 exact (◌!◌ s xs i) => x xs ++ "[" ++ exact x i ++ "]"
+exact (◌!old◌ s xs i) => "\\at(" ++ x xs ++ "[\\at(" ++ exact x i ++ ", Here)], Pre)"
 
 -- a bound name is numbered by how many are around it, and kept apart from the program's
 said (x : Naming) (depth : ℕ) : Claim Here → Text

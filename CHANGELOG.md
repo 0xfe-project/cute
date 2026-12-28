@@ -26,6 +26,8 @@
 - What stands after `where` is a definition: it has a type, may take
   arguments, is written by clauses, and may call itself. `where x = e` is
   gone.
+- `xs !old i` in the contract of a method, or in an invariant, is what the
+  array held when the method started.
 - `append-empty`: a vector followed by nothing is itself.
 - `Cute.Algebra`: monoids, groups, abelian groups, rings and commutative
   rings, with their basic laws. Among them are ℕ, ℤ, lists as the free

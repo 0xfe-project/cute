@@ -44,7 +44,8 @@ Kept (numbers arrays : ℕ → Bool) (s t : State) : Type 0
 Kept =>
   ((y : ℕ) → isTrue (numbers y) → t.1 y ≡ s.1 y)
   × ((b : ℕ)
-     → (t.2 b).1 ≡ (s.2 b).1 × (isTrue (arrays b) → t.2 b ≡ s.2 b))
+     → (t.2.1 b).1 ≡ (s.2.1 b).1 × (isTrue (arrays b) → t.2.1 b ≡ s.2.1 b))
+  × (t.2.2 ≡ s.2.2)
 
 Keeps {r : Scalar} (c : Code Here r) (n : ℕ) (s t : State) : Type 0
 Keeps => Kept (λ y → spares y c n) (λ b → spares-array b c n) s t
@@ -59,7 +60,7 @@ Good exhausted => Empty
 Assignable {t : Scalar} (F : State → Type 0) (s : State) (a : ℤ) : Term Here t → Type 0
 Assignable (variable x) => F (keep s x a)
 Assignable (◌!◌ u xs i) =>
-  Defined s i × Inside (s.2 xs) (value s i) × F (store s xs (value s i) a)
+  Defined s i × Inside (s.2.1 xs) (value s i) × F (store s xs (value s i) a)
 Assignable _ => Empty
 
 -- what must hold before a program for F to hold where it ends, and R where it returns
@@ -103,6 +104,7 @@ isTrue-defined (a % b) (p , q , d , l , h) =>
     (isTrue-and (isTrue-defined s b q) (isTrue-and d (isTrue-and l h)))
 isTrue-defined (size◌ u xs) (l , h) => isTrue-and l h
 isTrue-defined (◌!◌ u xs i) (p , l , h) => isTrue-and (isTrue-defined s i p) (isTrue-and l h)
+isTrue-defined (◌!old◌ u xs i) p => absurd p
 
 isTrue-testable (s : State) : (p : Test Here) → Testable s p → isTrue (testable s p)
 isTrue-testable (◌<◌ t a b) (p , q) => isTrue-and (isTrue-defined s a p) (isTrue-defined s b q)
@@ -131,16 +133,17 @@ good-continue fault p => absurd p
 good-continue exhausted p => absurd p
 
 kept-refl (numbers arrays : ℕ → Bool) (s : State) : Kept numbers arrays s s
-kept-refl => ((λ _ _ → refl) , λ _ → (refl , λ _ → refl))
+kept-refl => ((λ _ _ → refl) , (λ _ → (refl , λ _ → refl)) , refl)
 
 kept-trans {numbers arrays : ℕ → Bool} {s t u : State} (p : Kept numbers arrays s t)
   (q : Kept numbers arrays t u)
   : Kept numbers arrays s u
 kept-trans =>
-  let (pn , pa) = p in
-  let (qn , qa) = q in
+  let (pn , pa , po) = p in
+  let (qn , qa , qo) = q in
   ((λ y free → qn y free ∙ pn y free)
-   , λ b → ((qa b).1 ∙ (pa b).1 , λ free → (qa b).2 free ∙ (pa b).2 free))
+   , (λ b → ((qa b).1 ∙ (pa b).1 , λ free → (qa b).2 free ∙ (pa b).2 free))
+   , qo ∙ po)
 
 kept-weaker {numbers arrays numbers' arrays' : ℕ → Bool} {s t : State}
   (f : (y : ℕ) → isTrue (numbers' y) → isTrue (numbers y))
@@ -148,20 +151,21 @@ kept-weaker {numbers arrays numbers' arrays' : ℕ → Bool} {s t : State}
   (p : Kept numbers arrays s t)
   : Kept numbers' arrays' s t
 kept-weaker =>
-  let (pn , pa) = p in
-  ((λ y free → pn y (f y free)) , λ b → ((pa b).1 , λ free → (pa b).2 (g b free)))
+  let (pn , pa , po) = p in
+  ((λ y free → pn y (f y free)) , (λ b → ((pa b).1 , λ free → (pa b).2 (g b free))) , po)
 
 kept-keep (s : State) (x : ℕ) (a : ℤ) : Kept (other x) (λ _ → true) s (keep s x a)
-kept-keep => ((λ y free → if-false (y ℕ.≟ x) free) , λ _ → (refl , λ _ → refl))
+kept-keep => ((λ y free → if-false (y ℕ.≟ x) free) , (λ _ → (refl , λ _ → refl)) , refl)
 
 kept-store (s : State) (xs : ℕ) (i a : ℤ) : Kept (λ _ → true) (other xs) s (store s xs i a)
 kept-store =>
   ((λ _ _ → refl)
-   , λ b →
-       (by-cases (λ (ys : Array) → ys.1 ≡ (s.2 b).1) (b ℕ.≟ xs)
-          (λ same → ap (λ c → (s.2 c).1) (eqNat-path b xs same ⁻¹))
+   , (λ b →
+       (by-cases (λ (ys : Array) → ys.1 ≡ (s.2.1 b).1) (b ℕ.≟ xs)
+          (λ same → ap (λ c → (s.2.1 c).1) (eqNat-path b xs same ⁻¹))
           (λ _ → refl)
         , λ free → if-false (b ℕ.≟ xs) free))
+   , refl)
 
 good-map {F G : State → Type 0} {R : ℤ → State → Type 0} (f : (t : State) → F t → G t)
   : (o : Outcome) → Good F R o → Good G R o
@@ -229,7 +233,7 @@ sound-assign {t : Scalar} (R : ℤ → State → Type 0) (F : State → Type 0) 
     → Good (λ u → F u × Kept (λ y → leaves-number y x) (λ b → leaves-array b x) s u) R (assign s a x)
 sound-assign (variable x) p => (p , kept-keep s x a)
 sound-assign (◌!◌ u xs i) (fine , (low , high) , p) =>
-  good-checked (defined s i ∧ inside (s.2 xs) (value s i)) (finished (store s xs (value s i) a))
+  good-checked (defined s i ∧ inside (s.2.1 xs) (value s i)) (finished (store s xs (value s i) a))
     (isTrue-and (isTrue-defined s i fine) (isTrue-and low high))
     (p , kept-store s xs (value s i) a)
 sound-assign (# n) p => absurd p
@@ -239,6 +243,7 @@ sound-assign (b * c) p => absurd p
 sound-assign (b / c) p => absurd p
 sound-assign (b % c) p => absurd p
 sound-assign (size◌ u xs) p => absurd p
+sound-assign (◌!old◌ u xs i) p => absurd p
 
 sound {r : Scalar} (R : ℤ → State → Type 0)
   : (c : Code Here r) (n : ℕ) (F : State → Type 0) (s : State)
@@ -306,28 +311,32 @@ count (k ∷ ks) => suc (count ks)
 Given : List Kind → ℕ → State → Type 0
 Given nil n s => Unit
 Given (one t ∷ ks) n s => Fits t (s.1 n) × Given ks (suc n) s
-Given (array t ∷ ks) n s => Holding t (s.2 n) × Given ks (suc n) s
+Given (array t ∷ ks) n s => Holding t (s.2.1 n) × Given ks (suc n) s
 
--- what a caller sees at the end: its own numbers, and the arrays as they were left
+Started (s : State) : State
+Started => (s.1 , s.2.1 , s.2.1)
+
+-- what a caller sees at the end: its own numbers, the arrays as they were left, and
+-- those it gave
 Left (s t : State) : State
-Left => (s.1 , t.2)
+Left => (s.1 , t.2.1 , s.2.1)
 
 Meaningful {r : Scalar} (ks : List Kind) : Method Here r → Type 0
 Meaningful (requires p ensures q do c) =>
   (s : State)
   → Given ks 0 s
-  → Meant s p
-    × (Holds s p
+  → Meant (Started s) p
+    × (Holds (Started s) p
        → (n : ℤ) (t : State)
-       → Kept (λ _ → true) (λ b → spares-array b c (count ks)) s t
+       → Kept (λ _ → true) (λ b → spares-array b c (count ks)) (Started s) t
        → Meant (Left s t) (q (# n)))
 
 Correct {r : Scalar} (ks : List Kind) : Method Here r → Type 0
 Correct (requires p ensures q do c) =>
   (s : State)
   → Given ks 0 s
-  → Holds s p
-  → Before (λ n t → Holds (Left s t) (q (# n))) c (count ks) (λ t → Empty) s
+  → Holds (Started s) p
+  → Before (λ n t → Holds (Left s t) (q (# n))) c (count ks) (λ t → Empty) (Started s)
 
 Verified (ks : List Kind) (r : Scalar) : Type 1
 Verified =>
@@ -339,11 +348,11 @@ Returns {r : Scalar} (ks : List Kind) : Method Here r → Type 0
 Returns (requires p ensures q do c) =>
   (s : State)
   → Given ks 0 s
-  → Holds s p
-  → Good (λ t → Empty) (λ n t → Holds (Left s t) (q (# n))) (run c (count ks) s)
+  → Holds (Started s) p
+  → Good (λ t → Empty) (λ n t → Holds (Left s t) (q (# n))) (run c (count ks) (Started s))
 
 returns {r : Scalar} (ks : List Kind) : (m : Method Here r) → Correct ks m → Returns ks m
 returns (requires p ensures q do c) correct s given now =>
-  good-map {λ t → Empty × Keeps c (count ks) s t} (λ t (none , _) → none) (run c (count ks) s)
-    (sound (λ n t → Holds (Left s t) (q (# n))) c (count ks) (λ t → Empty) s
+  good-map {λ t → Empty × Keeps c (count ks) (Started s) t} (λ t (none , _) → none) (run c (count ks) (Started s))
+    (sound (λ n t → Holds (Left s t) (q (# n))) c (count ks) (λ t → Empty) (Started s)
        (correct s given now))

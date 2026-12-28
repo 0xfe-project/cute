@@ -36,6 +36,10 @@ searching =>
 - `return` may stand anywhere, also inside a loop.
 - `/` and `%` round toward 0, as in C: they mean `quot` and `rem`.
 - `every λ k → …` in a contract is about all integers.
+- `xs !old i` in a contract or an invariant is what `xs ! i` was when the
+  method started, as in
+  [`examples/Cap.ct`](https://github.com/0xfe-project/cute/blob/main/examples/Cap.ct).
+  A program cannot read it.
 - A loop states its `invariant` and what it `decreases`.
 
 ## What is proven
@@ -54,8 +58,7 @@ of them. [`returns`](../api/Cute/Program/Verified.md) is the theorem
 that they are enough: running the method gives a result, and `ensures`
 holds of it.
 
-A method cannot call another one yet, and `ensures` cannot speak of what
-an array held before.
+A method cannot call another one yet.
 
 ## Writing C
 
