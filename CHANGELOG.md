@@ -14,6 +14,8 @@
 - Clauses answer with `=>`, no longer `=`. Those under a rule say all the
   arguments, and after a `|` what was taken apart that is none of them.
 - `append-empty`: a vector followed by nothing is itself.
+- `Cute.Algebra`: monoids, groups, abelian groups, rings and commutative
+  rings, with their basic laws.
 
 ## 0.1.0
 

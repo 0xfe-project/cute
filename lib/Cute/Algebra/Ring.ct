@@ -1,0 +1,91 @@
+open import Cute.Path
+open import Cute.Algebra.Monoid
+open import Cute.Algebra.Group
+
+Distributes {A : Type ℓ} (add times : A → A → A) : Type ℓ
+Distributes =>
+  ((x y z : A) → times x (add y z) ≡ add (times x y) (times x z))
+    × ((x y z : A) → times (add x y) z ≡ add (times x z) (times y z))
+
+-- An abelian group with a second operation, associative with a unit, that
+-- distributes over the first one. The first is written `◌+◌` and the second
+-- `◌*◌`, both under the namespace `Ring`.
+Ring : Type (ℓ + 1)
+Ring =>
+  (A : AbelianGroup) × (M : MonoidOn (Element A.1.1)) × Distributes (◌·◌ {A.1.1}) M.1
+
+namespace Ring where
+  additive (R : (Ring : Type (ℓ + 1))) : (Group : Type (ℓ + 1))
+  additive => R.1.1
+
+  Number (R : (Ring : Type (ℓ + 1))) : Type ℓ
+  Number => Element (additive R).1
+
+  multiplicative (R : (Ring : Type (ℓ + 1))) : (Monoid : Type (ℓ + 1))
+  multiplicative => (Number R , isSet-Element (additive R).1 , R.2.1)
+
+  zero (R : (Ring : Type (ℓ + 1))) : Number R
+  zero => unit (additive R).1
+
+  one (R : (Ring : Type (ℓ + 1))) : Number R
+  one => unit (multiplicative R)
+
+  ◌+◌ {R : (Ring : Type (ℓ + 1))} (x y : Number R) : Number R
+  ◌+◌ => ◌·◌ {(additive R).1} x y
+
+  -◌ {R : (Ring : Type (ℓ + 1))} (x : Number R) : Number R
+  -◌ => inverse {additive R} x
+
+  ◌*◌ {R : (Ring : Type (ℓ + 1))} (x y : Number R) : Number R
+  ◌*◌ => ◌·◌ {multiplicative R} x y
+
+  left ◌+◌ stronger than ◌≡◌ ◌∙◌
+  left ◌*◌ stronger than ◌+◌ ◌≡◌ ◌∙◌
+  right -◌ stronger than ◌+◌ ◌*◌ ◌≡◌ ◌∙◌
+
+open Ring
+
+-- A ring in which products do not mind the order.
+CommutativeRing : Type (ℓ + 1)
+CommutativeRing => (R : Ring) × Commutative (multiplicative R)
+
+add-commutes {R : (Ring : Type (ℓ + 1))} (x y : Number R) : x + y ≡ y + x
+add-commutes => R.1.2 x y
+
+distribute-left {R : (Ring : Type (ℓ + 1))} (x y z : Number R) : x * (y + z) ≡ x * y + x * z
+distribute-left => R.2.2.1 x y z
+
+distribute-right {R : (Ring : Type (ℓ + 1))} (x y z : Number R) : (x + y) * z ≡ x * z + y * z
+distribute-right => R.2.2.2 x y z
+
+-- What adds up to nothing with `x` is its negative.
+negative-unique {R : (Ring : Type (ℓ + 1))} {x y : Number R} (p : y + x ≡ zero R) : y ≡ - x
+negative-unique => inverse-unique {(additive R).1} p (inverse-right {additive R} x)
+
+double-zero {R : (Ring : Type (ℓ + 1))} {x : Number R} (p : x + x ≡ x) : x ≡ zero R
+double-zero => cancel-left {additive R} x (p ∙ unit-right x ⁻¹)
+
+negative-plus {R : (Ring : Type (ℓ + 1))} (x : Number R) : - x + x ≡ zero R
+negative-plus => inverse-left {additive R} x
+
+times-zero {R : (Ring : Type (ℓ + 1))} (x : Number R) : x * zero R ≡ zero R
+times-zero =>
+  double-zero (distribute-left x (zero R) (zero R) ⁻¹ ∙ ap (x *◌) (unit-left (zero R)))
+
+zero-times {R : (Ring : Type (ℓ + 1))} (x : Number R) : zero R * x ≡ zero R
+zero-times =>
+  double-zero (distribute-right (zero R) (zero R) x ⁻¹ ∙ ap (◌* x) (unit-left (zero R)))
+
+times-negative {R : (Ring : Type (ℓ + 1))} (x y : Number R) : x * - y ≡ - (x * y)
+times-negative =>
+  negative-unique (distribute-left x (- y) y ⁻¹ ∙ ap (x *◌) (negative-plus y) ∙ times-zero x)
+
+negative-times {R : (Ring : Type (ℓ + 1))} (x y : Number R) : - x * y ≡ - (x * y)
+negative-times =>
+  negative-unique (distribute-right (- x) x y ⁻¹ ∙ ap (◌* y) (negative-plus x) ∙ zero-times y)
+
+negative-times-negative {R : (Ring : Type (ℓ + 1))} (x y : Number R) : - x * - y ≡ x * y
+negative-times-negative =>
+  negative-times x (- y)
+    ∙ ap -◌ (times-negative x y)
+    ∙ inverse-inverse {additive R} (x * y : Number R)
