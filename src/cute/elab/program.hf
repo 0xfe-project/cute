@@ -166,7 +166,8 @@ forgetting =
   modify
     (\s ->
        { s
-       | metas = (OrdMap.empty : OrdMap.OrdMap Int Value)
+       | count = 0
+       , metas = (OrdMap.empty : OrdMap.OrdMap Int Value)
        , solutions = (OrdMap.empty : OrdMap.OrdMap Int Term)
        , origins = (OrdMap.empty : OrdMap.OrdMap Int Position)
        , postponed = []
@@ -528,7 +529,6 @@ unlessMade st x making = do
         (\t ->
            { t
            | globals = OrdMap.insert x m.global t.globals
-           , count = t.count + m.counted
            , universes = m.universes
            , made = OrdMap.insert key m t.made
            })
@@ -548,77 +548,79 @@ unlessMade st x making = do
         OrdMap.insert
           key
           { global = global
-          , counted = after.count - before.count
           , universes = after.universes
           }
           after.made
     _ -> after.made
 
 statement : Statement -> Elab Unit
-statement st = case st of
-  Define manner short ps a body -> do
-    x <- declaredName short
-    unlessMade st x (definition x ps a body)
-    case manner of
-      Plain -> pure ()
-      Opaque -> modify (\t -> { t | hidden = x :: t.hidden })
-      Tactic -> Tactic.declared x
-  Assume short a -> do
-    x <- declaredName short
-    unlessMade st x (postulate x a)
-  Inductively short ps level cs -> do
-    x <- declaredName short
-    unlessMade st x (inductive x ps level cs)
-    each (\(c : ConstructorSyntax) -> modify (constructing c.name [x])) cs
-  Import i -> importing i
-  Open space -> do
-    frame <- framed (Opening space)
-    modify (\s -> revealing space { s | frames = frame :: s.frames })
-  Namespace name ls -> do
-    before <- look
-    modify (entering name)
-    each (\(p, inner) -> located p (statement inner)) ls
-    modify (leaving before)
-  Refuse inner -> do
-    s <- look
-    case unreadIn inner of
-      Just why -> fail "\(why), and #refuse is for what can be read"
-      Nothing -> pure ()
-    result <- attempt (failingNow (statement inner))
-    case result of
-      Left why ->
-        modify
-          (\_ ->
-             { s
-             | reports =
-                 List.map
-                   (\(n : Note) -> { n | message = "refused: " ^ n.message })
-                   (List.reverse (asNotes why))
-                 ++ s.reports
-             })
-      Right _ -> fail "accepted, though it is to be refused"
-  Broken why -> fail why
-  Accelerate short p -> do
-    x <- defined short
-    admitting (Accelerated x p)
-    modify (\s -> { s | accelerated = x :: s.accelerated })
-  Evaluate e -> do
-    n <- normalised (\scope -> inferred scope e)
-    modify
-        (\r -> { r | reports = { place = r.place, message = print (styleOf r) [] n } :: r.reports })
-  Write e path -> do
-    n <-
-      normalised (\scope -> do
-        t <- check scope e lettersType
-        pure (t, lettersType))
-    case lettersIn n of
-      Just w -> modify (\r -> { r | files = (path, w) :: r.files })
-      Nothing -> fail "a text that does not compute to its letters"
-  Extract names called path -> do
-    s <- look
-    xs <- traverse defined names
-    text <- lifted (extracted (plain s) called xs)
-    modify (\r -> { r | files = (path, stamped text) :: r.files })
+statement st = do
+  forgetting
+  case st of
+    Define manner short ps a body -> do
+      x <- declaredName short
+      unlessMade st x (definition x ps a body)
+      case manner of
+        Plain -> pure ()
+        Opaque -> modify (\t -> { t | hidden = x :: t.hidden })
+        Tactic -> Tactic.declared x
+    Assume short a -> do
+      x <- declaredName short
+      unlessMade st x (postulate x a)
+    Inductively short ps level cs -> do
+      x <- declaredName short
+      unlessMade st x (inductive x ps level cs)
+      each (\(c : ConstructorSyntax) -> modify (constructing c.name [x])) cs
+    Import i -> importing i
+    Open space -> do
+      frame <- framed (Opening space)
+      modify (\s -> revealing space { s | frames = frame :: s.frames })
+    Namespace name ls -> do
+      before <- look
+      modify (entering name)
+      each (\(p, inner) -> located p (statement inner)) ls
+      modify (leaving before)
+    Refuse inner -> do
+      s <- look
+      case unreadIn inner of
+        Just why -> fail "\(why), and #refuse is for what can be read"
+        Nothing -> pure ()
+      result <- attempt (failingNow (statement inner))
+      case result of
+        Left why ->
+          modify
+            (\_ ->
+               { s
+               | reports =
+                   List.map
+                     (\(n : Note) -> { n | message = "refused: " ^ n.message })
+                     (List.reverse (asNotes why))
+                   ++ s.reports
+               })
+        Right _ -> fail "accepted, though it is to be refused"
+    Broken why -> fail why
+    Accelerate short p -> do
+      x <- defined short
+      admitting (Accelerated x p)
+      modify (\s -> { s | accelerated = x :: s.accelerated })
+    Evaluate e -> do
+      n <- normalised (\scope -> inferred scope e)
+      modify
+          (\r ->
+             { r | reports = { place = r.place, message = print (styleOf r) [] n } :: r.reports })
+    Write e path -> do
+      n <-
+        normalised (\scope -> do
+          t <- check scope e lettersType
+          pure (t, lettersType))
+      case lettersIn n of
+        Just w -> modify (\r -> { r | files = (path, w) :: r.files })
+        Nothing -> fail "a text that does not compute to its letters"
+    Extract names called path -> do
+      s <- look
+      xs <- traverse defined names
+      text <- lifted (extracted (plain s) called xs)
+      modify (\r -> { r | files = (path, stamped text) :: r.files })
 
 data Step = Enters String | Does Located | Leaves
 

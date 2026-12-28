@@ -5,6 +5,7 @@ import cute.kernel.syntax
 import cute.syntax.namespace
 import cute.syntax.presyntax
 import cute.util.digest
+import cute.version
 import std.ordmap as OrdMap
 import string as String
 
@@ -101,7 +102,7 @@ mutual
   bodyPieces body = case body of
     Direct e -> Mark "direct" :: pieces e
     Clauses clauses -> Mark "clauses" :: listed clausePieces clauses
-    Unreadable why -> [Mark "unreadable", Mark why]
+    Unreadable _ -> [Mark "unreadable"]
 
   sidePieces : Side -> List Piece
   sidePieces (MkSide r u) = pieces r ++ pieces u
@@ -150,13 +151,14 @@ library = "Cute.Data."
 keyOf : State -> Statement -> String -> String
 keyOf s st x =
   digestOf
-    (x
+    (version
+     :: x
      :: List.map tagged these
         ++ counted s.accelerated
         ++ List.concatMap spaceKeys opened
         ++ List.concatMap meaningKeys mentions
         ++ (if List.any asksTactic mentions
-            then show s.count :: keysUnder ""
+            then keysUnder ""
             else if List.any isLibrary these then keysUnder library
             else []))
   where

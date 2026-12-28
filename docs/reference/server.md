@@ -56,6 +56,7 @@ while these are the same:
 - each definition it names, and each of those that one names, and so on:
   their bodies as well as their types
 - what is accelerated before it
+- the version of cute
 
 A definition that leaves a hole, a problem or a note is always checked
 again. So are `#normal` and the other commands. A definition that uses

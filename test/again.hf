@@ -206,3 +206,34 @@ checkedAgain = integration "what is checked again" $ do
     (after, _) <- talk (marked before) (List.take 2 (requests e))
     others <- described before rest
     pure (shownFor e.name (stateIn before) (stateIn after) :: others)
+
+standing : String
+standing =
+  String.unlines
+    [ "data N : Type 0 where"
+    , "  zero : N"
+    , "  suc : (n : N) → N"
+    , "one : N"
+    , "one => suc zero"
+    , "unreadable : N"
+    , "unreadable => λ one"
+    , "above-it : N"
+    , "above-it => suc unreadable"
+    , "assumed : N → N"
+    , "assumed n => ?later"
+    , "last : N"
+    , "last => assumed one"
+    ]
+
+sameKeys : Test
+sameKeys = integration "a key is the same in every process and place" $ do
+  inRoot
+  (alone, _) <- talk begun [asking standing]
+  (after, _) <- talk begun (requests unedited ++ [asking "-- moved\n\n\n\(standing)"])
+  assertEqual (keysIn after) (keysIn alone)
+  golden "keys.txt" (String.unlines (keysIn alone))
+  where
+  asking : String -> String
+  asking t = "(check \"\(path)\" \"\(written t)\")"
+  keysIn : Session -> List String
+  keysIn session = List.map (\(x, key) -> "\(x) \(key)") (OrdMap.toList (stateIn session).keys)
