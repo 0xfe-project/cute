@@ -1,0 +1,73 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Data.Int
+open import Cute.Data.Integer
+open import Cute.Data.IntegerLaws
+open import Cute.Data.Multiples
+open import Cute.Data.Discrete
+open import Cute.Algebra.Monoid
+open import Cute.Algebra.Group
+open import Cute.Algebra.Ring
+
+open ℤ
+
+-- The natural numbers under addition.
+nat-sum : (Monoid : Type 1)
+nat-sum => (ℕ , isSet-Nat , ℕ.◌+◌ , 0 , add-assoc , (λ n → refl) , add-zero)
+
+-- The natural numbers under multiplication.
+nat-product : (Monoid : Type 1)
+nat-product =>
+  (ℕ , isSet-Nat , ℕ.◌*◌ , 1 , mul-assoc , add-zero , (λ n → mul-comm n 1 ∙ add-zero n))
+
+-- The integers under addition.
+integer-sum : (Group : Type 1)
+integer-sum =>
+  ((ℤ , isSet-Int , ◌+◌ , 0 , plus-assoc , zero-plus , plus-zero) , left-inverses -◌ neg-plus)
+
+minus-plus (a b : ℤ) : - (a + b) ≡ - a + - b
+minus-plus => inverse-product {integer-sum} a b ∙ plus-comm (- b) (- a)
+
+times-plus : (a b c : ℤ) → a * (b + c) ≡ a * b + a * c
+times-plus (pos n) b c =>
+  times-pos n (b + c)
+    ∙ many-plus n b c
+    ∙ (λ i → times-pos n b (~ i) + times-pos n c (~ i))
+times-plus (negsuc n) b c =>
+  times-negsuc n (b + c)
+    ∙ ap -◌ (many-plus (suc n) b c)
+    ∙ minus-plus (many (suc n) b) (many (suc n) c)
+    ∙ (λ i → times-negsuc n b (~ i) + times-negsuc n c (~ i))
+
+plus-times (a b c : ℤ) : (a + b) * c ≡ a * c + b * c
+plus-times =>
+  times-comm (a + b) c ∙ times-plus c a b ∙ (λ i → times-comm c a i + times-comm c b i)
+
+minus-times (a b : ℤ) : - a * b ≡ - (a * b)
+minus-times =>
+  inverse-unique {integer-sum.1} (plus-times (- a) a b ⁻¹ ∙ ap (◌* b) (neg-plus a) ∙ times-pos 0 b)
+    (inverse-right {integer-sum} (a * b))
+
+many-times : (n : ℕ) (b c : ℤ) → many n b * c ≡ many n (b * c)
+many-times zero b c => times-pos 0 c
+many-times (suc n) b c => plus-times b (many n b) c ∙ ap (b * c + ◌) (many-times n b c)
+
+times-assoc : (a b c : ℤ) → a * b * c ≡ a * (b * c)
+times-assoc (pos n) b c =>
+  ap (◌* c) (times-pos n b) ∙ many-times n b c ∙ times-pos n (b * c) ⁻¹
+times-assoc (negsuc n) b c =>
+  ap (◌* c) (times-negsuc n b)
+    ∙ minus-times (many (suc n) b) c
+    ∙ ap -◌ (many-times (suc n) b c)
+    ∙ times-negsuc n (b * c) ⁻¹
+
+one-times (a : ℤ) : 1 * a ≡ a
+one-times => times-pos 1 a ∙ plus-zero a
+
+-- The integers under addition and multiplication.
+integers : (CommutativeRing : Type 1)
+integers =>
+  (((integer-sum , plus-comm)
+    , (◌*◌ , 1 , times-assoc , one-times , λ a → times-comm a 1 ∙ one-times a)
+    , (times-plus , plus-times))
+   , times-comm)

@@ -56,18 +56,6 @@ path-from-south (merid p i) u j <= box k
   ─────────────────────────────
   merid p (i ∨ ~ j)
 
--- a type whose elements determine every path from x makes those paths equal
-paths-agree {A : Type ℓ} {x : A} (F : A → Type ℓ') (prop : (y : A) → isProp (F y)) (f : F x)
-  (path : (y : A) → F y → x ≡ y)
-  : (y : A) → isProp (x ≡ y)
-paths-agree y p q =>
-  let back : (z : A) (r : x ≡ z) → path x f ⁻¹ ∙ path z (subst F r f) ≡ r =
-    λ z r →
-      J {A} {x} (λ w s → path x f ⁻¹ ∙ path w (subst F s f) ≡ s)
-        (ap (λ g → path x f ⁻¹ ∙ path x g) (subst-refl F f) ∙ cancel (path x f)) r in
-  back y p ⁻¹ ∙ ap (λ g → path x f ⁻¹ ∙ path y g) (prop y (subst F p f) (subst F q f))
-    ∙ back y q
-
 susp-prop {P : Type ℓ} {Q : Susp P → Type ℓ'} (prop : (x : Susp P) → isProp (Q x))
   (n : Q north) (s : Q south)
   : (x : Susp P) → Q x

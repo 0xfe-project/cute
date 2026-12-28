@@ -10,16 +10,6 @@ open import Cute.HLevel
 
 open ℕ
 
--- a sum of products
-mul-plus : (a b c : ℕ) → (a + b) * c ≡ a * c + b * c
-mul-plus zero b c => refl
-mul-plus (suc a) b c => ap (c + ◌) (mul-plus a b c) ∙ add-assoc c (a * c) (b * c) ⁻¹
-
-plus-mul (a b c : ℕ) : a * (b + c) ≡ a * b + a * c
-plus-mul =>
-  mul-comm a (b + c) ∙ mul-plus b c a ∙ ap (◌ + c * a) (mul-comm b a)
-    ∙ ap (a * b + ◌) (mul-comm c a)
-
 square-of-double (a : ℕ) : (a + a) * (a + a) ≡ (a * a + a * a) + (a * a + a * a)
 square-of-double => mul-plus a a (a + a) ∙ ap (λ x → x + x) (plus-mul a a a)
 

@@ -92,3 +92,22 @@ isoToPath {A B : Type ℓ} (f : A → B) (g : B → A) (s : (b : B) → f (g b) 
   (t : (a : A) → g (f a) ≡ a)
   : A ≡ B
 isoToPath => ua (isoToEquiv f g s t)
+
+-- The function that undoes an equivalence.
+undo {A : Type ℓ} {B : Type ℓ'} (e : A ≃ B) (b : B) : A
+undo => (e.2 b).1.1
+
+do-undo {A : Type ℓ} {B : Type ℓ'} (e : A ≃ B) (b : B) : e.1 (undo e b) ≡ b
+do-undo => (e.2 b).1.2
+
+undo-do {A : Type ℓ} {B : Type ℓ'} (e : A ≃ B) (a : A) : undo e (e.1 a) ≡ a
+undo-do i => ((e.2 (e.1 a)).2 (a , refl) i).1
+
+inverseEquiv {A : Type ℓ} {B : Type ℓ'} (e : A ≃ B) : B ≃ A
+inverseEquiv => isoToEquiv (undo e) e.1 (undo-do e) (do-undo e)
+
+composeEquiv {A : Type ℓ} {B : Type ℓ'} {C : Type ℓ''} (d : A ≃ B) (e : B ≃ C) : A ≃ C
+composeEquiv =>
+  isoToEquiv (λ a → e.1 (d.1 a)) (λ c → undo d (undo e c))
+    (λ c → ap e.1 (do-undo d (undo e c)) ∙ do-undo e c)
+    (λ a → ap (undo d) (undo-do e (d.1 a)) ∙ undo-do d a)

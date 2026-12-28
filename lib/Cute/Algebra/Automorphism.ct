@@ -1,0 +1,19 @@
+open import Cute.Path
+open import Cute.Equiv
+open import Cute.HLevel
+open import Cute.HITs.Groupoid
+open import Cute.Algebra.Monoid
+open import Cute.Algebra.Group
+
+-- The ways to exchange the elements of a set. In `e · d` it is `d` that goes
+-- first, as in a composite of functions.
+automorphisms (X : Type ℓ) (h : isSet X) : (Group : Type (ℓ + 1))
+automorphisms =>
+  ((X ≃ X
+    , isSet-Equiv h
+    , (λ e d → composeEquiv d e)
+    , idEquiv X
+    , (λ e d c → equiv-path refl)
+    , (λ e → equiv-path refl)
+    , (λ e → equiv-path refl))
+   , left-inverses inverseEquiv (λ e → equiv-path (funExt (undo-do e))))

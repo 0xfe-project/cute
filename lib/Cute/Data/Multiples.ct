@@ -62,6 +62,19 @@ mul-comm : (m n : ℕ) → m * n ≡ n * m
 mul-comm zero n => mul-zero n ⁻¹
 mul-comm (suc m) n => ap (n + ◌) (mul-comm m n) ∙ mul-suc n m ⁻¹
 
+mul-plus : (a b c : ℕ) → (a + b) * c ≡ a * c + b * c
+mul-plus zero b c => refl
+mul-plus (suc a) b c => ap (c + ◌) (mul-plus a b c) ∙ add-assoc c (a * c) (b * c) ⁻¹
+
+plus-mul (a b c : ℕ) : a * (b + c) ≡ a * b + a * c
+plus-mul =>
+  mul-comm a (b + c) ∙ mul-plus b c a ∙ ap (◌ + c * a) (mul-comm b a)
+    ∙ ap (a * b + ◌) (mul-comm c a)
+
+mul-assoc : (a b c : ℕ) → a * b * c ≡ a * (b * c)
+mul-assoc zero b c => refl
+mul-assoc (suc a) b c => mul-plus b (a * b) c ∙ ap (b * c + ◌) (mul-assoc a b c)
+
 times-comm : (a b : ℤ) → a ℤ.* b ≡ b ℤ.* a
 times-comm (pos m) (pos n) => ap pos (mul-comm m n)
 times-comm (pos m) (negsuc n) => ap negNat (mul-comm m (suc n))
