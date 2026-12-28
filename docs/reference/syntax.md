@@ -123,6 +123,20 @@ smaller m n <= elim m
     suc l = suc (smaller k l)
 ```
 
+What `e` came to takes its place in the goal and in the types of the
+arguments, whether `e` is a variable or not:
+
+```cute
+open import Cute.Data.Bool
+
+not-not : (f : ℕ → Bool) (n : ℕ) → not (not (f n)) ≡ f n
+not-not f n <= elim f n
+  true = refl
+  false = refl
+```
+
+Where one of them would then make no sense, they stay as they are.
+
 Clauses under `elim` are `pattern = e`, or repeat the whole left-hand
 side. Inside an expression it is `match e of`, with branches
 `pattern → e`.

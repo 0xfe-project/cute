@@ -159,6 +159,57 @@ childrenOf t = case t of
   system : List (Term, Term) -> List Term
   system bs = List.concatMap (\(r, u) -> [r, u]) bs
 
+alike : Term -> Term -> Bool
+alike a b =
+  headsAlike (a, b)
+  && List.length (childrenOf a) == List.length (childrenOf b)
+  && List.all (\(x, y) -> alike x y) (List.zip (childrenOf a) (childrenOf b))
+  where
+  headsAlike : (Term, Term) -> Bool
+  headsAlike pair = case pair of
+    (Var i, Var j) -> i == j
+    (Const x ls, Const y ks) -> x == y && ls == ks
+    (Meta m, Meta n) -> m == n
+    (Univ l, Univ k) -> l == k
+    (Pi _ _ _, Pi _ _ _) -> True
+    (Lam _ _, Lam _ _) -> True
+    (App _ _ _, App _ _ _) -> True
+    (Sigma _ _ _, Sigma _ _ _) -> True
+    (Tuple _ _, Tuple _ _) -> True
+    (Fst _, Fst _) -> True
+    (Snd _, Snd _) -> True
+    (PathP _ _ _ _, PathP _ _ _ _) -> True
+    (PLam _ _, PLam _ _) -> True
+    (PApp _ _ _ _, PApp _ _ _ _) -> True
+    (DimZero, DimZero) -> True
+    (DimOne, DimOne) -> True
+    (DimMeet _ _, DimMeet _ _) -> True
+    (DimJoin _ _, DimJoin _ _) -> True
+    (DimNegate _, DimNegate _) -> True
+    (Transp _ _ _ _, Transp _ _ _ _) -> True
+    (HComp _ _ _ _, HComp _ _ _ _) -> True
+    (Glue l _ _, Glue k _ _) -> l == k
+    (GlueElement _ _ _, GlueElement _ _ _) -> True
+    (Unglue _ _, Unglue _ _) -> True
+    (Data x ls _, Data y ks _) -> x == y && ls == ks
+    (Con x ls c _ _ _, Con y ks d _ _ _) -> x == y && ls == ks && c == d
+    (Elim x ls _ _ _ _ _, Elim y ks _ _ _ _ _) -> x == y && ls == ks
+    (Numeral x n, Numeral y m) -> x == y && n == m
+    (Let _ _ _ _, Let _ _ _ _) -> True
+    _ -> False
+
+abstracting : Term -> Term -> Maybe Term
+abstracting u t =
+  let found = go 0 t in
+  if alike found (weaken 1 t) then Nothing else Just found
+  where
+  go : Int -> Term -> Term
+  go k e =
+    if alike (weaken k u) e then Var k
+    else case e of
+      Var i -> if i >= k then Var (i + 1) else e
+      _ -> descend go k e
+
 metasIn : Term -> List Int
 metasIn t = case t of
   Meta m -> [m]

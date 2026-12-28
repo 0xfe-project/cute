@@ -333,6 +333,71 @@ motiveOver s split moved goal = do
       pure (Pi (explicit "x") t b)
     _ -> fail "a point of 𝕀 that depends on an element"
 
+replacingNeutral : Scope -> Value -> Value -> Elab (Value -> Elab (Maybe Term))
+replacingNeutral s v a = do
+  short <- reading s False v
+  long <- reading s True v
+  inner <- binding s "_" a
+  pure (\w -> do
+    t <- reading s False w
+    r <- reading s True w
+    let unfolded = abstracting long r
+    case abstracting short t of
+      Nothing -> pure unfolded
+      Just found -> do
+        left <- evaluate inner found
+        remaining <- reading inner True left
+        pure (case abstracting (weaken 1 long) remaining of
+          Nothing -> Just found
+          Just _ -> unfolded))
+  where
+  reading : Scope -> Bool -> Value -> Elab Term
+  reading around eager w = do
+    ctx <- context around
+    lifted (quote { renamingInto ctx (indexOfLevel around) | eager = eager } ctx w)
+
+replacing : Scope -> Term -> Value -> Elab (Value -> Elab (Maybe Term))
+replacing s u a = do
+  ctx <- context s
+  v <- evaluate s u
+  case Eval.whnf ctx v of
+    VNeutral _ _ -> replacingNeutral s v a
+    _ -> pure (\_ -> pure Nothing)
+
+mentioning : Scope -> (Value -> Elab (Maybe Term)) -> Elab (List Int)
+mentioning s replaced = do
+  ctx <- context s
+  go ctx (List.reverse (List.generate (depth s) (\n -> n))) [] []
+  where
+  go : Context -> List Int -> List Int -> List Int -> Elab (List Int)
+  go _ [] _ found = pure (List.reverse found)
+  go ctx (n :: rest) avoided found = case (List.index n s.kernel.entries, List.index n s.kinds) of
+    (Just (Element a), Just Bound) -> do
+      t <- replaced a
+      if maybe False (\_ -> True) t || (not (List.null avoided) && escapes s ctx avoided a)
+      then go ctx rest (levelOfIndex s n :: avoided) (n :: found)
+      else go ctx rest avoided found
+    _ -> go ctx rest avoided found
+
+motiveReplacing : Scope -> Term -> Value -> Value -> Elab (List Int, Term)
+motiveReplacing s u a goal = do
+  replaced <- replacing s u a
+  moved <- mentioning s replaced
+  t <- motiveOver s [] moved goal
+  whole <- evaluate s t
+  found <- replaced whole
+  ctx <- context s
+  case found of
+    Just motive | isType (Kernel.binding { s.kernel | ctx = ctx } a) motive -> pure (moved, motive)
+    _ -> do
+      g <- readIn s goal
+      pure ([], weaken 1 g)
+  where
+  isType : Kernel.Scope -> Term -> Bool
+  isType around t = not (List.null (metasIn t)) || case Kernel.infer around t of
+    Right _ -> True
+    Left _ -> False
+
 introduce : Scope -> Int -> Value -> Elab (Scope, Value)
 introduce s 0 goal = pure (s, goal)
 introduce s n goal = do
@@ -682,26 +747,19 @@ mutual
         general <- case scrutinee of
           Variable i -> if leading then generalised s i p.prefix else pure []
           Whole _ -> pure []
-        (indices, moved) <- case scrutinee of
-          Variable i ->
-            if leading
-            then do
-              let own = List.map snd general
-              let split = fromMaybe [] variables ++ [i]
-              others <- dependents s split
-              pure
-                  (if List.all (\n -> List.elem n own) others
-                   then (variables, own)
-                   else (Nothing, own))
-            else do
-              others <- dependents s (fromMaybe [] variables ++ [i])
-              pure (variables, others)
-          Whole _ -> pure (Nothing, [])
-        motive <- case scrutinee of
-          Variable i -> motiveOver s (fromMaybe [] indices ++ [i]) moved goal
-          Whole _ -> do
-            g <- readIn s goal
-            pure (weaken 1 g)
+        (indices, moved, motive) <- case scrutinee of
+          Variable i -> do
+            let own = List.map snd general
+            others <- dependents s (fromMaybe [] variables ++ [i])
+            let along : List Int = if leading then own else others
+            let split : Maybe (List Int) =
+              if leading && List.any (\n -> not (List.elem n own)) others then Nothing
+              else variables
+            motive <- motiveOver s (fromMaybe [] split ++ [i]) along goal
+            pure (split, along, motive)
+          Whole u -> do
+            (along, motive) <- motiveReplacing s u (VData d.name k ps) goal
+            pure (Nothing, along, motive)
         parameters <- traverse (readIn s) ps
         let names =
           (case indices of

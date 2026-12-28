@@ -7,6 +7,8 @@
 - `#extract NAMES as MODULE to "FILE"` writes functions, and all they
   call, as a module of heff. It starts with a stamp of the cute that wrote
   it, and `cute check --kept` fails when it is not up to date.
+- `<= elim e` changes the goal and the arguments to what `e` came to, also
+  when `e` is no variable.
 - `append-empty`: a vector followed by nothing is itself.
 
 ## 0.1.0

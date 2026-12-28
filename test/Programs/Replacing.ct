@@ -1,0 +1,53 @@
+open import Cute.Data.Nat
+open import Cute.Data.Bool
+open import Cute.Path
+
+goal : (f : ℕ → Bool) (n : ℕ) → not (not (f n)) ≡ f n
+goal f n <= elim f n
+  true = refl
+  false = refl
+
+argument : (f : ℕ → Bool) (n : ℕ) → isTrue (f n) → f n ≡ true
+argument f n p <= elim f n
+  true = refl
+  false = absurd p
+
+flipped : (f : ℕ → Bool) → ℕ → Bool
+flipped f n = not (f n)
+
+under-a-definition : (f : ℕ → Bool) (n : ℕ) → not (flipped f n) ≡ f n
+under-a-definition f n <= elim f n
+  true = refl
+  false = refl
+
+along-with-another : (f : ℕ → Bool) (n : ℕ) (p : isTrue (f n)) → p ≡ p → (f n ≡ true) × (p ≡ p)
+along-with-another f n p q <= elim f n
+  true = refl , q
+  false = absurd p
+
+of-a-pair : (f : ℕ → Bool × Bool) (n : ℕ) → not (not (f n).1) ≡ (f n).1
+of-a-pair f n <= elim (f n).1
+  true = refl
+  false = refl
+
+one-in-another : (f g : ℕ → Bool) (n : ℕ) → isTrue (f n ∧ g n) → isTrue (g n ∧ f n)
+one-in-another f g n p <= elim f n
+  true <= elim g n
+    true = star
+    false = p
+  false = absurd p
+
+kept-where-it-cannot-change
+  (f : ℕ → Bool) (same : (n : ℕ) → f n ≡ f n) (n : ℕ)
+  (P : (b : Bool) → b ≡ b → Type 0)
+  (every : (b : Bool) (p : b ≡ b) → P b p)
+  : P (f n) (same n)
+kept-where-it-cannot-change <= elim f n
+  true = every (f n) (same n)
+  false = every (f n) (same n)
+
+#refuse
+  the-other-way : (f : ℕ → Bool) (n : ℕ) → isTrue (f n) → f n ≡ true
+  the-other-way f n p <= elim f n
+    true = refl
+    false = p
