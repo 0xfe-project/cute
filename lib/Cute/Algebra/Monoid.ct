@@ -3,13 +3,20 @@ open import Cute.HLevel
 
 left ◌·◌ stronger than ◌≡◌ ◌∙◌
 
+-- The laws of a monoid: the operation is associative and `one` is its unit.
+Lawful {A : Type ℓ} (◌·◌ : A → A → A) (one : A) : Type ℓ
+Lawful =>
+  ((x y z : A) → x · y · z ≡ x · (y · z)) × ((x : A) → one · x ≡ x) × ((x : A) → x · one ≡ x)
+
+isProp-Lawful {A : Type ℓ} (h : isSet A) (◌·◌ : A → A → A) (one : A) : isProp (Lawful ◌·◌ one)
+isProp-Lawful =>
+  isProp-sigma (isProp-pi (λ x → isProp-pi (λ y → isProp-pi (λ z → h (x · y · z) (x · (y · z))))))
+    (λ _ →
+      isProp-sigma (isProp-pi (λ x → h (one · x) x)) (λ _ → isProp-pi (λ x → h (x · one) x)))
+
 -- An associative operation on `A` with a unit.
 MonoidOn (A : Type ℓ) : Type ℓ
-MonoidOn =>
-  (◌·◌ : A → A → A) × (one : A)
-    × ((x y z : A) → x · y · z ≡ x · (y · z))
-    × ((x : A) → one · x ≡ x)
-    × ((x : A) → x · one ≡ x)
+MonoidOn => (◌·◌ : A → A → A) × (one : A) × Lawful ◌·◌ one
 
 -- A set with an associative operation and a unit. Its parts have names below:
 -- `Element`, `◌·◌`, `unit`, and the laws `assoc`, `unit-left` and `unit-right`.

@@ -84,18 +84,24 @@ into-sets (cube x y p q r s i j k) =>
 isProp-isSet {A : Type ℓ} : isProp (isSet A)
 isProp-isSet => isProp-pi (λ x → isProp-pi (λ y → isProp-isProp))
 
+-- where the second parts make a set, paths of pairs are the same when those of the first parts are
+pair-paths {A : Type ℓ} {B : A → Type ℓ'} {u v : (x : A) × B x} (h : isSet (B u.1)) {p q : u ≡ v}
+  (r : Path (u.1 ≡ v.1) (λ i → (p i).1) (λ i → (q i).1))
+  : p ≡ q
+pair-paths m i =>
+  (r m i
+   , prop-line (λ n → PathP (λ k → B (r n k)) u.2 v.2) (set-line (λ k → B (p k).1) h u.2 v.2)
+       (λ k → (p k).2)
+       (λ k → (q k).2)
+       m i)
+
+isSet-sigma {A : Type ℓ} {B : A → Type ℓ'} (h : isSet A) (k : (x : A) → isSet (B x))
+  : isSet ((x : A) × B x)
+isSet-sigma d e p q => pair-paths (k d.1) (h d.1 e.1 (λ i → (p i).1) (λ i → (q i).1))
+
 isSet-subtype {A : Type ℓ} {B : A → Type ℓ'} (h : isSet A) (prop : (x : A) → isProp (B x))
   : isSet ((x : A) × B x)
-isSet-subtype d e p q i j =>
-  (h d.1 e.1 (λ m → (p m).1) (λ m → (q m).1) i j
-   , prop-line
-       (λ m →
-         PathP (λ n → B (h d.1 e.1 (λ o → (p o).1) (λ o → (q o).1) m n)) d.2
-           e.2)
-       (set-line (λ n → B (p n).1) (isProp->isSet (prop d.1)) d.2 e.2)
-       (λ m → (p m).2)
-       (λ m → (q m).2)
-       i j)
+isSet-subtype => isSet-sigma h (λ x → isProp->isSet (prop x))
 
 isSet-retract {A : Type ℓ} {B : Type ℓ'} (f : A → B) (g : B → A) (t : (a : A) → g (f a) ≡ a)
   (h : isSet B)

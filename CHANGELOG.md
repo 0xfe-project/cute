@@ -28,7 +28,7 @@
 - `Cute.Algebra`: monoids, groups, abelian groups, rings and commutative
   rings, with their basic laws. Among them are ℕ, ℤ, lists as the free
   monoid, the loops of a space and the ways to exchange the elements of a
-  set.
+  set. Isomorphic monoids and isomorphic groups are equal.
 - `cute check --times` says which definitions took long.
 
 ## 0.1.0
