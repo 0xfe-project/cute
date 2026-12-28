@@ -690,6 +690,7 @@ globalShown s x = case OrdMap.lookup x s.globals of
 leavingBy : Hole -> Refinement -> Elab Body
 leavingBy (MkHole h) rule = case rule of
   Showing frame -> pure (Direct (Framed frame (goal h.name)))
+  Having helper -> pure (Direct (Accompanied helper (goal h.name)))
   Introducing -> do
     ty <- settled h.scope h.goal
     case ty of

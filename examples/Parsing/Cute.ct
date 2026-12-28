@@ -89,7 +89,7 @@ answer =>
         ∣ ruled-by
           <$> (piece ∣ one <$> frame-word) ⨟ many piece ⨟ maybe (key "in" *> name) ⨟ maybe (statements s))
 
--- a name and its type, a clause, or how strong an operator is
+-- a name and its type, a clause, how strong an operator is, or what the clauses above it use
 definition (s : Hole-in-statement) : Rule Statement
 definition =>
   statement-of
@@ -99,6 +99,7 @@ definition =>
           ∣ answer s
           ∣ typing <$> key "in" *> (in-a-row <$> many1 piece))
   ∣ of-nothing <$> answer s
+  ∣ for-the-above <$> key "where" *> statements s
 
 -- `(a ; b)` after `using` and its like
 some-names : Rule Expression

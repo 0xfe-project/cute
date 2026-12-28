@@ -75,6 +75,107 @@ joined i <= box
     end : b ≡ c
     end => q
 
+-- under a rule, for all the clauses below it
+shifted (n by : ℕ) : ℕ
+shifted <= elim n
+  | zero => start
+  | suc k => step (shifted k by)
+  where
+    start : ℕ
+    start => by
+    step : ℕ → ℕ
+    step m => suc m + by
+
+shifted-twice : shifted 2 3 ≡ 11
+shifted-twice => refl
+
+thirds : ℕ → ℕ
+thirds n <= elim n
+  zero => 0
+  (suc zero) => 0
+  (suc (suc zero)) => 0
+  (suc (suc (suc k))) => one-more (thirds k)
+  where
+    one-more : ℕ → ℕ
+    one-more m => suc m
+
+thirds-of : thirds 10 ≡ 3
+thirds-of => refl
+
+twofold (n m : ℕ) : ℕ × ℕ
+twofold <= split
+  .1 => same
+  .2 => suc same
+  where
+    same : ℕ
+    same => n + m
+
+grown : ℕ → ℕ → ℕ
+grown n <= intro
+  n m => by-n m
+  where
+    by-n : ℕ → ℕ
+    by-n k => k + n
+
+-- each rule has its own, and one below sees what is defined above
+parity (n : ℕ) : ℕ × ℕ
+parity <= elim n
+  | zero => (0 , top)
+  | suc k <= elim parity k
+    | suc k | a , b => (next b , a)
+    where
+      next : ℕ → ℕ
+      next m => m + top + k
+  where
+    top : ℕ
+    top => 1
+
+parities : parity 2 ≡ (2 , 2)
+parities => refl
+
+opaque hidden (n : ℕ) : ℕ
+hidden => suc n
+
+shown (n : ℕ) : hidden n ≡ suc n
+shown <= unfolding hidden
+  => same
+  where
+    same : hidden n ≡ suc n
+    same <= unfolding hidden
+      => refl
+
+pair-of (A B : Type 0) (a : A) (b : B) : A × B
+pair-of => (a , b)
+
+by-lemma (n : ℕ) : ℕ × ℕ
+by-lemma <= pair-of ℕ ℕ
+  .a => below n
+  .b => below (suc n)
+  where
+    below : ℕ → ℕ
+    below m => m + n
+
+by-lemma-of : by-lemma 2 ≡ (4 , 5)
+by-lemma-of => refl
+
+#refuse
+  taken-apart (n : ℕ) : ℕ
+  taken-apart <= elim n
+    | zero => 0
+    | suc k => less
+    where
+      less : ℕ
+      less => k
+
+#refuse
+  circling (n : ℕ) : ℕ
+  circling <= elim n
+    | zero => 0
+    | suc k => again
+    where
+      again : ℕ
+      again => circling n
+
 #refuse
   too-soon : ℕ
   too-soon => first

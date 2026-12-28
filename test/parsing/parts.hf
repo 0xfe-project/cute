@@ -1,5 +1,5 @@
 -- Written by cute 0.1.0; to change it, change what it is written from.
--- sha256 d96931b42dc2b2203a449f30da5f11fcbac8d128917395f3572a798f213bc208
+-- sha256 bcfe35a80e1894752e2a96ea5ea0686ad2e91327a513e7562ef16072934b5e3e
 
 module test.parsing.parts
 
@@ -128,6 +128,7 @@ data Statement
   | ByRule Expression Expression (Maybe_ Token) Statement
   | OnlyLeft Expression
   | WithWhere Statement Statement
+  | ForTheAbove Statement
   | NamespaceOf Token Statement
   | Refused Statement
 
@@ -1746,8 +1747,8 @@ statements : Hole Statement -> Part Statement
 statements s =
   belowX24x3e inLines (block (many1By newLine (the (97 :: (32 :: (115 :: (116 :: (97 :: (116 :: (101 :: (109 :: (101 :: (110 :: (116 :: []))))))))))) s)))
 
-helpers : Hole Statement -> Part (Maybe_ Statement)
-helpers s =
+helpers1 : Hole Statement -> Part (Maybe_ Statement)
+helpers1 s =
   maybe_ (timesX3e (key (119 :: (104 :: (101 :: (114 :: (101 :: [])))))) (statements s))
 
 namespaceFrom : (Token, Statement) -> Statement
@@ -1823,7 +1824,7 @@ ruledBy a left =
 
 answer : Hole Statement -> Part (Expression -> Statement)
 answer s =
-  or_ (belowX24x3e helpedBy (timesX3e (key (61 :: (62 :: []))) (then_ (belowX24x3e defining expression) (helpers s)))) (timesX3e (key (60 :: (61 :: []))) (or_ (belowX24x3e boxing (timesX3e (key (98 :: (111 :: (120 :: [])))) (then_ (many piece) (block (then_ (fill (97 :: (110 :: (32 :: (101 :: (120 :: (112 :: (114 :: (101 :: (115 :: (115 :: (105 :: (111 :: (110 :: []))))))))))))) expression storeys) (helpers s)))))) (belowX24x3e ruledBy (then_ (or_ piece (belowX24x3e (\t ->
+  or_ (belowX24x3e helpedBy (timesX3e (key (61 :: (62 :: []))) (then_ (belowX24x3e defining expression) (helpers1 s)))) (timesX3e (key (60 :: (61 :: []))) (or_ (belowX24x3e boxing (timesX3e (key (98 :: (111 :: (120 :: [])))) (then_ (many piece) (block (then_ (fill (97 :: (110 :: (32 :: (101 :: (120 :: (112 :: (114 :: (101 :: (115 :: (115 :: (105 :: (111 :: (110 :: []))))))))))))) expression storeys) (helpers1 s)))))) (belowX24x3e ruledBy (then_ (or_ piece (belowX24x3e (\t ->
            One t) frameWord)) (then_ (many piece) (then_ (maybe_ (timesX3e (key (105 :: (110 :: []))) name_2)) (maybe_ (statements s))))))))
 
 ofNothing : (Expression -> Statement) -> Statement
@@ -1833,12 +1834,13 @@ ofNothing f =
 definition_ : Hole Statement -> Part Statement
 definition_ s =
   or_ (belowX24x3e statementOf (then_ (many1 (or_ piece (belowX24x3e (\t ->
-          One t) (key (124 :: []))))) (maybe_ (or_ (belowX24x3e typing (timesX3e (key (58 :: [])) expression)) (or_ (answer s) (belowX24x3e typing (timesX3e (key (105 :: (110 :: []))) (belowX24x3e inARow (many1 piece))))))))) (belowX24x3e ofNothing (answer s))
+          One t) (key (124 :: []))))) (maybe_ (or_ (belowX24x3e typing (timesX3e (key (58 :: [])) expression)) (or_ (answer s) (belowX24x3e typing (timesX3e (key (105 :: (110 :: []))) (belowX24x3e inARow (many1 piece))))))))) (or_ (belowX24x3e ofNothing (answer s)) (belowX24x3e (\helpers ->
+       ForTheAbove helpers) (timesX3e (key (119 :: (104 :: (101 :: (114 :: (101 :: [])))))) (statements s))))
 
 statement : Part Statement
 statement =
   rec (97 :: (32 :: (115 :: (116 :: (97 :: (116 :: (101 :: (109 :: (101 :: (110 :: (116 :: []))))))))))) (\s ->
-     instead Unreadable (or_ (belowX24x3e dataTypeOf (timesX3e (key (100 :: (97 :: (116 :: (97 :: []))))) (then_ name_2 (then_ (many piece) (timesX3e (key (58 :: [])) (then_ expression (helpers s))))))) (or_ (belowX24x3e namespaceFrom (timesX3e (key (110 :: (97 :: (109 :: (101 :: (115 :: (112 :: (97 :: (99 :: (101 :: [])))))))))) (then_ name_2 (timesX3e (key (119 :: (104 :: (101 :: (114 :: (101 :: [])))))) (statements s))))) (or_ (belowX24x3e markedOf (then_ (keys ((111 :: (112 :: (97 :: (113 :: (117 :: (101 :: [])))))) :: ((116 :: (97 :: (99 :: (116 :: (105 :: (99 :: [])))))) :: ((112 :: (111 :: (115 :: (116 :: (117 :: (108 :: (97 :: (116 :: (101 :: []))))))))) :: [])))) (the (97 :: (32 :: (115 :: (116 :: (97 :: (116 :: (101 :: (109 :: (101 :: (110 :: (116 :: []))))))))))) s))) (or_ (belowX24x3e commandOf (then_ (keys ((111 :: (112 :: (101 :: (110 :: [])))) :: ((105 :: (109 :: (112 :: (111 :: (114 :: (116 :: [])))))) :: []))) (many1 (or_ (belowX24x3e (\t ->
+     instead Unreadable (or_ (belowX24x3e dataTypeOf (timesX3e (key (100 :: (97 :: (116 :: (97 :: []))))) (then_ name_2 (then_ (many piece) (timesX3e (key (58 :: [])) (then_ expression (helpers1 s))))))) (or_ (belowX24x3e namespaceFrom (timesX3e (key (110 :: (97 :: (109 :: (101 :: (115 :: (112 :: (97 :: (99 :: (101 :: [])))))))))) (then_ name_2 (timesX3e (key (119 :: (104 :: (101 :: (114 :: (101 :: [])))))) (statements s))))) (or_ (belowX24x3e markedOf (then_ (keys ((111 :: (112 :: (97 :: (113 :: (117 :: (101 :: [])))))) :: ((116 :: (97 :: (99 :: (116 :: (105 :: (99 :: [])))))) :: ((112 :: (111 :: (115 :: (116 :: (117 :: (108 :: (97 :: (116 :: (101 :: []))))))))) :: [])))) (the (97 :: (32 :: (115 :: (116 :: (97 :: (116 :: (101 :: (109 :: (101 :: (110 :: (116 :: []))))))))))) s))) (or_ (belowX24x3e commandOf (then_ (keys ((111 :: (112 :: (101 :: (110 :: [])))) :: ((105 :: (109 :: (112 :: (111 :: (114 :: (116 :: [])))))) :: []))) (many1 (or_ (belowX24x3e (\t ->
                  One t) (or_ name_2 (key (105 :: (109 :: (112 :: (111 :: (114 :: (116 :: []))))))))) someNames)))) (or_ (belowX24x3e commandWith (then_ (keys ((97 :: (99 :: (99 :: (101 :: (108 :: (101 :: (114 :: (97 :: (116 :: (101 :: [])))))))))) :: ((35 :: (110 :: (111 :: (114 :: (109 :: (97 :: (108 :: []))))))) :: ((35 :: (119 :: (114 :: (105 :: (116 :: (101 :: [])))))) :: ((35 :: (101 :: (120 :: (116 :: (114 :: (97 :: (99 :: (116 :: [])))))))) :: []))))) expression)) (or_ (belowX24x3e (\within ->
                Refused within) (timesX3e (key (35 :: (114 :: (101 :: (102 :: (117 :: (115 :: (101 :: [])))))))) (or_ (statements s) (the (97 :: (32 :: (115 :: (116 :: (97 :: (116 :: (101 :: (109 :: (101 :: (110 :: (116 :: []))))))))))) s)))) (definition_ s))))))))
 
@@ -1939,28 +1941,6 @@ effect_ a =
   case a of
     Token1 text name_ skipped at beginsALine ->
       effectOf text
-
-goingOn : Effect_ -> Laid -> Laid
-goingOn a a1 =
-  case a of
-    OpensBracket ->
-      a1
-    ClosesBracket ->
-      a1
-    AwaitsItsIn ->
-      a1
-    IsIn ->
-      a1
-    IsBar ->
-      a1
-    BeginsBelow ->
-      a1
-    BeginsAtOnce ->
-      case a1 of
-        Laid1 waiting ends new begun ->
-          Laid1 waiting ends False begun
-    NothingSpecial ->
-      a1
 
 asItWas : List Awaited -> Laid
 asItWas w =
@@ -2176,7 +2156,7 @@ inBlocks xs xs1 due =
           if begins
           then Laid1 ((Margin (columnOf a)) :: xs1) 0 False True
           else if isFirst a
-            then goingOn e (atALine (columnOf a) xs1)
+            then atALine (columnOf a) xs1
             else asItWas xs1 in
       let before : Laid =
           beforeIt e (waitingOf line) in

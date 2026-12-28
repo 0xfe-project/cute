@@ -84,16 +84,18 @@ mutual
     Glued sides u -> Mark "glued" :: listed sidePieces sides ++ pieces u
     Unglued u -> Mark "unglued" :: pieces u
     Local x a u v -> Mark "local" :: Mention x :: optional pieces a ++ pieces u ++ pieces v
-    Accompanied h u ->
-      Mark "accompanied"
-      :: Mention h.name
-      :: listed parameterPieces h.parameters ++ pieces h.typ ++ bodyPieces h.body ++ pieces u
+    Accompanied h u -> Mark "accompanied" :: helperPieces h ++ pieces u
     Annotated u a -> Mark "annotated" :: pieces u ++ pieces a
     Framed frame u -> Mark "framed" :: framePieces frame ++ pieces u
     Arithmetic hypotheses -> Mark "arithmetic" :: Library :: listed pieces hypotheses
 
   parameterPieces : Parameter -> List Piece
   parameterPieces p = icitPiece p.icit :: Mention p.name :: pieces p.typ
+
+  helperPieces : Helper -> List Piece
+  helperPieces h =
+    Mention h.name
+    :: listed parameterPieces h.parameters ++ pieces h.typ ++ bodyPieces h.body
 
   bodyPieces : Body -> List Piece
   bodyPieces body = case body of
@@ -120,6 +122,7 @@ mutual
     Introducing -> [Mark "introducing"]
     Splitting -> [Mark "splitting"]
     Showing frame -> Mark "showing" :: framePieces frame
+    Having h -> Mark "having" :: helperPieces h
 
 constructorPieces : ConstructorSyntax -> List Piece
 constructorPieces c =

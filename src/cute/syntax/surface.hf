@@ -1,4 +1,11 @@
-module cute.syntax.surface (Outline, outlineOf, modulesIn, read, expressionIn, ruleIn)
+module cute.syntax.surface
+  ( Outline
+  , outlineOf
+  , modulesIn
+  , read
+  , expressionIn
+  , ruleIn
+  )
 
 import cute.kernel.syntax
 import cute.syntax.fixity
@@ -803,9 +810,9 @@ mutual
       pure (name, List.concat ps, typ)
     _ -> bad row "a signature f : A is wanted"
 
-  accompanied : Fixities -> Expression -> List (List Tree) -> Result Expression
-  accompanied f body lines = case lines of
-    [] -> pure body
+  definitions : Fixities -> List (List Tree) -> Result (List Helper)
+  definitions f lines = case lines of
+    [] -> pure []
     line :: rest -> do
       let row = rowIn 0 line
       (x, ps, typ) <- signature f row line
@@ -813,16 +820,23 @@ mutual
       let (mine, others) = List.span isClause rest
       require (not (List.null mine)) "line \(row): \(x) has no body"
       cs <- all (clause f (Defining x)) mine
-      inner <- accompanied f body others
+      later <- definitions f others
       pure
-          (Accompanied
-             { position = placeIn row line
-             , name = x
-             , parameters = ps
-             , typ = a
-             , body = bodyOf cs
-             }
-             inner)
+          ({ position = placeIn row line
+           , name = x
+           , parameters = ps
+           , typ = a
+           , body = bodyOf cs
+           }
+           :: later)
+
+  helpersIn : Fixities -> Int -> List Tree -> Result (List Helper)
+  helpersIn f row block = do
+    require
+        (List.all (\t -> (placeOf t).first) (List.take 1 block))
+        "line \(rowIn row block): what where defines begins on the next line"
+    lines <- blockOf block
+    definitions f lines
 
   clause : Fixities -> Form -> List Tree -> Result Clause
   clause f form line = case cutAt (isAny ["=>", "<="]) line of
@@ -839,17 +853,27 @@ mutual
             pure (MkClause place ps (Gives e))
           _ -> do
             r <- ruleOf f row rule
-            lines <- blockOf block
-            case r of
+            whole <- blockOf block
+            let (lines, below) =
+              List.span (\l -> not (List.any (isLeaf "where") (List.take 1 l))) whole
+            helpers <- case List.concat below of
+              [] -> pure []
+              word :: definitions -> helpersIn f (rowIn row [word]) definitions
+            answer <- case r of
               Applying e -> do
                 cs <- all (premise f (called form)) lines
-                pure (MkClause place ps (Applies e cs))
+                pure (Applies e cs)
               Refining x -> do
                 let within : Fixities = case x of
                   Showing (Opening space) -> opening space f
                   _ -> f
                 cs <- all (clause within (inner form)) lines
-                pure (MkClause place ps (Refines x cs))
+                pure (Refines x cs)
+            pure
+                (List.foldr
+                   (\d c -> MkClause place ps (Refines (Having d) [c]))
+                   (MkClause place ps answer)
+                   helpers)
       else do
         let (answer, helpers) = helped right
         b <- expression f row answer
@@ -869,13 +893,11 @@ mutual
     helped : List Tree -> (List Tree, Expression -> Result Expression)
     helped ts = case cutAt (isLeaf "where") ts of
       Just (before, _, block) ->
-        (before
+        ( before
         , \e -> do
-          require
-              (List.all (\t -> (placeOf t).first) (List.take 1 block))
-              "line \(rowIn row block): what where defines begins on the next line"
-          lines <- blockOf block
-          accompanied f e lines)
+            ds <- helpersIn f row block
+            pure (List.foldr Accompanied e ds)
+        )
       Nothing -> (ts, pure)
     inner : Form -> Form
     inner around = case around of

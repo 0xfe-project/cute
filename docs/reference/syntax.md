@@ -216,8 +216,23 @@ reverse => onto xs nil
     onto (x ∷ rest) done => onto rest (x ∷ done)
 ```
 
-It begins on the line below `where`. An answer built by `<= box` may
-have one too.
+It begins on the line below `where`. Under a rule, `where` stands at the
+column of the clauses, after the last of them, and is for all of them.
+It sees the arguments as they are in the clause with the rule, not what
+the rule takes apart or unfolds:
+
+```cute
+shifted (n by : ℕ) : ℕ
+shifted <= elim n
+  | zero => by
+  | suc k => step (shifted k by)
+  where
+    step : ℕ → ℕ
+    step m => suc m + by
+```
+
+The definition itself can be called there only on what is smaller, as
+elsewhere.
 
 Unfolding is the elaborator's business alone: the kernel sees every
 definition.

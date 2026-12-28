@@ -21,6 +21,7 @@ import string as String
 type Leaf =
   { checks : Scope -> Expression -> Value -> Elab Term
   , infers : Scope -> Maybe Value -> Expression -> Elab (Term, Value)
+  , defines : Scope -> Helper -> Elab (Scope, Term -> Term)
   }
 
 type Row =
@@ -701,8 +702,9 @@ mutual
         premises
     each
         (\(q : Row) -> case q.premise of
-         Just x | List.null q.above && not (List.elem x left) ->
-           located q.position (fail "the lemma leaves no .\(x) to show")
+         Just x
+           | List.null q.above && not (List.elem x left) ->
+             located q.position (fail "the lemma leaves no .\(x) to show")
          _ -> pure ())
         p.rows
     proofs <- traverse (shown left) premises
@@ -751,6 +753,17 @@ mutual
         each (atLeast count) p.rows
         reaching r
         within frame (step leaf s p goal)
+      Having d -> do
+        ty <- settled s goal
+        if List.length p.targets < count || awaitsBelow ty then argument leaf s whole goal
+        else do
+          known <- withNames (List.zip r.patterns p.targets) r
+          reaching r
+          (inner, make) <- leaf.defines { s | names = known.names } d
+          let itself = List.take 1 inner.names
+          let rows = List.map (\(q : Row) -> { q | names = itself ++ q.names }) p.rows
+          t <- step leaf { inner | names = s.names } { p | rows = rows } goal
+          pure (make t)
       Introducing ->
         if List.length p.targets > count
         then do

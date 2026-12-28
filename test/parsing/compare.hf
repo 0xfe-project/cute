@@ -43,15 +43,7 @@ mutual
     Glued ss a -> say "glue" [list side ss, told a]
     Unglued a -> say "unglue" [told a]
     Local x a b c -> say "let" [x, optional told a, told b, told c]
-    Accompanied d a ->
-      say
-        "where"
-        [ d.name
-        , list (\(p : Parameter) -> p.name ^ ":" ^ told p.typ) d.parameters
-        , told d.typ
-        , body d.body
-        , told a
-        ]
+    Accompanied d a -> say "where" [helper d, told a]
     Annotated a b -> say "ann" [told a, told b]
     Framed _ a -> say "frame" [told a]
     Arithmetic es -> say "linear" (List.map told es)
@@ -65,9 +57,19 @@ mutual
   clause : Clause -> String
   clause (MkClause _ ps a) = say "clause" [list pattern_ ps, answer a]
 
+  helper : Helper -> String
+  helper d =
+    say
+      d.name
+      [ list (\(p : Parameter) -> p.name ^ ":" ^ told p.typ) d.parameters
+      , told d.typ
+      , body d.body
+      ]
+
   answer : Answer -> String
   answer a = case a of
     Gives e -> told e
+    Refines (Having h) cs -> say "having" [helper h, list clause cs]
     Refines _ cs -> say "refines" [list clause cs]
     Applies e cs -> say "applies" [told e, list (\(x, c) -> say x [clause c]) cs]
 

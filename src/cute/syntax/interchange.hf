@@ -398,6 +398,9 @@ mutual
       xs <- all word names
       pure (Showing (Folding xs))
     Nested _ Round [Atom _ "open", Atom _ space] -> pure (Showing (Opening space))
+    Nested _ Round [Atom _ "having", d] -> do
+      helper <- accompanying d
+      pure (Having helper)
     _ ->
       bad
         s

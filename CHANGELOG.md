@@ -33,7 +33,7 @@
   `◌∷◌`, in expressions and patterns. Messages and results show them so.
 - What stands after `where` is a definition: it has a type, may take
   arguments, is written by clauses, and may call itself. `where x = e` is
-  gone.
+  gone. It may stand below the clauses of any rule, for all of them.
 - `xs !old i` in the contract of a method, or in an invariant, is what the
   array held when the method started.
 - A loop of a method may leave out `decreases`, and then need not end. The

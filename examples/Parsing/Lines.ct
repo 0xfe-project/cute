@@ -160,17 +160,6 @@ put-in t (laid w n new begun) ts =>
 waiting-of : Laid → List Awaited
 waiting-of (laid w n new begun) => w
 
--- a line that begins with `where` goes on with the one above
-going-on : Effect → Laid → Laid
-going-on begins-at-once (laid w n new begun) => laid w n false begun
-going-on opens-bracket l => l
-going-on closes-bracket l => l
-going-on awaits-its-in l => l
-going-on is-in l => l
-going-on is-bar l => l
-going-on begins-below l => l
-going-on nothing-special l => l
-
 -- a block with nothing in it
 empty-block : Token → List Token → List Token
 empty-block t ts => made-up "the beginning of a block" t ∷ made-up "the end of a block" t ∷ ts
@@ -194,7 +183,7 @@ in-blocks (t ∷ ts) waiting due =>
   let e : Effect = effect t in
   let line : Laid =
     if begins then laid (Margin (column-of t) ∷ waiting) 0 false true
-    else if is-first t then going-on e (at-a-line (column-of t) waiting)
+    else if is-first t then at-a-line (column-of t) waiting
     else as-it-was waiting in
   let before : Laid = before-it e (waiting-of line) in
   let rest : List Token =

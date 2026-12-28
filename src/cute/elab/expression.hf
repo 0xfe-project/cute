@@ -699,7 +699,8 @@ mutual
   definedBy : Scope -> List Held -> Body -> Value -> Elab Term
   definedBy s prefix body ty = case body of
     Direct e -> check s e ty
-    Clauses clauses -> compile { checks = check, infers = inferredAs } s prefix clauses ty
+    Clauses clauses ->
+      compile { checks = check, infers = inferredAs, defines = accompanied } s prefix clauses ty
     Unreadable why -> fail why
 
   typeOf : Scope -> Expression -> Elab (Term, Level)
@@ -1346,7 +1347,8 @@ mutual
           failWith
               { why
               | message =
-                  numbered (String.join "\n" (unreachable :: "  to show" :: "    " ^ wanted :: known_))
+                  numbered
+                    (String.join "\n" (unreachable :: "  to show" :: "    " ^ wanted :: known_))
               }
 
   relationShown : Scope -> Evidence -> Elab String

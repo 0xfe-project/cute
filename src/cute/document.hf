@@ -382,12 +382,10 @@ localsIn r block = go [] [] [] (piecesIn text) []
   introducing : List Piece -> Locals
   introducing = List.map (\n -> keyed n n.word)
   afterwards : List Piece -> List Piece
-  afterwards ps =
-    let mine = List.takeWhile (\p -> not (startsClause p)) ps in
-    case headUpTo ["where"] mine of
-    (_, _ :: first :: rest) -> List.concatMap heads (lines_ first [first] rest)
-    _ -> []
+  afterwards ps = everyWhere (List.takeWhile (\p -> not (startsClause p)) ps)
     where
+    within : Piece -> Piece -> Bool
+    within first q = not q.opens || columnAt text q.at >= columnAt text first.at
     heads : List Piece -> List Piece
     heads l = case headUpTo [":", "=>", "<="] l of
       (x :: _, colon :: _) -> if colon.word == ":" && isNew x then [x] else []
@@ -399,6 +397,12 @@ localsIn r block = go [] [] [] (piecesIn text) []
         if q.opens && columnAt text q.at == columnAt text first.at
         then List.reverse line :: lines_ first [q] rest
         else lines_ first (q :: line) rest
+    everyWhere : List Piece -> List Piece
+    everyWhere mine = case headUpTo ["where"] mine of
+      (_, _ :: first :: rest) ->
+        List.concatMap heads (lines_ first [first] (List.takeWhile (within first) rest))
+        ++ everyWhere (first :: rest)
+      _ -> []
   helpersFrom : List Piece -> List String
   helpersFrom ps = case ps of
     [] -> []
@@ -449,7 +453,9 @@ localsIn r block = go [] [] [] (piecesIn text) []
          let (called, patterns) = List.span (\q -> q.opens && List.elem q.word helpers) heads in
          let names = List.keepIf isNew patterns in
          let found = introducing names in
-         let itself = List.mapMaybe (\q -> maybeMap (\m -> (q.at, m)) (List.lookup q.word locals)) called in
+         let itself =
+           List.mapMaybe (\q -> maybeMap (\m -> (q.at, m)) (List.lookup q.word locals)) called
+         in
          go shared (found ++ locals) outer after (marks names found ++ itself ++ done)
     else case List.lookup p.word locals of
       Just m -> go shared locals outer ps ((p.at, m) :: done)
