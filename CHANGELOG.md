@@ -22,6 +22,7 @@
   rings, with their basic laws. Among them are ℕ, ℤ, lists as the free
   monoid, the loops of a space and the ways to exchange the elements of a
   set.
+- `cute check --times` says which definitions took long.
 
 ## 0.1.0
 

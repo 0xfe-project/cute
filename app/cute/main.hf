@@ -7,23 +7,26 @@ import cute.server
 import cute.stamp
 import cute.syntax.rule
 import cute.syntax.sexp
+import cute.timing
 import cute.trust
 import cute.version
 import custodian
 import exception
 import std.cli
+import std.duration as Duration
 import std.file as File
 import std.filesystem
 import std.io
 import std.path as Path
 import std.port as Port
 import std.process
+import std.time
 import string as String
 
 type Written = { path : String, contents : String }
 
 data Asked
-  = Check Bool (List String)
+  = Check Bool Bool (List String)
   | Draw (List String)
   | Document String (List String)
   | Serve
@@ -34,11 +37,15 @@ commands =
   [ command
     "check"
     "check files of cute and those they import, and write the texts the files ask for"
-    ((\kept paths -> (Check kept paths : Asked))
+    ((\kept timed paths -> (Check kept timed paths : Asked))
      <$> switch
        "kept"
        "k"
        "write nothing, and fail if a text kept is not the one that would be written"
+     <*> switch
+       "times"
+       "t"
+       "say how long each definition took that took 10 ms or more, the slowest first"
      <*> some "FILE" (Files ".ct"))
   , command
     "fmt"
@@ -70,7 +77,7 @@ elaborated : {e : HFunctor}
            -> {{disk : filesystem <: e}}
            -> {{io : stdio <: e}}
            -> {{sys : process <: e}}
-           -> (List Source -> Report)
+           -> (List Source -> Co e Report)
            -> List String
            -> (List Source -> Report -> Co e Unit)
            -> Co e Unit
@@ -79,7 +86,7 @@ elaborated reading paths k = do
   case loaded of
     Left why -> failed why
     Right sources -> do
-      let r = reading sources
+      r <- reading sources
       for note in r.notes do
         print (line note)
       for problem in r.problems do
@@ -123,6 +130,21 @@ drawnIn paths = do
             Left _ -> failed "\(path) cannot be written"
             Right _ -> print "drew \(path)"
 
+timed : {e : HFunctor}
+      -> {{io : stdio <: e}}
+      -> {{clock : time <: e}}
+      -> Duration.Duration
+      -> List Source
+      -> Co e Report
+timed start sources = do
+  read <- monotonic
+  (report, times) <- elaborateTimed sources
+  done <- monotonic
+  for line in slowest times do
+    print line
+  print "read in \(shownTime (read - start)), checked in \(shownTime (done - read))"
+  pure report
+
 textsOf : Report -> Source -> List Written
 textsOf report s =
   List.reverse
@@ -162,15 +184,20 @@ checked : {e : HFunctor}
         -> {{io : stdio <: e}}
         -> {{sys : process <: e}}
         -> {{cu : custodian <: e}}
+        -> {{clock : time <: e}}
+        -> Bool
         -> Bool
         -> List String
         -> Co e Unit
-checked onlyKept paths = do
+checked onlyKept areTimed paths = do
   from <- workingDir
   let whole : String -> String = \path ->
       Path.render (Path.normal (Path.join from (Path.parse path)))
   let named = List.map whole paths
-  elaborated elaborate paths (\sources report -> do
+  start <- monotonic
+  let reading : List Source -> Co e Report = \sources ->
+      if areTimed then timed start sources else pure (elaborate sources)
+  elaborated reading paths (\sources report -> do
     let asked = List.keepIf (\s -> List.elem (whole s.path) named) sources
     let files = List.concatMap (textsOf report) asked
     for line in List.concatMap (trusted sources report) asked do
@@ -201,7 +228,7 @@ documentedIn : {e : HFunctor}
              -> List String
              -> Co e Unit
 documentedIn out paths = do
-  elaborated elaborateWatching paths (\sources report -> do
+  elaborated (\sources -> pure (elaborateWatching sources)) paths (\sources report -> do
     let pages : List Written =
       List.map
         (\(p : Page) -> { path = "\(out)/\(p.path)", contents = p.contents })
@@ -259,11 +286,11 @@ served = do
                 replied said
                 asking input whole ""
 
-main : Co (stdio <+> process <+> filesystem <+> custodian) Unit
+main : Co (stdio <+> process <+> filesystem <+> custodian <+> time) Unit
 main = do
   argv <- args
   case readLine "cute" commands argv of
-    Run (Check kept paths) -> checked kept paths
+    Run (Check kept areTimed paths) -> checked kept areTimed paths
     Run (Draw paths) -> drawnIn paths
     Run (Document out paths) -> documentedIn out paths
     Run Serve -> served

@@ -1,0 +1,53 @@
+module test.timing
+
+import check
+import co
+import cute.project
+import cute.timing
+import std.path as Path
+import std.process
+import std.time
+import string as String
+
+slowing : Handler time
+slowing =
+  { M = \x -> Int -> (x, Int)
+  , ret = \x reads -> (x, reads)
+  , bind = \m k reads -> let (x, later) = m reads in k x later
+  , malg = \p reads -> case p of
+      Monotonic k -> (k (reads * reads * 1000000), reads + 1)
+      Now k -> (k 0, reads)
+      Sleep _ x -> (x, reads)
+  }
+
+text : String
+text =
+  String.unlines
+    [ "postulate A : Type"
+    , "postulate a : A"
+    , "again : A"
+    , "again => a"
+    , "namespace N where"
+    , "  within : A"
+    , "  within => b"
+    , "#normal again"
+    ]
+
+timing : Test
+timing = integration "each definition is timed" $ do
+  root <- getEnv "HEFF_TEST_ROOT"
+  setWorkingDir (Path.parse (fromMaybe "." root))
+  loaded <- loadGiven [("test/Timed.ct", text)] ["test/Timed.ct"]
+  case loaded of
+    Left why -> failure why
+    Right sources -> do
+      let ((report, times), _) = handle slowing (elaborateTimed sources) 0
+      assertEqual
+          (slowest times)
+          [ "test/Timed.ct:8:1: #normal took 25ms"
+          , "test/Timed.ct:6:3: within took 17ms"
+          ]
+      let plain = elaborate sources
+      assertEqual
+          (List.map line (report.notes ++ report.problems))
+          (List.map line (plain.notes ++ plain.problems))

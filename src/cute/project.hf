@@ -10,6 +10,10 @@ module cute.project
   , line
   , Checked
   , Report
+  , noReport
+  , including
+  , begunIn
+  , completed
   , elaborate
   , elaborateAfter
   , elaborateWatching
@@ -296,70 +300,72 @@ stateOf : Report -> String -> Elab.State
 stateOf r path =
   maybe start (\(c : Checked) -> c.state) (OrdMap.lookup (Path.render (Path.parse path)) r.modules)
 
+noReport : Report
+noReport =
+  { modules = (OrdMap.empty : OrdMap.OrdMap String Checked)
+  , problems = []
+  , notes = []
+  }
+
+including : Checked -> Report -> Report
+including c r =
+  { modules = OrdMap.insert c.source.path c r.modules
+  , problems = r.problems ++ c.problems
+  , notes = r.notes ++ c.notes
+  }
+
+keyIn : Report -> Source -> String
+keyIn r s =
+  let used =
+    List.concatMap
+      (\(name, p) -> [name, p, maybe "" (\(c : Checked) -> c.key) (OrdMap.lookup p r.modules)])
+      s.modules
+  in
+  let parts = s.name :: s.path :: s.text :: used in
+  Hex.encode
+    (Sha256.digest
+       (Bytes.fromString
+          (String.join "" (List.map (\x -> "\(String.length x):\(x)") parts))))
+
+begunIn : Elab.State -> Report -> Source -> Progress
+begunIn first r s =
+  let imported =
+    List.mapMaybe
+      (\p -> maybeMap (\(c : Checked) -> c.state) (OrdMap.lookup p r.modules))
+      (List.mapMaybe (\(i : Importing) -> moduleIn s i.from) (importsOf s.statements))
+  in
+  begunAt (List.foldl joined { first | self = s.name, fixities = s.fixities } imported)
+
+completed : Report -> Source -> Progress -> Checked
+completed r s p =
+  let o = outcomeOf p in
+  let said : List Elab.Note -> List Said =
+    List.map (\(n : Elab.Note) -> { path = s.path, place = n.place, message = n.message })
+  in
+  { source = s
+  , key = keyIn r s
+  , state = { o.state | reports = [], frames = [] }
+  , problems = said o.problems
+  , notes = said o.notes
+  , holes = o.holes
+  }
+
 elaborateFrom : Elab.State -> OrdMap.OrdMap String Checked -> List Source -> Report
-elaborateFrom first before sources =
-  go
-    { modules = (OrdMap.empty : OrdMap.OrdMap String Checked)
-    , problems = []
-    , notes = []
-    }
-    sources
+elaborateFrom first before = List.foldl checkedAfter noReport
   where
-  keyOf : Report -> Source -> String
-  keyOf r s =
-    let used =
-      List.concatMap
-        (\(name, p) -> [name, p, maybe "" (\(c : Checked) -> c.key) (OrdMap.lookup p r.modules)])
-        s.modules
-    in
-    let parts = s.name :: s.path :: s.text :: used in
-    Hex.encode
-      (Sha256.digest
-         (Bytes.fromString
-            (String.join "" (List.map (\x -> "\(String.length x):\(x)") parts))))
-  including : Checked -> Report -> Report
-  including c r =
-    { modules = OrdMap.insert c.source.path c r.modules
-    , problems = r.problems ++ c.problems
-    , notes = r.notes ++ c.notes
-    }
-  checkedAfter : Report -> String -> Source -> Checked
-  checkedAfter r key s =
-    let imported =
-      List.mapMaybe
-        (\p -> maybeMap (\(c : Checked) -> c.state) (OrdMap.lookup p r.modules))
-        (List.mapMaybe
-           (\(i : Importing) -> moduleIn s i.from)
-           (importsOf s.statements))
-    in
-    let begun = List.foldl joined { first | self = s.name, fixities = s.fixities } imported in
-    let o = run begun s.statements in
-    let said : List Elab.Note -> List Said =
-      List.map (\(n : Elab.Note) -> { path = s.path, place = n.place, message = n.message })
-    in
-    { source = s
-    , key = key
-    , state = { o.state | reports = [], frames = [] }
-    , problems = said o.problems
-    , notes = said o.notes
-    , holes = o.holes
-    }
-  go : Report -> List Source -> Report
-  go r [] = r
-  go r (s :: rest) =
-    let key = keyOf r s in
+  checkedAfter : Report -> Source -> Report
+  checkedAfter r s =
     let c : Checked = case OrdMap.lookup s.path before of
-      Just old | old.key == key -> old
-      _ -> checkedAfter r key s
+      Just old | old.key == keyIn r s -> old
+      _ -> completed r s (List.foldl advanced (begunIn first r s) (stepsOf s.statements))
     in
-    go (including c r) rest
+    including c r
 
 elaborateAfter : OrdMap.OrdMap String Checked -> List Source -> Report
 elaborateAfter = elaborateFrom start
 
 elaborateWatching : List Source -> Report
-elaborateWatching =
-  elaborateFrom { start | watching = True } (OrdMap.empty : OrdMap.OrdMap String Checked)
+elaborateWatching = elaborateFrom { start | watching = True } noReport.modules
 
 elaborate : List Source -> Report
-elaborate = elaborateAfter (OrdMap.empty : OrdMap.OrdMap String Checked)
+elaborate = elaborateAfter noReport.modules

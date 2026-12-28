@@ -6,6 +6,7 @@ title: Commands
 | ---------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `cute check FILE...`         | checks the files and all they import, and writes the texts the files [`#write`](programs.md#writing-c) and [`#extract`](extraction.md) |
 | `cute check --kept FILE...`  | checks the files, writes nothing, and fails if a text they write is [not up to date](extraction.md#whether-it-is-up-to-date) |
+| `cute check --times FILE...` | checks the files, and says which definitions [took long](#where-the-time-goes)                             |
 | `cute fmt FILE...`           | draws the line above the floor of each box as wide as the box                                          |
 | `cute serve`                 | answers requests, one s-expression for each: see [Talking to cute](server.md)                          |
 | `cute doc DIRECTORY FILE...` | writes a page of Markdown for each file: its definitions and their types                               |
@@ -16,6 +17,22 @@ title: Commands
 `check` ends with 0 when everything holds, and with 1 when there is a
 mistake or a hole. A message starts with where it is,
 `FILE:LINE:COLUMN:`.
+
+## Where the time goes
+
+With `--times`, `check` first lists each definition that took 10 ms or
+more, the slowest first, and ends the list with the time for reading the
+files and for checking them:
+
+```
+lib/Cute/Theorem/Primes.ct:183:1: prime-divisor took 190ms
+read in 40ms, checked in 5.2s
+```
+
+`#normal`, `#extract` and the other statements are timed too. It is the
+time on the clock, so what else the machine does counts in. A definition
+is evaluated when it is first needed, and that counts for the one that
+needed it.
 
 ## Examples in Markdown
 

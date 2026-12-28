@@ -1,0 +1,77 @@
+module cute.timing (Timed, elaborateTimed, slowest, shownTime)
+
+import co
+import cute.elab.program
+import cute.project
+import cute.syntax.presyntax
+import std.duration as Duration
+import std.time as Time
+
+type Timed = { path : String, place : Position, name : String, taken : Duration.Duration }
+
+nameOf : Statement -> String
+nameOf st = case st of
+  Define _ x _ _ _ -> x
+  Assume x _ -> x
+  Inductively x _ _ _ -> x
+  Accelerate x _ -> x
+  Refuse inner -> nameOf inner
+  Import i -> i.from
+  Evaluate _ -> "#normal"
+  Write _ path -> path
+  Extract _ _ path -> path
+  Open space -> space
+  Namespace space _ -> space
+  Broken _ -> "what cannot be read"
+
+elaborateTimed : {e : HFunctor}
+               -> {{clock : Time.time <: e}}
+               -> List Source
+               -> Co e (Report, List Timed)
+elaborateTimed = go noReport []
+  where
+  steps : {e : HFunctor}
+        -> {{clock : Time.time <: e}}
+        -> Source
+        -> Progress
+        -> List Timed
+        -> List Step
+        -> Co e (Progress, List Timed)
+  steps _ p times [] = pure (p, times)
+  steps s p times (step :: rest) = do
+    before <- Time.monotonic
+    let q = advanced p step
+    after <- Time.monotonic
+    let these : List Timed = case step of
+      Does l ->
+        [ { path = s.path
+          , place = l.position
+          , name = nameOf l.statement
+          , taken = after - before
+          }
+        ]
+      _ -> []
+    steps s q (these ++ times) rest
+  go : {e : HFunctor}
+     -> {{clock : Time.time <: e}}
+     -> Report
+     -> List Timed
+     -> List Source
+     -> Co e (Report, List Timed)
+  go r times [] = pure (r, times)
+  go r times (s :: rest) = do
+    (p, more) <- steps s (begunIn start r s) times (stepsOf s.statements)
+    go (including (completed r s p) r) more rest
+
+shownTime : Duration.Duration -> String
+shownTime d = show (Duration.milliseconds (Duration.toMilliseconds d))
+
+slowest : List Timed -> List String
+slowest times =
+  List.map
+    (\(t : Timed) ->
+       "\(t.path):\(t.place.row):\(t.place.column): \(t.name) took \(shownTime t.taken)")
+    (List.reverse
+       (List.sortOn
+          (\(t : Timed) -> t.taken)
+          (List.keepIf (\(t : Timed) -> t.taken >= Duration.milliseconds 10) times)))

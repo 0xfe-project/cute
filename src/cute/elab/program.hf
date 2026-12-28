@@ -1,7 +1,12 @@
 module cute.elab.program
   ( Outcome
   , start
-  , run
+  , Step(..)
+  , Progress
+  , stepsOf
+  , begunAt
+  , advanced
+  , outcomeOf
   , typeShown
   , normalShown
   , globalShown
@@ -611,40 +616,49 @@ statement st = case st of
     text <- lifted (extracted (plain s) called xs)
     modify (\r -> { r | files = (path, stamped text) :: r.files })
 
-run : State -> List Located -> Outcome
-run s [] = { state = s, problems = [], notes = List.reverse s.reports, holes = [] }
-run s (st :: rest) = case st.statement of
-  Namespace name ls ->
-    let inside =
-      run
-        (entering name s)
-        (List.map
-           (\(p, inner) -> ({ position = p, statement = inner } : Located))
-           ls)
-    in
-    let later = run (leaving s inside.state) rest in
-    { later
-    | problems = inside.problems ++ later.problems
-    , holes = inside.holes ++ later.holes
-    }
-  _ -> case located
-      st.position
-      (statement st.statement)
-      { s | labels = (OrdMap.empty : OrdMap.OrdMap Int String) } of
-    Right (_, t) -> adding (List.reverse t.failures) (run { t | failures = [] } rest)
-    Left why -> adding (alongside st.statement why) (run s rest)
+data Step = Enters String | Does Located | Leaves
+
+type Progress = { state : State, around : List State, problems : List Problem }
+
+stepsOf : List Located -> List Step
+stepsOf =
+  List.concatMap (\(l : Located) -> case l.statement of
+    Namespace name ls ->
+      Enters name
+      :: stepsOf
+           (List.map (\(p, inner) -> ({ position = p, statement = inner } : Located)) ls)
+         ++ [Leaves]
+    _ -> [Does l])
+
+begunAt : State -> Progress
+begunAt s = { state = s, around = [], problems = [] }
+
+advanced : Progress -> Step -> Progress
+advanced p step = case step of
+  Enters name -> { p | state = entering name p.state, around = p.state :: p.around }
+  Leaves -> case p.around of
+    before :: outer -> { p | state = leaving before p.state, around = outer }
+    [] -> p
+  Does l -> case located
+      l.position
+      (statement l.statement)
+      { p.state | labels = (OrdMap.empty : OrdMap.OrdMap Int String) } of
+    Right (_, t) -> { p | state = { t | failures = [] }, problems = t.failures ++ p.problems }
+    Left why -> { p | problems = why :: unreadAt l ++ p.problems }
   where
-  alongside : Statement -> Problem -> List Problem
-  alongside statement_ why = case statement_ of
-    Define _ _ _ _ (Unreadable said) ->
-      [{ place = st.position, message = said, unfounded = False }, why]
-    _ -> [why]
-  adding : List Problem -> Outcome -> Outcome
-  adding whys later =
-    { later
-    | problems = List.concatMap asNotes whys ++ later.problems
-    , holes = List.concatMap (\(p : Problem) -> p.open_) whys ++ later.holes
-    }
+  unreadAt : Located -> List Problem
+  unreadAt l = case l.statement of
+    Define _ _ _ _ (Unreadable why) -> [{ place = l.position, message = why, unfounded = False }]
+    _ -> []
+
+outcomeOf : Progress -> Outcome
+outcomeOf p =
+  let problems = List.reverse p.problems in
+  { state = p.state
+  , problems = List.concatMap asNotes problems
+  , notes = List.reverse p.state.reports
+  , holes = List.concatMap (\(why : Problem) -> why.open_) problems
+  }
 
 typeShown : Scope -> Expression -> Elab String
 typeShown scope e = do
