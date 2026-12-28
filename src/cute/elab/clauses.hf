@@ -631,8 +631,7 @@ beginningCourse prefix below s = case List.reverse prefix of
           (\r ->
              { r
              | recursions = []
-             , courses =
-                 { fixed = List.reverse before, whole = whole, below = below } :: r.courses
+             , courses = { fixed = List.reverse before, whole = whole, below = below } :: r.courses
              })
           s.recursive
     }
@@ -1376,8 +1375,7 @@ appliedTerm (ToDimension _ _ r) = r
 
 recursiveCall : Scope -> Term -> Elab Term
 recursiveCall s t = case spineOf t [] of
-  (Const x _, args) ->
-    maybe (pure t) (\r -> called r args r.recursions r.courses) (recursing x s)
+  (Const x _, args) -> maybe (pure t) (\r -> called r args r.recursions r.courses) (recursing x s)
   _ -> pure t
   where
   known : Context -> Value -> List (Held, Held) -> Elab (Maybe Term)

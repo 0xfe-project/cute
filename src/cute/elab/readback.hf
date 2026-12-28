@@ -10,7 +10,13 @@ import cute.kernel.value
 import cute.util.result
 import std.ordmap as OrdMap
 
-type Renaming = { base : Int, indexOf : Int -> Maybe Int, forbidden : Int, eager : Bool }
+type Renaming =
+  { base : Int
+  , indexOf : Int -> Maybe Int
+  , forbidden : Int
+  , eager : Bool
+  , refusal : String -> Maybe String = \_ -> Nothing
+  }
 
 escaped, occursIn : String
 escaped = "a variable out of scope"
@@ -166,7 +172,9 @@ mutual
     NVar l -> do
       i <- indexAt n ctx l
       pure (Var i)
-    NConst x s -> pure (Const x (settledIn ctx s))
+    NConst x s -> case n.refusal x of
+      Just why -> refuse why
+      Nothing -> pure (Const x (settledIn ctx s))
     NMeta k -> if k == n.forbidden then refuse occursIn else pure (Meta k)
     NApp f i u -> do
       s <- quoteNeutral n ctx f
@@ -195,11 +203,11 @@ mutual
       u <- quoteNeutral n ctx p
       pure (Unglue s u)
     NElim e p -> do
+      u <- quoteNeutral n ctx p
       ps <- every (quote n ctx) e.parameters
       let (over, vs) = motiveArguments ctx e
       b <- quote n over (e.motive [] over vs)
       bs <- every (quoteBranch n ctx e) e.branches
-      u <- quoteNeutral n ctx p
       pure (Elim e.family (settledIn ctx e.levels) ps e.motiveNames b bs u)
 
   quoteBranch : Renaming

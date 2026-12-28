@@ -81,6 +81,7 @@ start =
   , labels = (OrdMap.empty : OrdMap.OrdMap Int String)
   , reached = []
   , hidden = []
+  , unfinished = []
   , frames = []
   , closed = False
   , fixities = builtin
@@ -235,6 +236,7 @@ definition hidden x ps a body = do
     Left why -> do
       forgetting
       admitting (Postulate x count typ)
+      modify (\t -> { t | unfinished = x :: t.unfinished })
       if isRead body then failing why else pure ()
   if hidden then modify (\t -> { t | hidden = x :: t.hidden }) else pure ()
   where
@@ -468,6 +470,18 @@ asNotes why = case why.open_ of
     Right (n, _) -> n
     Left _ -> { place = h.place, message = "?\(h.name)" }
 
+normalising : State -> Renaming
+normalising s =
+  { base = 0
+  , indexOf = \_ -> Nothing
+  , forbidden = -1
+  , eager = True
+  , refusal = \x ->
+        if List.elem x s.unfinished
+        then Just "\(calledIn s x) did not go through, so this does not compute"
+        else Nothing
+  }
+
 normalised : (Scope -> Elab (Term, Value)) -> Elab Term
 normalised elaborate = do
   modify (\t -> { t | universes = [] })
@@ -476,11 +490,7 @@ normalised elaborate = do
   u <- solved t
   forgetting
   let ctx = plain s
-  lifted
-      (quote
-         { base = 0, indexOf = \_ -> Nothing, forbidden = -1, eager = True }
-         ctx
-         (Eval.eval ctx empty u))
+  lifted (quote (normalising s) ctx (Eval.eval ctx empty u))
 
 lettersIn : Term -> Maybe String
 lettersIn t = go [] t
@@ -615,12 +625,7 @@ normalShown scope e = do
   s <- look
   ctx <- context scope
   let v = Eval.eval ctx scope.kernel.env t
-  n <-
-    lifted
-      (quote
-         { base = 0, indexOf = \_ -> Nothing, forbidden = -1, eager = True }
-         ctx
-         v)
+  n <- lifted (quote (normalising s) ctx v)
   pure (print (styleOf s) (List.map fst scope.names) n)
 
 globalShown : State -> String -> Maybe String

@@ -42,7 +42,7 @@ Other statements:
 | `data T : Type ℓ where`  | a type and its constructors, paths among them                                      |
 | `postulate x : A`        | takes `x` as given                                                                 |
 | `opaque f`               | a definition that unfolds only where asked to                                      |
-| `#normal e`              | prints what `e` computes to                                                        |
+| `#normal e`              | prints what `e` computes to, and stops at a definition that did not go through     |
 | `#write e to "FILE"`     | writes the text `e` computes to, beside the file it stands in                      |
 | `#extract fs as M to "FILE"` | writes the functions `fs` as the heff module `M`, beside the file it stands in |
 | `#refuse`                | holds when the block under it does not check, and prints why                       |

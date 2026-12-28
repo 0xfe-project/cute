@@ -1,0 +1,20 @@
+open import Cute.Path
+open import Cute.Data.Nat
+
+open ℕ
+
+broken : ℕ → ℕ
+broken n => refl
+
+counts : ℕ → ℕ → ℕ
+counts zero m => m
+counts (suc n) m => counts n (counts n m)
+
+#normal counts 3 1
+
+#normal counts (broken 3) 1
+
+later : ℕ → ℕ
+later n => counts (suc n) (broken n)
+
+#normal later

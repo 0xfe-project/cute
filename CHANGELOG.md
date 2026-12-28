@@ -41,6 +41,8 @@
   first isomorphism theorem.
 - `Cute.HITs.Quotient`: the quotient of a type by a relation, as a set.
 - `cute check --times` says which definitions took long.
+- `#normal` and `#write` stop at a definition that did not go through, and
+  say which, instead of printing all that waits for it.
 - Long chains of operators are read quickly. The time for `a + a + a …`
   doubled with each `+`.
 
