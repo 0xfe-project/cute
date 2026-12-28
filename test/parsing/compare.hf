@@ -46,6 +46,7 @@ mutual
     Local x a b c -> say "let" [x, optional told a, told b, told c]
     Annotated a b -> say "ann" [told a, told b]
     Match a cs -> say "match" [told a, list clause cs]
+    Parts cs -> say "parts" [list clause cs]
     Framed _ a -> say "frame" [told a]
     Arithmetic es -> say "linear" (List.map told es)
 
@@ -69,6 +70,7 @@ mutual
     Constructed c ps -> say c (List.map pattern_ ps)
     Paired a b -> say "pair" [pattern_ a, pattern_ b]
     Impossible -> "()"
+    Part n -> ".\(n)"
 
 statement : Statement -> String
 statement s = case s of

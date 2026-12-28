@@ -43,6 +43,7 @@ mutual
     | Local String (Maybe Expression) Expression Expression
     | Annotated Expression Expression
     | Match Expression (List Clause)
+    | Parts (List Clause)
     | Framed Frame Expression
     | Arithmetic (List Expression)
 
@@ -50,12 +51,13 @@ mutual
 
   data Answer = Gives Expression | Refines Refinement (List Clause)
 
-  data Refinement = Eliminating String | Introducing | Showing Frame
+  data Refinement = Eliminating String | Introducing | Splitting | Showing Frame
 
   data Pattern
     = Variable String
     | Constructed String (List Pattern)
     | Paired Pattern Pattern
+    | Part Int
     | Impossible
 
   data Side = MkSide Expression Expression

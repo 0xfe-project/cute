@@ -101,6 +101,7 @@ indented below it go on from there:
 | ---------------------------- | ---------------------------------------------- |
 | `elim e`                     | splits on the value of `e`                     |
 | `intro`                      | takes one more argument                        |
+| `split`                      | builds a pair, by a clause for each part       |
 | `unfolding a b`, `folding a` | lets `opaque` definitions unfold below, or not |
 | `open N`                     | opens a namespace                              |
 | `box`                        | builds the goal as a lid                       |
@@ -129,17 +130,36 @@ arguments, whether `e` is a variable or not:
 ```cute
 open import Cute.Data.Bool
 
-not-not : (f : ℕ → Bool) (n : ℕ) → not (not (f n)) ≡ f n
-not-not f n <= elim f n
+holds : (f : ℕ → Bool) (n : ℕ) → isTrue (f n) → f n ≡ true
+holds f n p <= elim f n
   true = refl
-  false = refl
+  false = absurd p
 ```
 
-Where one of them would then make no sense, they stay as they are.
+Under `false`, the goal is `false ≡ true` and `p` is an element of
+`isTrue false`, which is empty. The arguments need not be written again.
+Where one of them would then make no sense, they all stay as they are.
 
 Clauses under `elim` are `pattern = e`, or repeat the whole left-hand
 side. Inside an expression it is `match e of`, with branches
 `pattern → e`.
+
+A pair is built by a clause for `.1` and one for `.2`, under `split` or
+right away, and more arguments may follow:
+
+```cute
+halves : ℕ → ℕ × ℕ
+halves zero = 0 , 0
+halves (suc n) .1 = suc (halves n).2
+halves (suc n) .2 = (halves n).1
+
+counted (n : ℕ) : ℕ × (ℕ → ℕ)
+counted <= split
+  .1 = n
+  .2 k = k + n
+```
+
+What `.1` is stands in the type of `.2`.
 
 Unfolding is the elaborator's business alone: the kernel sees every
 definition.

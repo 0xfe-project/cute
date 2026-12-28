@@ -447,6 +447,7 @@ mutual
     Match u clauses -> do
       (t, a) <- inferred s u
       matching check s t a clauses goal
+    Parts clauses -> parting check s clauses goal
     Unknown -> unknownOf s goal
     Goal x -> do
       t <- unknown s
@@ -786,6 +787,7 @@ mutual
       t <- check s u v
       pure (annotated c t, v)
     Match _ _ -> fail "a match whose type is not known"
+    Parts _ -> fail "the parts of a pair whose type is not known"
     Framed frame u -> within frame (inferred s u)
     Glued _ _ -> fail "a glue element whose type is not known"
     Arithmetic _ -> fail "a proof by linear arithmetic of what is not known"

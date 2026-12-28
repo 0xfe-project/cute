@@ -64,6 +64,8 @@ structural =
   , "unglue"
   , ".1"
   , ".2"
+  , ".1 of"
+  , ".2 of"
   ]
 
 openers : List String
@@ -149,7 +151,7 @@ level row ts = case List.span (\t -> not (isLeaf "⊔" t)) ts of
       Nothing -> bad row "a level is raised by a numeral"
     _ -> bad row "a level is a name, a numeral, ℓ + 1 or ℓ ⊔ ℓ'"
 
-data Form = Defining String | Matching String
+data Form = Defining String | Matching String | Parting
 
 data Item
   = Operand Position Expression
@@ -591,7 +593,9 @@ mutual
   atom f t = case t of
     Leaf p "linear" -> pure (At (spot p) (Arithmetic []))
     Leaf p w ->
-      if List.elem w structural then bad p.row "\(w) is out of place"
+      if List.elem w [".1", ".2"]
+      then bad p.row "\(w) follows at once what it is taken of, as in p\(w)"
+      else if List.elem w structural then bad p.row "\(w) is out of place"
       else pure (At (spot p) (wordOf w))
     Quoted p w -> pure (At (spot p) (Letters (Sexp.unescaped w)))
     Group p Round [] -> pure (At (spot p) (Name impossible))
@@ -717,8 +721,8 @@ mutual
         headed row (Glued sides x) rest
       ("glue", _) -> bad row "glue [ φ ↦ t ] a is wanted"
       ("unglue", a :: rest) -> alone row Unglued a rest
-      (".1", a :: rest) -> alone row FirstOf a rest
-      (".2", a :: rest) -> alone row SecondOf a rest
+      (".1 of", a :: rest) -> alone row FirstOf a rest
+      (".2 of", a :: rest) -> alone row SecondOf a rest
       ("linear", _ :: _) -> do
         hypotheses <- all (atom f) args
         pure (At (spot (placeOf h)) (Arithmetic hypotheses))
@@ -768,6 +772,12 @@ mutual
               lines <- blockOf block
               cs <- all (clause f (Matching "=")) lines
               pure (MkClause place ps (Gives (At place (Match e cs))))
+          [Leaf _ "split"] ->
+            if repeatsName block then refined ps rule block
+            else do
+              lines <- blockOf block
+              cs <- all (clause f Parting) lines
+              pure (MkClause place ps (Gives (At place (Parts cs))))
           _ -> refined ps rule block
       else do
         e <- case (form, cutAt (isLeaf "where") right) of
@@ -805,6 +815,22 @@ mutual
     arrow = case form of
       Defining _ -> "="
       Matching w -> w
+      Parting -> "="
+    namesPart : Tree -> Bool
+    namesPart t = isLeaf ".1" t || isLeaf ".2" t
+    partsFrom : List Tree -> Result (List Pattern)
+    partsFrom ts = case ts of
+      [] -> pure []
+      part :: rest -> do
+        let (args, more) = List.span (\t -> not (namesPart t)) rest
+        ps <-
+          all
+            (\t -> do
+             e <- expression f row [t]
+             patternOf row e)
+            args
+        qs <- partsFrom more
+        pure (Part (if isLeaf ".1" part then 1 else 2) :: ps ++ qs)
     patterns : List Tree -> Result (List Pattern)
     patterns left = case form of
       Matching _ ->
@@ -814,13 +840,21 @@ mutual
              e <- expression f row ts
              patternOf row e)
             (piecesAt (isLeaf ",") left)
+      Parting -> do
+        require
+            (List.any namesPart (List.take 1 left))
+            "line \(row): a clause of a part, .1 or .2, is wanted"
+        partsFrom left
       Defining x -> do
-        e <- expression f row left
+        let (front, parts) = List.span (\t -> not (namesPart t)) left
+        e <- expression f row front
         let (h, args) = unwound e []
         case h of
           Name y -> do
             require (x == y) "line \(row): a clause of \(y) among those of \(x)"
-            all (patternOf row) args
+            ps <- all (patternOf row) args
+            qs <- partsFrom parts
+            pure (ps ++ qs)
           _ -> bad row "a clause of \(x) is wanted"
 
   unwound : Expression -> List Expression -> (Expression, List Expression)
@@ -860,10 +894,12 @@ mutual
     Constructed _ ps -> List.any isImpossible ps
     Paired p q -> isImpossible p || isImpossible q
     Variable _ -> False
+    Part _ -> False
 
   refinement : Int -> List Tree -> Result Refinement
   refinement row ts = case ts of
     [Leaf _ "intro"] -> pure Introducing
+    [Leaf _ "split"] -> pure Splitting
     [Leaf _ "elim", x] -> do
       name <- nameIn x
       pure (Eliminating name)
@@ -879,7 +915,7 @@ mutual
     _ ->
       bad
         row
-        "intro, elim e, box, open NAMESPACE, unfolding NAMES … or folding NAMES … is wanted"
+        "intro, elim e, split, box, open NAMESPACE, unfolding NAMES … or folding NAMES … is wanted"
 
 constructors : Fixities
              -> String

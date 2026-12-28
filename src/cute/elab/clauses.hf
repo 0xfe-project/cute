@@ -1,4 +1,4 @@
-module cute.elab.clauses (compile, matching, recursiveCall)
+module cute.elab.clauses (compile, matching, parting, recursiveCall)
 
 import cute.elab.course
 import cute.elab.monad
@@ -89,7 +89,16 @@ constructed _ p = p
 splits : Pattern -> Bool
 splits p = case p of
   Variable _ -> False
+  Part _ -> False
   _ -> True
+
+partAt : Int -> Row -> Maybe Int
+partAt n r = case List.index n r.patterns of
+  Just (Part k) -> Just k
+  _ -> Nothing
+
+isPartAt : Int -> Row -> Bool
+isPartAt n r = maybe False (\_ -> True) (partAt n r)
 
 firstPattern : Row -> Pattern
 firstPattern r = case r.patterns of
@@ -416,6 +425,9 @@ lambdas n t = if n == 0 then t else lambdas (n - 1) (Lam (explicit "x") t)
 remapRow : Scope -> Scope -> (Int -> Term) -> Row -> Row
 remapRow old new f r = { r | names = List.map (\(x, h) -> (x, remapHeld old new f h)) r.names }
 
+partForArgument : String
+partForArgument = "a part of a pair where an argument is matched"
+
 pairedRow : Held -> Row -> Elab Row
 pairedRow whole r = located r.position $ case firstPattern r of
   Paired p q -> pure { r | patterns = p :: q :: List.drop 1 r.patterns }
@@ -427,6 +439,7 @@ pairedRow whole r = located r.position $ case firstPattern r of
         }
   Constructed x _ -> fail "the constructor \(x) where a pair is matched"
   Impossible -> fail "a pair is matched, which is not impossible by itself"
+  Part _ -> fail partForArgument
 
 matchedRow : Scope
            -> Scope
@@ -456,6 +469,7 @@ matchedRow old new f c whole count r = located r.position $ case firstPattern
     pure [named]
   Impossible -> pure []
   Paired _ _ -> pure []
+  Part _ -> fail partForArgument
   where
   kept : List Pattern -> Row
   kept ps = { remapRow old new f r | patterns = ps }
@@ -580,6 +594,19 @@ mutual
           reaching r
           step leaf s p goal
         else argument leaf s whole goal
+      Splitting ->
+        if List.length p.targets < count then argument leaf s whole goal
+        else do
+          each
+              (\(q : Row) ->
+                 located
+                   q.position
+                   (require
+                      (isPartAt count q)
+                      "a clause of a part, .1 or .2, is wanted under split"))
+              p.rows
+          reaching r
+          step leaf s p goal
       Eliminating name -> case placeOf name r of
         Nothing -> fail "\(name) is no argument left to take apart here"
         Just n -> case List.index n p.targets of
@@ -651,8 +678,47 @@ mutual
       pure (dropPattern s)
     _ -> pure (dropPattern r)
 
+  project : Leaf -> Scope -> Problem -> Value -> Elab Term
+  project leaf s p goal = do
+    let place = List.length p.targets
+    each
+        (\(r : Row) ->
+           located
+             r.position
+             (require (isPartAt place r) "a clause of the whole pair among those of its parts"))
+        p.rows
+    ty <- settled s goal
+    case ty of
+      VSigma _ a b -> do
+        t <- component place 1 a
+        v <- evaluate s t
+        ctx <- context s
+        u <- component place 2 (Eval.instantiate b ctx v)
+        pure (Tuple t u)
+      _ -> do
+        shown <- display s ty
+        fail "a part, where an element of \(shown) is wanted"
+    where
+    component : Int -> Int -> Value -> Elab Term
+    component place n wanted = do
+      let rows =
+        List.map
+          (\(r : Row) ->
+             { r
+             | patterns = List.take place r.patterns ++ List.drop (place + 1) r.patterns
+             })
+          (List.keepIf (\r -> partAt place r == Just n) p.rows)
+      require (not (List.null rows)) "no clause for .\(n)"
+      step leaf s { p | rows = rows, defining = False } wanted
+
   argument : Leaf -> Scope -> Problem -> Value -> Elab Term
-  argument leaf s p goal = do
+  argument leaf s p goal =
+    if List.any (isPartAt (List.length p.targets)) p.rows
+    then project leaf s p goal
+    else newArgument leaf s p goal
+
+  newArgument : Leaf -> Scope -> Problem -> Value -> Elab Term
+  newArgument leaf s p goal = do
     ty <- settled s goal
     case ty of
       VPi x a b -> do
@@ -729,6 +795,7 @@ mutual
                    then reaching r
                    else failAbout d.name (\y -> "\(y) has constructors")
                  Paired _ _ -> failAbout d.name (\y -> "a pair where an element of \(y) is matched")
+                 Part _ -> fail partForArgument
                  Variable _ -> pure ())
             p.rows
         let uniform = List.length ps - d.indices
@@ -1069,6 +1136,13 @@ matching leaf s u a clauses goal = do
   t <- case List.mapMaybe (refinementAt now) (List.take 1 rows) of
     [] -> split leaf s (scrutineeOf s u) h p goal
     _ -> step leaf s { p | targets = [h] } goal
+  allReached rows
+  pure t
+
+parting : Leaf -> Scope -> List Clause -> Value -> Elab Term
+parting leaf s clauses goal = do
+  rows <- rowsOf s clauses
+  t <- step leaf s { targets = [], rows = rows, prefix = [], defining = False } goal
   allReached rows
   pure t
 

@@ -139,7 +139,11 @@ tokens s i p done = case String.byteAt i s of
          if isDashes w then tokens s (lineEnd s end) p done
          else let (base, projections) = projectionsOf w in
               if base == "" && not (closesAt i s)
-              then refuse "line \(p.row): \(w) follows at once what it is taken of, as in p\(w)"
+              then tokens
+                  s
+                  end
+                  (past (width w))
+                  (List.foldl (\found x -> Word p x :: found) done projections)
               else let taken : List Token = if base == "" then done else Word p base :: done in
                    tokens
                      s
@@ -175,7 +179,7 @@ build (t :: ts) top stack = case t of
   where
   taking : String -> List Tree -> List Tree
   taking w items = case items of
-    x :: before -> Group (placeOf x) Round [Leaf (placeOf x) w, x] :: before
+    x :: before -> Group (placeOf x) Round [Leaf (placeOf x) (w ^ " of"), x] :: before
     [] -> []
   onto : List Pending -> Tree -> Result (List Tree)
   onto open x = case open of

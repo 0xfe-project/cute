@@ -1,0 +1,73 @@
+open import Cute.Data.Nat
+open import Cute.Data.Bool
+open import Cute.Path
+
+both : {A : Type 0} → A → A × A
+both a .1 = a
+both a .2 = a
+
+under-split : {A B : Type 0} → A × B → B × A
+under-split p <= split
+  .1 = p.2
+  .2 = p.1
+
+repeating : {A B : Type 0} → A × B → B × A
+repeating p <= split
+  repeating p .1 = p.2
+  repeating p .2 = p.1
+
+with-arguments : ℕ × (ℕ → ℕ × Bool)
+with-arguments .1 = 1
+with-arguments .2 n .1 = suc n
+with-arguments .2 zero .2 = true
+with-arguments .2 (suc n) .2 = false
+
+#normal with-arguments
+
+second-sees-the-first : (n : ℕ) × (n ≡ 2)
+second-sees-the-first <= split
+  .1 = 2
+  .2 = refl
+
+inside-another : (b : Bool) → ℕ × ℕ
+inside-another b <= elim b
+  true <= split
+    .1 = 0
+    .2 = 1
+  false <= split
+    .1 = 2
+    .2 <= elim b
+      true = 3
+      false = 4
+
+halves : ℕ → ℕ × ℕ
+halves zero = 0 , 0
+halves (suc n) .1 = suc (halves n).2
+halves (suc n) .2 = (halves n).1
+
+#normal halves 7
+
+choice : {A : Type 0} {B : A → Type 0} {C : (a : A) → B a → Type 0}
+  → ((a : A) → (b : B a) × C a b) → (f : (a : A) → B a) × ((a : A) → C a (f a))
+choice h .1 a = (h a).1
+choice h .2 a = (h a).2
+
+#refuse
+  only-one : ℕ × ℕ
+  only-one .1 = 0
+
+#refuse
+  no-pair : ℕ
+  no-pair .1 = 0
+
+#refuse
+  whole-and-part : ℕ × ℕ
+  whole-and-part .1 = 0
+  whole-and-part = 0 , 0
+
+#refuse
+  too-many : ℕ × ℕ
+  too-many <= split
+    .1 = 0
+    .2 = 1
+    .1 = 2

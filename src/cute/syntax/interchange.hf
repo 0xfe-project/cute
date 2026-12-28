@@ -344,6 +344,7 @@ mutual
   refinement : Sexp -> Result Refinement
   refinement s = case s of
     Atom _ "intro" -> pure Introducing
+    Atom _ "split" -> pure Splitting
     Nested _ Round [Atom _ "elim", x] -> do
       name <- word x
       pure (Eliminating name)
@@ -357,11 +358,13 @@ mutual
     _ ->
       bad
         s
-        "intro, (elim x), (match e), (open NAMESPACE), (unfolding NAMES ...) or (folding NAMES ...) is wanted"
+        "intro, split, (elim x), (match e), (open NAMESPACE), (unfolding NAMES ...) or (folding NAMES ...) is wanted"
 
   pattern : Sexp -> Result Pattern
   pattern s = case s of
     Atom _ "!" -> pure Impossible
+    Atom _ ".1" -> pure (Part 1)
+    Atom _ ".2" -> pure (Part 2)
     Atom _ x -> case parseInt x of
       Just _ -> bad s "a pattern of constructors, not the numeral \(x), is wanted"
       Nothing -> pure (Variable x)
