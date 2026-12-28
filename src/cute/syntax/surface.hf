@@ -28,12 +28,12 @@ at : {a : Type} -> Int -> Result a -> Result a
 at row r = within "line \(row)" r
 
 spot : Place -> Position
-spot p = { row = p.row, column = p.column }
+spot p = { row = p.row, column = p.column, until = p.until }
 
 placeIn : Int -> List Tree -> Position
-placeIn row ts = case ts of
-  t :: _ -> spot (placeOf t)
-  [] -> { row = row, column = 1 }
+placeIn row ts = case (ts, List.last ts) of
+  (t :: _, Just end) -> { spot (placeOf t) | until = (placeOf end).until }
+  _ -> wholeRow row
 
 rowIn : Int -> List Tree -> Int
 rowIn row ts = case ts of
@@ -222,11 +222,18 @@ splits items = go [] items
     _ -> go (i :: before) rest
 
 placeOfItems : List Item -> Position
-placeOfItems items = case items of
-  Operand r _ :: _ -> r
-  Part r _ :: _ -> r
-  _ :: rest -> placeOfItems rest
-  [] -> { row = 0, column = 1 }
+placeOfItems items =
+  let places : List Position =
+    List.mapMaybe
+      (\i -> case i of
+       Operand r _ -> Just r
+       Part r _ -> Just r
+       Prefixed _ _ -> Nothing)
+      items
+  in
+  case (places, List.last places) of
+  (first :: _, Just end) -> { first | until = end.until }
+  _ -> wholeRow 0
 
 folded : {a b : Type} -> (b -> a -> Result b) -> b -> List a -> Result b
 folded _ f [] = pure f
@@ -352,7 +359,7 @@ mutual
     maybeOpened : Place -> String -> List Tree -> Result Expression
     maybeOpened p w rest = do
       e <- opened f p.row w rest
-      pure (At (spot p) e)
+      pure (At (placeIn row ts) e)
 
   operated : Fixities -> Int -> List Tree -> Result Expression
   operated f row ts = do
@@ -379,9 +386,13 @@ mutual
         else if List.elem w openers
         then do
           let (own, later) = ownPart f awaited rest
-          e <- applied f (List.reverse (Group p Round (t :: own) :: run))
+          let covered : Position = placeIn 0 (t :: own)
+          e <-
+            applied
+              f
+              (List.reverse (Group { p | until = covered.until } Round (t :: own) :: run))
           more <- itemsOf f awaited [] later
-          pure (Operand (spot p) e :: more)
+          pure (Operand covered e :: more)
         else itemsOf f awaited (t :: run) rest
       _ ->
         if List.null run && isBinder t then binding
@@ -615,15 +626,17 @@ mutual
     Leaf p w -> special p.row w
     _ -> plain
     where
+    before : List Tree -> Position
+    before rest = placeIn 0 (h :: List.take (List.length args - List.length rest) args)
     plain : Result Expression
     plain = do
       e <- atom f h
       if List.null args then pure e
       else do
         u <- spine f e args
-        pure (At (spot (placeOf h)) u)
+        pure (At (before []) u)
     headed : Int -> Expression -> List Tree -> Result Expression
-    headed _ e = spine f (At (spot (placeOf h)) e)
+    headed _ e rest = spine f (At (before rest) e) rest
     lineIn : Tree -> Result (String, List Tree)
     lineIn t = case t of
       Group _ Round (Leaf _ "λ" :: x :: Leaf _ "→" :: body) -> do
@@ -674,7 +687,7 @@ mutual
     special row w = case (w, args) of
       ("Type", [l]) -> do
         k <- level row [l]
-        pure (At (spot (placeOf h)) (Universe k))
+        pure (At (before []) (Universe k))
       ("Type", _) -> bad row "Type and its level are wanted"
       ("Path", a :: u :: v :: rest) -> do
         x <- atom f a
@@ -726,7 +739,7 @@ mutual
       (".2 of", a :: rest) -> alone row SecondOf a rest
       ("linear", _ :: _) -> do
         hypotheses <- all (atom f) args
-        pure (At (spot (placeOf h)) (Arithmetic hypotheses))
+        pure (At (before []) (Arithmetic hypotheses))
       _ -> plain
 
   systemOf : Tree -> List (List Tree)
@@ -1144,7 +1157,7 @@ unplaced : Position -> String -> (Position, String)
 unplaced place why = case String.cut ": " why of
   Just (before, rest)
     | String.startsWith "line " before -> case parseInt (String.trimPrefix "line " before) of
-      Just n -> (if n == place.row then place else { row = n, column = 1 }, rest)
+      Just n -> (if n == place.row then place else wholeRow n, rest)
       Nothing -> (place, why)
   _ -> (place, why)
 

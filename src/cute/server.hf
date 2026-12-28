@@ -47,8 +47,11 @@ number n = atom "\(n)"
 wrongly : String -> Sexp
 wrongly why = form "error" [text why]
 
+spanAs : Position -> List Sexp
+spanAs p = [number p.row, number p.column, number p.until.row, number p.until.column]
+
 saidAs : String -> Said -> Sexp
-saidAs name s = form name [text s.path, number s.place.row, number s.place.column, text s.message]
+saidAs name s = form name (text s.path :: spanAs s.place ++ [text s.message])
 
 asked : {a : Type} -> Elab.State -> Elab.Elab a -> Either String a
 asked s m = case m s of
@@ -66,14 +69,11 @@ holeAs (n, path, hole) =
   Right seen ->
     form
       "hole"
-      [ number n
-      , text h.name
-      , text path
-      , number h.place.row
-      , number h.place.column
-      , form "given" (List.map (\(x, a) -> Nested 0 Round [text x, text a]) seen.given)
-      , form "goal" [text seen.goal]
-      ]
+      ([number n, text h.name, text path]
+       ++ spanAs h.place
+       ++ [ form "given" (List.map (\(x, a) -> Nested 0 Round [text x, text a]) seen.given)
+          , form "goal" [text seen.goal]
+          ])
 
 numbered : Int -> List (String, Elab.Hole) -> List (Int, String, Elab.Hole)
 numbered from found = List.map (\(i, (p, h)) -> (from + i, p, h)) (List.indexed found)
@@ -173,7 +173,7 @@ unread : String -> String -> Sexp
 unread path why =
   form
     "checked"
-    [text path, atom "unread", form "problem" [text path, number 1, number 1, text why]]
+    [text path, atom "unread", saidAs "problem" { path = path, place = wholeRow 1, message = why }]
 
 files : Session -> Report -> String -> (Session, Sexp)
 files session report path =
@@ -186,8 +186,7 @@ files session report path =
   let onlyHoles : Said -> Bool = \p ->
       List.any
         (\(_, at, hole) ->
-           let q = (Elab.partsOf hole).place in
-           at == p.path && q.row == p.place.row && q.column == p.place.column)
+           at == p.path && samePlace (Elab.partsOf hole).place p.place)
         holes
   in
   let wrong = List.dropIf onlyHoles report.problems in

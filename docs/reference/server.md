@@ -26,11 +26,13 @@ In a request, HOLE is the number of a hole. In an answer:
 - STANDING is `holds`, `open` (only holes are left), `wrong`, or
   `unread` when FILE or something it imports cannot be loaded.
 - HOLE is
-  `(hole N "NAME" "FILE" ROW COLUMN (given ("x" "TYPE") …) (goal "TYPE"))`.
+  `(hole N "NAME" "FILE" SPAN (given ("x" "TYPE") …) (goal "TYPE"))`.
   `N` is its number until the next `check`. A hole left by `try` counts
-  its row and column in TERM.
-- PROBLEM and NOTE are `(problem "FILE" ROW COLUMN "MESSAGE")` and
-  `(note …)`.
+  its rows and columns in TERM.
+- PROBLEM and NOTE are `(problem "FILE" SPAN "MESSAGE")` and `(note …)`.
+- SPAN is `ROW COLUMN ROW COLUMN`: where the term starts, and where the
+  next one could. Both count from 1. When only the row is known, it is
+  that whole row.
 - A request that cannot be read is answered by `(error "WHY")`.
 
 `try` changes no file. Whether the whole definition goes through is for

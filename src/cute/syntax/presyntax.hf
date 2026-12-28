@@ -3,7 +3,19 @@ module cute.syntax.presyntax
 import cute.syntax.namespace
 import cute.kernel.syntax
 
-type Position = { row : Int, column : Int }
+type Point = { row : Int, column : Int }
+
+type Position = { row : Int, column : Int, until : Point }
+
+wholeRow : Int -> Position
+wholeRow n = { row = n, column = 1, until = { row = n + 1, column = 1 } }
+
+samePlace : Position -> Position -> Bool
+samePlace p q =
+  p.row == q.row
+  && p.column == q.column
+  && p.until.row == q.until.row
+  && p.until.column == q.until.column
 
 data LevelSyntax
   = LevelNamed String

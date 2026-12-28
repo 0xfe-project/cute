@@ -13,6 +13,8 @@
   arguments.
 - Clauses answer with `=>`, no longer `=`. Those under a rule say all the
   arguments, and after a `|` what was taken apart that is none of them.
+- `cute serve` says where each hole, problem and note ends, not only
+  where it starts.
 - `append-empty`: a vector followed by nothing is itself.
 - `Cute.Algebra`: monoids, groups, abelian groups, rings and commutative
   rings, with their basic laws.

@@ -13,10 +13,11 @@ module cute.syntax.tree
   , trees
   )
 
+import cute.syntax.presyntax
 import cute.util.result
 import string as String
 
-type Place = { row : Int, column : Int, first : Bool }
+type Place = { row : Int, column : Int, first : Bool, until : Point }
 
 data Bracket = Round | Square | Curly
   deriving (Equality, Debug)
@@ -29,7 +30,7 @@ data Tree
 data Token
   = Word Place String
   | Quotation Place String
-  | Projection String
+  | Projection Point String
   | Open Place Bracket
   | Close Place Bracket
 
@@ -109,18 +110,20 @@ projectionsOf w =
 closesAt : Int -> String -> Bool
 closesAt i s = i > 0 && String.byteAt (i - 1) s == 41
 
-tokens : String -> Int -> Place -> List Token -> Result (List Token)
+type Reaching = { row : Int, column : Int, first : Bool }
+
+tokens : String -> Int -> Reaching -> List Token -> Result (List Token)
 tokens s i p done = case String.byteAt i s of
   (-1) -> pure (List.reverse done)
   10 -> tokens s (i + 1) { row = p.row + 1, column = 1, first = True } done
-  40 -> single (Open p Round)
-  41 -> single (Close p Round)
-  91 -> single (Open p Square)
-  93 -> single (Close p Square)
-  123 -> single (Open p Curly)
-  125 -> single (Close p Curly)
-  44 -> single (Word p ",")
-  59 -> single (Word p ";")
+  40 -> single (Open (over 1) Round)
+  41 -> single (Close (over 1) Round)
+  91 -> single (Open (over 1) Square)
+  93 -> single (Close (over 1) Square)
+  123 -> single (Open (over 1) Curly)
+  125 -> single (Close (over 1) Curly)
+  44 -> single (Word (over 1) ",")
+  59 -> single (Word (over 1) ";")
   34 ->
     let end = quoteEnd s (i + 1) in
     if String.byteAt end s /= 34
@@ -130,7 +133,7 @@ tokens s i p done = case String.byteAt i s of
            s
            (end + 1)
            (past (width quoted + 2))
-           (Quotation p quoted :: done)
+           (Quotation (over (width quoted + 2)) quoted :: done)
   b ->
     if b <= 32
     then tokens s (i + 1) { p | column = p.column + 1 } done
@@ -143,16 +146,25 @@ tokens s i p done = case String.byteAt i s of
                   s
                   end
                   (past (width w))
-                  (List.foldl (\found x -> Word p x :: found) done projections)
-              else let taken : List Token = if base == "" then done else Word p base :: done in
+                  (List.foldl (\found x -> Word (over (width w)) x :: found) done projections)
+              else let taken : List Token = 
+                       if base == "" then done else Word (over (width base)) base :: done
+                   in
                    tokens
                      s
                      end
                      (past (width w))
-                     (List.foldl (\found x -> Projection x :: found) taken projections)
+                     (List.foldl
+                        (\found (i, x) -> Projection (reach (width base + 2 * (i + 1))) x :: found)
+                        taken
+                        (List.indexed projections))
   where
-  past : Int -> Place
+  past : Int -> Reaching
   past n = { row = p.row, column = p.column + n, first = False }
+  reach : Int -> Point
+  reach n = { row = p.row, column = p.column + n }
+  over : Int -> Place
+  over n = { row = p.row, column = p.column, first = p.first, until = reach n }
   single : Token -> Result (List Token)
   single t = tokens s (i + 1) (past 1) (t :: done)
 
@@ -167,19 +179,22 @@ build [] _ (p :: _) = refuse "line \(p.place.row): a bracket never closed"
 build (t :: ts) top stack = case t of
   Word p w -> placed (Leaf p w)
   Quotation p w -> placed (Quoted p w)
-  Projection w -> case stack of
-    p :: rest -> build ts top ({ p | items = taking w p.items } :: rest)
-    [] -> build ts (taking w top) []
+  Projection end w -> case stack of
+    p :: rest -> build ts top ({ p | items = taking end w p.items } :: rest)
+    [] -> build ts (taking end w top) []
   Open p b -> build ts top ({ place = p, bracket = b, items = [] } :: stack)
   Close at b -> case stack of
     [] -> refuse "line \(at.row): a bracket never opened"
     p :: rest ->
-      if p.bracket == b then onto rest (closed p)
+      if p.bracket == b
+      then onto rest (closed { p | place = { p.place | until = at.until } })
       else refuse "line \(at.row): a bracket closed by another"
   where
-  taking : String -> List Tree -> List Tree
-  taking w items = case items of
-    x :: before -> Group (placeOf x) Round [Leaf (placeOf x) (w ^ " of"), x] :: before
+  taking : Point -> String -> List Tree -> List Tree
+  taking end w items = case items of
+    x :: before ->
+      let whole : Place = { placeOf x | until = end } in
+      Group whole Round [Leaf whole (w ^ " of"), x] :: before
     [] -> []
   onto : List Pending -> Tree -> Result (List Tree)
   onto open x = case open of
