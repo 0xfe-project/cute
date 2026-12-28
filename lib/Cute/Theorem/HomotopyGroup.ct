@@ -19,30 +19,28 @@ Pointed => (A : Type ℓ) × A
 right ◌⇒◌
 
 -- The functions that take the point to the point.
-◌⇒◌ (X : (Pointed : Type (ℓ + 1))) (Y : (Pointed : Type (ℓ' + 1))) : Type (ℓ ⊔ ℓ')
+◌⇒◌ (X : Pointed ℓ) (Y : Pointed ℓ') : Type (ℓ ⊔ ℓ')
 ◌⇒◌ => (f : X.1 → Y.1) × f X.2 ≡ Y.2
 
-Loops (X : (Pointed : Type (ℓ + 1))) : (Pointed : Type (ℓ + 1))
+Loops (X : Pointed ℓ) : Pointed ℓ
 Loops => (X.2 ≡ X.2 , refl)
 
 -- The loops of the loops, `n` times.
-loops-of (X : (Pointed : Type (ℓ + 1))) : ℕ → (Pointed : Type (ℓ + 1))
+loops-of (X : Pointed ℓ) : ℕ → Pointed ℓ
 loops-of zero => X
 loops-of (suc n) => Loops (loops-of X n)
 
 -- The homotopy group of dimension `n + 1`.
-homotopy-group (n : ℕ) (X : (Pointed : Type (ℓ + 1))) : (Group : Type (ℓ + 1))
+homotopy-group (n : ℕ) (X : Pointed ℓ) : Group ℓ
 homotopy-group => fundamental-group (loops-of X n).2
 
 -- From dimension two on, the order does not matter.
-homotopy-group-commutes (n : ℕ) (X : (Pointed : Type (ℓ + 1)))
-  : Commutative (homotopy-group (suc n) X).1
+homotopy-group-commutes (n : ℕ) (X : Pointed ℓ) : Commutative (homotopy-group (suc n) X).1
 homotopy-group-commutes =>
   set-prop (λ x → isProp-pi (λ y → trunc _ _))
     (λ p → set-prop (λ y → trunc _ _) (λ q → ap el (eckmann-hilton p q)))
 
-loops-map {X : (Pointed : Type (ℓ + 1))} {Y : (Pointed : Type (ℓ' + 1))} (f : X ⇒ Y)
-  : Loops X ⇒ Loops Y
+loops-map {X : Pointed ℓ} {Y : Pointed ℓ'} (f : X ⇒ Y) : Loops X ⇒ Loops Y
 loops-map =>
   ((λ p → f.2 ⁻¹ ∙ ap f.1 p ∙ f.2)
    , ap (f.2 ⁻¹ ∙ ◌) (left-unit f.2 ⁻¹) ∙ cancel f.2)
@@ -68,18 +66,17 @@ moved-composite =>
     (moved-refl (p ∙ q) ∙ λ i → moved-refl p (~ i) ∙ moved-refl q (~ i))
     e
 
-loops-map-composite {X : (Pointed : Type (ℓ + 1))} {Y : (Pointed : Type (ℓ' + 1))} (f : X ⇒ Y)
-  (p q : X.2 ≡ X.2)
+loops-map-composite {X : Pointed ℓ} {Y : Pointed ℓ'} (f : X ⇒ Y) (p q : X.2 ≡ X.2)
   : (loops-map f).1 (p ∙ q) ≡ (loops-map f).1 p ∙ (loops-map f).1 q
 loops-map-composite => ap (moved f.2) (ap-composite f.1 p q) ∙ moved-composite f.2 (ap f.1 p) (ap f.1 q)
 
-loops-of-map {X : (Pointed : Type (ℓ + 1))} {Y : (Pointed : Type (ℓ' + 1))} (f : X ⇒ Y)
+loops-of-map {X : Pointed ℓ} {Y : Pointed ℓ'} (f : X ⇒ Y)
   : (n : ℕ) → loops-of X n ⇒ loops-of Y n
 loops-of-map zero => f
 loops-of-map (suc n) => loops-map (loops-of-map f n)
 
 -- What a function does to the homotopy groups.
-homotopy-map {X : (Pointed : Type (ℓ + 1))} {Y : (Pointed : Type (ℓ' + 1))} (n : ℕ) (f : X ⇒ Y)
+homotopy-map {X : Pointed ℓ} {Y : Pointed ℓ'} (n : ℕ) (f : X ⇒ Y)
   : Homomorphism (homotopy-group n X).1 (homotopy-group n Y).1
 homotopy-map =>
   group-homomorphism {homotopy-group n X} {homotopy-group n Y}
@@ -89,29 +86,29 @@ homotopy-map =>
           (λ q → ap el (loops-map-composite (loops-of-map f n) p q))))
 
 -- The loops can be taken first or last.
-loops-first (X : (Pointed : Type (ℓ + 1))) : (n : ℕ) → loops-of (Loops X) n ≡ Loops (loops-of X n)
+loops-first (X : Pointed ℓ) : (n : ℕ) → loops-of (Loops X) n ≡ Loops (loops-of X n)
 loops-first zero => refl
 loops-first (suc n) => ap Loops (loops-first X n)
 
-Suspended (X : (Pointed : Type (ℓ + 1))) : (Pointed : Type (ℓ + 1))
+Suspended (X : Pointed ℓ) : Pointed ℓ
 Suspended => (Susp X.1 , north)
 
 -- Each point as a loop of the suspension.
-raise (X : (Pointed : Type (ℓ + 1))) : X ⇒ Loops (Suspended X)
+raise (X : Pointed ℓ) : X ⇒ Loops (Suspended X)
 raise => (loop-over X.2 , undone X.2)
 
 -- The suspension takes each dimension to the next.
-suspend (X : (Pointed : Type (ℓ + 1))) (n : ℕ)
+suspend (X : Pointed ℓ) (n : ℕ)
   : Homomorphism (homotopy-group n X).1 (homotopy-group (suc n) (Suspended X)).1
 suspend =>
   subst
-    (λ (Y : (Pointed : Type (ℓ + 1))) →
+    (λ (Y : Pointed ℓ) →
        Homomorphism (homotopy-group n X).1 (fundamental-group {Y.1} Y.2).1)
     (loops-first (Suspended X) n) (homotopy-map n (raise X))
 
 -- The suspension from the third homotopy group of the two-sphere to the
 -- fourth of the three-sphere.
 third-to-fourth
-  : let S² : (Pointed : Type 1) = Suspended (S1 , base) in
+  : let S² : Pointed 0 = Suspended (S1 , base) in
     Homomorphism (homotopy-group 2 S²).1 (homotopy-group 3 (Suspended S²)).1
 third-to-fourth => suspend (Suspended (S1 , base)) 2
