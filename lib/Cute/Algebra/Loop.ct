@@ -1,10 +1,12 @@
 open import Cute.Path
+open import Cute.Equiv
 open import Cute.HLevel
 open import Cute.HITs.Truncation
 open import Cute.HITs.Groupoid
 open import Cute.Theorem.EckmannHilton
 open import Cute.Algebra.Monoid
 open import Cute.Algebra.Group
+open import Cute.Algebra.Isomorphism
 
 compPath-assoc {A : Type ℓ} {a b c d : A} (p : a ≡ b) (q : b ≡ c) (r : c ≡ d)
   : (p ∙ q) ∙ r ≡ p ∙ q ∙ r
@@ -36,3 +38,11 @@ fundamental-group =>
     , set-prop (λ x → trunc _ _) (λ p → ap el (left-unit p ⁻¹))
     , set-prop (λ x → trunc _ _) (λ p → ap el (right-unit p ⁻¹)))
    , left-inverses (set-map ◌⁻¹) (set-prop (λ x → trunc _ _) (λ p → ap el (cancel p))))
+
+-- Where the loops make a set already, they are the same group.
+fundamental-group-of-loops {A : Type ℓ} (a : A) (h : isSet (a ≡ a))
+  : Isomorphism (fundamental-group a).1 (loops a h).1
+fundamental-group-of-loops =>
+  (isoToEquiv (set-rec h (λ p → p)) el (λ p → refl) (set-prop (λ x → trunc _ _) (λ p → refl))
+   , refl
+   , set-prop (λ x → isProp-pi (λ y → h _ _)) (λ p → set-prop (λ y → h _ _) (λ q → refl)))

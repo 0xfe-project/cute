@@ -18,14 +18,23 @@ Normal => (g x : Element G.1) → x ∈ S → inverse g · x · g ∈ S
 NormalSubgroup (G : (Group : Type (ℓ + 1))) : Type (ℓ ⊔ (ℓ' + 1))
 NormalSubgroup => (S : (Subgroup G : Type (ℓ ⊔ (ℓ' + 1)))) × Normal S
 
+-- In an abelian group a conjugate of `x` is `x`, so every subgroup is normal.
+abelian-normal (A : (AbelianGroup : Type (ℓ + 1))) (S : (Subgroup A.1 : Type (ℓ ⊔ (ℓ' + 1))))
+  : (NormalSubgroup A.1 : Type (ℓ ⊔ (ℓ' + 1)))
+abelian-normal =>
+  (S , λ g x → subst (◌∈ S) (redo-right x g ⁻¹ ∙ ap (◌· g) (A.2 x (inverse g))))
+
 kernel-normal {G : (Group : Type (ℓ + 1))} {H : (Group : Type (ℓ' + 1))}
   (f : Homomorphism G.1 H.1)
   : (NormalSubgroup G : Type (ℓ ⊔ (ℓ' + 1)))
 kernel-normal =>
-  (kernel {G} {H} f
+  (kernel f
    , λ g x p →
        f.2.2 (inverse g · x) g
-         ∙ ap (◌· f.1 g) (f.2.2 (inverse g) x ∙ ap (f.1 (inverse g) ·◌) p ∙ unit-right (f.1 (inverse g)))
+         ∙ ap (◌· f.1 g)
+             (f.2.2 (inverse g) x
+               ∙ ap (f.1 (inverse g) ·◌) p
+               ∙ unit-right (f.1 (inverse g)))
          ∙ f.2.2 (inverse g) g ⁻¹
          ∙ ap f.1 (inverse-left g)
          ∙ f.2.1)
@@ -94,6 +103,22 @@ projection {G : (Group : Type (ℓ + 1))} (N : (NormalSubgroup G : Type (ℓ ⊔
   : Homomorphism G.1 (quotient-group G N).1
 projection => (class , refl , λ x y → refl)
 
+-- The projection takes nothing else to the same than what is in one class.
+same-class-alike {G : (Group : Type (ℓ + 1))} (N : (NormalSubgroup G : Type (ℓ ⊔ (ℓ' + 1))))
+  (x y : Element G.1)
+  (p : (projection N).1 x ≡ (projection N).1 y)
+  : Alike N x y
+same-class-alike =>
+  same-class (λ a b → isProp-member N.1 (inverse a · b))
+    (λ a → subst (◌∈ N.1) (inverse-left a ⁻¹) N.1.2.2.1)
+    (λ a b r →
+      subst (◌∈ N.1) (inverse-product (inverse a) b ∙ ap (inverse b ·◌) (inverse-inverse a))
+        (N.1.2.2.2.2 (inverse a · b) r))
+    (λ a b c r s →
+      subst (◌∈ N.1) (assoc (inverse a) b (inverse b · c) ∙ ap (inverse a ·◌) (redo-left b c))
+        (N.1.2.2.2.1 (inverse a · b) (inverse b · c) r s))
+    x y p
+
 -- A homomorphism that takes a normal subgroup to the unit goes through the
 -- quotient by it.
 through-quotient {G : (Group : Type (ℓ + 1))} {H : (Group : Type (ℓ'' + 1))}
@@ -118,20 +143,20 @@ through-quotient =>
 -- comes from, by its kernel.
 first-isomorphism {G : (Group : Type (ℓ + 1))} {H : (Group : Type (ℓ' + 1))}
   (f : Homomorphism G.1 H.1)
-  : Isomorphism (quotient-group G (kernel-normal {G} {H} f)).1 (subgroup (image {G} {H} f)).1
+  : Isomorphism (quotient-group G (kernel-normal f)).1 (subgroup (image f)).1
 first-isomorphism => ((through.1 , bijection (isSet-Element im.1) through.1 injective onto) , through.2)
   where
     im : (Group : Type ((ℓ ⊔ ℓ') + 1))
-    im => subgroup (image {G} {H} f)
-    through : Homomorphism (quotient-group G (kernel-normal {G} {H} f)).1 im.1
+    im => subgroup (image f)
+    through : Homomorphism (quotient-group G (kernel-normal f)).1 im.1
     through =>
-      through-quotient {G} {im} (kernel-normal {G} {H} f) (onto-image {G} {H} f)
-        (λ x → member-path (image {G} {H} f))
-    injective : (x y : Class (kernel-normal {G} {H} f)) → through.1 x ≡ through.1 y → x ≡ y
+      through-quotient {G} {im} (kernel-normal f) (onto-image f)
+        (λ x → member-path (image f))
+    injective : (x y : Class (kernel-normal f)) → through.1 x ≡ through.1 y → x ≡ y
     injective =>
       quotient-prop (λ x → isProp-pi (λ y → isProp-pi (λ _ → flat x y)))
         (λ a → quotient-prop (λ y → isProp-pi (λ _ → flat (class a) y))
-          (λ b p i → related a b (same-in-kernel {G} {H} f a b (λ j → (p j).1)) i))
+          (λ b p i → related a b (same-in-kernel f a b (λ j → (p j).1)) i))
     onto : (y : Element im.1) → Trunc (fiber through.1 y)
     onto y =>
-      rec squash (λ (a : fiber f.1 y.1) → inc (class a.1 , member-path (image {G} {H} f) a.2)) y.2
+      rec squash (λ (a : fiber f.1 y.1) → inc (class a.1 , member-path (image f) a.2)) y.2

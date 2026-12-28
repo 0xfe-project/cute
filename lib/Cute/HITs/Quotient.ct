@@ -1,5 +1,7 @@
 open import Cute.Path
+open import Cute.Equiv
 open import Cute.HLevel
+open import Cute.Univalence
 open import Cute.HITs.Groupoid
 
 -- The set of the elements of `A`, those that `R` relates made equal.
@@ -36,3 +38,41 @@ quotient-prop (flat x y p q i j) =>
     (λ n → quotient-prop h f (p n))
     (λ n → quotient-prop h f (q n))
     i j
+
+isProp-lines {A B : Type ℓ} (h : isProp B) : isProp (A ≡ B)
+isProp-lines p q =>
+  ua-eta p ⁻¹
+    ∙ ap ua
+        (equiv-path {_} {_} {pathToEquiv p} {pathToEquiv q}
+           (isProp-pi (λ _ → h) (pathToEquiv p).1 (pathToEquiv q).1))
+    ∙ ua-eta q
+
+Proposition : Type (ℓ + 1)
+Proposition => (P : Type ℓ) × isProp P
+
+isSet-Proposition : isSet (Proposition : Type (ℓ + 1))
+isSet-Proposition x y p q =>
+  pair-paths (isProp->isSet isProp-isProp) (isProp-lines y.2 (λ i → (p i).1) (λ i → (q i).1))
+
+-- Only what an equivalence relation relates has the same class.
+same-class {A : Type ℓ} {R : A → A → Type ℓ'} (h : (a b : A) → isProp (R a b))
+  (reflexive : (a : A) → R a a)
+  (symmetric : (a b : A) → R a b → R b a)
+  (transitive : (a b c : A) → R a b → R b c → R a c)
+  (a b : A)
+  (p : class {A} {R} a ≡ class b)
+  : R a b
+same-class => subst (λ x → (to-a x).1) p (reflexive a)
+  where
+    to-same : (c d : A) → R c d → R a c ≡ R a d
+    to-same c d r =>
+      isoToPath (λ s → transitive a c d s r) (λ s → transitive a d c s (symmetric c d r))
+        (λ s → h a d _ s)
+        (λ s → h a c _ s)
+    to-a : Quotient A R → (Proposition : Type (ℓ' + 1))
+    to-a =>
+      quotient-rec isSet-Proposition (λ c → (R a c , h a c))
+        (λ c d r i →
+          (to-same c d r i
+           , isProp-over {Type ℓ'} {λ P → isProp P} (λ _ → isProp-isProp) (to-same c d r) (h a c)
+               (h a d) i))

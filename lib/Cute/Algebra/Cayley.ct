@@ -1,0 +1,39 @@
+open import Cute.Path
+open import Cute.Equiv
+open import Cute.HLevel
+open import Cute.HITs.Truncation
+open import Cute.Algebra.Monoid
+open import Cute.Algebra.Group
+open import Cute.Algebra.Homomorphism
+open import Cute.Algebra.Isomorphism
+open import Cute.Algebra.Subgroup
+open import Cute.Algebra.Automorphism
+
+-- A homomorphism that takes no two elements to the same is an isomorphism onto
+-- its image.
+embedding {G : (Group : Type (ℓ + 1))} {H : (Group : Type (ℓ' + 1))} (f : Homomorphism G.1 H.1)
+  (injective : (x y : Element G.1) → f.1 x ≡ f.1 y → x ≡ y)
+  : Isomorphism G.1 (subgroup (image f)).1
+embedding =>
+  (((onto-image f).1
+    , bijection (isSet-Element (subgroup (image f)).1) (onto-image f).1
+        (λ x y p → injective x y (λ i → (p i).1))
+        (λ y → map (λ (a : fiber f.1 y.1) → (a.1 , member-path (image f) a.2)) y.2))
+   , (onto-image f).2)
+
+translation (G : (Group : Type (ℓ + 1)))
+  : Homomorphism G.1 (automorphisms (Element G.1) (isSet-Element G.1)).1
+translation =>
+  group-homomorphism {G} {automorphisms (Element G.1) (isSet-Element G.1)}
+    (λ x → isoToEquiv (x ·◌) (inverse x ·◌) (redo-left x) (undo-left x))
+    (λ x y → equiv-path (funExt (assoc x y)))
+
+-- Cayley's theorem: every group is one of automorphisms, those of its own
+-- elements that multiply by one of them.
+cayley (G : (Group : Type (ℓ + 1)))
+  : Isomorphism G.1
+      (subgroup
+         (image {G} {automorphisms (Element G.1) (isSet-Element G.1)} (translation G))).1
+cayley =>
+  embedding {G} {automorphisms (Element G.1) (isSet-Element G.1)} (translation G)
+    (λ x y p → cancel-right (unit G.1) (λ i → (p i).1 (unit G.1)))

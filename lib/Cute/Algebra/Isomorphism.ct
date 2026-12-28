@@ -23,6 +23,13 @@ inverse-isomorphism =>
          (e.2.2 (undo e.1 x) (undo e.1 y) ∙ (λ i → do-undo e.1 x i · do-undo e.1 y i)) ⁻¹
          ∙ undo-do e.1 (undo e.1 x · undo e.1 y))
 
+compose-isomorphism {L : (Monoid : Type (ℓ + 1))} {M : (Monoid : Type (ℓ' + 1))}
+  {N : (Monoid : Type (ℓ'' + 1))}
+  (d : Isomorphism L M)
+  (e : Isomorphism M N)
+  : Isomorphism L N
+compose-isomorphism => (composeEquiv d.1 e.1 , (◌∘◌ {L} {M} {N} (e.1.1 , e.2) (d.1.1 , d.2)).2)
+
 isomorphism-path {M : (Monoid : Type (ℓ + 1))} {N : (Monoid : Type (ℓ' + 1))}
   {d e : Isomorphism M N}
   (p : d.1.1 ≡ e.1.1)
@@ -67,9 +74,10 @@ monoid-path i =>
        M.2.2.2.2 N.2.2.2.2 i)
 
 -- Isomorphic groups are equal.
-group-path {G H : (Group : Type (ℓ + 1))} (e : Isomorphism G.1 H.1) : G ≡ H
+group-path (G H : (Group : Type (ℓ + 1))) (e : Isomorphism G.1 H.1) : G ≡ H
 group-path i =>
-  (monoid-path e i , isProp-over {Monoid} {λ M → Inverses M} isProp-Inverses (monoid-path e) G.2 H.2 i)
+  (monoid-path e i
+   , isProp-over {Monoid} {λ M → Inverses M} isProp-Inverses (monoid-path e) G.2 H.2 i)
 
 isSet-structure {A : Type ℓ} (h : isSet A) : isSet (isSet A × MonoidOn A)
 isSet-structure =>
@@ -99,6 +107,6 @@ monoid-univalence =>
 -- And for groups.
 group-univalence {G H : (Group : Type (ℓ + 1))} : (G ≡ H) ≃ Isomorphism G.1 H.1
 group-univalence =>
-  isoToEquiv (λ p → isomorphism-of (λ i → (p i).1)) group-path isomorphism-of-monoid-path
+  isoToEquiv (λ p → isomorphism-of (λ i → (p i).1)) (group-path G H) isomorphism-of-monoid-path
     (λ p →
       pair-paths (isProp->isSet (isProp-Inverses G.1)) (monoid-path-isomorphism-of (λ i → (p i).1)))
