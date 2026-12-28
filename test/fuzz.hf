@@ -17,6 +17,7 @@ import std.process
 import string as String
 import test.commuting
 import test.fuzzgen
+import test.implicit
 import test.terms
 
 scopeOf : Int -> List Held
@@ -195,8 +196,28 @@ block n = integration "seeds from \(n * 50)" $ do
       (List.length (List.keepIf (\r -> r.accepted) seeds) >= 30)
         `assertEqual` True
 
+elaborated : Int -> Test
+elaborated n = integration "implicit arguments and levels from \(n * 50)" $ do
+  root <- getEnv "HEFF_TEST_ROOT"
+  setWorkingDir (Path.parse (fromMaybe "." root))
+  loaded <- loadGiven [(path, text)] [path]
+  case loaded of
+    Left why -> failure why
+    Right sources -> do
+      let (undetermined, wrong) =
+        List.partition
+          (\p -> String.contains "is not known to be" p.message)
+          (elaborate sources).problems
+      List.map line wrong `assertEqual` []
+      (List.length undetermined <= 2) `assertEqual` True
+  where
+  path : String
+  path = "test/Implicit.ct"
+  text : String
+  text = moduleAt (List.generate 50 (\k -> n * 50 + k))
+
 fuzz : Test
 fuzz =
   group
     "random terms and their mutants: normal forms check, convert and commute with substitution"
-    (List.generate 12 block)
+    (List.generate 12 block ++ List.generate 4 elaborated)

@@ -64,7 +64,7 @@ start =
   , origins = (OrdMap.empty : OrdMap.OrdMap Int Position)
   , count = 0
   , postponed = []
-  , sorts = []
+  , typed = []
   , equations = []
   , blanks = []
   , levels = (OrdMap.empty : OrdMap.OrdMap Int Level)
@@ -136,10 +136,7 @@ solved t = do
               (not (isOpen (settledLevel ctx l)))
               "nothing before here settles the level _: write it"))
       (List.reverse s.blanks)
-  let done =
-    atLevels
-      (\l -> grounded (settledLevel ctx l))
-      (zonk (\m -> OrdMap.lookup m s.solutions) t)
+  let done = atLevels (settledLevel ctx) (zonk (\m -> OrdMap.lookup m s.solutions) t)
   case metasIn done of
     m :: _ -> case List.reverse s.postponed of
       c :: _ ->
@@ -157,6 +154,12 @@ solved t = do
           (fail
              "\(printValue s c.ctx c.left)\n  is not known to be\n  \(printValue s c.ctx c.right)")
       [] -> do
+        case List.concatMap openIn (levelsIn done) of
+          v :: _ ->
+            located
+              (fromMaybe s.place (OrdMap.lookup (-1 - v) s.origins))
+              (fail "nothing here settles a level: write it")
+          [] -> pure ()
         sighted
         drawn
         pure done
@@ -171,7 +174,7 @@ forgetting =
        , solutions = (OrdMap.empty : OrdMap.OrdMap Int Term)
        , origins = (OrdMap.empty : OrdMap.OrdMap Int Position)
        , postponed = []
-       , sorts = []
+       , typed = []
        , equations = []
        , blanks = []
        , levels = (OrdMap.empty : OrdMap.OrdMap Int Level)

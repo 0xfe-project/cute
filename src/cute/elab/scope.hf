@@ -100,46 +100,36 @@ readFace s f = faceTerm variable f
     Just i -> Var i
     Nothing -> abandonWith "cute.elab.scope: a face out of scope"
 
-sorting : Scope -> Term -> Value -> Elab Unit
-sorting s t ty = do
-  ctx <- context s
-  if isSort ctx ty
-  then modify
-      (\st ->
-         { st
-         | sorts =
-             { scope = s.kernel
-             , term = t
-             , typ = ty
-             , place = st.place
-             , frames = st.frames
-             }
-             :: st.sorts
-         })
-  else pure ()
-  where
-  isSort : Context -> Value -> Bool
-  isSort ctx v = case Eval.whnf ctx v of
-    VUniv _ -> True
-    VPi _ _ b ->
-      let inner = extend ctx in
-      isSort inner (Eval.instantiate b inner (fresh ctx))
-    _ -> False
+typing : Scope -> Term -> Value -> Elab Unit
+typing s t ty =
+  modify
+    (\st ->
+       { st
+       | typed =
+           { scope = s.kernel
+           , term = t
+           , typ = ty
+           , place = st.place
+           , frames = st.frames
+           }
+           :: st.typed
+       })
 
-unknown : Scope -> Elab Term
-unknown s = do
+unknownOf : Scope -> Value -> Elab Term
+unknownOf s ty = do
   m <- newMeta
   let variables =
     List.concatMap
       (\(i, k) -> if k == Bound then [Var i] else [])
       (List.reverse (List.indexed s.kinds))
-  pure (List.foldl (\f v -> App Explicit f v) (Meta m) variables)
-
-unknownOf : Scope -> Value -> Elab Term
-unknownOf s ty = do
-  t <- unknown s
-  sorting s t ty
+  let t = List.foldl (\f v -> App Explicit f v) (Meta m) variables
+  typing s t ty
   pure t
+
+unknownType : Scope -> Elab Term
+unknownType s = do
+  l <- newLevel
+  unknownOf s (VUniv l)
 
 settled : Scope -> Value -> Elab Value
 settled s v = do

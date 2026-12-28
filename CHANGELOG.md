@@ -61,6 +61,10 @@
   say which, instead of printing all that waits for it.
 - Long chains of operators are read quickly. The time for `a + a + a …`
   doubled with each `+`.
+- An argument inferred by computing a type keeps its level, and one read off
+  the goal no longer ends `cute` with `out of scope`.
+- A level that nothing settles is an error where it was left out. It was
+  taken to be 0.
 
 ## 0.1.0
 

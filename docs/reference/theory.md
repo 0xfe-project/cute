@@ -14,9 +14,8 @@ Agda.
   an ordinary `data`, moves a type up.
 - **Levels** are variables, as in Agda. A level name in a type is a
   parameter of the definition. A level is written `ℓ`, a number,
-  `ℓ + 1`, `ℓ ⊔ ℓ'` or `_`. Those not written are inferred, the least
-  one if nothing settles them; a written `_` that nothing settles is an
-  error.
+  `ℓ + 1`, `ℓ ⊔ ℓ'` or `_`. Those not written are inferred. One that
+  nothing settles is an error, and has to be written.
 - **`hcomp` in the universe** is a type of its own, joined to the
   matching `Glue` by a path only.
 - **Faces** are interval formulas: `i ∧ ~ i` never holds, but is not

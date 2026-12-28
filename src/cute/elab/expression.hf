@@ -39,31 +39,26 @@ stripped : Expression -> Expression
 stripped (At _ e) = stripped e
 stripped e = e
 
-independentOf : Context -> Context -> Value -> Bool
-independentOf outer ctx ty = case quote outerOnly ctx ty of
-  Right _ -> True
-  Left _ -> False
+resultAfter : Scope -> Int -> Value -> Elab (Maybe Value)
+resultAfter s count function = do
+  outer <- context s
+  go outer count function
   where
-  outerOnly : Renaming
-  outerOnly =
-    { base = ctx.level
-    , indexOf = \l -> if l < outer.level then Just (ctx.level - 1 - l) else Nothing
-    , forbidden = -1
-    , eager = False
-    }
-
-resultAfter : Context -> Int -> Value -> Maybe Value
-resultAfter outer = go outer
-  where
-  result : Context -> Value -> Maybe Value
-  result ctx ty = if independentOf outer ctx ty then Just ty else Nothing
-  go : Context -> Int -> Value -> Maybe Value
-  go ctx count ty = case Eval.whnf ctx ty of
+  result : Context -> Value -> Elab (Maybe Value)
+  result ctx ty = do
+    outside <- attempt (readBy ctx (indexOfLevel s) ty)
+    case outside of
+      Left _ -> pure Nothing
+      Right t -> do
+        v <- evaluate s t
+        pure (Just v)
+  go : Context -> Int -> Value -> Elab (Maybe Value)
+  go ctx left ty = case Eval.whnf ctx ty of
     VPi x _ b ->
-      if x.icit == Implicit then Nothing
-      else if count == 0 then result ctx ty
-      else go (extend ctx) (count - 1) (Eval.instantiate b (extend ctx) (fresh ctx))
-    _ -> if count == 0 then result ctx ty else Nothing
+      if x.icit == Implicit then pure Nothing
+      else if left == 0 then result ctx ty
+      else go (extend ctx) (left - 1) (Eval.instantiate b (extend ctx) (fresh ctx))
+    _ -> if left == 0 then result ctx ty else pure Nothing
 
 spineHead : Expression -> Expression
 spineHead e = case e of
@@ -484,7 +479,7 @@ mutual
       pure (make t)
     Unknown -> unknownOf s goal
     Goal x -> do
-      t <- unknown s
+      t <- unknownOf s goal
       case metasIn t of
         m :: _ -> do
           st <- look
@@ -607,13 +602,13 @@ mutual
     functionOf : Context -> Elab Term
     functionOf ctx = do
       a <- case domain of
-        Nothing -> unknown s
+        Nothing -> unknownType s
         Just d -> do
           (t, _) <- typeOf s d
           pure t
       v <- evaluate s a
       inner <- binding s x v
-      c <- unknown inner
+      c <- unknownType inner
       f <- evaluate s (Pi (binderOf i x) a c)
       now <- context s
       unify now ty f
@@ -691,8 +686,8 @@ mutual
         (filled typ)
         (case body of
          Clauses _ -> do
-           level <- universeOf s.kernel typ
-           coursesOf s (List.length ps) (fromMaybe (fixed 0) level) typ
+           level <- levelIn s typ
+           coursesOf s (List.length ps) level typ
          _ -> pure [])
         filled
 
@@ -715,7 +710,7 @@ mutual
         then do
           l <- newLevel
           unify ctx ty (VUniv l)
-          sorting s t (VUniv l)
+          typing s t (VUniv l)
           pure (t, l)
         else wrong s "a type" ty
 
@@ -726,7 +721,7 @@ mutual
       Just l -> pure l
       Nothing -> do
         l <- newLevel
-        sorting s t (VUniv l)
+        typing s t (VUniv l)
         pure l
 
   inferred : Scope -> Expression -> Elab (Term, Value)
@@ -764,12 +759,12 @@ mutual
         Just _ -> fail "a proof by \(x) of what is not known"
         Nothing -> named s expected x
     Unknown -> do
-      a <- unknown s
-      t <- unknown s
+      a <- unknownType s
       v <- evaluate s a
+      t <- unknownOf s v
       pure (t, v)
     Goal _ -> do
-      a <- unknown s
+      a <- unknownType s
       v <- evaluate s a
       t <- check s e v
       pure (t, v)
@@ -1033,9 +1028,10 @@ mutual
   foreseen : Scope -> Maybe Value -> Int -> Value -> Elab Unit
   foreseen _ Nothing _ _ = pure ()
   foreseen s (Just goal) count ty = do
-    ctx <- context s
-    case resultAfter ctx count ty of
+    found <- resultAfter s count ty
+    case found of
       Just result -> do
+        ctx <- context s
         attempted <- attempt (unify ctx result goal)
         pure ()
       Nothing -> pure ()

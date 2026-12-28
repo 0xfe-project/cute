@@ -1,6 +1,7 @@
 module cute.elab.universe
   ( Assignment
   , isOpen
+  , openIn
   , assignment
   , grounded
   , completing
@@ -15,8 +16,11 @@ type Assignment = { variable : Int, level : Level }
 atomsIn : Level -> List (Int, Int)
 atomsIn l = List.zip (variablesIn l) (offsetsIn l)
 
+openIn : Level -> List Int
+openIn l = List.keepIf (\v -> v < 0) (variablesIn l)
+
 isOpen : Level -> Bool
-isOpen l = List.any (\v -> v < 0) (variablesIn l)
+isOpen l = not (List.null (openIn l))
 
 lowered : Int -> Level -> Maybe Level
 lowered by l =

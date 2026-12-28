@@ -58,34 +58,34 @@ distribute-left => R.2.2.1 x y z
 distribute-right {R : (Ring : Type (ℓ + 1))} (x y z : Number R) : (x + y) * z ≡ x * z + y * z
 distribute-right => R.2.2.2 x y z
 
--- What adds up to nothing with `x` is its negative.
-negative-unique {R : (Ring : Type (ℓ + 1))} {x y : Number R} (p : y + x ≡ zero R) : y ≡ - x
-negative-unique => inverse-unique {(additive R).1} p (inverse-right {additive R} x)
-
-double-zero {R : (Ring : Type (ℓ + 1))} {x : Number R} (p : x + x ≡ x) : x ≡ zero R
-double-zero => cancel-left {additive R} x (p ∙ unit-right x ⁻¹)
-
-negative-plus {R : (Ring : Type (ℓ + 1))} (x : Number R) : - x + x ≡ zero R
-negative-plus => inverse-left {additive R} x
-
 times-zero {R : (Ring : Type (ℓ + 1))} (x : Number R) : x * zero R ≡ zero R
 times-zero =>
-  double-zero (distribute-left x (zero R) (zero R) ⁻¹ ∙ ap (x *◌) (unit-left (zero R)))
+  cancel-left {additive R} (x * zero R)
+    (distribute-left x (zero R) (zero R) ⁻¹
+      ∙ ap (x *◌) (unit-left (zero R))
+      ∙ unit-right (x * zero R) ⁻¹)
 
 zero-times {R : (Ring : Type (ℓ + 1))} (x : Number R) : zero R * x ≡ zero R
 zero-times =>
-  double-zero (distribute-right (zero R) (zero R) x ⁻¹ ∙ ap (◌* x) (unit-left (zero R)))
+  cancel-left {additive R} (zero R * x)
+    (distribute-right (zero R) (zero R) x ⁻¹
+      ∙ ap (◌* x) (unit-left (zero R))
+      ∙ unit-right (zero R * x) ⁻¹)
 
 times-negative {R : (Ring : Type (ℓ + 1))} (x y : Number R) : x * - y ≡ - (x * y)
 times-negative =>
-  negative-unique (distribute-left x (- y) y ⁻¹ ∙ ap (x *◌) (negative-plus y) ∙ times-zero x)
+  inverse-unique {(additive R).1}
+    (distribute-left x (- y) y ⁻¹ ∙ ap (x *◌) (inverse-left {additive R} y) ∙ times-zero x)
+    (inverse-right {additive R} (x * y))
 
 negative-times {R : (Ring : Type (ℓ + 1))} (x y : Number R) : - x * y ≡ - (x * y)
 negative-times =>
-  negative-unique (distribute-right (- x) x y ⁻¹ ∙ ap (◌* y) (negative-plus x) ∙ zero-times y)
+  inverse-unique {(additive R).1}
+    (distribute-right (- x) x y ⁻¹ ∙ ap (◌* y) (inverse-left {additive R} x) ∙ zero-times y)
+    (inverse-right {additive R} (x * y))
 
 negative-times-negative {R : (Ring : Type (ℓ + 1))} (x y : Number R) : - x * - y ≡ x * y
 negative-times-negative =>
   negative-times x (- y)
     ∙ ap -◌ (times-negative x y)
-    ∙ inverse-inverse {additive R} (x * y : Number R)
+    ∙ inverse-inverse {additive R} (x * y)

@@ -24,7 +24,8 @@ occursIn = "a metavariable in its own solution"
 
 indexAt : Renaming -> Context -> Int -> Result Int
 indexAt n ctx l =
-  if l >= n.base then pure (ctx.level - 1 - l)
+  if l >= ctx.level then refuse escaped
+  else if l >= n.base then pure (ctx.level - 1 - l)
   else case n.indexOf l of
     Just i -> pure (i + ctx.level - n.base)
     Nothing -> refuse escaped

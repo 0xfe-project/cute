@@ -18,3 +18,23 @@ weaker f h <= elim b
 -- the goal is used before the arguments are checked, so the pair has a type
 paired (P : ℕ → Type 0) (b : Bool) (n : ℕ) (h : Holds P b n) : Holds (λ m → P m × Unit) b n
 paired => weaker (λ m p → (p , star)) h
+
+Box : Type 1
+Box => Type 0 × Type 0
+
+Map (M N : Box) : Type 0
+Map => M.1 → N.1
+
+functions (A : Type 0) (h : A → A) : Box
+functions => ((A → A) , A)
+
+twice (A : Type 0) : Box
+twice => (A , A)
+
+postulate flip : {M N : Box} → Map M N → Map N M
+postulate then : {L M N : Box} → Map L M → Map M N → Map L N
+postulate applied : (A : Type 0) (h : A → A) → Map (functions A h) (twice A)
+
+-- before its arguments are given, the type of applied mentions an h that is not this one
+through (A : Type 0) (h : A → A) (N : Box) : Map (functions A h) N → Map (twice A) N
+through w => then (flip (applied A h)) w

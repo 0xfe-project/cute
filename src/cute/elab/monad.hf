@@ -23,7 +23,7 @@ type Constraint =
   , frames : List Frame
   }
 
-type Sorted =
+type Typed =
   { scope : Kernel.Scope
   , term : Term
   , typ : Value
@@ -124,7 +124,7 @@ mutual
     , origins : OrdMap.OrdMap Int Position
     , count : Int
     , postponed : List Constraint
-    , sorts : List Sorted
+    , typed : List Typed
     , equations : List Equation
     , blanks : List (Position, Level)
     , levels : OrdMap.OrdMap Int Level
@@ -375,7 +375,12 @@ refreshed ctx = do
 newLevel : Elab Level
 newLevel = do
   s <- look
-  modify (\t -> { t | count = t.count + 1 })
+  modify
+      (\t ->
+         { t
+         | count = t.count + 1
+         , origins = OrdMap.insert s.count s.place t.origins
+         })
   pure (variable (-1 - s.count))
 
 newLevels : Int -> Elab (List Level)

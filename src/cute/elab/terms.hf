@@ -210,6 +210,19 @@ abstracting u t =
       Var i -> if i >= k then Var (i + 1) else e
       _ -> descend go k e
 
+levelsIn : Term -> List Level
+levelsIn t = own ++ List.concatMap levelsIn (childrenOf t)
+  where
+  own : List Level
+  own = case t of
+    Univ l -> [l]
+    Glue l _ _ -> [l]
+    Const _ ls -> ls
+    Data _ ls _ -> ls
+    Con _ ls _ _ _ _ -> ls
+    Elim _ ls _ _ _ _ _ -> ls
+    _ -> []
+
 metasIn : Term -> List Int
 metasIn t = case t of
   Meta m -> [m]

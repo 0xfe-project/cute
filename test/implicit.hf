@@ -1,0 +1,187 @@
+module test.implicit (moduleAt)
+
+import string as String
+import test.fuzzgen
+
+data Shape = Neutral String | Plain | Functions | Pairs
+
+type Thing = { text : String, shape : Shape }
+
+type Written = { full : String, short : String }
+
+both : String -> Written
+both t = { full = t, short = t }
+
+joined : List Written -> Written
+joined ws =
+  { full = String.join "" (List.map (\w -> w.full) ws)
+  , short = String.join "" (List.map (\w -> w.short) ws)
+  }
+
+implicits : Int -> List String -> Written
+implicits s ts =
+  { full = given ts
+  , short = given (List.take (pick s (3 * List.length ts) - 2 * List.length ts + 1) ts)
+  }
+  where
+  given : List String -> String
+  given us = String.join "" (List.map (\u -> " {\(u)}") us)
+
+carrier : Shape -> String
+carrier shape = case shape of
+  Neutral b -> "\(b).1"
+  Plain -> "A"
+  Functions -> "(A → A)"
+  Pairs -> "(A × A)"
+
+sameShape : Shape -> Shape -> Bool
+sameShape a b = carrier a == carrier b
+
+things : List Thing
+things =
+  [ { text = "B", shape = Neutral "B" }
+  , { text = "C", shape = Neutral "C" }
+  , { text = "plain A", shape = Plain }
+  , { text = "pointed A h a", shape = Plain }
+  , { text = "functions A h", shape = Functions }
+  , { text = "constant A a", shape = Functions }
+  , { text = "pairs A a h", shape = Pairs }
+  ]
+
+thing : Int -> Thing
+thing s = choose s things { text = "B", shape = Neutral "B" }
+
+alike : Int -> Thing -> Thing
+alike s t = choose s (List.keepIf (\u -> sameShape u.shape t.shape) things) t
+
+named : Int -> Thing -> Thing -> Written
+named s m n = case List.head arrows of
+  Just _ -> both (choose s arrows "")
+  Nothing -> both "(between (\(m.text)) (\(n.text)))"
+  where
+  arrows : List String
+  arrows =
+    List.concatMap
+      (\(f, from, to) -> if from == m.text && to == n.text then [f] else [])
+      [ ("(evaluated A h a)", "functions A h", "pointed A h a")
+      , ("(started A a h)", "pairs A a h", "constant A a")
+      , ("(sent A h a)", "pointed A h a", "pairs A a h")
+      ]
+
+mutual
+  map : Int -> Int -> Thing -> Thing -> Written
+  map s n from to =
+    if n == 0 then named (sub s 1) from to
+    else case pick (sub s 2) 6 of
+      0 -> named (sub s 1) from to
+      1 ->
+        joined
+          [ both "(flip"
+          , implicits (sub s 3) [to.text, from.text]
+          , both " "
+          , map (sub s 5) (n - 1) to from
+          , both ")"
+          ]
+      2 -> map (sub s 5) (n - 1) (alike (sub s 6) from) (alike (sub s 7) to)
+      3 ->
+        joined
+          [ both "(λ x → "
+          , both "send"
+          , implicits (sub s 3) [from.text, to.text]
+          , both " "
+          , map (sub s 5) (n - 1) from to
+          , both " x)"
+          ]
+      _ ->
+        let middle = thing (sub s 8) in
+        joined
+          [ both "(then"
+          , implicits (sub s 3) [from.text, middle.text, to.text]
+          , both " "
+          , map (sub s 5) (n - 1) from middle
+          , both " "
+          , map (sub s 10) (n - 1) middle to
+          , both ")"
+          ]
+
+  element : Int -> Int -> Thing -> Written
+  element s n of_ =
+    if n == 0 then both "(point (\(of_.text)))"
+    else case pick (sub s 2) 5 of
+      0 -> both "(point (\(of_.text)))"
+      1 ->
+        joined
+          [ both "(same"
+          , implicits (sub s 3) [of_.text]
+          , both " "
+          , element (sub s 4) (n - 1) of_
+          , both ")"
+          ]
+      2 -> element (sub s 4) (n - 1) (alike (sub s 5) of_)
+      _ ->
+        let from = thing (sub s 8) in
+        joined
+          [ both "(send"
+          , implicits (sub s 3) [from.text, of_.text]
+          , both " "
+          , map (sub s 5) (n - 1) from of_
+          , both " "
+          , element (sub s 10) (n - 1) from
+          , both ")"
+          ]
+
+prelude : List String
+prelude =
+  [ "Box : Type (ℓ + 1)"
+  , "Box => (A : Type ℓ) × A"
+  , "First (B : (Box : Type (ℓ + 1))) : Type ℓ"
+  , "First => B.1"
+  , "Again (B : (Box : Type (ℓ + 1))) : Type ℓ"
+  , "Again => B.1"
+  , "Map (B : (Box : Type (ℓ + 1))) (C : (Box : Type (ℓ' + 1))) : Type (ℓ ⊔ ℓ')"
+  , "Map => First B → First C"
+  , "postulate point : (B : (Box : Type (ℓ + 1))) → First B"
+  , "postulate inside : (A : Type ℓ) → A"
+  , "plain (A : Type ℓ) : (Box : Type (ℓ + 1))"
+  , "plain => (A , inside A)"
+  , "pointed (A : Type ℓ) (h : A → A) (a : A) : (Box : Type (ℓ + 1))"
+  , "pointed => (A , h a)"
+  , "functions (A : Type ℓ) (h : A → A) : (Box : Type (ℓ + 1))"
+  , "functions => ((A → A) , h)"
+  , "constant (A : Type ℓ) (a : A) : (Box : Type (ℓ + 1))"
+  , "constant => ((A → A) , λ x → a)"
+  , "pairs (A : Type ℓ) (a : A) (h : A → A) : (Box : Type (ℓ + 1))"
+  , "pairs => ((A × A) , (a , h a))"
+  , "same {B : (Box : Type (ℓ + 1))} (x : First B) : Again B"
+  , "same => x"
+  , "send {B : (Box : Type (ℓ + 1))} {C : (Box : Type (ℓ' + 1))} (f : Map B C) (x : First B) : First C"
+  , "send => f x"
+  , "postulate between : (B : (Box : Type (ℓ + 1))) (C : (Box : Type (ℓ' + 1))) → Map B C"
+  , "postulate flip : {B : (Box : Type (ℓ + 1))} {C : (Box : Type (ℓ' + 1))} → Map B C → Map C B"
+  , "postulate then : {B : (Box : Type (ℓ + 1))} {C : (Box : Type (ℓ' + 1))} {D : (Box : Type (ℓ'' + 1))} → Map B C → Map C D → Map B D"
+  , "postulate evaluated : (A : Type ℓ) (h : A → A) (a : A) → Map (functions A h) (pointed A h a)"
+  , "postulate started : (A : Type ℓ) (a : A) (h : A → A) → Map (pairs A a h) (constant A a)"
+  , "postulate sent : (A : Type ℓ) (h : A → A) (a : A) → Map (pointed A h a) (pairs A a h)"
+  ]
+
+held : String
+held = "(A : Type ℓ) (h : A → A) (a : A) (B : (Box : Type (ℓ' + 1))) (C : (Box : Type (ℓ'' + 1)))"
+
+definitions : Int -> List String
+definitions s =
+  let from = thing (sub s 1) in
+  let to = thing (sub s 2) in
+  let isMap = pick (sub s 3) 2 == 0 in
+  let typ : String =
+    if isMap then "Map (\(from.text)) (\(to.text))"
+    else "\(if pick (sub s 4) 2 == 0 then "First" else "Again") (\(to.text))"
+  in
+  let body : Written = if isMap then map (sub s 5) 3 from to else element (sub s 5) 4 to in
+  [ "full\(s) \(held) : \(typ)"
+  , "full\(s) => \(body.full)"
+  , "short\(s) \(held) : \(typ)"
+  , "short\(s) => \(body.short)"
+  ]
+
+moduleAt : List Int -> String
+moduleAt seeds = String.unlines (prelude ++ List.concatMap definitions seeds)

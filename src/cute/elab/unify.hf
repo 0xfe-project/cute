@@ -663,21 +663,28 @@ universeOf scope t = do
     Right l -> Just l
     Left _ -> Nothing)
 
-sorted : Sorted -> Elab Unit
-sorted part = do
+measured : Typed -> Elab Unit
+measured part = do
   t <- written part.term
-  done <- sort part.scope t part.typ
+  done <- ofType part.scope t part.typ
   if done then pure ()
-  else modify (\s -> { s | sorts = part :: s.sorts })
+  else modify (\s -> { s | typed = part :: s.typed })
   where
-  sort : Kernel.Scope -> Term -> Value -> Elab Bool
-  sort old t ty = do
+  ofType : Kernel.Scope -> Term -> Value -> Elab Bool
+  ofType old t ty = do
     ctx <- refreshed old.ctx
     let scope : Kernel.Scope = { old | ctx = ctx }
     case (Eval.whnf ctx ty, t) of
       (VPi _ a b, Lam _ u) -> do
         let inner = Kernel.binding scope a
-        sort inner u (Eval.instantiate b inner.ctx (fresh ctx))
+        ofType inner u (Eval.instantiate b inner.ctx (fresh ctx))
+      (VSigma _ a b, Tuple u v) -> do
+        first <- ofType scope u a
+        second <- ofType scope v (Eval.instantiate b ctx (Eval.eval ctx scope.env u))
+        pure (first && second)
+      (VPathP _ a _ _, PLam _ u) -> do
+        let inner = Kernel.bindingDim scope
+        ofType inner u (Eval.at a inner.ctx (freshDim ctx))
       (whole, _) -> case Kernel.infer scope t of
         Left _ -> pure False
         Right got -> do
@@ -689,18 +696,18 @@ wake = do
   s <- look
   let pending = List.reverse s.postponed
   let equations = List.reverse s.equations
-  let sorts = List.reverse s.sorts
-  if List.null pending && List.null equations && List.null sorts then pure ()
+  let typed = List.reverse s.typed
+  if List.null pending && List.null equations && List.null typed then pure ()
   else do
-    modify (\t -> { t | postponed = [], equations = [], sorts = [] })
+    modify (\t -> { t | postponed = [], equations = [], typed = [] })
     each
         (\c -> located c.place (seeing c.frames (unify c.ctx c.left c.right)))
         pending
     each (\e -> located e.place (unifyLevel e.left e.right)) equations
-    each (\p -> located p.place (seeing p.frames (sorted p))) sorts
+    each (\p -> located p.place (seeing p.frames (measured p))) typed
     t <- look
     if List.length t.postponed < List.length pending
-       || List.length t.sorts < List.length sorts
+       || List.length t.typed < List.length typed
        || OrdMap.size t.levels > OrdMap.size s.levels
        || OrdMap.size t.metas > OrdMap.size s.metas
     then wake
