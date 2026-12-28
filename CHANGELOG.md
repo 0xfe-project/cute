@@ -34,6 +34,8 @@
   monoid, the loops of a space and the ways to exchange the elements of a
   set. Isomorphic monoids and isomorphic groups are equal.
 - `cute check --times` says which definitions took long.
+- Long chains of operators are read quickly. The time for `a + a + a …`
+  doubled with each `+`.
 
 ## 0.1.0
 

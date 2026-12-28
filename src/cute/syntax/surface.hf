@@ -156,7 +156,7 @@ data Form = Defining String | Continuing String | Matching
 
 data Item
   = Operand Position Expression
-  | Part Position String
+  | Part Position String (List Operator)
   | Prefixed Operator (Expression -> Expression)
 
 impossible : String
@@ -212,29 +212,6 @@ blanked f ts =
       let (names, us) = numbered n rest in
       (names, t :: us)
 
-splits : List Item -> List (List Item, String, List Item)
-splits items = go [] items
-  where
-  go : List Item -> List Item -> List (List Item, String, List Item)
-  go _ [] = []
-  go before (i :: rest) = case i of
-    Part _ w -> (List.reverse before, w, rest) :: go (i :: before) rest
-    _ -> go (i :: before) rest
-
-placeOfItems : List Item -> Position
-placeOfItems items =
-  let places : List Position =
-    List.mapMaybe
-      (\i -> case i of
-       Operand r _ -> Just r
-       Part r _ -> Just r
-       Prefixed _ _ -> Nothing)
-      items
-  in
-  case (places, List.last places) of
-  (first :: _, Just end) -> { first | until = end.until }
-  _ -> wholeRow 0
-
 folded : {a b : Type} -> (b -> a -> Result b) -> b -> List a -> Result b
 folded _ f [] = pure f
 folded g f (x :: xs) = do
@@ -242,62 +219,88 @@ folded g f (x :: xs) = do
   folded g h xs
 
 mutual
-  readings : Fixities -> (Operator -> Bool) -> List Item -> List Expression
-  readings f allowed items = case items of
-    [Operand _ e] -> [e]
-    Prefixed o make :: rest ->
-      (if allowed o then List.map make (readings f (fits f OnRight o) rest)
-       else [])
-      ++ infixed
-    _ -> infixed
-    where
-    infixed : List Expression
-    infixed =
-      List.concatMap
-        (\(before, w, after) ->
-           List.concatMap
-             (\(o : Operator) ->
-                if o.opensLeft == List.null before || not (allowed o) then []
-                else List.mapMaybe
-                    (\es -> maybeMap (At (placeOfItems items)) (built o es))
-                    (operands f o before after))
-             (startingWith f w))
-        (splits items)
+  data Suffix = End | Starting Item (List Reading) Suffix
 
-  operands : Fixities
-           -> Operator
-           -> List Item
-           -> List Item
-           -> List (List Expression)
-  operands f o before after =
-    let lefts : List (List Expression) =
-      if o.opensLeft
-      then List.map (\e -> [e]) (readings f (fits f OnLeft o) before)
-      else [[]]
-    in
-    if List.null lefts then []
-    else let rights = remaining f o (List.drop 1 o.parts) after in
-         List.concatMap (\l -> List.map (\r -> l ++ r) rights) lefts
+  type Reading =
+    { root : Maybe Operator
+    , expression : Expression
+    , place : Position
+    , after : Suffix
+    }
 
-  remaining : Fixities
-            -> Operator
-            -> List String
-            -> List Item
-            -> List (List Expression)
-  remaining f o parts items = case parts of
+type Finished = { operands : List Expression, place : Position, after : Suffix }
+
+across : Position -> Position -> Position
+across from to = { from | until = to.until }
+
+readings : Fixities -> List Item -> List Expression
+readings f items =
+  List.mapMaybe
+    (\(r : Reading) -> case r.after of
+     End -> Just r.expression
+     _ -> Nothing)
+    (startingAt (List.foldr (\i after -> Starting i (from i after) after) End items))
+  where
+  startingAt : Suffix -> List Reading
+  startingAt s = case s of
+    Starting _ rs _ -> rs
+    End -> []
+  fitting : Edge -> Operator -> Reading -> Bool
+  fitting side o r = maybe True (fits f side o) r.root
+  onRight : Operator -> Suffix -> List Reading
+  onRight o after = List.keepIf (fitting OnRight o) (startingAt after)
+  finishing : Operator -> List String -> Position -> Suffix -> List Finished
+  finishing o parts place after = case parts of
     [] ->
       if o.opensRight
-      then List.map (\e -> [e]) (readings f (fits f OnRight o) items)
-      else if List.null items then [[]]
-      else []
+      then List.map
+          (\(r : Reading) -> { operands = [r.expression], place = r.place, after = r.after })
+          (onRight o after)
+      else [{ operands = [], place = place, after = after }]
     p :: ps ->
       List.concatMap
-        (\(middle, w, after) ->
-           if w /= p then []
-           else List.concatMap
-               (\e -> List.map (\es -> e :: es) (remaining f o ps after))
-               (readings f (\_ -> True) middle))
-        (splits items)
+        (\(r : Reading) -> case r.after of
+         Starting (Part q w _) _ rest
+           | w == p ->
+             List.map
+               (\(e : Finished) -> { e | operands = r.expression :: e.operands })
+               (finishing o ps q rest)
+         _ -> [])
+        (startingAt after)
+  headed : Operator -> List Expression -> Position -> Position -> Suffix -> List Reading
+  headed o left start place after =
+    List.mapMaybe
+      (\(e : Finished) ->
+         let whole = across start e.place in
+         maybeMap
+           (\x -> { root = Just o, expression = At whole x, place = whole, after = e.after })
+           (built o (left ++ e.operands)))
+      (finishing o (List.drop 1 o.parts) place after)
+  grown : List Reading -> List Reading
+  grown = List.concatMap (\r -> r :: grown (extended r))
+    where
+    extended : Reading -> List Reading
+    extended r = case r.after of
+      Starting (Part place _ os) _ after ->
+        List.concatMap
+          (\(o : Operator) ->
+             if o.opensLeft && fitting OnLeft o r
+             then headed o [r.expression] r.place place after
+             else [])
+          os
+      _ -> []
+  from : Item -> Suffix -> List Reading
+  from i after =
+    grown (case i of
+      Operand place e -> [{ root = Nothing, expression = e, place = place, after = after }]
+      Prefixed o make ->
+        List.map
+          (\(r : Reading) -> { r | root = Just o, expression = make r.expression })
+          (onRight o after)
+      Part place _ os ->
+        List.concatMap
+          (\(o : Operator) -> if o.opensLeft then [] else headed o [] place place after)
+          os)
 
 keywords : List String
 keywords =
@@ -382,7 +385,7 @@ operatorsIn items =
   List.unique
     (List.mapMaybe
        (\i -> case i of
-        Part _ w -> Just w
+        Part _ w _ -> Just w
         Prefixed o _ -> Just (String.replace holeOf "" o.name)
         Operand _ _ -> Nothing)
        items)
@@ -405,7 +408,7 @@ mutual
     items <- itemsOf f [] [] us
     let start = rowIn row ts
     let names = String.join " " (operatorsIn items)
-    e <- case readings f (\_ -> True) items of
+    e <- case readings f items of
       [e] -> pure (At (placeIn row ts) e)
       [] -> bad start "no way to read these together, write brackets: \(names)"
       _ -> bad start "more than one way to read these, write brackets: \(names)"
@@ -420,7 +423,7 @@ mutual
     [] -> flushed []
     t :: rest -> case t of
       Leaf p w ->
-        if isPart f w then after (stepped f awaited w) (Part (spot p) w) rest
+        if isPart f w then after (stepped f awaited w) (Part (spot p) w (startingWith f w)) rest
         else if List.elem w openers
         then do
           let (own, later) = ownPart f awaited rest
