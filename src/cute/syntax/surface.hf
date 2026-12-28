@@ -979,6 +979,7 @@ keywords =
   , "#refuse"
   , "#normal"
   , "#write"
+  , "#extract"
   , "accelerate"
   ]
 
@@ -1152,6 +1153,11 @@ mutual
         e <- expression f row (List.reverse body)
         alone (Write e path)
       _ -> bad row "#write e to \"FILE\" is wanted"
+    Leaf _ "#extract" :: ts -> case List.reverse ts of
+      Quoted _ path :: Leaf _ "to" :: Leaf _ called :: Leaf _ "as" :: n :: names -> do
+        xs <- all nameIn (List.reverse (n :: names))
+        alone (Extract xs called path)
+      _ -> bad row "#extract NAMES as MODULE to \"FILE\" is wanted"
     Leaf _ "accelerate" :: ts -> case ts of
       [x, Leaf _ p] -> do
         name <- nameIn x

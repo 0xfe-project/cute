@@ -18,6 +18,7 @@ import cute.elab.scope
 import cute.elab.terms
 import cute.elab.unify
 import cute.elab.universe
+import cute.extract
 import cute.kernel.check as Kernel
 import cute.kernel.eval as Eval
 import cute.kernel.interval
@@ -603,6 +604,11 @@ statement st = case st of
     case lettersIn n of
       Just w -> modify (\r -> { r | files = (path, w) :: r.files })
       Nothing -> fail "a text that does not compute to its letters"
+  Extract names called path -> do
+    s <- look
+    xs <- traverse defined names
+    text <- lifted (extracted (plain s) called xs)
+    modify (\r -> { r | files = (path, text) :: r.files })
 
 run : State -> List Located -> Outcome
 run s [] = { state = s, problems = [], notes = List.reverse s.reports, holes = [] }
