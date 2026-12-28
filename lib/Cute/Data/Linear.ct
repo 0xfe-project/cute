@@ -181,9 +181,8 @@ All (f ∷ fs) => mean env f.1 ≤ mean env f.2 × All env fs
 both-facts (f g : Fact) : Fact
 both-facts => (sum f.1 g.1 , sum f.2 g.2)
 
-times-fact : ℕ → Fact → Fact
-times-fact zero f => (constant 0 , constant 0)
-times-fact (suc n) f => both-facts f (times-fact n f)
+times-fact (n : ℕ) (f : Fact) : Fact
+times-fact => (scaled (pos n) f.1 , scaled (pos n) f.2)
 
 combined : List ℕ → List Fact → Fact
 combined nil fs => (constant 0 , constant 0)
@@ -201,10 +200,14 @@ gap-both =>
        ∙ ap (◌ + (mean env g.1 + pos q.1)) p.2
        ∙ ap (mean env f.2 + ◌) q.2)
 
-gap-times (env : List ℤ) (f : Fact) (p : Gapped env f)
-  : (n : ℕ) → Gapped env (times-fact n f)
-gap-times zero => (0 , refl)
-gap-times (suc n) => gap-both env f (times-fact n f) p (gap-times env f p n)
+gap-times (env : List ℤ) (f : Fact) (p : Gapped env f) (n : ℕ) : Gapped env (times-fact n f)
+gap-times =>
+  (n ℕ.* p.1
+   , ap (◌ + pos (n ℕ.* p.1)) (times-pos n (mean env f.1))
+       ∙ ap (many n (mean env f.1) + ◌) (many-pos n p.1 ⁻¹)
+       ∙ many-plus n (mean env f.1) (pos p.1) ⁻¹
+       ∙ ap (many n) p.2
+       ∙ times-pos n (mean env f.2) ⁻¹)
 
 gap-combined (env : List ℤ)
   : (ws : List ℕ) (fs : List Fact) → All env fs → Gapped env (combined ws fs)
