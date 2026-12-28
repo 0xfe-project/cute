@@ -40,7 +40,7 @@ nameAt : Int -> List String -> String
 nameAt _ [] = "<free>"
 nameAt i (x :: xs) = if i == 0 then x else nameAt (i - 1) xs
 
-data Shape = Closed | Applied | Headed Operator | Trailing
+data Shape = Closed | Selected | Applied | Headed Operator | Trailing
 
 type Written = { shape : Shape, text : String }
 
@@ -50,6 +50,7 @@ type Style =
   , universes : List String
   , leveled : Bool
   , holdsLists : String -> Bool
+  , fieldOf : String -> Maybe String
   }
 
 elementsOf : Style -> Term -> Maybe (List Term)
@@ -74,6 +75,11 @@ argument : Written -> String
 argument w = case w.shape of
   Closed -> w.text
   _ -> bracketed w.text
+
+selected : Written -> String -> Written
+selected w part = case w.shape of
+  Selected -> { w | text = w.text ^ part }
+  _ -> { shape = Selected, text = argument w ^ part }
 
 enclosed : Written -> String
 enclosed w = case w.shape of
@@ -250,7 +256,12 @@ mutual
       App Explicit h a -> application h (here a :: args)
       App Implicit h _ -> application h args
       PApp h _ _ r -> application h (here r :: args)
-      Const x ls -> named x ls args
+      Const x ls -> case (f.fieldOf x, args) of
+        (Just field, owner :: others) ->
+          let taken = selected owner " .\(field)" in
+          if List.null others then taken
+          else applying (spaced (taken.text :: List.map argument others))
+        _ -> named x ls args
       _ -> case args of
         [] -> here g
         _ -> applying (spaced (argument (here g) :: List.map argument args))

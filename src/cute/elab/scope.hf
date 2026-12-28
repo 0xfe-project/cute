@@ -6,6 +6,7 @@ import cute.elab.readback
 import cute.elab.terms
 import cute.elab.unify
 import cute.kernel.check as Kernel
+import cute.kernel.conversion
 import cute.kernel.eval as Eval
 import cute.kernel.interval
 import cute.kernel.syntax
@@ -140,8 +141,13 @@ settled s v = do
     woken <- context s
     if blocked woken v then wakeGuessing else pure ()
     now <- context s
-    pure (Eval.whnf now v)
-  else pure (Eval.whnf ctx v)
+    pure (exposed now)
+  else pure (exposed ctx)
+  where
+  exposed : Context -> Value
+  exposed ctx = case (Eval.whnf ctx v, folded ctx v) of
+    (VNeutral _ _, VNeutral n u) -> VNeutral n u
+    (w, _) -> w
 
 entered : Scope -> List Parameter -> Value -> Elab (Scope, Value, List Held)
 entered s [] ty = pure (s, ty, [])

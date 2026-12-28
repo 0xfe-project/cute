@@ -1,11 +1,22 @@
 -- Written by cute 0.1.0; to change it, change what it is written from.
--- sha256 19cd607df070f7200fac080c11efea102201211a24d7fa052f96981e512cbe8c
+-- sha256 63d536fe4b090eeceb97149f25a94dfc38fd247b947faab18cf29be62cbef70b
 
 module test.extracted
 
 data Tree a
   = Leaf
   | Fork (Tree a) a (Tree a)
+
+type Point =
+  { x : Int
+  , y : Int
+  }
+
+type Shop a =
+  { goods : List a
+  , price : a -> Int
+  , at : Point
+  }
 
 onto : {a : Type} -> List a -> List a -> List a
 onto xs xs1 =
@@ -181,3 +192,31 @@ searchBetween xs key n a a1 =
 search : (Int, Int -> Int) -> Int -> Int
 search xs key =
   searchBetween xs key ((fst xs) + 1) 0 (fst xs)
+
+moved : Int -> Point -> Point
+moved n p =
+  { x = n + p.x, y = p.y }
+
+mappedBy : {a : Type} -> (a -> Int) -> List a -> List Int
+mappedBy f xs =
+  case xs of
+    [] ->
+      []
+    a1 :: as_ ->
+      (f a1) :: (mappedBy f as_)
+
+prices : {a : Type} -> Shop a -> List Int
+prices s =
+  (moved 3 s.at).x :: (mappedBy s.price s.goods)
+
+shop : List Int -> Shop Int
+shop ns =
+  { goods = ns
+  , price = \n ->
+        n * 2
+  , at = { x = 1, y = 2 }
+  }
+
+sold : List Int -> List Int
+sold ns =
+  prices (shop ns)

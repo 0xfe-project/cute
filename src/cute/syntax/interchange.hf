@@ -104,6 +104,11 @@ mutual
         pure (Listed es)
       "fst" -> projected s FirstOf args
       "snd" -> projected s SecondOf args
+      "field" -> case args of
+        [Atom _ x, e] -> do
+          u <- expression e
+          pure (FieldOf x u)
+        _ -> bad s "(field NAME e)"
       "path" -> case args of
         [Nested _ Curly [a], u, v] -> do
           x <- expression a
@@ -421,6 +426,7 @@ mutual
     Atom _ "!" -> pure Impossible
     Atom _ ".1" -> pure (Part 1)
     Atom _ ".2" -> pure (Part 2)
+    Atom _ x | isField x -> pure (Field (String.trimPrefix "." x))
     Atom _ x -> case parseInt x of
       Just _ -> bad s "a pattern of constructors, not the numeral \(x), is wanted"
       Nothing -> pure (Variable x)
@@ -465,6 +471,12 @@ mutual
   renaming s = case s of
     Nested _ Round [Atom _ old, Atom _ new] -> pure (old, new)
     _ -> bad s "(OLD NEW)"
+  field : Sexp -> Result FieldSyntax
+  field s = case s of
+    Nested _ Round [Atom _ x, a] -> do
+      t <- expression a
+      pure { position = on (rowOf s), name = x, typ = t }
+    _ -> bad s "(x A)"
   importing : Importing -> List Sexp -> Result Importing
   importing i clauses = case clauses of
     [] -> pure i
@@ -502,6 +514,14 @@ mutual
           ks <- all constructor cs
           pure (Inductively x (List.concatMap (\q -> q) qs) sort ks)
         _ -> bad s "(data D (PARAMETERS) LEVEL CONSTRUCTORS ...)"
+      "record" -> case args of
+        Atom _ x :: Nested _ Round ls :: Nested _ Round ps :: l :: fs -> do
+          levels <- all word ls
+          qs <- all parameters ps
+          sort <- level l
+          fields <- all field fs
+          pure (Record x levels (List.concat qs) sort fields)
+        _ -> bad s "(record R (LEVELS) (PARAMETERS) LEVEL (x A) ...)"
       "import" -> case args of
         Atom _ name :: rest -> do
           require (isModuleName name) "line \(rowOf s): \(name) is no module"

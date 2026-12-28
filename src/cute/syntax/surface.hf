@@ -203,6 +203,7 @@ blanked f ts =
   isSection w =
     isOperatorName w
     && not (isKnown f w)
+    && not (isField w)
   sectioned : Tree -> List Tree
   sectioned t = case t of
     Leaf p w -> if isSection w then List.map (Leaf p) (piecesOf w) else [t]
@@ -315,6 +316,7 @@ keywords =
   , "open"
   , "namespace"
   , "data"
+  , "record"
   , "opaque"
   , "tactic"
   , "postulate"
@@ -373,6 +375,24 @@ stepped f awaited w = case continued awaited w of
   Just now -> now
   Nothing -> awaiting (List.map (\(o : Operator) -> List.drop 1 o.parts) (startingWith f w)) awaited
 
+withFields : List Tree -> List Tree
+withFields ts = List.reverse (List.foldl taking [] ts)
+  where
+  fielded : Tree -> Tree -> Maybe Tree
+  fielded owner t = case t of
+    Leaf p w
+      | isField w ->
+        let place : Place = { placeOf owner | until = p.until } in
+        Just (Group place Round [Leaf place (w ^ " of"), owner])
+    Group p Round [Leaf q w, inner]
+      | String.endsWith " of" w ->
+        maybeMap (\x -> Group p Round [Leaf q w, x]) (fielded owner inner)
+    _ -> Nothing
+  taking : List Tree -> Tree -> List Tree
+  taking before t = case before of
+    owner :: others -> maybe (t :: before) (\x -> x :: others) (fielded owner t)
+    [] -> [t]
+
 ownPart : Fixities -> List Awaited -> List Tree -> (List Tree, List Tree)
 ownPart f outer = go []
   where
@@ -415,7 +435,7 @@ mutual
 
   operated : Fixities -> Int -> List Tree -> Result Expression
   operated f row ts = do
-    let (blanks, us) = blanked f ts
+    let (blanks, us) = blanked f (withFields ts)
     items <- itemsOf f [] [] us
     let start = rowIn row ts
     let names = String.join " " (operatorsIn items)
@@ -632,6 +652,7 @@ mutual
     Leaf p w ->
       if List.elem w [".1", ".2"]
       then bad p.row "\(w) follows at once what it is taken of, as in p\(w)"
+      else if isField w then bad p.row "\(w) follows what it is a field of, as in M \(w)"
       else if List.elem w structural then bad p.row "\(w) is out of place"
       else pure (At (spot p) (wordOf w))
     Quoted p w -> do
@@ -776,6 +797,9 @@ mutual
       ("unglue", a :: rest) -> alone row Unglued a rest
       (".1 of", a :: rest) -> alone row FirstOf a rest
       (".2 of", a :: rest) -> alone row SecondOf a rest
+      (field, [a])
+        | isField field && String.endsWith " of" field ->
+          alone row (FieldOf (String.trimSuffix " of" (String.trimPrefix "." field))) a []
       ("linear", _ :: _) -> do
         hypotheses <- all (atom f) args
         pure (At (before []) (Arithmetic hypotheses))
@@ -915,8 +939,14 @@ mutual
     called around = case around of
       Defining x -> x
       Continuing x -> x
+    partNamed : Tree -> Maybe Pattern
+    partNamed t = case t of
+      Leaf _ ".1" -> Just (Part 1)
+      Leaf _ ".2" -> Just (Part 2)
+      Leaf _ w | isField w -> Just (Field (String.trimPrefix "." w))
+      _ -> Nothing
     namesPart : Tree -> Bool
-    namesPart t = isLeaf ".1" t || isLeaf ".2" t
+    namesPart t = maybe False (\_ -> True) (partNamed t)
     single : List Tree -> Result Pattern
     single ts = do
       e <- expression f row ts
@@ -928,7 +958,7 @@ mutual
         let (args, more) = List.span (\t -> not (namesPart t)) rest
         ps <- all (\t -> single [t]) args
         qs <- partsFrom more
-        pure (Part (if isLeaf ".1" part then 1 else 2) :: ps ++ qs)
+        pure (maybe [] (\p -> [p]) (partNamed part) ++ ps ++ qs)
     besideThenParts : List Tree -> Result (List Pattern)
     besideThenParts ts = do
       let (known, parts) = List.span (\t -> not (namesPart t)) ts
@@ -1017,6 +1047,7 @@ mutual
     Paired p q -> isImpossible p || isImpossible q
     Variable _ -> False
     Part _ -> False
+    Field _ -> False
     Beside q -> isImpossible q
 
   ruleOf : Fixities -> Int -> List Tree -> Result Rule
@@ -1150,6 +1181,18 @@ namespaceIn line = case line of
       lines <- blockOf block
       pure (space, lines)
     _ -> bad p.row "namespace N where is wanted"
+  _ -> Nothing
+
+type RecordBlock = { name : String, head : List Tree, lines : List (List Tree) }
+
+recordIn : List Tree -> Maybe (Result RecordBlock)
+recordIn line = case line of
+  Leaf p "record" :: rest -> Just $ case cutAt (isLeaf "where") rest of
+    Just (x :: after, _, block) -> do
+      name <- nameIn x
+      lines <- blockOf block
+      pure { name = name, head = x :: after, lines = lines }
+    _ -> bad p.row "record R : Type 0 where is wanted"
   _ -> Nothing
 
 moduleNamed : Tree -> Result String
@@ -1304,6 +1347,12 @@ mutual
     Leaf _ "data" :: ts -> do
       d <- inductive ts
       alone d
+    Leaf _ "record" :: _ -> case recordIn line of
+      Just read_ -> do
+        r <- read_
+        s <- record r
+        alone s
+      Nothing -> bad row "record R : Type 0 where is wanted"
     Leaf _ "opaque" :: ts -> definition Opaque ts
     Leaf _ "tactic" :: ts -> definition Tactic ts
     _ -> if isFixity line then statements space f rest else definition Plain line
@@ -1314,6 +1363,36 @@ mutual
     alone s = do
       others <- statements space f rest
       pure ({ position = placeIn 0 line, statement = s } :: others)
+    isLevel : Tree -> Bool
+    isLevel t = case t of
+      Leaf _ w -> isLevelName w
+      _ -> False
+    fieldsOf : Fixities -> List Tree -> Result (List FieldSyntax)
+    fieldsOf g fieldLine = do
+      let r = rowIn row fieldLine
+      let field : Expression -> String -> FieldSyntax = \a x ->
+          { position = placeIn r fieldLine, name = x, typ = a }
+      case colonOf fieldLine of
+        Just (names, typ)
+          | List.length names > 1 && List.all isPlainName names -> do
+            xs <- all nameIn names
+            a <- expression g r typ
+            pure (List.map (field a) xs)
+        _ -> do
+          (x, ps, typ) <- signature g r fieldLine
+          a <- expression g r typ
+          pure [field (List.foldr (\(p : Parameter) b -> Function p.icit p.name p.typ b) a ps) x]
+    record : RecordBlock -> Result Statement
+    record r = do
+      let (names, binders) = List.span isLevel (List.drop 1 r.head)
+      (x, ps, after) <- signature f row (List.take 1 r.head ++ binders)
+      levels <- all nameIn names
+      sort <- case after of
+        [Leaf _ "Type", l] -> level row [l]
+        _ -> bad row "record \(x) : Type 0 where is wanted"
+      let inner = qualified space x
+      fields <- all (fieldsOf (opening inner f)) (List.dropIf isFixity r.lines)
+      pure (Record x levels ps sort (List.concat fields))
     inductive : List Tree -> Result Statement
     inductive ts = do
       (x, ps, after) <- signature f row ts
@@ -1417,6 +1496,8 @@ operatorsNamed ts = case ts of
 introduced : String -> Fixities -> List Tree -> Fixities
 introduced space f line = case line of
   Leaf _ "namespace" :: _ -> f
+  Leaf _ "record" :: rest ->
+    introducing False space f (List.takeWhile (\t -> not (isLeaf "where" t)) rest)
   Leaf _ "data" :: rest ->
     let (family, block) = List.span (\t -> not (isLeaf "where" t)) rest in
     introducing True "" (introducing False space f family) block
@@ -1429,8 +1510,15 @@ introduced space f line = case line of
 placed : String -> Fixities -> List (List Tree) -> Result Fixities
 placed space f lines = folded one (List.foldl (introduced space) f lines) lines
   where
+  blockIn : List Tree -> Maybe (Result (String, List (List Tree)))
+  blockIn line = case recordIn line of
+    Just read_ ->
+      Just (do
+        r <- read_
+        pure (r.name, r.lines))
+    Nothing -> namespaceIn line
   one : Fixities -> List Tree -> Result Fixities
-  one g line = case namespaceIn line of
+  one g line = case blockIn line of
     Just block -> do
       (name, inside) <- block
       let inner = qualified space name
@@ -1448,6 +1536,9 @@ namesDefined space =
     Define _ x _ _ _ -> [qualified space x]
     Assume x _ -> [qualified space x]
     Inductively x _ _ cs -> qualified space x :: List.map (\(c : ConstructorSyntax) -> c.name) cs
+    Record x _ _ _ fields ->
+      qualified space x
+      :: List.map (\(field : FieldSyntax) -> qualified (qualified space x) field.name) fields
     Namespace name ls ->
       namesDefined
         (qualified space name)

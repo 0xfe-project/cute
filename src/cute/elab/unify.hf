@@ -9,6 +9,8 @@ module cute.elab.unify
   , printValue
   , printedApart
   , blocked
+  , stepped
+  , applicationOf
   )
 
 import cute.elab.monad
@@ -672,11 +674,14 @@ written t = do
   s <- look
   pure (zonk (\m -> OrdMap.lookup m s.solutions) t)
 
+seeingThrough : Kernel.Scope -> Context -> Kernel.Scope
+seeingThrough scope ctx = { scope | ctx = { ctx | visible = \_ -> True } }
+
 universeOf : Kernel.Scope -> Term -> Elab (Maybe Level)
 universeOf scope t = do
   ctx <- refreshed scope.ctx
   u <- written t
-  pure (case Kernel.universeOf { scope | ctx = ctx } u of
+  pure (case Kernel.universeOf (seeingThrough scope ctx) u of
     Right l -> Just l
     Left _ -> Nothing)
 
@@ -702,7 +707,7 @@ measured part = do
       (VPathP _ a _ _, PLam _ u) -> do
         let inner = Kernel.bindingDim scope
         ofType inner u (Eval.at a inner.ctx (freshDim ctx))
-      (whole, _) -> case Kernel.infer scope t of
+      (whole, _) -> case Kernel.infer (seeingThrough scope ctx) t of
         Left _ -> pure False
         Right got -> do
           unify ctx got whole

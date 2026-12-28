@@ -55,7 +55,41 @@ or-else (a ∷ as) spare => a ∷ as
 filled : List ℕ → List ℕ
 filled ns => or-else ns (below 3)
 
-#extract onto halves told kept negated filled search as test.extracted to "../extracted.hf"
+record Point : Type 0 where
+  x y : ℕ
+
+-- a proof is no field in heff
+record Shop (A : Type 0) : Type 0 where
+  goods : List A
+  price : A → ℕ
+  sure : (a : A) → price a ≡ price a
+  at : Point
+
+moved : ℕ → Point → Point
+moved n p <= split
+  n p .x => n ℕ.+ p .x
+  n p .y => p .y
+
+shop : List ℕ → Shop ℕ
+shop ns <= split
+  ns .goods => ns
+  ns .price n => n ℕ.* 2
+  ns .sure n => refl
+  ns .at <= split
+    ns .at .x => 1
+    ns .at .y => 2
+
+mapped-by {A : Type 0} (f : A → ℕ) : List A → List ℕ
+mapped-by nil => nil
+mapped-by (a ∷ as) => f a ∷ mapped-by f as
+
+prices {A : Type 0} (s : Shop A) : List ℕ
+prices => (moved 3 (s .at)) .x ∷ mapped-by (s .price) (s .goods)
+
+sold : List ℕ → List ℕ
+sold ns => prices (shop ns)
+
+#extract onto halves told kept negated filled search sold moved as test.extracted to "../extracted.hf"
 
 #normal onto {ℕ} [ 1 , 2 , 3 ] [ 4 ]
 #normal halves 7

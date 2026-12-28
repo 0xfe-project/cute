@@ -43,6 +43,7 @@ mutual
     | Listed (List Expression)
     | FirstOf Expression
     | SecondOf Expression
+    | FieldOf String Expression
     | Path Expression Expression
     | PathOver String Expression Expression Expression
     | Meet Expression Expression
@@ -80,6 +81,7 @@ mutual
     | Constructed String (List Pattern)
     | Paired Pattern Pattern
     | Part Int
+    | Field String
     | Beside Pattern
     | Impossible
 
@@ -128,6 +130,8 @@ consNamed = "◌∷◌"
 holdsLists : Inductive -> Bool
 holdsLists d = List.all (hasConstructor d) [nilNamed, consNamed]
 
+type FieldSyntax = { position : Position, name : String, typ : Expression }
+
 data Rule = Refining Refinement | Applying Expression
 
 listing : List Pattern -> Pattern
@@ -140,6 +144,7 @@ data Statement
   = Define Manner String (List Parameter) Expression Body
   | Assume String Expression
   | Inductively String (List Parameter) LevelSyntax (List ConstructorSyntax)
+  | Record String (List String) (List Parameter) LevelSyntax (List FieldSyntax)
   | Import Importing
   | Write Expression String
   | Extract (List String) String String

@@ -29,6 +29,9 @@
 - What is not found yet is numbered from 1 in each message: `?1 ≡ ?1`.
 - `<= lemma a` shows the goal by a lemma. What it still asks for is shown
   below, by clauses named after its parameters, `.name x => …`.
+- `record Monoid ℓ : Type (ℓ + 1) where` names the fields of a type.
+  `M .unit` takes one, and `<= split` builds a record by a clause for each.
+  `#extract` writes heff's record types for them.
 - `[ a , b , c ]` and `[ ]` write lists, and other types with `nil` and
   `◌∷◌`, in expressions and patterns. Messages and results show them so.
 - What stands after `where` is a definition: it has a type, may take

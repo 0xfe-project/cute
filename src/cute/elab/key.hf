@@ -43,6 +43,7 @@ patternPieces p = case p of
   Constructed c ps -> Mark "constructed" :: Mention c :: listed patternPieces ps
   Paired q r -> Mark "paired" :: patternPieces q ++ patternPieces r
   Part n -> [Mark "part", Mark (show n)]
+  Field x -> [Mark "field", Mark x]
   Beside q -> Mark "beside" :: patternPieces q
   Impossible -> [Mark "impossible"]
 
@@ -67,6 +68,7 @@ mutual
     PairOf u v -> Mark "pair" :: pieces u ++ pieces v
     FirstOf u -> Mark "first" :: pieces u
     SecondOf u -> Mark "second" :: pieces u
+    FieldOf x u -> Mark "field of" :: Mark x :: pieces u
     Path u v -> Mark "path" :: pieces u ++ pieces v
     PathOver x a u v -> Mark "path over" :: Mention x :: List.concatMap pieces [a, u, v]
     Meet u v -> Mark "meet" :: pieces u ++ pieces v
@@ -145,6 +147,12 @@ statementPieces st = case st of
   Assume _ a -> Mark "postulate" :: pieces a
   Inductively _ ps level cs ->
     Mark "data" :: listed parameterPieces ps ++ levelPieces level ++ listed constructorPieces cs
+  Record _ levels ps level fields ->
+    Mark "record"
+    :: listed (\x -> [Mark x]) levels
+       ++ listed parameterPieces ps
+       ++ levelPieces level
+       ++ listed (\(field : FieldSyntax) -> Mention field.name :: pieces field.typ) fields
   _ -> []
 
 library : String

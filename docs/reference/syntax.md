@@ -68,6 +68,7 @@ Other statements:
 | Statement                |                                                                                    |
 | ------------------------ | ---------------------------------------------------------------------------------- |
 | `data T : Type ℓ where`  | a type and its constructors, paths among them                                      |
+| `record R : Type ℓ where` | a type of values with named [fields](#records)                                    |
 | `postulate x : A`        | takes `x` as given; `cute check` [says what rests on it](trust.md#postulates)      |
 | `opaque f`               | a definition that unfolds only where asked to                                      |
 | `#normal e`              | prints what `e` computes to, and stops at a definition that did not go through     |
@@ -125,7 +126,7 @@ as they are now; the name `f` may be left out:
 | `elim e`                     | splits on the value of `e`                     |
 | `elim e in p`                | the same, and `p` is that `e` is that value    |
 | `intro`                      | takes one more argument                        |
-| `split`                      | builds a pair, by a clause for each part       |
+| `split`                      | builds a pair or a record, by a clause for each part or field |
 | `unfolding a b`, `folding a` | lets `opaque` definitions unfold below, or not |
 | `open N`                     | opens a namespace                              |
 | `box`                        | builds the goal as a lid                       |
@@ -275,6 +276,56 @@ call takes a part of an argument, any number of constructors down.
   arguments under a function are not supported there.
 - Mutual and nested types are written as one family over an index, as in
   [`Cute.Data.Rose`](../api/Cute/Data/Rose.md).
+
+## Records
+
+A record type names its fields. A later field may use those before it:
+
+```cute
+record Monoid ℓ : Type (ℓ + 1) where
+  Element : Type ℓ
+  ◌·◌ : Element → Element → Element
+  unit : Element
+  unit-left : (x : Element) → unit · x ≡ x
+
+add : Monoid 0
+add <= split
+  .Element => ℕ
+  .◌·◌ => ℕ.◌+◌
+  .unit => 0
+  .unit-left n => refl
+
+twice-unit (M : Monoid ℓ) : M .◌·◌ (M .unit) (M .unit) ≡ M .unit
+twice-unit => M .unit-left (M .unit)
+```
+
+- The levels stand after the name, and then the parameters:
+  `record Over ℓ (A : Type ℓ) : Type ℓ where`. A field may use no other
+  level.
+- `M .unit` takes a field of what stands right before it, as `p.1` does:
+  `f M .unit` is `f (M .unit)`. `Monoid.unit` is the function that does
+  so.
+- `x y : A` names two fields. `left ◌·◌ stronger than ◌≡◌` may stand
+  among them, and holds in the record.
+- `<= split` wants a clause for each field, in any order. The arguments
+  come first: `f x .unit => e`.
+- A path between two records is a path for each field.
+
+```cute
+record Point : Type 0 where
+  x y : ℕ
+
+same-point (p q : Point) (a : p .x ≡ q .x) (b : p .y ≡ q .y) : p ≡ q
+same-point i <= split
+  i .x => a i
+  i .y => b i
+```
+
+Two records are two types, even with the same fields, and none is a type
+of pairs. A record is equal to the one built from its fields.
+`<= unfolding Point` shows the pairs it is made of: the kernel knows
+nothing but those, and there two records with the same fields are one
+type. `#normal` shows them too.
 
 ## Boxes
 

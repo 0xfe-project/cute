@@ -1,5 +1,5 @@
 -- Written by cute 0.1.0; to change it, change what it is written from.
--- sha256 6041f7d15e3349fe5cef4b15b991f37fc25d224702c28364eca4283a3739f0c1
+-- sha256 33d736429946ab4cdff2a8a1c3443da54a7b346e96f0401fc52d75c2e38013cf
 
 module test.parsing.parts
 
@@ -2027,9 +2027,10 @@ dataTypeOf a =
         ((\x4 x5 ->
            DataType x (inARow x2) x4 (orNoStatement x5)) : Expression -> (Maybe_ Statement) -> Statement) (fst x3) (snd x3)) : (List Expression) -> (Expression, Maybe_ Statement) -> Statement) (fst x1) (snd x1)) : Token -> (List Expression, (Expression, Maybe_ Statement)) -> Statement) (fst a) (snd a)
 
-key : String -> Part Token
-key t =
-  oneOf ((Word_ t) :: []) []
+keys : List String -> Part Token
+keys ts =
+  oneOf (each (\t ->
+      Word_ t) ts) []
 
 yielding : ~(List String) -> List Lexeme -> List Lexeme
 yielding others xs =
@@ -2073,11 +2074,6 @@ inQuotes =
 oneCharacter : Part Token
 oneCharacter =
   token "a character" (then_ (char '\'') (then_ (many (or_ (anyBut "'\\\n") (timesX3e (char '\\') (anyBut "")))) (char '\'')))
-
-keys : List String -> Part Token
-keys ts =
-  oneOf (each (\t ->
-      Word_ t) ts) []
 
 name_2 : Part Token
 name_2 =
@@ -2185,6 +2181,10 @@ endingWith a =
          inARow x
        Just1 a1 ->
          inARow (plusPlus x (a1 :: []))) : (List Expression) -> (Maybe_ Expression) -> Expression) (fst a) (snd a)
+
+key : String -> Part Token
+key t =
+  oneOf ((Word_ t) :: []) []
 
 bracketed : Sign -> Seen -> Seen
 bracketed from a =
@@ -2491,7 +2491,7 @@ definition_ s =
 statement : Part Statement
 statement =
   rec "a statement" (\s ->
-     instead Unreadable (or_ (belowX24x3e dataTypeOf (timesX3e (key "data") (then_ name_2 (then_ (many piece) (timesX3e (key ":") (then_ expression (helpers1 s))))))) (or_ (belowX24x3e namespaceFrom (timesX3e (key "namespace") (then_ name_2 (timesX3e (key "where") (statements s))))) (or_ (belowX24x3e markedOf (then_ (keys ("opaque" :: ("tactic" :: ("postulate" :: [])))) (the "a statement" s))) (or_ (belowX24x3e commandOf (then_ (keys ("open" :: ("import" :: []))) (many1 (or_ (belowX24x3e (\t ->
+     instead Unreadable (or_ (belowX24x3e dataTypeOf (timesX3e (keys ("data" :: ("record" :: []))) (then_ name_2 (then_ (many piece) (timesX3e (key ":") (then_ expression (helpers1 s))))))) (or_ (belowX24x3e namespaceFrom (timesX3e (key "namespace") (then_ name_2 (timesX3e (key "where") (statements s))))) (or_ (belowX24x3e markedOf (then_ (keys ("opaque" :: ("tactic" :: ("postulate" :: [])))) (the "a statement" s))) (or_ (belowX24x3e commandOf (then_ (keys ("open" :: ("import" :: []))) (many1 (or_ (belowX24x3e (\t ->
                  One t) (or_ name_2 (key "import"))) someNames)))) (or_ (belowX24x3e commandWith (then_ (keys ("accelerate" :: ("#normal" :: ("#write" :: ("#extract" :: []))))) expression)) (or_ (belowX24x3e (\within ->
                Refused within) (timesX3e (key "#refuse") (or_ (statements s) (the "a statement" s)))) (definition_ s))))))))
 

@@ -8,6 +8,7 @@ import cute.syntax.fixity
 import cute.syntax.namespace
 import cute.syntax.presyntax
 import cute.syntax.tree
+import cute.syntax.word
 import rune as Rune
 import std.ordmap as OrdMap
 import string as String
@@ -19,7 +20,7 @@ type Entry =
   , kind : String
   , row : Int
   , last : Int
-  , members : List String
+  , members : List (String, String)
   }
 
 type Block =
@@ -27,7 +28,7 @@ type Block =
   , row : Int
   , margin : Int
   , text : String
-  , own : List String
+  , own : List (String, String)
   , walls : OrdMap.OrdMap (Int, Int) (String, Int)
   , laid : Bool
   }
@@ -36,6 +37,7 @@ type Reader =
   { source : Source
   , sources : List Source
   , visible : OrdMap.OrdMap String String
+  , visibleWithin : String -> OrdMap.OrdMap String String
   , signatures : OrdMap.OrdMap String String
   , drawings : List Elab.Drawing
   , around : OrdMap.OrdMap (Int, Int) (List (String, String))
@@ -56,7 +58,7 @@ entriesIn whole = within "" whole
   where
   rows : List Int
   rows = List.sort (rowsIn whole)
-  entry : String -> Located -> String -> String -> List String -> Entry
+  entry : String -> Located -> String -> String -> List (String, String) -> Entry
   entry space l x kind members =
     { name = qualified space x
     , kind = kind
@@ -74,7 +76,17 @@ entriesIn whole = within "" whole
       Define _ x _ _ _ -> [entry space l x "definition" []]
       Assume x _ -> [entry space l x "postulate" []]
       Inductively x _ _ cs ->
-        [entry space l x "data" (List.map (\(c : ConstructorSyntax) -> c.name) cs)]
+        [entry space l x "data" (List.map (\(c : ConstructorSyntax) -> (c.name, c.name)) cs)]
+      Record x _ _ _ fields ->
+        [ entry
+          space
+          l
+          x
+          "record"
+          (List.map
+             (\(field : FieldSyntax) -> (field.name, qualified (qualified space x) field.name))
+             fields)
+        ]
       Namespace name ls ->
         within
           (qualified space name)
@@ -173,8 +185,18 @@ shortOf x = fromMaybe x (List.last (String.split "." x))
 
 visibleIn : List Source -> List String -> Elab.State -> OrdMap.OrdMap String String
 visibleIn sources spaces state =
-  OrdMap.fromList (constructors ++ List.concatMap piecesFor whole ++ whole)
+  OrdMap.fromList (fields ++ constructors ++ List.concatMap piecesFor whole ++ whole)
   where
+  allFields : List (String, String)
+  allFields =
+    List.concatMap
+      (\(record, names) -> List.map (\x -> ("." ^ x, qualified record x)) names)
+      (OrdMap.toList state.records)
+  fields : List (String, String)
+  fields =
+    List.keepIf
+      (\(x, _) -> List.length (List.keepIf (\(y, _) -> y == x) allFields) == 1)
+      allFields
   constructors : List (String, String)
   constructors =
     List.mapMaybe
@@ -204,12 +226,15 @@ visibleIn sources spaces state =
         (List.dropIf (\part -> part == "◌") (piecesOf member))
     else []
 
-linked : Reader -> Bool -> String -> String -> String
-linked r defines word scope =
-  if defines
-  then let global = qualified r.source.name word in
-       "<span class=\"ct-def ct-ref\" id=\"\(escaped word)\" data-key=\"\(escaped global)\" data-sig=\"\(escaped (fromMaybe "" (OrdMap.lookup global r.signatures)))\">\(escaped word)</span>"
-  else case OrdMap.lookup word r.visible of
+isDefined : Maybe String -> Bool
+isDefined = maybe False (\_ -> True)
+
+linked : Reader -> Maybe String -> String -> String -> String
+linked r defines word scope = case defines of
+  Just own ->
+    let global = qualified r.source.name own in
+    "<span class=\"ct-def ct-ref\" id=\"\(escaped own)\" data-key=\"\(escaped global)\" data-sig=\"\(escaped (fromMaybe "" (OrdMap.lookup global r.signatures)))\">\(escaped word)</span>"
+  Nothing -> case OrdMap.lookup word r.visible of
     Nothing -> classed word
     Just global -> case ownerOf r.sources global of
       Nothing -> classed word
@@ -226,6 +251,7 @@ linked r defines word scope =
     if List.elem
          w
          [ "data"
+         , "record"
          , "where"
          , "opaque"
          , "tactic"
@@ -318,7 +344,7 @@ localsIn r block = go [] [] [] (piecesIn text) []
   text : String
   text = block.text
   own : List String
-  own = block.own
+  own = List.map fst block.own
   defines : Bool
   defines = List.null own
   keyed : Piece -> String -> (String, Meaning)
@@ -331,6 +357,7 @@ localsIn r block = go [] [] [] (piecesIn text) []
     && not (OrdMap.member p.word r.visible)
     && not (p.word == shortOf block.place)
     && not (startsWithDigit p.word)
+    && not (isField p.word)
     && not (List.elem p.word ["=", "=>", "<=", "|", ".1", ".2", "λ", "→"])
   isTerm : Locals -> List Piece -> Bool
   isTerm locals names = case names of
@@ -942,23 +969,23 @@ inlined r block known from to =
     if List.elem w ["Type", "Path", "PathP"] then " ct-level"
     else if List.elem w ["→", "λ", "↦"] then " ct-sym"
     else ""
-  shown : Piece -> String -> Bool -> String
+  shown : Piece -> String -> Maybe String -> String
   shown p scope defines = case OrdMap.lookup p.at known.locals of
     Just m -> meant p scope "ct-ref ct-local" m
     Nothing ->
-      if defines then linked r True p.word scope
+      if isDefined defines then linked r defines p.word scope
       else if String.startsWith "ℓ" p.word
       then meant
           p
           scope
           "ct-ref ct-level"
           { key = "\(block.place):\(p.word)", says = "\(p.word) : Level" }
-      else if OrdMap.member p.word r.visible then linked r False p.word scope
+      else if OrdMap.member p.word r.visible then linked r Nothing p.word scope
       else case saidOf p.word of
         Just general ->
           let m = fromMaybe { key = p.word, says = general } (OrdMap.lookup p.at known.blanks) in
           "<a class=\"ct-ref ct-built\(coloured p.word)\" data-key=\"\(escaped m.key)\" data-sig=\"\(escaped m.says)\"\(scope) href=\"\(pathFrom r.source.name builtinsNamed)#\(escaped (titleOf p.word))\">\(escaped p.word)</a>"
-        Nothing -> linked r False p.word scope
+        Nothing -> linked r Nothing p.word scope
   go : OrdMap.OrdMap Int String
      -> OrdMap.OrdMap Int String
      -> OrdMap.OrdMap Int String
@@ -971,9 +998,11 @@ inlined r block known from to =
   go _ _ _ _ i _ [] done = List.reverse (escaped (String.slice i to block.text) :: done)
   go opens closes gaps places i heading (p :: ps) done =
     let leads = p.opens || heading == p.at || p.at == 0 in
-    let defines = leads && List.elem p.word block.own in
+    let defines : Maybe String = if leads then List.lookup p.word block.own else Nothing in
     let after = p.at + String.length p.word in
-    let following : Int = if defines then maybe -1 (\(q : Piece) -> q.at) (List.head ps) else -1 in
+    let following : Int =
+      if isDefined defines then maybe -1 (\(q : Piece) -> q.at) (List.head ps) else -1
+    in
     let scope : String = maybe "" (\n -> " data-context=\"\(n)\"") (OrdMap.lookup p.at places) in
     go
       opens
@@ -1001,7 +1030,7 @@ paragraph r ls = String.join "\n" (told False ls) ^ "\n\n"
   called : String -> String
   called word =
     if OrdMap.member word r.visible
-    then "<code class=\"cute-code\">\(linked r False word "")</code>"
+    then "<code class=\"cute-code\">\(linked r Nothing word "")</code>"
     else "`\(word)`"
   quoted : List String -> List String
   quoted parts = case parts of
@@ -1025,6 +1054,9 @@ distinct ds = case ds of
       (List.dropIf
          (\(o : Elab.Drawing) -> drawnBox escaped plain o == drawnBox escaped plain d)
          rest)
+readerWithin : Reader -> Entry -> Reader
+readerWithin r e = if e.kind == "record" then { r | visible = r.visibleWithin e.name } else r
+
 type Shown = { block : Block, cut : Int, clauses : Bool, pictures : String }
 
 shownAs : Reader -> List String -> Entry -> Shown
@@ -1093,9 +1125,9 @@ example r from inside =
   let (code, pictures) = go ls from to entries in
   "<div class=\"cute-body cute-example\">\n\n<pre class=\"cute-code\">\(String.join "\n" code)</pre>\n\n\(String.join "" pictures)</div>"
   where
-  spanned : String -> Block -> Known -> Int -> Int -> String
-  spanned named block known start end =
-    let (contexts, inner) = inlined r block known start end in
+  spanned : Reader -> String -> Block -> Known -> Int -> Int -> String
+  spanned reader named block known start end =
+    let (contexts, inner) = inlined reader block known start end in
     let indented = String.replace "\n" ("\n" ^ String.repeat block.margin " ") inner in
     "<span\(named)\(contexts)>\(String.repeat block.margin " ")\(indented)</span>"
   between : List String -> Int -> Int -> List String
@@ -1119,16 +1151,16 @@ example r from inside =
                 (\(_, m) -> String.contains " : " (m : Meaning).says)
                 (OrdMap.toList known.locals))
          in
-         [spanned "" block { known | locals = typed } 0 (String.length text)]
+         [spanned r "" block { known | locals = typed } 0 (String.length text)]
   go : List String -> Int -> Int -> List Entry -> (List String, List String)
   go ls start to [] = (between ls start to, [])
   go ls start to (e :: es) =
     let s = shownAs r ls e in
-    let known = knownIn r s.block in
+    let known = knownIn (readerWithin r e) s.block in
     let size = String.length s.block.text in
     let own : List String =
-      spanned " id=\"\(escaped e.name)\"" s.block known 0 s.cut
-      :: (if s.clauses then [spanned "" s.block known (s.cut + 1) size] else [])
+      spanned (readerWithin r e) " id=\"\(escaped e.name)\"" s.block known 0 s.cut
+      :: (if s.clauses then [spanned r "" s.block known (s.cut + 1) size] else [])
     in
     let next = e.row + 1 + String.occurrences "\n" s.block.text in
     let (code, pictures) = go ls next to es in
@@ -1188,7 +1220,8 @@ pageOf r =
   section : List String -> Entry -> String
   section ls e =
     let s = shownAs r ls e in
-    let known = knownIn r s.block in
+    let within_ = readerWithin r e in
+    let known = knownIn within_ s.block in
     let body : String =
       if s.clauses
       then rendered r s.block known (s.cut + 1) (String.length s.block.text) ^ "\n\n"
@@ -1196,7 +1229,7 @@ pageOf r =
     in
     "## `\(e.name)` {.\(e.kind)}\n\n"
     ^ paragraph r (remarksAbove ls e.row)
-    ^ "<details class=\"cute-definition\">\n<summary>\n\n\(rendered r s.block known 0 s.cut)\n\n</summary>\n\n"
+    ^ "<details class=\"cute-definition\">\n<summary>\n\n\(rendered within_ s.block known 0 s.cut)\n\n</summary>\n\n"
     ^ "<div class=\"cute-body\">\n\n"
     ^ body
     ^ s.pictures
@@ -1218,7 +1251,7 @@ documented paths sources report =
             List.concatMap
               (\(e : Entry) ->
                  let shown = String.join "\n" (blockAt ls e.row) in
-                 List.map (\x -> (qualified s.name x, shown)) (e.name :: e.members))
+                 List.map (\x -> (qualified s.name x, shown)) (e.name :: List.map snd e.members))
               (entriesIn s.statements))
          sources)
   spacesIn : Source -> List String
@@ -1235,6 +1268,7 @@ documented paths sources report =
     { source = s
     , sources = sources
     , visible = visibleIn sources (spacesIn s ++ [""]) state
+    , visibleWithin = \space -> visibleIn sources (space :: spacesIn s ++ [""]) state
     , signatures = signatures
     , drawings = List.reverse state.drawings
     , around =

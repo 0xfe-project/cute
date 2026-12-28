@@ -17,6 +17,7 @@ import cute.elab.boxes
 import cute.elab.monad
 import cute.elab.print
 import cute.elab.readback
+import cute.elab.record
 import cute.elab.scope
 import cute.elab.tactic as Tactic
 import cute.elab.terms
@@ -847,6 +848,14 @@ mutual
       v <- evaluate s (firstOf t)
       ctx <- context s
       pure (secondOf t, Eval.instantiate d ctx v)
+    FieldOf x u -> do
+      (t, a) <- inferred s u
+      found <- recordAt s a
+      case found of
+        Nothing -> do
+          shown <- display s a
+          fail ".\(x) is wanted of what is of no record:\n  \(shown)"
+        Just r -> fieldTaken s r x t
     Path a b -> do
       attempted <- attempt (inferred s a)
       (t, u, c) <- case attempted of
@@ -961,6 +970,27 @@ mutual
     Tuple _ _ -> Let (explicit "it") c t (Var 0)
     PLam _ _ -> Let (explicit "it") c t (Var 0)
     _ -> t
+
+  fieldTaken : Scope -> Known -> String -> Term -> Elab (Term, Value)
+  fieldTaken s r x t = do
+    st <- look
+    ctx <- context s
+    require (List.elem x r.fields) "\(calledIn st r.name) has no field .\(x)"
+    v <- evaluate s t
+    ps <- traverse (readIn s) r.parameters
+    let global = qualified r.name x
+    case OrdMap.lookup global st.globals of
+      Just (Defined _ _ a _ _) ->
+        pure
+          ( App Explicit (List.foldl (App Implicit) (Const global r.levels) ps) t
+          , List.foldl (appliedTo ctx) (closed ctx r.levels a) (r.parameters ++ [v])
+          )
+      _ -> fail "no field .\(x)"
+    where
+    appliedTo : Context -> Value -> Value -> Value
+    appliedTo ctx a u = case Eval.whnf ctx a of
+      VPi _ _ b -> Eval.instantiate b ctx u
+      other -> other
 
   former : Scope
          -> Binder

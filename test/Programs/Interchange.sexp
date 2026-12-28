@@ -18,3 +18,12 @@
 (def First ((b : (Box (max ℓ ℓ')))) (Type (max ℓ ℓ')) (b 0))
 (def small () (Box 0) (fn (n) ℕ))
 (refuse (def large () (Box 1 ℓ) small))
+
+(def helped ((n : ℕ)) ℕ by
+  (<= () (having (def more ((m : ℕ)) ℕ (suc (suc m))))
+    (<= () (elim n) (((bar zero)) (more 0)) (((bar (suc m))) (more m)))))
+(record Point () () 0 (x ℕ) (y ℕ))
+(record Carrier (ℓ) () (+ ℓ 1) (E (Type ℓ)) (unit E))
+(def origin () Point by (<= () split ((.x) 0) ((.y) (helped 3))))
+(def height ((p : Point)) ℕ (field y p))
+(normal (height origin))

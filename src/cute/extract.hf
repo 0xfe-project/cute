@@ -2,11 +2,13 @@ module cute.extract (extracted)
 
 import cute.elab.text
 import cute.kernel.check
+import cute.kernel.conversion
 import cute.kernel.eval as Eval
 import cute.kernel.level
 import cute.kernel.syntax
 import cute.kernel.value
 import cute.syntax.literal
+import cute.syntax.namespace
 import cute.util.result
 import std.ordmap as OrdMap
 import string as String
@@ -34,6 +36,8 @@ data Code
   | Native String (List Code)
   | Couple Code Code
   | Half String Code
+  | Build (List (String, Code))
+  | Taken String Code
   | Erased
   | Unreachable
   | Forced Code
@@ -49,8 +53,11 @@ data Slot
   = Known Code
   | Again (List Given -> Result Code)
 
+type Records = List (String, List String)
+
 type Frame =
   { scope : Scope
+  , records : Records
   , slots : List Slot
   , used : List String
   , types : List (Int, String)
@@ -79,7 +86,12 @@ binderName b = b.name
 shapeIn : Argument -> Shape
 shapeIn a = a.shape
 
-type Family_ = { name : String, variables : List String, constructors : List (String, List Shown) }
+type Family_ =
+  { name : String
+  , variables : List String
+  , constructors : List (String, List Shown)
+  , fields : List (String, Shown)
+  }
 
 listName : String
 listName = "Cute.Data.List.List"
@@ -593,6 +605,33 @@ typeAt i xs = case List.index i xs of
   Just x -> pure x
   Nothing -> refuse "a variable out of scope"
 
+applicationIn : Neutral -> List Value -> Maybe (String, List Value)
+applicationIn n args = case n of
+  NConst x _ -> Just (x, args)
+  NApp m _ v -> applicationIn m (v :: args)
+  _ -> Nothing
+
+recordFor : Records -> Context -> Value -> Maybe (String, List Value)
+recordFor records ctx v = case folded ctx v of
+  VNeutral n (Unfolds _ w) -> case applicationIn n [] of
+    Just (x, args)
+      | maybe False (\fields -> List.length fields > 1) (List.lookup x records) -> Just (x, args)
+    _ -> recordFor records ctx (force w)
+  _ -> Nothing
+
+fieldsIn : Records -> String -> List String
+fieldsIn records x = fromMaybe [] (List.lookup x records)
+
+fieldFor : Records -> String -> Maybe (String, String)
+fieldFor records x =
+  List.head
+    (List.mapMaybe
+       (\(record, fields) ->
+          maybeMap
+            (\field -> (record, field))
+            (List.find (\field -> qualified record field == x) fields))
+       records)
+
 declaredAt : Context -> String -> List Level -> Result Value
 declaredAt ctx x k = case OrdMap.lookup x ctx.globals of
   Just (Defined _ _ ty _ _) -> pure (Eval.eval ctx { values = [], levels = k } ty)
@@ -781,47 +820,58 @@ isSmall t = case t of
     Con _ _ _ _ [] _ -> True
     _ -> False
 
-shownType : Context -> List (Int, String) -> Value -> Result Shown
-shownType ctx types v =
+shownType : Records -> Context -> List (Int, String) -> Value -> Result Shown
+shownType records ctx types v =
   if kindOf ctx v == Proof then pure (Named "Unit" [])
-  else case Eval.whnf ctx v of
-    VUniv _ -> refuse "a type held as a value"
-    VData x _ ps -> do
-      d <- familyIn ctx x
-      if List.null d.constructors then pure (Named "Unit" [])
-      else do
-        let kept =
-          List.mapMaybe
-            (\(k, p) -> if k == Typed then Just p else Nothing)
-            (List.zip (parameterKinds ctx d) ps)
-        shown <- all (shownType ctx types) kept
-        pure (Named (if isNumeric d then "Int" else x) shown)
-    VPi x a b -> do
-      let inner = extend ctx
-      let under_ = b [] inner (fresh ctx)
-      case kindOf ctx a of
-        Typed -> do
-          let name = freshName (List.map snd types) x.name
-          t <- shownType inner ((ctx.level, name) :: types) under_
-          pure (Every name t)
-        Proof -> do
-          t <- shownType inner types under_
-          pure (Arrow (Named "Unit" []) t)
-        Real -> do
-          s <- shownType ctx types a
-          t <- shownType inner types under_
-          pure (Arrow s t)
-    VSigma _ a b -> do
-      s <- shownType ctx types a
-      t <- shownType (extend ctx) types (b [] (extend ctx) (fresh ctx))
-      pure (Couples s t)
-    VNeutral (NVar l) _ -> case List.lookup l types of
-      Just x -> pure (Named x [])
-      Nothing -> refuse "a type that depends on a value"
-    _ -> refuse "a type that depends on a value"
+  else case recordFor records ctx v of
+    Just r -> recordShown r
+    Nothing -> case Eval.whnf ctx v of
+      VUniv _ -> refuse "a type held as a value"
+      VData x _ ps -> do
+        d <- familyIn ctx x
+        if List.null d.constructors then pure (Named "Unit" [])
+        else do
+          let kept =
+            List.mapMaybe
+              (\(k, p) -> if k == Typed then Just p else Nothing)
+              (List.zip (parameterKinds ctx d) ps)
+          shown <- all (shownType records ctx types) kept
+          pure (Named (if isNumeric d then "Int" else x) shown)
+      VPi x a b -> do
+        let inner = extend ctx
+        let under_ = b [] inner (fresh ctx)
+        case kindOf ctx a of
+          Typed -> do
+            let name = freshName (List.map snd types) x.name
+            t <- shownType records inner ((ctx.level, name) :: types) under_
+            pure (Every name t)
+          Proof -> do
+            t <- shownType records inner types under_
+            pure (Arrow (Named "Unit" []) t)
+          Real -> do
+            s <- shownType records ctx types a
+            t <- shownType records inner types under_
+            pure (Arrow s t)
+      VSigma _ a b -> do
+        s <- shownType records ctx types a
+        t <- shownType records (extend ctx) types (b [] (extend ctx) (fresh ctx))
+        pure (Couples s t)
+      VNeutral (NVar l) _ -> case List.lookup l types of
+        Just x -> pure (Named x [])
+        Nothing -> refuse "a type that depends on a value"
+      _ -> refuse "a type that depends on a value"
+  where
+  recordShown : (String, List Value) -> Result Shown
+  recordShown (x, ps) = do
+    kinds <- kindsOf ctx x
+    shown <-
+      all
+        (shownType records ctx types)
+        (List.mapMaybe (\(k, p) -> if k == Typed then Just p else Nothing) (List.zip kinds ps))
+    pure (Named x shown)
 
 ascribed : Frame -> Value -> Code -> Code
-ascribed f a c = case (isOpen, shownType f.scope.ctx f.types a) of
+ascribed f a c = case (isOpen, shownType f.records f.scope.ctx f.types a) of
   (True, Right t) -> Ascribed t c
   _ -> c
   where
@@ -851,6 +901,8 @@ partsOf c = case c of
   Operation _ a b -> [a, b]
   Couple a b -> [a, b]
   Half _ a -> [a]
+  Build parts -> List.map snd parts
+  Taken _ a -> [a]
   Forced a -> [a]
   Delayed a -> [a]
   Ascribed _ a -> [a]
@@ -879,6 +931,21 @@ settled used wanted t c = case (c, t) of
     else let name = freshName used wanted in
          (Local name, \body -> if occurs name body then bound name t c body else body)
 
+fieldOf : String -> Code -> Code
+fieldOf field c = case c of
+  Build parts -> fromMaybe Erased (List.lookup field parts)
+  _ -> Taken field c
+
+asPairs : List Code -> Code
+asPairs cs = case cs of
+  [] -> Erased
+  [c] -> c
+  c :: rest -> Couple c (asPairs rest)
+
+firstOf : {a : Type} -> Maybe a -> Maybe a -> Maybe a
+firstOf (Just x) _ = Just x
+firstOf Nothing y = y
+
 mutual
   compile : Frame -> Term -> Value -> List Given -> Result Code
   compile f t goal args =
@@ -898,7 +965,7 @@ mutual
             if isAtom arg.code || timesUsed 0 b <= 1
             then compile (entering f arg.value (Element a) (Known arg.code)) b goal' rest
             else do
-              typ <- shownType f.scope.ctx f.types a
+              typ <- shownType f.records f.scope.ctx f.types a
               let (code, around) = settled f.used x.name typ arg.code
               body <-
                 compile
@@ -942,7 +1009,7 @@ mutual
         if isAtom arg.code || timesUsed 0 b <= 1
         then compile (entering f arg.value (Element ty) (Known arg.code)) b goal args
         else do
-          typ <- shownType f.scope.ctx f.types ty
+          typ <- shownType f.records f.scope.ctx f.types ty
           let (code, around) = settled f.used x.name typ arg.code
           body <-
             compile
@@ -960,12 +1027,16 @@ mutual
           Again k -> k args
       Const x k -> constant f x (Eval.levelsIn f.scope.env k) goal args
       Numeral _ n -> pure (Number n)
-      Tuple a b -> case Eval.whnf f.scope.ctx goal of
-        VSigma _ s r -> do
-          u <- given f a s
-          v <- given f b (r [] f.scope.ctx u.value)
-          pure (Couple u.code v.code)
-        _ -> refuse "a pair where none is wanted"
+      Tuple a b -> case recordFor f.records f.scope.ctx goal of
+        Just (x, _) -> do
+          parts <- built f (fieldsIn f.records x) t goal
+          pure (Build (List.map (\(y, c) -> (qualified x y, c)) parts))
+        Nothing -> case Eval.whnf f.scope.ctx goal of
+          VSigma _ s r -> do
+            u <- given f a s
+            v <- given f b (r [] f.scope.ctx u.value)
+            pure (Couple u.code v.code)
+          _ -> refuse "a pair where none is wanted"
       Fst u -> half f "fst" u args
       Snd u -> half f "snd" u args
       Con x _ c _ us dims -> do
@@ -996,10 +1067,45 @@ mutual
         , value = Eval.delayed f.scope.ctx f.scope.env u
         }
 
+  built : Frame -> List String -> Term -> Value -> Result (List (String, Code))
+  built f fields t ty = case fields of
+    [] -> pure []
+    [field] -> one field t ty
+    field :: rest -> case (t, Eval.whnf f.scope.ctx ty) of
+      (Tuple a b, VSigma _ s r) -> do
+        first <- one field a s
+        others <- built f rest b (r [] f.scope.ctx (Eval.delayed f.scope.ctx f.scope.env a))
+        pure (first ++ others)
+      _ -> refuse "a record made without its fields"
+    where
+    one : String -> Term -> Value -> Result (List (String, Code))
+    one field u a = case kindOf f.scope.ctx a of
+      Real -> do
+        g <- given f u a
+        pure [(field, g.code)]
+      Proof -> pure []
+      Typed -> refuse "a record that holds a type"
+
+  taken : Frame -> String -> List Given -> Result (Maybe Code)
+  taken f x args = case fieldFor f.records x of
+    Nothing -> pure Nothing
+    Just (record, field) -> do
+      kinds <- kindsOf f.scope.ctx record
+      let from : Code -> Code = \c ->
+          if List.length (fieldsIn f.records record) == 1 then c
+          else fieldOf (qualified record field) c
+      pure
+          (Just (case List.drop (List.length kinds) args of
+           [] -> let r = freshName f.used "r" in Function [r] (from (Local r))
+           owner :: others -> applied (from owner.code) (realCodes f others)))
+
   half : Frame -> String -> Term -> List Given -> Result Code
   half f which u args = do
     ty <- synthesized f u
-    c <- compile { f | self = Nothing } u ty []
+    whole <- compile { f | self = Nothing } u ty []
+    let c : Code = case recordFor f.records f.scope.ctx ty of
+      Just (x, _) -> asPairs (List.map (\y -> fieldOf (qualified x y) whole) (fieldsIn f.records x))
+      Nothing -> whole
     pure
         (applied
            (case c of
@@ -1011,10 +1117,11 @@ mutual
   constant f x k goal args = case OrdMap.lookup x f.scope.ctx.globals of
     Just (Defined p _ _ body _) -> do
       kinds <- kindsOf f.scope.ctx x
+      chosen <- taken f x args
       let quick : Maybe Code = case (p, codes args) of
         (Just q, given_) -> operation q given_
         _ -> Nothing
-      case (quick, List.lookup x natives) of
+      case (firstOf chosen quick, List.lookup x natives) of
         (Just c, _) -> pure c
         (Nothing, Just n) -> nativeCall f x n (called f.used kinds x args)
         (Nothing, Nothing) ->
@@ -1297,6 +1404,8 @@ rebuilt f c = case c of
   Operation o a b -> Operation o (f a) (f b)
   Couple a b -> Couple (f a) (f b)
   Half w a -> Half w (f a)
+  Build parts -> Build (List.map (\(x, a) -> (x, f a)) parts)
+  Taken x a -> Taken x (f a)
   Forced a -> Forced (f a)
   Delayed a -> Delayed (f a)
   Ascribed t a -> Ascribed t (f a)
@@ -1346,14 +1455,20 @@ parameterFor ctx a wanted = case Eval.whnf ctx a of
   VPi _ _ _ -> if wanted == "_" then "f" else wanted
   _ -> if wanted == "_" then "a" else wanted
 
-functionOf : List String -> Context -> String -> Result Function_
-functionOf taken ctx x = within x $ case OrdMap.lookup x ctx.globals of
+functionOf : Records -> List String -> Context -> String -> Result Function_
+functionOf records taken ctx x = within x $ case OrdMap.lookup x ctx.globals of
   Just (Defined built _ ty body _) -> do
     require
         (kindOf ctx (Eval.eval ctx empty ty) == Real)
         "it is a type or a proof, and has nothing to compute"
     let frame : Frame =
-      { scope = topScope ctx, slots = [], used = taken, types = [], self = Nothing }
+      { scope = topScope ctx
+      , records = records
+      , slots = []
+      , used = taken
+      , types = []
+      , self = Nothing
+      }
     let opaque_ = maybe body (\_ -> Const x []) (List.lookup x natives)
     f <- opened frame (Eval.eval ctx empty ty) opaque_ []
     let quick : Maybe Code = case built of
@@ -1382,7 +1497,7 @@ functionOf taken ctx x = within x $ case OrdMap.lookup x ctx.globals of
       let k = wider.ctx
       let kind = kindOf k a
       let name = freshName (f.used ++ List.map snd f.types) (parameterFor k a b.name)
-      typ <- if kind == Real then shownType k f.types a else pure (Named "Type" [])
+      typ <- if kind == Real then shownType f.records k f.types a else pure (Named "Type" [])
       let v = fresh k
       finished
           { f
@@ -1396,7 +1511,7 @@ functionOf taken ctx x = within x $ case OrdMap.lookup x ctx.globals of
           (more ++ [{ code = if kind == Real then Local name else Erased, value = v }])
           (cod [] (extend k) v)
     _ -> do
-      result <- shownType wider.ctx f.types left
+      result <- shownType f.records wider.ctx f.types left
       let own : List Given = List.reverse (List.zipWith ownGiven f.slots f.scope.env.values) ++ more
       body <- compile { f | scope = wider, self = Just (x, own) } t goal more
       pure { name = x, parameters = List.reverse done, result = result, body = body }
@@ -1409,7 +1524,7 @@ functionOf taken ctx x = within x $ case OrdMap.lookup x ctx.globals of
         Lam y _ -> if b.name == "_" then y.name else b.name
         _ -> b.name
       let name = freshName (f.used ++ List.map snd f.types) (parameterFor k a wanted)
-      typ <- if kind == Real then shownType k f.types a else pure (Named "Type" [])
+      typ <- if kind == Real then shownType f.records k f.types a else pure (Named "Type" [])
       let v = fresh k
       let slot : Slot = Known (if kind == Real then Local name else Erased)
       let wider = { f.scope | ctx = extend k }
@@ -1440,8 +1555,49 @@ functionOf taken ctx x = within x $ case OrdMap.lookup x ctx.globals of
             (cod [] (extend k) v)
     _ -> finished f f.scope goal t done [] goal
 
-familyShown : Context -> String -> Result Family_
-familyShown ctx x = within x do
+recordDeclared : Records -> Context -> String -> Result Family_
+recordDeclared records ctx x = within x $ case OrdMap.lookup x ctx.globals of
+  Just (Defined _ _ typ term _) -> do
+    let binders = telescope ctx (Eval.eval ctx empty typ)
+    let types : List (Int, String) =
+      List.mapMaybe
+        (\(i, (b, k)) ->
+           if k == Typed then Just (ctx.level + i, plainName (binderName b)) else Nothing)
+        (List.indexed binders)
+    let (inner, vs) = freshly ctx (List.length binders)
+    fields <-
+      shownFields
+        types
+        inner
+        (fieldsIn records x)
+        (Eval.applyAll inner (Eval.eval ctx empty term) vs)
+    pure { name = x, variables = List.map snd types, constructors = [], fields = fields }
+  _ -> refuse "it is no record"
+  where
+  one : List (Int, String) -> Context -> String -> Value -> Result (List (String, Shown))
+  one types k name a = case kindOf k a of
+    Typed -> refuse "\(name) holds a type"
+    Proof -> pure []
+    Real -> do
+      t <- shownType records k types a
+      pure [(qualified x name, t)]
+  shownFields : List (Int, String)
+              -> Context
+              -> List String
+              -> Value
+              -> Result (List (String, Shown))
+  shownFields types k names ty = case names of
+    [] -> pure []
+    [name] -> one types k name ty
+    name :: rest -> case Eval.whnf k ty of
+      VSigma _ a b -> do
+        first <- one types k name a
+        others <- shownFields types (extend k) rest (b [] (extend k) (fresh k))
+        pure (first ++ others)
+      _ -> refuse "a record with fewer fields than it names"
+
+familyShown : Records -> Context -> String -> Result Family_
+familyShown records ctx x = within x do
   d <- familyIn ctx x
   require (not d.higher) "it has paths among its constructors"
   require (d.indices == 0) "it has indices"
@@ -1460,11 +1616,11 @@ familyShown ctx x = within x do
          all
            (\(i, (a, k)) ->
               if k == Typed then refuse "\(c.name) holds a type"
-              else shownType (fst (freshly inner i)) types a)
+              else shownType records (fst (freshly inner i)) types a)
            (List.keepIf (\(_, (_, k)) -> k /= Proof) (List.indexed (fieldsOf ctx d c)))
        pure (c.name, ts))
       d.constructors
-  pure { name = x, variables = List.map snd types, constructors = cs }
+  pure { name = x, variables = List.map snd types, constructors = cs, fields = [] }
 
 callsIn : Code -> List (String, List Code)
 callsIn c =
@@ -1592,6 +1748,7 @@ type Names =
   { functions : List (String, String)
   , makers : List (String, String)
   , families : List (String, String)
+  , fields : List (String, String)
   }
 
 naming : (String -> String) -> List String -> List String -> List (String, String)
@@ -1640,6 +1797,12 @@ written n depth c = case c of
   Operation o a b -> "\(tight a) \(o) \(tight b)"
   Couple a b -> "(\(written n (depth + 1) a), \(written n (depth + 1) b))"
   Half w a -> "\(w) \(tight a)"
+  Build parts ->
+    let shown = List.map (\(x, a) -> "\(looked n.fields x) = \(written n (depth + 4) a)") parts in
+    if List.any (String.contains "\n") shown
+    then "{ \(String.join "\(newline depth), " shown)\(newline depth)}"
+    else "{ \(String.join ", " shown) }"
+  Taken x a -> "\(tight a).\(looked n.fields x)"
   Forced a -> "force \(tight a)"
   Delayed (Ascribed t a) -> "~((\(written n (depth + 3) a)) : \(typeWritten n False t))"
   Delayed a -> "~\(tight a)"
@@ -1668,6 +1831,8 @@ written n depth c = case c of
     Literal _ -> True
     Erased -> True
     Couple _ _ -> True
+    Build _ -> True
+    Taken _ _ -> True
     Call _ [] -> True
     Make _ [] -> True
     Delayed _ -> True
@@ -1728,6 +1893,12 @@ functionWritten n quick lazy f =
     Every _ _ -> True
     _ -> False
 
+recordWritten : Names -> Family_ -> String
+recordWritten n d =
+  let one : (String, Shown) -> String = \(x, t) -> "\(looked n.fields x) : \(typeWritten n False t)"
+  in
+  "type \(String.join " " (looked n.families d.name :: d.variables)) =\n  { \(String.join "\n  , " (List.map one d.fields))\n  }\n"
+
 familyWritten : Names -> Family_ -> String
 familyWritten n d =
   let one : (String, List Shown) -> String = \(c, ts) ->
@@ -1765,8 +1936,8 @@ importsOf used =
   in
   if List.null lines then [] else [String.join "" lines]
 
-extracted : Context -> String -> List String -> Result String
-extracted ctx name roots = do
+extracted : Records -> Context -> String -> List String -> Result String
+extracted records ctx name roots = do
   fs <- reachable [] roots
   let mentioned =
     List.concatMap
@@ -1796,39 +1967,54 @@ extracted ctx name roots = do
           (capitals ++ List.map snd typeNames)
           (List.concatMap (\(d : Family_) -> List.map fst d.constructors) ds)
     , families = typeNames
+    , fields =
+        List.concatMap (\(d : Family_) -> naming plainName reserved (List.map fst d.fields)) ds
     }
   pure
       (String.join
          "\n"
          (["module \(name)\n"]
           ++ importsOf (List.concatMap (\(f : Function_) -> nativesIn f.body) fs)
-          ++ List.map (familyWritten names) ds
+          ++ List.map (declared names) ds
           ++ List.map (functionWritten names quick lazy) fs))
   where
+  declared : Names -> Family_ -> String
+  declared names d = if List.null d.fields then familyWritten names d else recordWritten names d
   reachable : List Function_ -> List String -> Result (List Function_)
   reachable done [] = pure done
   reachable done (x :: rest) =
     if List.any (\(f : Function_) -> f.name == x) done then reachable done rest
     else do
-      f <- functionOf (List.map (\y -> plainName (lastPart y)) roots) ctx x
+      f <- functionOf records (List.map (\y -> plainName (lastPart y)) roots) ctx x
       before <-
         reachable done (List.dropIf (\y -> y == x) (List.unique (List.map fst (callsIn f.body))))
       reachable (before ++ [f]) rest
+  familyOf : String -> Result (Maybe Family_)
+  familyOf x = case OrdMap.lookup x ctx.globals of
+    Just (Family n) ->
+      if List.any (\(b, _) -> b == x) builtinFamilies || isNumeric n then pure Nothing
+      else do
+        d <- familyShown records ctx x
+        pure (Just d)
+    Just (Defined _ _ _ _ _)
+      | List.any (\(y, _) -> y == x) records -> do
+        d <- recordDeclared records ctx x
+        pure (Just d)
+    _ -> pure Nothing
   families : List Family_ -> List String -> Result (List Family_)
   families done [] = pure done
-  families done (x :: rest) = case OrdMap.lookup x ctx.globals of
-    Just (Family n) ->
-      if List.any (\(d : Family_) -> d.name == x) done
-         || List.any (\(b, _) -> b == x) builtinFamilies
-         || isNumeric n
-      then families done rest
-      else do
-        d <- familyShown ctx x
-        before <-
-          families
-            done
-            (List.dropIf
-               (\y -> y == x)
-               (List.concatMap (\(_, ts) -> List.concatMap typesIn ts) d.constructors))
-        families (before ++ [d]) rest
-    _ -> families done rest
+  families done (x :: rest) =
+    if List.any (\(d : Family_) -> d.name == x) done then families done rest
+    else do
+      found <- familyOf x
+      case found of
+        Nothing -> families done rest
+        Just d -> do
+          before <-
+            families
+              done
+              (List.dropIf
+                 (\y -> y == x)
+                 (List.concatMap (\(_, ts) -> List.concatMap typesIn ts) d.constructors
+                  ++ List.concatMap (\(_, a) -> typesIn a) d.fields))
+          families (before ++ [d]) rest

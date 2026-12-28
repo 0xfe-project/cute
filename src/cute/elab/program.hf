@@ -22,6 +22,7 @@ import cute.elab.key
 import cute.elab.monad
 import cute.elab.print
 import cute.elab.readback
+import cute.elab.record
 import cute.elab.scope
 import cute.elab.tactic as Tactic
 import cute.elab.terms
@@ -86,6 +87,7 @@ start =
   , labels = (OrdMap.empty : OrdMap.OrdMap Int String)
   , reached = []
   , hidden = []
+  , records = (OrdMap.empty : OrdMap.OrdMap String (List String))
   , unfinished = []
   , tactics = []
   , frames = []
@@ -236,13 +238,18 @@ unread body = case body of
     failing { place = s.place, message = why, unfounded = False }
   _ -> pure ()
 
-definition : String -> List Parameter -> Expression -> Body -> Elab Unit
-definition x ps a body = do
+definedOver : (Elab Term -> Elab (Term, Int))
+            -> String
+            -> List Parameter
+            -> Expression
+            -> Body
+            -> Elab Unit
+definedOver levelled x ps a body = do
   unread body
   s <- look
   let scope = top (elaborating s)
   (typ, count) <-
-    bindingLevels (do
+    levelled (do
       (inner, bs) <- telescope scope ps
       (t, _) <- typeOf inner a
       solved (List.foldr (\(b, c) d -> Pi b c d) t bs))
@@ -261,6 +268,60 @@ definition x ps a body = do
     done <- solved t
     forgetting
     pure done
+
+definition : String -> List Parameter -> Expression -> Body -> Elab Unit
+definition = definedOver bindingLevels
+
+withLevels : {a : Type} -> List String -> Elab a -> Elab (a, Int)
+withLevels levels m = do
+  modify (\s -> { s | universes = levels })
+  x <- m
+  pure (x, List.length levels)
+
+record : String
+       -> List String
+       -> List Parameter
+       -> LevelSyntax
+       -> List FieldSyntax
+       -> Elab Unit
+record x levels ps sort fields = case List.reverse fields of
+  [] -> fail "a record without fields"
+  end :: before ->
+    definedOver
+      (withLevels levels)
+      x
+      ps
+      (Universe sort)
+      (Direct
+         (List.foldl
+            (\rest (field : FieldSyntax) -> Pairs field.name (placed field) rest)
+            (placed end)
+            before))
+  where
+  placed : FieldSyntax -> Expression
+  placed field = At field.position field.typ
+
+fieldsAdmitted : (String -> Elab Unit -> Elab Unit) -> String -> List FieldSyntax -> Elab Unit
+fieldsAdmitted admittedAs x fields = do
+  s <- look
+  case OrdMap.lookup x s.globals of
+    Just (Defined _ count a t _) -> do
+      modify
+          (\st ->
+             { st
+             | hidden = x :: st.hidden
+             , records = OrdMap.insert x names st.records
+             })
+      each
+          (\(f : FieldFunction) ->
+             admittedAs
+               (qualified x f.name)
+               (admitting (Definition (qualified x f.name) count f.typ f.term)))
+          (fieldFunctions x (identity count) names a t)
+    _ -> pure ()
+  where
+  names : List String
+  names = List.map (\(field : FieldSyntax) -> field.name) fields
 
 postulate : String -> Expression -> Elab Unit
 postulate x a = do
@@ -567,6 +628,15 @@ statement st = do
       x <- declaredName short
       unlessMade st x (inductive x ps level cs)
       each (\(c : ConstructorSyntax) -> modify (constructing c.name [x])) cs
+    Record short levels ps sort fields -> do
+      x <- declaredName short
+      each
+          (\(field : FieldSyntax) -> do
+           _ <- located field.position (declaredName (qualified short field.name))
+           pure ())
+          fields
+      unlessMade st x (record x levels ps sort fields)
+      fieldsAdmitted (unlessMade st) x fields
     Import i -> importing i
     Open space -> do
       frame <- framed (Opening space)
@@ -616,7 +686,7 @@ statement st = do
     Extract names called path -> do
       s <- look
       xs <- traverse defined names
-      text <- lifted (extracted (plain s) called xs)
+      text <- lifted (extracted (OrdMap.toList s.records) (plain s) called xs)
       modify (\r -> { r | files = (path, stamped text) :: r.files })
 
 data Step = Enters String | Does Located | Leaves
@@ -697,9 +767,13 @@ leavingBy (MkHole h) rule = case rule of
       VPathP x _ _ _ -> introducing x
       _ -> unfitting "intro" ty
   Splitting -> do
+    record <- recordAt h.scope h.goal
     ty <- settled h.scope h.goal
-    case ty of
-      VSigma _ _ _ -> pure (Direct (PairOf (goal ".1") (goal ".2")))
+    case (record, ty) of
+      (Just r, _) ->
+        let field : String -> Clause = \x -> MkClause h.place [Field x] (Gives (goal ("." ^ x))) in
+        pure (Clauses [MkClause h.place [] (Refines Splitting (List.map field r.fields))])
+      (_, VSigma _ _ _) -> pure (Direct (PairOf (goal ".1") (goal ".2")))
       _ -> unfitting "split" ty
   Eliminating e equation -> do
     (_, a) <- inferred h.scope e

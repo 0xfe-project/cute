@@ -1,5 +1,6 @@
 module cute.syntax.word
-  ( isLevelName
+  ( isField
+  , isLevelName
   , isLevelSum
   , isModuleName
   , levelWord
@@ -24,6 +25,9 @@ isModuleName w = List.all isPart (String.split "." w)
       (\fine c -> fine && (within 65 90 c || within 97 122 c || within 48 57 c))
       True
       part
+
+isField : String -> Bool
+isField w = String.startsWith "." w && String.length w > 1 && not (List.elem w [".1", ".2"])
 
 wordOf : String -> Expression
 wordOf "_" = Unknown

@@ -60,12 +60,14 @@ date when its `sha256` line is that of the original.
 | `String`, `Rune`                       | the same of heff                           |
 | what `Cute.Data.String` defines        | heff's own, such as `strRuneAt`            |
 | another data type                      | a `data` of its own                        |
+| a record                               | a record type, without the fields that are proofs; with a single field, that field |
 | a type that is an argument             | an implicit argument                       |
 | a proof                                | left out, or `()` inside a value           |
 | `accelerate`d functions                | the operations of `Int`                    |
 | an argument only some branches need    | a lazy one, `~T`, if it may take long      |
 | a name heff cannot spell               | one close to it: `◌<?◌` is `below`         |
 
+- A record that holds a type, as a `Monoid` does, cannot be written.
 - cute computes an argument when it is needed, and heff before the call.
   The lazy arguments keep a function from computing what cute would not.
 - A caller in heff has to keep what the types said in cute: a number that

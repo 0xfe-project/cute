@@ -1,0 +1,197 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Data.Int
+
+-- A monoid: a type, an operation on it and what does nothing under it.
+record Monoid ℓ : Type (ℓ + 1) where
+  Element : Type ℓ
+  ◌·◌ : Element → Element → Element
+  unit : Element
+  unit-left : (x : Element) → unit · x ≡ x
+
+add : Monoid 0
+add <= split
+  .Element => ℕ
+  .◌·◌ => ℕ.◌+◌
+  .unit => 0
+  .unit-left n => refl
+
+nothing-added : add .unit ≡ 0
+nothing-added => refl
+
+unit-of (M : Monoid ℓ) : M .Element
+unit-of => M .unit
+
+twice-unit (M : Monoid ℓ) : M .◌·◌ (M .unit) (M .unit) ≡ unit-of M
+twice-unit => M .unit-left (M .unit)
+
+-- each field is a function too
+units : Monoid.unit add ≡ 0
+units => refl
+
+seen (M : Monoid ℓ) (x : M .Element) : M .◌·◌ (M .unit) x ≡ x
+seen => ?left
+
+record Point : Type 0 where
+  x y : ℕ
+
+origin : Point
+origin .x => 0
+origin .y => 1
+
+swapped : Point → Point
+swapped p <= split
+  p .x => p .y
+  p .y => p .x
+
+swapped-twice (p : Point) : swapped (swapped p) ≡ p
+swapped-twice => refl
+
+-- a path between two is a path for each field
+same-point (p q : Point) (a : p .x ≡ q .x) (b : p .y ≡ q .y) : p ≡ q
+same-point i <= split
+  i .x => a i
+  i .y => b i
+
+-- by a rule, and with a definition for all of them
+grown (n : ℕ) : Point
+grown <= split
+  .x <= elim n
+    .x | zero => start
+    .x | suc k => k
+  .y => start
+  where
+    start : ℕ
+    start => 7
+
+grown-twice : ((grown 0) .x ≡ 7) × ((grown 3) .y ≡ 7)
+grown-twice => refl , refl
+
+-- one with parameters, one within another, and an operator placed
+record Over ℓ (A : Type ℓ) {B : Type 0} (f : ℕ → B) : Type ℓ where
+  left ◌+◌ stronger than ◌≡◌
+  ◌+◌ : A → A → A
+  start : A
+  image : B
+  same (a : A) : start + a + a ≡ a
+  at-zero : f 0 ≡ image
+
+record Line : Type 0 where
+  from : Point
+  to : Point
+
+ends : Line
+ends <= split
+  .from => origin
+  .to <= split
+    .to .x => 5
+    .to .y => 6
+
+far : ends .to .y ≡ 6
+far => refl
+
+over-start {A : Type ℓ} {B : Type 0} {f : ℕ → B} (O : Over A f) : A
+over-start => O .◌+◌ (O .start) (O .start)
+
+record Single : Type 0 where
+  only : ℕ
+
+single : Single
+single .only => 3
+
+three : single .only ≡ 3
+three => refl
+
+namespace Inner where
+  record Point : Type 0 where
+    z : ℤ
+
+  low : Point
+  low .z => -1
+
+-- unfolded it is the pairs it is made of
+as-pairs : Point
+as-pairs <= unfolding Point
+  => (1 , 2)
+
+part : as-pairs .y ≡ 2
+part => refl
+
+#normal origin
+#normal origin .y
+#normal Point
+#normal swapped
+
+record Other : Type 0 where
+  x y : ℕ
+
+#refuse
+  mixed : Point → Other
+  mixed p => p
+
+#refuse
+  same-fields : Point ≡ Other
+  same-fields => refl
+
+#refuse
+  a-pair : Point
+  a-pair => (1 , 2)
+
+#refuse
+  half (p : Point) : ℕ
+  half => p.1
+
+#refuse
+  missing : Monoid 0
+  missing <= split
+    .Element => ℕ
+    .unit => 0
+
+#refuse
+  unknown : Point
+  unknown <= split
+    .x => 0
+    .y => 0
+    .z => 0
+
+#refuse
+  by-number : Point
+  by-number <= split
+    .1 => 0
+    .2 => 0
+
+#refuse
+  field-of-pair : ℕ × ℕ
+  field-of-pair <= split
+    .x => 0
+    .y => 0
+
+#refuse
+  no-field (p : Point) : ℕ
+  no-field => p .z
+
+#refuse
+  no-record (n : ℕ) : ℕ
+  no-record => n .x
+
+#refuse
+  record Levelless : Type 1 where
+    a : Type ℓ
+
+#refuse
+  record Doubled : Type 0 where
+    a : ℕ
+    a : ℕ
+
+#refuse
+  record Large : Type 0 where
+    a : Type 0
+
+#refuse
+  record Later : Type 1 where
+    a : b
+    b : Type 0
+
+#refuse
+  mismatch (M N : Monoid ℓ) (x : M .Element) : N .Element
+  mismatch => x

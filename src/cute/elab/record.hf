@@ -1,0 +1,104 @@
+module cute.elab.record (Known, recordAt, FieldFunction, fieldFunctions)
+
+import cute.elab.monad
+import cute.elab.scope
+import cute.elab.terms
+import cute.elab.unify
+import cute.kernel.conversion
+import cute.kernel.eval as Eval
+import cute.kernel.level
+import cute.kernel.syntax
+import cute.kernel.value
+import cute.syntax.namespace
+import std.ordmap as OrdMap
+
+type Known =
+  { name : String
+  , levels : List Level
+  , parameters : List Value
+  , fields : List String
+  , pairs : Value
+  }
+
+recordAt : Scope -> Value -> Elab (Maybe Known)
+recordAt s ty = do
+  _ <- settled s ty
+  ctx <- context s
+  st <- look
+  pure (known st ctx (folded ctx ty))
+  where
+  known : State -> Context -> Value -> Maybe Known
+  known st ctx v =
+    let further : Maybe Known = case stepped ctx v of
+      Just w -> known st ctx w
+      Nothing -> Nothing
+    in
+    case v of
+    VNeutral n (Unfolds _ w) -> case applicationOf n [] of
+      Just (x, ls, args) -> case OrdMap.lookup x st.records of
+        Just fields ->
+          Just
+            { name = x
+            , levels = ls
+            , parameters = args
+            , fields = fields
+            , pairs = Eval.whnf ctx (force w)
+            }
+        Nothing -> further
+      Nothing -> further
+    _ -> further
+
+type FieldFunction = { name : String, typ : Term, term : Term }
+
+fieldFunctions : String -> List Level -> List String -> Term -> Term -> List FieldFunction
+fieldFunctions name levels fields typ term = along 0 fields (within binders term)
+  where
+  bindersOf : Term -> List (Binder, Term)
+  bindersOf a = case a of
+    Pi x b c -> (x, b) :: bindersOf c
+    _ -> []
+  binders : List (Binder, Term)
+  binders = bindersOf typ
+  within : List (Binder, Term) -> Term -> Term
+  within bs t = case (bs, t) of
+    (_ :: rest, Lam _ u) -> within rest u
+    _ -> t
+  count : Int
+  count = List.length binders
+  whole : Term
+  whole =
+    List.foldl
+      (\f (i, (x, _)) -> App x.icit f (Var (count - 1 - i)))
+      (Const name levels)
+      (List.indexed binders)
+  itself : Binder
+  itself = explicit "r"
+  taken : String -> Term
+  taken field =
+    App
+      Explicit
+      (List.foldl
+         (\f i -> App Implicit f (Var (count - i)))
+         (Const (qualified name field) levels)
+         (List.generate count (\i -> i)))
+      (Var 0)
+  hidden : (Binder -> Term -> Term -> Term) -> Term -> Term
+  hidden make end = List.foldr (\(x, a) b -> make { x | icit = Implicit } a b) end binders
+  below : Int -> Term
+  below i = if i == 0 then Var 0 else Snd (below (i - 1))
+  earlier : Int -> Int -> Term
+  earlier i k =
+    if k < i then maybe (Var 0) taken (List.index (i - 1 - k) fields) else Var (k - i + 1)
+  function : Int -> String -> Term -> Term -> FieldFunction
+  function i field a u =
+    { name = field
+    , typ = hidden Pi (Pi itself whole (substituteFrom (earlier i) 0 a))
+    , term = hidden (\x _ b -> Lam x b) (Lam itself u)
+    }
+  along : Int -> List String -> Term -> List FieldFunction
+  along i rest t = case rest of
+    [] -> []
+    [field] -> [function i field t (below i)]
+    field :: more -> case t of
+      Sigma _ a b -> function i field a (Fst (below i)) :: along (i + 1) more b
+      _ -> []

@@ -4,6 +4,7 @@ import cute.elab.course
 import cute.elab.monad
 import cute.elab.print
 import cute.elab.readback
+import cute.elab.record
 import cute.elab.scope
 import cute.elab.terms
 import cute.elab.unify
@@ -14,6 +15,7 @@ import cute.kernel.interval
 import cute.kernel.level
 import cute.kernel.syntax
 import cute.kernel.value
+import cute.syntax.namespace
 import cute.syntax.presyntax
 import std.ordmap as OrdMap
 import string as String
@@ -100,6 +102,7 @@ splits : Pattern -> Bool
 splits p = case p of
   Variable _ -> False
   Part _ -> False
+  Field _ -> False
   Beside _ -> False
   _ -> True
 
@@ -108,8 +111,16 @@ partAt n r = case List.index n r.patterns of
   Just (Part k) -> Just k
   _ -> Nothing
 
+fieldAt : Int -> Row -> Maybe String
+fieldAt n r = case List.index n r.patterns of
+  Just (Field x) -> Just x
+  _ -> Nothing
+
+isSome : {a : Type} -> Maybe a -> Bool
+isSome = maybe False (\_ -> True)
+
 isPartAt : Int -> Row -> Bool
-isPartAt n r = maybe False (\_ -> True) (partAt n r)
+isPartAt n r = isSome (partAt n r) || isSome (fieldAt n r)
 
 firstPattern : Row -> Pattern
 firstPattern r = case r.patterns of
@@ -519,6 +530,7 @@ pairedRow whole r = located r.position $ case firstPattern r of
   Constructed x _ -> fail "the constructor \(x) where a pair is matched"
   Impossible -> fail "a pair is matched, which is not impossible by itself"
   Part _ -> fail partForArgument
+  Field _ -> fail partForArgument
   Beside _ -> fail besideNothing
 
 matchedRow : Scope
@@ -550,6 +562,7 @@ matchedRow old new f c whole count r = located r.position $ case firstPattern
   Impossible -> pure []
   Paired _ _ -> pure []
   Part _ -> fail partForArgument
+  Field _ -> fail partForArgument
   Beside _ -> fail besideNothing
   where
   kept : List Pattern -> Row
@@ -780,7 +793,7 @@ mutual
                    q.position
                    (require
                       (isPartAt count q)
-                      "a clause of a part, .1 or .2, is wanted under split"))
+                      "a clause of a part, .1 or .2, or of a field is wanted under split"))
               p.rows
           reaching r
           step leaf s p goal
@@ -895,36 +908,76 @@ mutual
 
   project : Leaf -> Scope -> Problem -> Value -> Elab Term
   project leaf s p goal = do
-    let place = List.length p.targets
     each
         (\(r : Row) ->
            located
              r.position
              (require (isPartAt place r) "a clause of the whole pair among those of its parts"))
         p.rows
+    record <- recordAt s goal
     ty <- settled s goal
-    case ty of
-      VSigma _ a b -> do
-        t <- component place 1 a
+    case (record, ty) of
+      (Just r, _) -> do
+        name <- calledNow r.name
+        each
+            (\(q : Row) ->
+               located q.position (case fieldAt place q of
+                 Just x -> require (List.elem x r.fields) "\(name) has no field .\(x)"
+                 Nothing -> fail "a clause of a field of \(name) is wanted"))
+            p.rows
+        let given = List.mapMaybe (fieldAt place) p.rows
+        case List.dropIf (\x -> List.elem x given) r.fields of
+          [] -> fieldsOf r.fields r.pairs
+          missing ->
+            fail "no clause for \(String.join ", " (List.map (\x -> "." ^ x) missing)) of \(name)"
+      (_, VSigma _ a b) -> do
+        each
+            (\(q : Row) ->
+               maybe
+                 (pure ())
+                 (\x -> located q.position (fail "a pair has no field .\(x)"))
+                 (fieldAt place q))
+            p.rows
+        t <- component (\q -> partAt place q == Just 1) ".1" a
         v <- evaluate s t
         ctx <- context s
-        u <- component place 2 (Eval.instantiate b ctx v)
+        u <- component (\q -> partAt place q == Just 2) ".2" (Eval.instantiate b ctx v)
         pure (Tuple t u)
       _ -> do
         shown <- display s ty
         fail "a part, where an element of \(shown) is wanted"
     where
-    component : Int -> Int -> Value -> Elab Term
-    component place n wanted = do
+    calledNow : String -> Elab String
+    calledNow x = do
+      st <- look
+      pure (calledIn st x)
+    place : Int
+    place = List.length p.targets
+    component : (Row -> Bool) -> String -> Value -> Elab Term
+    component chosen name wanted = do
       let rows =
         List.map
           (\(r : Row) ->
              { r
              | patterns = List.take place r.patterns ++ List.drop (place + 1) r.patterns
              })
-          (List.keepIf (\r -> partAt place r == Just n) p.rows)
-      require (not (List.null rows)) "no clause for .\(n)"
+          (List.keepIf chosen p.rows)
+      require (not (List.null rows)) "no clause for \(name)"
       step leaf s { p | rows = rows, defining = False } wanted
+    fieldsOf : List String -> Value -> Elab Term
+    fieldsOf fields wanted = case fields of
+      [] -> fail "a record without fields"
+      [x] -> component (\q -> fieldAt place q == Just x) x wanted
+      x :: rest -> do
+        ty <- settled s wanted
+        case ty of
+          VSigma _ a b -> do
+            t <- component (\q -> fieldAt place q == Just x) x a
+            v <- evaluate s t
+            ctx <- context s
+            u <- fieldsOf rest (Eval.instantiate b ctx v)
+            pure (Tuple t u)
+          _ -> fail "a record with fewer fields than it names"
 
   argument : Leaf -> Scope -> Problem -> Value -> Elab Term
   argument leaf s p goal =
@@ -1016,6 +1069,7 @@ mutual
                    else failAbout d.name (\y -> "\(y) has constructors")
                  Paired _ _ -> failAbout d.name (\y -> "a pair where an element of \(y) is matched")
                  Part _ -> fail partForArgument
+                 Field _ -> fail partForArgument
                  Beside _ -> fail besideNothing
                  Variable _ -> pure ())
             p.rows

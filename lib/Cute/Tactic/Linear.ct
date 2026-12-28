@@ -591,10 +591,10 @@ namespace Reading where
     if strict then fact (sum a (constant 1) , b , proof) (suc (p + n)) (q + m) told
     else fact (a , b , proof) (p + n) (q + m) told
 
-  record : Type 0
-  record => Bool × Quoted × Quoted × Quoted
+  Compared : Type 0
+  Compared => Bool × Quoted × Quoted × Quoted
 
-  remembering (listed : Bool) (next : Known → Tactic) : List record → Known → Tactic
+  remembering (listed : Bool) (next : Known → Tactic) : List Compared → Known → Tactic
   remembering nil k => next k
   remembering ((strict , x , y , proof) ∷ others) k =>
     shaped depth (atoms-of k) x x
@@ -605,7 +605,7 @@ namespace Reading where
                (compared strict proof (if listed then comparison strict x y else nil) s t)
                (with-atoms more k))))
 
-  evidence (x y t : Quoted) : Relation → List record
+  evidence (x y t : Quoted) : Relation → List Compared
   evidence at-most => (false , x , y , t) ∷ nil
   evidence below =>
     (true , x , y , Building.given-to Term.lt-next (x ∷ y ∷ t ∷ nil)) ∷ nil
@@ -1040,7 +1040,7 @@ namespace Sharing where
     then ask (same x it.2.2) (λ found → if found then yes else shared-already it yes no rest)
     else shared-already it yes no rest
 
-  share-records (down : Bool) (m : ℕ) (x t : Quoted) (low high : ℤ) : List record
+  share-records (down : Bool) (m : ℕ) (x t : Quoted) (low high : ℤ) : List Compared
   share-records =>
     let by = Building.quoted-ℤ (pos (suc m)) in
     let q =

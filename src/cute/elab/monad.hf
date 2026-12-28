@@ -146,6 +146,7 @@ mutual
     , labels : OrdMap.OrdMap Int String
     , reached : List Int
     , hidden : List String
+    , records : OrdMap.OrdMap String (List String)
     , unfinished : List String
     , tactics : List String
     , frames : List Frame
@@ -285,6 +286,13 @@ constructing c families s =
   , offered = { s.offered | constructors = adding c families s.offered.constructors }
   }
 
+fieldIn : State -> String -> Maybe String
+fieldIn s x =
+  List.head
+    (List.mapMaybe
+       (\(record, fields) -> List.find (\field -> qualified record field == x) fields)
+       (OrdMap.toList s.records))
+
 styleOf : State -> Style
 styleOf s =
   { fixities = List.foldr opening s.fixities (spacesOf s.frames)
@@ -294,6 +302,7 @@ styleOf s =
   , holdsLists = \d -> case OrdMap.lookup d s.globals of
       Just (Family i) -> holdsLists i
       _ -> False
+  , fieldOf = fieldIn s
   }
 
 failAbout : {a : Type} -> String -> (String -> String) -> Elab a
