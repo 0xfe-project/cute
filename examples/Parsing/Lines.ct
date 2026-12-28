@@ -39,6 +39,13 @@ a-beginning t => made-up begin-number opens "the beginning of a block" t
 an-end : Token → Token
 an-end t => made-up end-number closes "the end of a block" t
 
+end-of-lines-number : ℕ
+end-of-lines-number => number-of (kind "the end of the lines")
+
+-- where a bracket is not closed before a line that is no further in than the block around
+an-end-of-lines : Token → Token
+an-end-of-lines t => made-up end-of-lines-number closes "the end of the lines" t
+
 -- what is not closed yet: a block with its column, a bracket, a `let` before its `in`, and a `<=`
 -- whose block begins on the next line
 data Awaited : Type 0 where
@@ -47,15 +54,19 @@ data Awaited : Type 0 where
   In : Awaited
   Below : Awaited
 
--- the ends of blocks come out as many as they are, a new line and a beginning at most once each
-data Laid : Type 0 where
-  laid : (waiting : List Awaited) (ends : ℕ) (new begun : Bool) → Laid
+-- what ends: a block, or a bracket that was not closed
+data Ended : Type 0 where
+  a-block a-bracket : Ended
 
-one-more-end : Laid → Laid
-one-more-end (laid w n new begun) => laid w (suc n) new begun
+-- the ends come out as many as they are, the innermost first, a new line and a beginning at most once each
+data Laid : Type 0 where
+  laid : (waiting : List Awaited) (ends : List Ended) (new begun : Bool) → Laid
+
+one-more-end (e : Ended) : Laid → Laid
+one-more-end (laid w es new begun) => laid w (e ∷ es) new begun
 
 as-it-was : List Awaited → Laid
-as-it-was w => laid w 0 false false
+as-it-was w => laid w nil false false
 
 awaits-bracket : List Awaited → Bool
 awaits-bracket nil => false
@@ -74,14 +85,14 @@ awaits-in (Below ∷ rest) => awaits-in rest
 
 up-to-bracket : (with-it : Bool) → List Awaited → Laid
 up-to-bracket b nil => as-it-was nil
-up-to-bracket b (Margin c ∷ rest) => one-more-end (up-to-bracket b rest)
+up-to-bracket b (Margin c ∷ rest) => one-more-end a-block (up-to-bracket b rest)
 up-to-bracket b (Closing ∷ rest) => as-it-was (if b then rest else (Closing ∷ rest))
 up-to-bracket b (In ∷ rest) => up-to-bracket b rest
 up-to-bracket b (Below ∷ rest) => up-to-bracket b rest
 
 past-in : List Awaited → Laid
 past-in nil => as-it-was nil
-past-in (Margin c ∷ rest) => one-more-end (past-in rest)
+past-in (Margin c ∷ rest) => one-more-end a-block (past-in rest)
 past-in (Closing ∷ rest) => as-it-was (Closing ∷ rest)
 past-in (In ∷ rest) => as-it-was rest
 past-in (Below ∷ rest) => past-in rest
@@ -95,21 +106,23 @@ is-further-in column (In ∷ rest) => is-further-in column rest
 is-further-in column (Below ∷ rest) => is-further-in column rest
 
 says-nothing : Laid → Bool
-says-nothing (laid w zero true begun) => false
-says-nothing (laid w zero false begun) => is-not begun
-says-nothing (laid w (suc n) new begun) => false
+says-nothing (laid w nil true begun) => false
+says-nothing (laid w nil false begun) => is-not begun
+says-nothing (laid w (e ∷ es) new begun) => false
 
 at-a-line : (column : ℕ) → List Awaited → Laid
 at-a-line column nil => as-it-was nil
 at-a-line column (Margin c ∷ rest) =>
-  if suc column ℕ.≤? c then one-more-end (at-a-line column rest)
-  else laid (Margin c ∷ rest) 0 (column ℕ.≟ c) false
-at-a-line column (Closing ∷ rest) => as-it-was (Closing ∷ rest)
+  if suc column ℕ.≤? c then one-more-end a-block (at-a-line column rest)
+  else laid (Margin c ∷ rest) nil (column ℕ.≟ c) false
+at-a-line column (Closing ∷ rest) =>
+  let past : Laid = at-a-line column rest in
+  if says-nothing past then as-it-was (Closing ∷ rest) else one-more-end a-bracket past
 at-a-line column (In ∷ rest) =>
   let past : Laid = at-a-line column rest in
   if says-nothing past then as-it-was (In ∷ rest) else past
 at-a-line column (Below ∷ rest) =>
-  if is-further-in column rest then laid (Margin column ∷ rest) 0 false true else at-a-line column rest
+  if is-further-in column rest then laid (Margin column ∷ rest) nil false true else at-a-line column rest
 
 column-of : Token → ℕ
 column-of (lexed n r text name skipped (place row column offset) first) => column
@@ -155,6 +168,16 @@ after-it begins-below w => Below ∷ w
 after-it begins-at-once w => w
 after-it nothing-special w => w
 
+is-closing : Effect → Bool
+is-closing closes-bracket => true
+is-closing opens-bracket => false
+is-closing awaits-its-in => false
+is-closing is-in => false
+is-closing is-bar => false
+is-closing begins-below => false
+is-closing begins-at-once => false
+is-closing nothing-special => false
+
 begins-a-block : Effect → Bool
 begins-a-block begins-at-once => true
 begins-a-block opens-bracket => false
@@ -165,13 +188,14 @@ begins-a-block is-bar => false
 begins-a-block begins-below => false
 begins-a-block nothing-special => false
 
-ends-of-blocks : Token → ℕ → List Token → List Token
-ends-of-blocks t zero ts => ts
-ends-of-blocks t (suc n) ts => an-end t ∷ ends-of-blocks t n ts
+ends-before : Token → List Ended → List Token → List Token
+ends-before t nil ts => ts
+ends-before t (a-block ∷ es) ts => an-end t ∷ ends-before t es ts
+ends-before t (a-bracket ∷ es) ts => an-end-of-lines t ∷ ends-before t es ts
 
 put-in : Token → Laid → List Token → List Token
-put-in t (laid w n new begun) ts =>
-  ends-of-blocks t n
+put-in t (laid w es new begun) ts =>
+  ends-before t es
     ((if new then (a-new-line t ∷ nil) else nil)
       ++ (if begun then (a-beginning t ∷ nil) else nil)
       ++ ts)
@@ -186,23 +210,25 @@ empty-block t ts => a-beginning t ∷ an-end t ∷ ts
 nowhere : Token
 nowhere => lexed 0 stands "" "" "" (place 0 0 0) false
 
-margins : List Awaited → ℕ
-margins nil => 0
-margins (Margin c ∷ rest) => suc (margins rest)
-margins (Closing ∷ rest) => margins rest
-margins (In ∷ rest) => margins rest
-margins (Below ∷ rest) => margins rest
+-- what is still open where the file ends, but the block that is the file itself
+still-open : List Awaited → List Ended
+still-open nil => nil
+still-open (Margin c ∷ nil) => nil
+still-open (Margin c ∷ w ∷ rest) => a-block ∷ still-open (w ∷ rest)
+still-open (Closing ∷ rest) => a-bracket ∷ still-open rest
+still-open (In ∷ rest) => still-open rest
+still-open (Below ∷ rest) => still-open rest
 
 in-blocks : List Token → List Awaited → (due : Bool) → List Token
 in-blocks nil waiting due =>
-  (if due then empty-block nowhere nil else nil) ++ ends-of-blocks nowhere (one-less (margins waiting)) nil
+  (if due then empty-block nowhere nil else nil) ++ ends-before nowhere (still-open waiting) nil
 in-blocks (t ∷ ts) waiting due =>
   let begins : Bool =
     if due then (if is-first t then is-further-in (column-of t) waiting else true) else false in
   let e : Effect = effect t in
   let line : Laid =
-    if begins then laid (Margin (column-of t) ∷ waiting) 0 false true
-    else if is-first t then at-a-line (column-of t) waiting
+    if begins then laid (Margin (column-of t) ∷ waiting) nil false true
+    else if both (is-first t) (is-not (both (is-closing e) (awaits-bracket waiting))) then at-a-line (column-of t) waiting
     else as-it-was waiting in
   let before : Laid = before-it e (waiting-of line) in
   let rest : List Token =

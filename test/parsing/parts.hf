@@ -1,5 +1,5 @@
 -- Written by cute 0.1.0; to change it, change what it is written from.
--- sha256 33d736429946ab4cdff2a8a1c3443da54a7b346e96f0401fc52d75c2e38013cf
+-- sha256 ee5dc07410bd700778a16e34a4f56560c935cbcd178bbbddb7cacb9fa5d956d5
 
 module test.parsing.parts
 
@@ -174,6 +174,10 @@ data Statement
 data Done a
   = Done1 (Maybe_ a) (List Mistake) (List Event)
 
+data Ended
+  = ABlock
+  | ABracket
+
 data Awaited
   = Margin Int
   | Closing
@@ -191,7 +195,7 @@ data Effect_
   | NothingSpecial
 
 data Laid
-  = Laid1 (List Awaited) Int Bool Bool
+  = Laid1 (List Awaited) (List Ended) Bool Bool
 
 leftIn : Tokens -> String
 leftIn a =
@@ -1111,6 +1115,24 @@ allSigns xs =
     a :: as_ ->
       plusPlus (signsIn a) (allSigns as_)
 
+without : {a : Type} -> (a -> a -> Bool) -> a -> List a -> List a
+without same x xs =
+  case xs of
+    [] ->
+      []
+    a1 :: as_ ->
+      if same x a1
+      then without same x as_
+      else a1 :: (without same x as_)
+
+eachOnce : List Sign -> List Sign
+eachOnce xs =
+  case xs of
+    [] ->
+      []
+    a :: as_ ->
+      a :: (without sameSign a (eachOnce as_))
+
 nextToken : List Token -> Maybe_ Token
 nextToken xs =
   case xs of
@@ -1125,7 +1147,7 @@ asked whole seek wanted stop a =
     State1 mistakes sought done ahead remains since ->
       if sought
       then State1 mistakes True done ahead remains since
-      else times ~(passingOne whole) (seek (Trouble1 (force wanted) (allSigns stop) ahead)) (State1 ((Mistake1 (force wanted) (nextToken ahead)) :: mistakes) True done ahead remains since)
+      else times ~(passingOne whole) (seek (Trouble1 (force wanted) (allSigns stop) ahead)) (State1 ((Mistake1 (eachOnce (force wanted)) (nextToken ahead)) :: mistakes) True done ahead remains since)
 
 wantedBy : {a : Type} -> Side a -> Side a -> List Sign
 wantedBy a1 b =
@@ -1154,7 +1176,9 @@ undecided seek a1 b whole stop s =
    else False) : Bool)
   then Gives idle s
   else let u : State =
-        asked whole seek ~(plusPlus (wantedBy a1 b) (plusPlus (signsIn (lateOf a1)) (signsIn (lateOf b)))) stop s in
+        asked whole seek ~(plusPlus (wantedBy a1 b) (plusPlus (signsIn (lateOf a1)) (plusPlus (signsIn (lateOf b)) (if empty
+            then allSigns stop
+            else [])))) stop s in
     let otherwise : ~(Outcome a) =
         ~((if empty
            then Gives idle u
@@ -1507,7 +1531,7 @@ nextOf whole seek a1 stop s =
      else ended whole s) : Bool)
     then NoMore s
     else let u : State =
-          asked whole seek ~(plusPlus (signsIn (startsOf a1)) (signsIn (lateOf a1))) stop s in
+          asked whole seek ~(plusPlus (signsIn (startsOf a1)) (plusPlus (signsIn (lateOf a1)) (allSigns stop))) stop s in
       if fits1 whole (startsOf a1) u
       then OneMore u
       else if fitsAny whole stop u
@@ -1792,16 +1816,6 @@ mark1 name_ =
 newLine : Part Token
 newLine =
   mark1 "a new line"
-
-without : {a : Type} -> (a -> a -> Bool) -> a -> List a -> List a
-without same x xs =
-  case xs of
-    [] ->
-      []
-    a1 :: as_ ->
-      if same x a1
-      then without same x as_
-      else a1 :: (without same x as_)
 
 rounded : String -> Seen -> Seen
 rounded n a =
@@ -2226,15 +2240,19 @@ ifClosed whole x a1 =
         Just1 a2 ->
           Gives x s
 
-enclosed : {a : Type} -> List Token -> (Trouble -> Int) -> Group -> ((List Token) -> (List Group) -> State -> Outcome a) -> State -> Outcome a
-enclosed whole seek to a1 a2 =
+closing : List Token -> (Trouble -> Int) -> Group -> List Group -> State -> Outcome Token
+closing whole seek to stop s =
+  taking seek to whole stop s
+
+enclosed : {a : Type} -> List Token -> (Trouble -> Int) -> Group -> ((List Token) -> (List Group) -> State -> Outcome a) -> List Group -> State -> Outcome a
+enclosed whole seek to a1 stop a2 =
   case a2 of
     State1 mistakes sought done ahead remains since ->
       case upToClosing ahead 0 of
         Split1 before after ->
           case completed before seek (a1 before [] (State1 mistakes sought [] before (length before) since)) of
             Done1 value mistakes1 es ->
-              ifClosed whole value (taken whole to (State1 mistakes1 False (plusPlus es done) after (max 0 (remains - (length before))) since))
+              ifClosed whole value (closing whole seek to stop (State1 mistakes1 False (plusPlus es done) after (max 0 (remains - (length before))) since))
 
 betweenBrackets : {a : Type} -> (Trouble -> Int) -> Group -> ~Group -> ~((List Token) -> (List Group) -> State -> Outcome a) -> List Token -> List Group -> State -> Outcome a
 betweenBrackets seek from to a1 whole stop s =
@@ -2243,7 +2261,7 @@ betweenBrackets seek from to a1 whole stop s =
       then s
       else asked whole seek ~(signsIn from) stop s in
   if fits1 whole from u
-  then enclosed whole seek (force to) (force a1) (accepting whole u)
+  then enclosed whole seek (force to) (force a1) stop (accepting whole u)
   else Gives None (lacking whole (signsIn from) u)
 
 enclosing : {a : Type} -> Sign -> Sign -> Part a -> Part a
@@ -2571,27 +2589,45 @@ nowhere : Token
 nowhere =
   Lexed 0 Stands "" "" "" (Place1 0 0 0) False
 
-endsOfBlocks : Token -> Int -> List Token -> List Token
-endsOfBlocks t n xs =
-  if n == 0
-  then xs
-  else (anEnd t) :: (endsOfBlocks t (n - 1) xs)
+endOfLinesNumber : Int
+endOfLinesNumber =
+  numberOf (Kind "the end of the lines")
 
-margins : List Awaited -> Int
-margins xs =
+anEndOfLines : Token -> Token
+anEndOfLines t =
+  madeUp endOfLinesNumber Closes "the end of the lines" t
+
+endsBefore : Token -> List Ended -> List Token -> List Token
+endsBefore t xs xs1 =
   case xs of
     [] ->
-      0
+      xs1
+    a :: as_ ->
+      case a of
+        ABlock ->
+          (anEnd t) :: (endsBefore t as_ xs1)
+        ABracket ->
+          (anEndOfLines t) :: (endsBefore t as_ xs1)
+
+stillOpen : List Awaited -> List Ended
+stillOpen xs =
+  case xs of
+    [] ->
+      []
     a :: as_ ->
       case a of
         Margin column ->
-          (margins as_) + 1
+          case as_ of
+            [] ->
+              []
+            a1 :: as_1 ->
+              ABlock :: (stillOpen as_)
         Closing ->
-          margins as_
+          ABracket :: (stillOpen as_)
         In_ ->
-          margins as_
+          stillOpen as_
         Below ->
-          margins as_
+          stillOpen as_
 
 isFirst : Token -> Bool
 isFirst a =
@@ -2647,51 +2683,25 @@ effect_ a =
     Lexed number role text name_ skipped at beginsALine ->
       effectOf text
 
-asItWas : List Awaited -> Laid
-asItWas w =
-  Laid1 w 0 False False
-
-oneMoreEnd : Laid -> Laid
-oneMoreEnd a =
+isClosing : Effect_ -> Bool
+isClosing a =
   case a of
-    Laid1 waiting ends new begun ->
-      Laid1 waiting (ends + 1) new begun
-
-saysNothing : Laid -> Bool
-saysNothing a =
-  case a of
-    Laid1 waiting ends new begun ->
-      if ends == 0
-      then if new
-        then False
-        else if begun
-          then False
-          else True
-      else False
-
-atALine : Int -> List Awaited -> Laid
-atALine column xs =
-  case xs of
-    [] ->
-      asItWas []
-    a :: as_ ->
-      case a of
-        Margin column1 ->
-          if (column + 1) <= column1
-          then oneMoreEnd (atALine column as_)
-          else Laid1 ((Margin column1) :: as_) 0 (column == column1) False
-        Closing ->
-          asItWas (Closing :: as_)
-        In_ ->
-          let past : Laid =
-              atALine column as_ in
-          if saysNothing past
-          then asItWas (In_ :: as_)
-          else past
-        Below ->
-          if isFurtherIn column as_
-          then Laid1 ((Margin column) :: as_) 0 False True
-          else atALine column as_
+    OpensBracket ->
+      False
+    ClosesBracket ->
+      True
+    AwaitsItsIn ->
+      False
+    IsIn ->
+      False
+    IsBar ->
+      False
+    BeginsBelow ->
+      False
+    BeginsAtOnce ->
+      False
+    NothingSpecial ->
+      False
 
 awaitsBracket : List Awaited -> Bool
 awaitsBracket xs =
@@ -2709,6 +2719,58 @@ awaitsBracket xs =
         Below ->
           awaitsBracket as_
 
+asItWas : List Awaited -> Laid
+asItWas w =
+  Laid1 w [] False False
+
+oneMoreEnd : Ended -> Laid -> Laid
+oneMoreEnd e a =
+  case a of
+    Laid1 waiting ends new begun ->
+      Laid1 waiting (e :: ends) new begun
+
+saysNothing : Laid -> Bool
+saysNothing a =
+  case a of
+    Laid1 waiting ends new begun ->
+      case ends of
+        [] ->
+          if new
+          then False
+          else if begun
+            then False
+            else True
+        a1 :: as_ ->
+          False
+
+atALine : Int -> List Awaited -> Laid
+atALine column xs =
+  case xs of
+    [] ->
+      asItWas []
+    a :: as_ ->
+      case a of
+        Margin column1 ->
+          if (column + 1) <= column1
+          then oneMoreEnd ABlock (atALine column as_)
+          else Laid1 ((Margin column1) :: as_) [] (column == column1) False
+        Closing ->
+          let past : Laid =
+              atALine column as_ in
+          if saysNothing past
+          then asItWas (Closing :: as_)
+          else oneMoreEnd ABracket past
+        In_ ->
+          let past : Laid =
+              atALine column as_ in
+          if saysNothing past
+          then asItWas (In_ :: as_)
+          else past
+        Below ->
+          if isFurtherIn column as_
+          then Laid1 ((Margin column) :: as_) [] False True
+          else atALine column as_
+
 upToBracket : Bool -> List Awaited -> Laid
 upToBracket withIt xs =
   case xs of
@@ -2717,7 +2779,7 @@ upToBracket withIt xs =
     a :: as_ ->
       case a of
         Margin column ->
-          oneMoreEnd (upToBracket withIt as_)
+          oneMoreEnd ABlock (upToBracket withIt as_)
         Closing ->
           asItWas (if withIt
            then as_
@@ -2751,7 +2813,7 @@ pastIn xs =
     a :: as_ ->
       case a of
         Margin column ->
-          oneMoreEnd (pastIn as_)
+          oneMoreEnd ABlock (pastIn as_)
         Closing ->
           asItWas (Closing :: as_)
         In_ ->
@@ -2803,7 +2865,7 @@ putIn : Token -> Laid -> List Token -> List Token
 putIn t a xs =
   case a of
     Laid1 waiting ends new begun ->
-      endsOfBlocks t ends (plusPlus (if new
+      endsBefore t ends (plusPlus (if new
         then (aNewLine t) :: []
         else []) (plusPlus (if begun
          then (aBeginning t) :: []
@@ -2855,7 +2917,7 @@ inBlocks xs xs1 due =
     [] ->
       plusPlus (if due
        then emptyBlock nowhere []
-       else []) (endsOfBlocks nowhere (oneLess (margins xs1)) [])
+       else []) (endsBefore nowhere (stillOpen xs1) [])
     a :: as_ ->
       let begins : Bool =
           if due
@@ -2867,8 +2929,14 @@ inBlocks xs xs1 due =
           effect_ a in
       let line : Laid =
           if begins
-          then Laid1 ((Margin (columnOf a)) :: xs1) 0 False True
-          else if isFirst a
+          then Laid1 ((Margin (columnOf a)) :: xs1) [] False True
+          else if ((if isFirst a
+             then if ((if isClosing e
+                then awaitsBracket xs1
+                else False) : Bool)
+               then False
+               else True
+             else False) : Bool)
             then atALine (columnOf a) xs1
             else asItWas xs1 in
       let before : Laid =

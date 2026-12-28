@@ -75,6 +75,10 @@ union {A : Type 0} (same : A → A → Bool) : List A → List A → List A
 union nil ys => ys
 union (x ∷ xs) ys => if has same x ys then union same xs ys else (x ∷ union same xs ys)
 
+each-once : List Sign → List Sign
+each-once nil => nil
+each-once (t ∷ ts) => t ∷ without same-sign t (each-once ts)
+
 common : List Sign → List Sign → List Sign
 common nil ys => nil
 common (x ∷ xs) ys => if has overlaps x ys then (x ∷ common xs ys) else common xs ys

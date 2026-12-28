@@ -27,11 +27,11 @@ standing : Maybe_ Token -> String
 standing t = case t of
   None -> "the end"
   Just1 (Lexed _ _ text name _ (Place1 row col _) _) ->
-    "\(row + 1):\(col + 1): \(if text == "" then name else text)"
+    "\(row + 1):\(col + 1): \(if text == "" then name else "`\(text)`")"
 
 said : Mistake -> String
 said m = case m of
-  Mistake1 wanted there -> "\(standing there), wanted \(listed wanted)"
+  Mistake1 wanted there -> "\(standing there) stands where this may: \(listed wanted)"
   Unfinished wanted name (Place1 row col _) ->
     "\(row + 1):\(col + 1): \(name) is not finished, wanted \(listed wanted)"
   NoCharacter bytes (Place1 row col _) -> "\(row + 1):\(col + 1): \(broken bytes) no character"

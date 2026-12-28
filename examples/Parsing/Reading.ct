@@ -250,7 +250,7 @@ asked {whole : List Token} (seek : Seek) (wanted : List Sign) (stop : List Group
 asked (state m true es xs l d kept counted) => state m true es xs l d kept counted
 asked (state m false es xs l d kept counted) =>
   times passing-one (seek (trouble wanted (all-signs stop) xs))
-    (state (mistake wanted (next-token xs) ∷ m) true es xs l d kept counted)
+    (state (mistake (each-once wanted) (next-token xs) ∷ m) true es xs l d kept counted)
 
 token-ahead {whole : List Token} : State whole → Maybe Token
 token-ahead (state m q es xs l d kept counted) => next-token xs
@@ -341,7 +341,9 @@ undecided whole stop s =>
   if both empty (either (fits-any stop s) (ended s)) then gives idle s
   else
     let u : State whole =
-      asked seek (wanted-by a b ++ signs-in (late-of a) ++ signs-in (late-of b)) stop s in
+      asked seek
+        (wanted-by a b ++ signs-in (late-of a) ++ signs-in (late-of b) ++ when empty (all-signs stop))
+        stop s in
     let otherwise : Outcome A whole =
       if empty then gives idle u else gives none (lacking (wanted-by a b) u) in
     if fits (starts-of a) u then reads-of a whole stop u
@@ -373,7 +375,7 @@ next-of =>
   if fits (starts-of a) s then one-more s
   else if either (fits-any stop s) (ended s) then no-more s
   else
-    let u : State whole = asked seek (signs-in (starts-of a) ++ signs-in (late-of a)) stop s in
+    let u : State whole = asked seek (signs-in (starts-of a) ++ signs-in (late-of a) ++ all-signs stop) stop s in
     if fits (starts-of a) u then one-more u
     else if fits-any stop u then no-more u
     else if fits (late-of a) u then one-more u
@@ -407,13 +409,16 @@ if-closed {A : Type 0} {whole : List Token} (x : Maybe A) : Outcome Token whole 
 if-closed (gives none s) => gives none s
 if-closed (gives (just t) s) => gives x s
 
-enclosed {A : Type 0} {whole : List Token} (seek : Seek) (to : Group) (a : Reader A) : State whole → Outcome A whole
+closing {whole : List Token} (seek : Seek) (to : Group) (stop : List Group) (s : State whole) : Outcome Token whole
+closing => taking seek to whole stop s
+
+enclosed {A : Type 0} {whole : List Token} (seek : Seek) (to : Group) (a : Reader A) (stop : List Group) : State whole → Outcome A whole
 enclosed (state m q es ts l d kept counted) <= elim up-to-closing ts 0
   (state m q es ts l d kept counted) | split before after all
     <= elim completed seek (a before nil (state m q nil before (length before) d refl refl))
     (state m q es ts l d kept counted) | split before after all | done x m' es' whole-of-it =>
       if-closed x
-        (taken to
+        (closing seek to stop
           (state m' false (es' ++ es) after (l ℕ.∸ length before) d
             (behind-both es' es after
               ∙ ap (behind es)
@@ -425,7 +430,7 @@ enclosed (state m q es ts l d kept counted) <= elim up-to-closing ts 0
 between-brackets {A : Type 0} (seek : Seek) (from to : Group) (a : Reader A) : Reader A
 between-brackets whole stop s =>
   let u : State whole = if fits from s then s else asked seek (signs-in from) stop s in
-  if fits from u then enclosed seek to a (accepting u) else gives none (lacking (signs-in from) u)
+  if fits from u then enclosed seek to a stop (accepting u) else gives none (lacking (signs-in from) u)
 
 since {whole : List Token} : State whole → ℕ
 since (state m q es xs l d kept counted) => d

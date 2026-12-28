@@ -119,5 +119,13 @@ unusual = integration "bytes that are no characters are told from characters" $ 
   mistakesIn "f => \"a\n" `assertEqual` ["1:6: a text is not finished, wanted `\"`"]
   (readBack "\u{feff}f => a\n").kept `assertEqual` True
 
+staysInItsLine : Test
+staysInItsLine = integration "a bracket that is not closed spoils no line below it" $ do
+  home
+  mistakesIn "f => g (a\nh => b\n"
+    `assertEqual` ["2:1: the end of the lines stands where this may: `)`"]
+  List.length (mistakesIn "f => g a)\nh => b\n") `assertEqual` 1
+
 parsing : Test
-parsing = group "the parser written in cute" [readAlike, endsAndKeepsAll, longOnes, unusual]
+parsing =
+  group "the parser written in cute" [readAlike, endsAndKeepsAll, longOnes, unusual, staysInItsLine]
