@@ -1,3 +1,4 @@
+open import Cute.Data.Bool
 open import Cute.Path
 open import Cute.Data.List
 open import Parsing.Reading
@@ -112,19 +113,18 @@ file V =
   shared (signature piece further type) λ signature →
     ε ∣ (rec λ statements → lines (statement statements piece type signature body rule head))
 
-fine : Parser language Label
-fine = parser file refl
+statements-ready {A : Type 0} : Ready Unit Token Label A
+statements-ready = made-ready language (nearest language) file refl
 
 -- `x : let … in T = e` does not say whose the `=` is
 #refuse
-  doubtful : Parser language Label
+  doubtful : Ready Unit Token Label Unit
   doubtful =
-    parser
+    made-ready language (nearest language)
       (λ V → known-parts (λ any piece further part type body binding →
         some piece ⨟ (ε ∣ exactly colon ⨟ type) ⨟ exactly equals ⨟ body))
       refl
 
-
 #refuse
-  endless : Parser language Label
-  endless = parser (λ V → rec λ x → x) refl
+  endless : Ready Unit Token Label Unit
+  endless = made-ready language (nearest language) (λ V → rec λ x → x) refl

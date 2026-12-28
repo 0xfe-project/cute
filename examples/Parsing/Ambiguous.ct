@@ -1,0 +1,23 @@
+open import Cute.Data.Nat
+open import Cute.Data.Bool
+open import Cute.Data.List
+open import Cute.Path
+open import Parsing.Reading
+open import Parsing.Language
+
+one-word : Grammar Token Label
+one-word V = named Function (exactly word)
+
+-- a word is a function or a value, and nothing says which
+either-word : Grammar Token Label
+either-word V = named Function (exactly word) ∣ named Value (exactly word)
+
+a-word : List (Piece Token Unit)
+a-word = piece word star ∷ nil
+
+read-one : Tree Unit Token Label Unit a-word
+read-one = read language (nearest language) one-word refl star a-word
+
+#refuse
+  read-either : Tree Unit Token Label Unit a-word
+  read-either = read language (nearest language) either-word refl star a-word

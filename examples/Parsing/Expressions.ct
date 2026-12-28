@@ -185,8 +185,8 @@ expression V = ε ∣ term
 box-rule : Grammar Token Label
 box-rule V = shared term λ e → in-block (storeys e)
 
-fine : Parser language Label
-fine = parser expression refl
+expression-ready {A : Type 0} : Ready Unit Token Label A
+expression-ready = made-ready language (nearest language) expression refl
 
-fine-too : Parser language Label
-fine-too = parser box-rule refl
+box-ready {A : Type 0} : Ready Unit Token Label A
+box-ready = made-ready language (nearest language) box-rule refl

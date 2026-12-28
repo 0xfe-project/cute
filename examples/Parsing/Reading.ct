@@ -197,9 +197,6 @@ Grammar K L = (V : Type 0) → Shape K L V
 conflicts {K L : Type 0} (lang : Tokens K) : Grammar K L → List (Conflict K)
 conflicts g = (checked lang (g (Seen K))).2
 
-data Parser {K : Type 0} (lang : Tokens K) (L : Type 0) : Type 1 where
-  parser : (g : Grammar K L) (clear : conflicts lang g ≡ nil) → Parser lang L
-
 any-of {K L V : Type 0} : List K → Shape K L V
 any-of nil = ε
 any-of (t ∷ ts) = one-of (t ∷ ts)
@@ -576,7 +573,9 @@ ready (loop f) depth =
         (remaining s) (remaining s) (leNat-refl (remaining s)) whole stop s
 ready (share a f) depth = ready lang h (f (ready lang h a depth)) depth
 
-made-ready {K N L A : Type 0} (lang : Tokens K) (h : Seek N K A) (g : Grammar K L) : Ready N K L A
+-- only a grammar without conflicts can be read with
+made-ready {K N L A : Type 0} (lang : Tokens K) (h : Seek N K A)
+  (g : Grammar K L) (clear : conflicts lang g ≡ nil) : Ready N K L A
 made-ready = ready lang h (g (Ready N K L A)) 0
 
 run {K N L A : Type 0} (r : Ready N K L A) : Reader N K L A
@@ -594,8 +593,9 @@ planted (done n f kept) =
 read-ready {K N L A : Type 0} (lang : Tokens K) (h : Seek N K A) (r : Ready N K L A) (n : N) (input : List (Piece K A)) : Tree N K L A input
 read-ready = planted (completed lang h (run r input nil (state n false end input (length input) refl refl)))
 
-read {K N L A : Type 0} (lang : Tokens K) (h : Seek N K A) (g : Grammar K L) (n : N) (input : List (Piece K A)) : Tree N K L A input
-read = read-ready lang h (made-ready lang h g) n input
+read {K N L A : Type 0} (lang : Tokens K) (h : Seek N K A)
+  (g : Grammar K L) (clear : conflicts lang g ≡ nil) (n : N) (input : List (Piece K A)) : Tree N K L A input
+read = read-ready lang h (made-ready lang h g clear) n input
 
 data Said (K A : Type 0) : Type 0 where
   more-is-wanted-at-the-end : Said K A
