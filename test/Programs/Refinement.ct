@@ -160,3 +160,52 @@ halved <= elim p
   unfinished : ℕ → ℕ
   unfinished n <= elim n
     zero => zero
+
+-- what `intro` takes stands before the `|`, with the other arguments
+after-known (n : ℕ) : ℕ → ℕ
+after-known <= elim n
+  | zero <= intro
+    m | zero => m
+  | suc k <= intro
+    m | suc k <= elim m
+      zero | suc k => k
+      (suc l) | suc k => l
+
+after-both (n p : ℕ) : ℕ → ℕ → ℕ
+after-both <= elim n
+  | zero <= elim p
+    | zero | zero <= intro
+      m | zero | zero <= intro
+        m l | zero | zero => l
+    | zero | suc q => λ m l → m
+  | suc k <= intro
+    m | suc k <= elim p
+      m | suc k | zero <= intro
+        m l | suc k | zero => k ℕ.+ l
+      m | suc k | suc q => λ l → q
+
+at-both : after-both 0 0 5 6 ≡ 6
+at-both => refl
+at-two : after-both 2 0 5 6 ≡ 7
+at-two => refl
+
+after-pair (n : ℕ) : ℕ → ℕ × ℕ
+after-pair <= elim n
+  | zero <= intro
+    m | zero <= split
+      m | zero .1 => m
+      m | zero .2 => 0
+  | suc k => λ m → (k , m)
+
+after-line (n : ℕ) : n ≡ n
+after-line <= elim n
+  | zero <= intro
+    i | zero => zero
+  | suc k => refl
+
+#refuse
+  none (n : ℕ) : ℕ → ℕ
+  none <= elim n
+    | zero <= intro
+      | zero => 0
+    | suc k => λ m → k

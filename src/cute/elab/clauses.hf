@@ -47,12 +47,31 @@ type Problem =
 
 data Scrutinee = Whole Term | Variable Int
 
-rowsOf : Scope -> List Clause -> Elab (List Row)
-rowsOf s clauses = under [] (List.map (\c -> (Nothing, c)) clauses)
+type Slot = (Int, Int)
+
+slotted : List Pattern -> List (Slot, Pattern)
+slotted = go 0 0
   where
-  under : List Int -> List (Maybe String, Clause) -> Elab (List Row)
-  under _ [] = pure []
-  under above ((premise, MkClause position ps answer) :: rest) = do
+  go : Int -> Int -> List Pattern -> List (Slot, Pattern)
+  go _ _ [] = []
+  go bars index (p :: ps) = case p of
+    Beside _ -> ((bars + 1, 0), p) :: go (bars + 1) 1 ps
+    _ -> ((bars, index), p) :: go bars (index + 1) ps
+
+inOrderOf : List Slot -> List Pattern -> List (Slot, Pattern)
+inOrderOf order ps =
+  let written = slotted ps in
+  let before = List.mapMaybe (\at -> maybeMap (\p -> (at, p)) (List.lookup at written)) order in
+  if List.length before < List.length order then written
+  else before ++ List.dropIf (\(at, _) -> List.elem at order) written
+
+rowsOf : Scope -> List Clause -> Elab (List Row)
+rowsOf s clauses = under [] [] (List.map (\c -> (Nothing, c)) clauses)
+  where
+  under : List Slot -> List Int -> List (Maybe String, Clause) -> Elab (List Row)
+  under _ _ [] = pure []
+  under order above ((premise, MkClause position ps answer) :: rest) = do
+    let taken = inOrderOf order ps
     t <- look
     modify (\u -> { u | count = u.count + 1 })
     let row : Row =
@@ -60,16 +79,17 @@ rowsOf s clauses = under [] (List.map (\c -> (Nothing, c)) clauses)
       , above = above
       , premise = premise
       , position = position
-      , patterns = ps
+      , patterns = List.map snd taken
       , names = s.names
       , bound = []
       , answer = answer
       }
+    let onward = under (List.map fst taken) (above ++ [t.count])
     below <- case answer of
-      Refines _ clauses -> under (above ++ [t.count]) (List.map (\c -> (Nothing, c)) clauses)
-      Applies _ clauses -> under (above ++ [t.count]) (List.map (\(x, c) -> (Just x, c)) clauses)
+      Refines _ clauses -> onward (List.map (\c -> (Nothing, c)) clauses)
+      Applies _ clauses -> onward (List.map (\(x, c) -> (Just x, c)) clauses)
       Gives _ -> pure []
-    others <- under above rest
+    others <- under order above rest
     pure (row :: below ++ others)
 
 allReached : List Row -> Elab Unit

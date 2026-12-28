@@ -166,7 +166,8 @@ holds f n p <= elim f n
 
 Under `false`, the goal is `false ≡ true` and `p` is an element of
 `isTrue false`, which is empty. Where an argument would then make no
-sense, they all stay as they are.
+sense, they all stay as they are. An argument that `intro` takes later
+stands before the `|` too: `x | zero => …`.
 
 `in` names the equation of `e` and what it came to, for what is not in
 the goal or an argument yet:
