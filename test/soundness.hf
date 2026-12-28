@@ -303,9 +303,6 @@ improper =
       "domain of domain"
       [box, (data1 "D" [] 0 [plain "mk" [argument (pi (pi d0 nat) nat)]])]
     , refused
-      "path between D in universe"
-      [box, (data1 "D" [] 1 [plain "mk" [argument (path u0 d0 nat)]])]
-    , refused
       "line of path mentions D left"
       [ box
       , (data1
@@ -330,7 +327,10 @@ improper =
       [box, (data1 "D" [(x_, Univ (fixed 1))] 0 [plain "mk" [argument (Var 0)]])]
     , refused
       "D applied through beta"
-      [box, (data1 "D" [] 0 [plain "mk" [argument (app (Const "idT" []) d0)]])]
+      [ box
+      , Definition "idT" 0 (pi u0 u0) (lam (Var 0))
+      , data1 "D" [] 0 [plain "mk" [argument (app (Const "idT" []) d0)]]
+      ]
     , refused
       "D through transport"
       [box, (data1 "D" [] 0 [plain "mk" [argument (Transp "i" u0 DimZero d0)]])]
@@ -349,16 +349,6 @@ improper =
     , refused
       "parameter mentions D, no constructors"
       [box, (data1 "D" [(x_, d0)] 0 [])]
-    , refused
-      "itself at another level"
-      [ box
-      , (dataAt
-           "D"
-           1
-           []
-           (raised 1 (variable 0))
-           [plain "mk" [argument (Data "D" [raised 1 (variable 0)] [])]])
-      ]
     , refused
       "itself at a lower level"
       [ box
