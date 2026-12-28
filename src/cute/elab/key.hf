@@ -1,0 +1,216 @@
+module cute.elab.key (keyOf)
+
+import cute.elab.monad
+import cute.kernel.syntax
+import cute.syntax.namespace
+import cute.syntax.presyntax
+import cute.util.digest
+import std.ordmap as OrdMap
+import string as String
+
+data Piece = Mark String | Mention String | Opens String | Library
+
+icitPiece : Icit -> Piece
+icitPiece i = Mark (if i == Implicit then "implicit" else "explicit")
+
+listed : {a : Type} -> (a -> List Piece) -> List a -> List Piece
+listed pieces xs = Mark (show (List.length xs)) :: List.concatMap pieces xs
+
+optional : {a : Type} -> (a -> List Piece) -> Maybe a -> List Piece
+optional pieces x = listed pieces (maybe [] (\y -> [y]) x)
+
+mentioned : String -> List Piece
+mentioned x = [Mention x]
+
+levelPieces : LevelSyntax -> List Piece
+levelPieces l = case l of
+  LevelNamed x -> [Mark "level", Mention x]
+  LevelFixed n -> [Mark "fixed", Mark (show n)]
+  LevelUnknown -> [Mark "unknown"]
+  LevelRaised k n -> Mark "raised" :: Mark (show n) :: levelPieces k
+  LevelHighest k m -> Mark "highest" :: levelPieces k ++ levelPieces m
+
+framePieces : Frame -> List Piece
+framePieces frame = case frame of
+  Unfolding names -> Mark "unfolding" :: listed mentioned names
+  Folding names -> Mark "folding" :: listed mentioned names
+  Opening space -> [Mark "opening", Opens space]
+
+patternPieces : Pattern -> List Piece
+patternPieces p = case p of
+  Variable x -> [Mark "variable", Mention x]
+  Constructed c ps -> Mark "constructed" :: Mention c :: listed patternPieces ps
+  Paired q r -> Mark "paired" :: patternPieces q ++ patternPieces r
+  Part n -> [Mark "part", Mark (show n)]
+  Beside q -> Mark "beside" :: patternPieces q
+  Impossible -> [Mark "impossible"]
+
+mutual
+  pieces : Expression -> List Piece
+  pieces e = case e of
+    At _ u -> Mark "at" :: pieces u
+    Name x -> [Mark "name", Mention x]
+    Unknown -> [Mark "unknown"]
+    Goal x -> [Mark "goal", Mark x]
+    Digits n -> [Mark "digits", Mark (show n)]
+    Letters w -> [Mark "letters", Mark w, Library]
+    Listed us -> Mark "list" :: Mention nilNamed :: Mention consNamed :: listed pieces us
+    Universe l -> Mark "universe" :: levelPieces l
+    Function i x a b -> Mark "function" :: icitPiece i :: Mention x :: pieces a ++ pieces b
+    Abstraction i x a b ->
+      Mark "abstraction" :: icitPiece i :: Mention x :: optional pieces a ++ pieces b
+    Application i f u -> Mark "application" :: icitPiece i :: pieces f ++ pieces u
+    Pairs x a b -> Mark "pairs" :: Mention x :: pieces a ++ pieces b
+    PairOf u v -> Mark "pair" :: pieces u ++ pieces v
+    FirstOf u -> Mark "first" :: pieces u
+    SecondOf u -> Mark "second" :: pieces u
+    Path u v -> Mark "path" :: pieces u ++ pieces v
+    PathOver x a u v -> Mark "path over" :: Mention x :: List.concatMap pieces [a, u, v]
+    Meet u v -> Mark "meet" :: pieces u ++ pieces v
+    Join u v -> Mark "join" :: pieces u ++ pieces v
+    Negated u -> Mark "negated" :: pieces u
+    Transport x a r u -> Mark "transport" :: Mention x :: List.concatMap pieces [a, r, u]
+    Composition x a sides u ->
+      Mark "composition" :: Mention x :: optional pieces a ++ listed sidePieces sides ++ pieces u
+    Heterogeneous x a sides u ->
+      Mark "heterogeneous" :: Mention x :: pieces a ++ listed sidePieces sides ++ pieces u
+    Filling x a sides u r ->
+      Mark "filling"
+      :: Mention x
+      :: optional pieces a ++ listed sidePieces sides ++ pieces u ++ pieces r
+    GlueType a parts ->
+      Mark "glue type"
+      :: pieces a ++ listed (\(r, t, f) -> List.concatMap pieces [r, t, f]) parts
+    Glued sides u -> Mark "glued" :: listed sidePieces sides ++ pieces u
+    Unglued u -> Mark "unglued" :: pieces u
+    Local x a u v -> Mark "local" :: Mention x :: optional pieces a ++ pieces u ++ pieces v
+    Accompanied h u ->
+      Mark "accompanied"
+      :: Mention h.name
+      :: listed parameterPieces h.parameters ++ pieces h.typ ++ bodyPieces h.body ++ pieces u
+    Annotated u a -> Mark "annotated" :: pieces u ++ pieces a
+    Framed frame u -> Mark "framed" :: framePieces frame ++ pieces u
+    Arithmetic hypotheses -> Mark "arithmetic" :: Library :: listed pieces hypotheses
+
+  parameterPieces : Parameter -> List Piece
+  parameterPieces p = icitPiece p.icit :: Mention p.name :: pieces p.typ
+
+  bodyPieces : Body -> List Piece
+  bodyPieces body = case body of
+    Direct e -> Mark "direct" :: pieces e
+    Clauses clauses -> Mark "clauses" :: listed clausePieces clauses
+    Unreadable why -> [Mark "unreadable", Mark why]
+
+  sidePieces : Side -> List Piece
+  sidePieces (MkSide r u) = pieces r ++ pieces u
+
+  clausePieces : Clause -> List Piece
+  clausePieces (MkClause _ ps answer) =
+    listed patternPieces ps
+    ++ (case answer of
+        Gives e -> Mark "gives" :: pieces e
+        Refines rule clauses -> Mark "refines" :: rulePieces rule ++ listed clausePieces clauses
+        Applies e clauses ->
+          Mark "applies"
+          :: pieces e ++ listed (\(premise, c) -> Mark premise :: clausePieces c) clauses)
+
+  rulePieces : Refinement -> List Piece
+  rulePieces rule = case rule of
+    Eliminating e equation -> Mark "eliminating" :: pieces e ++ optional mentioned equation
+    Introducing -> [Mark "introducing"]
+    Splitting -> [Mark "splitting"]
+    Showing frame -> Mark "showing" :: framePieces frame
+
+constructorPieces : ConstructorSyntax -> List Piece
+constructorPieces c =
+  Mark c.name
+  :: listed parameterPieces c.arguments
+     ++ listed mentioned c.dimensions
+     ++ listed sidePieces c.boundary
+
+statementPieces : Statement -> List Piece
+statementPieces st = case st of
+  Define manner _ ps a body ->
+    Mark (case manner of
+    Plain -> "definition"
+    Opaque -> "opaque"
+    Tactic -> "tactic")
+    :: listed parameterPieces ps ++ pieces a ++ bodyPieces body
+  Assume _ a -> Mark "postulate" :: pieces a
+  Inductively _ ps level cs ->
+    Mark "data" :: listed parameterPieces ps ++ levelPieces level ++ listed constructorPieces cs
+  _ -> []
+
+library : String
+library = "Cute.Data."
+
+keyOf : State -> Statement -> String -> String
+keyOf s st x =
+  digestOf
+    (x
+     :: List.map tagged these
+        ++ counted s.accelerated
+        ++ List.concatMap spaceKeys opened
+        ++ List.concatMap meaningKeys mentions
+        ++ (if List.any asksTactic mentions
+            then show s.count :: keysUnder ""
+            else if List.any isLibrary these then keysUnder library
+            else []))
+  where
+  these : List Piece
+  these = statementPieces st
+  tagged : Piece -> String
+  tagged piece = case piece of
+    Mark w -> "." ^ w
+    Mention w -> "'" ^ w
+    Opens w -> "/" ^ w
+    Library -> "*"
+  isLibrary : Piece -> Bool
+  isLibrary piece = case piece of
+    Library -> True
+    _ -> False
+  counted : List String -> List String
+  counted xs = show (List.length xs) :: xs
+  mentions : List String
+  mentions =
+    List.unique
+      (List.mapMaybe
+         (\piece -> case piece of
+          Mention w -> Just w
+          _ -> Nothing)
+         these)
+  opened : List String
+  opened =
+    List.unique
+      (List.mapMaybe
+         (\piece -> case piece of
+          Opens w -> Just w
+          _ -> Nothing)
+         these)
+  spaces : List String
+  spaces = opened ++ spacesOf s.frames
+  keyed : String -> List String
+  keyed global = [global, fromMaybe "" (OrdMap.lookup global s.keys)]
+  meaningsOf : String -> List String
+  meaningsOf w = List.keepIf (isWritten s) (w :: List.map (\space -> qualified space w) spaces)
+  asksTactic : String -> Bool
+  asksTactic w =
+    List.any (\y -> List.any (\x -> List.elem x s.tactics) (at_ y s.scope)) (meaningsOf w)
+  meaningKeys : String -> List String
+  meaningKeys w =
+    counted
+      (List.concatMap (\y -> y :: counted (List.concatMap keyed (at_ y s.scope))) (meaningsOf w))
+    ++ counted (List.concatMap keyed (at_ w s.owners))
+  spaceKeys : String -> List String
+  spaceKeys space =
+    [ show
+      (List.any
+         (\(y, _) -> String.startsWith (space ^ ".") y)
+         (OrdMap.toList s.scope))
+    ]
+  keysUnder : String -> List String
+  keysUnder space =
+    counted
+      (List.concatMap
+         (\(global, key) -> if String.startsWith space global then [global, key] else [])
+         (OrdMap.toList s.keys))

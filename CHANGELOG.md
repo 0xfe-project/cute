@@ -19,6 +19,8 @@
   written from it. `m ∸ 0` is `m` by computing.
 - `cute serve` answers `(refine HOLE "elim n")`: what a rule leaves to
   prove, a hole for each clause.
+- `cute serve` checks again only the definitions that changed, and those
+  that rest on them.
 - `λ i → ?hole` where a path is wanted leaves a hole, and is no longer
   called wrong.
 - `match e of` and `box j of` are gone. What they did in an expression, a

@@ -2,13 +2,11 @@ module test.server
 
 import check
 import co
-import cute.project
 import cute.server
-import cute.syntax.sexp
-import std.filesystem
 import std.path as Path
 import std.process
 import string as String
+import test.talking
 
 buffer : String
 buffer =
@@ -87,32 +85,9 @@ asked =
   , "(check \"examples/Second.ct\" \"open import Compose\\nopen import Cute.Path\\nsecond : base ≡ 1\\nsecond => refl\")"
   ]
 
-replies : {e : HFunctor}
-        -> {{disk : filesystem <: e}}
-        -> {{sys : process <: e}}
-        -> Session
-        -> List String
-        -> Co e (List String)
-replies _ [] = pure []
-replies session (request :: rest) = case answer session request of
-  Leaves -> pure []
-  Says after said -> do
-    others <- replies after rest
-    pure (rendered said :: others)
-  Reads after path -> do
-    loaded <- loadGiven after.texts [path]
-    case loaded of
-      Left why -> do
-        others <- replies after rest
-        pure (rendered (unread path why) :: others)
-      Right sources -> do
-        let (whole, said) = files after (elaborateAfter after.modules sources) path
-        others <- replies whole rest
-        pure (rendered said :: others)
-
 conversation : Test
 conversation = integration "conversation" $ do
   root <- getEnv "HEFF_TEST_ROOT"
   setWorkingDir (Path.parse (fromMaybe "." root))
-  said <- replies begun asked
+  (_, said) <- talk begun asked
   golden "conversation.txt" (String.unlines said)

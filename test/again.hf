@@ -1,0 +1,208 @@
+module test.again
+
+import check
+import co
+import cute.elab.monad as Elab
+import cute.elab.program
+import cute.project
+import cute.server
+import std.filesystem
+import std.ordmap as OrdMap
+import std.path as Path
+import std.process
+import string as String
+import test.talking
+
+path, above : String
+path = "examples/Again.ct"
+above = "examples/Compose.ct"
+
+text : String
+text =
+  String.unlines
+    [ "open import Cute.Path"
+    , "open import Cute.Data.Nat"
+    , "open import Cute.Data.Int"
+    , "open import Cute.Data.Integer"
+    , "open import Cute.Data.Linear"
+    , "open import Cute.Data.List"
+    , "open import Cute.Quoted"
+    , "open import Cute.Tactic"
+    , "open import Compose"
+    , "open ℕ"
+    , "one : ℕ"
+    , "one => 1"
+    , "two : ℕ"
+    , "two => suc one"
+    , "two-is : two ≡ 2"
+    , "two-is => refl"
+    , "alone : ℕ → ℕ"
+    , "alone place => place"
+    , "data Flag : Type 0 where"
+    , "  up down : Flag"
+    , "turned : Flag → Flag"
+    , "turned up => down"
+    , "turned down => up"
+    , "namespace Near where"
+    , "  far : ℕ"
+    , "  far => 3"
+    , "within : ℕ"
+    , "within => open Near in suc far"
+    , "near : (a b c : ℤ) → a ≤ b → c < b → c < b"
+    , "near a b c p q => linear q"
+    , "both : ℕ → List ℕ"
+    , "both n => [ n , other ]"
+    , "  where"
+    , "    other : ℕ"
+    , "    other => two"
+    , "chained : {A : Type 0} → (a b c : A) → (first : a ≡ b) → (second : b ≡ c) → a ≡ c"
+    , "chained a b c first second => first ∙ second"
+    , "follows : (x : ℕ) → x ≡ two → x ≡ 2"
+    , "follows x p <= chained"
+    , "  .first x p => p"
+    , "  .second x p => two-is"
+    , "tactic finding : List Given → Tactic"
+    , "finding given => done (global (named \"Again.one\") [])"
+    , "found : ℕ"
+    , "found => finding"
+    , "borrowed : ℕ"
+    , "borrowed => base + 1"
+    , "#normal two"
+    , "unclear : ℕ"
+    , "unclear => suc _"
+    , "left-open : (n : ℕ) → n + 0 ≡ n"
+    , "left-open n => ?rest"
+    ]
+
+type Edit = { name : String, old : String, new : String, base : String }
+
+edits : List Edit
+edits =
+  [ within "nothing" "" ""
+  , within "a remark, and lines moved" "one : ℕ\n" "-- the first\n\n\none : ℕ\n"
+  , within "a body" "one => 1" "one => suc zero"
+  , within "a body that breaks what uses it" "one => 1" "one => 2"
+  , within "a mistake" "one => 1" "one => nope"
+  , within "a definition gone" "one : ℕ\none => 1\n" ""
+  , within "what nothing uses" "alone place => place" "alone place => 0"
+  , within "a hidden body" "one : ℕ\n" "opaque one : ℕ\n"
+  , within
+    "a constructor by the name of a variable"
+    "alone : ℕ"
+    "data Place : Type 0 where\n  place : Place\nalone : ℕ"
+  , within "a constructor more" "up down : Flag" "up down between : Flag"
+  , within "a nearer name" "far => 3\n" "far => 3\n  suc : ℕ → ℕ\n  suc n => n\n"
+  , within "a name taken twice" "two : ℕ" "one : ℕ\none => 1\ntwo : ℕ"
+  , within
+    "an acceleration"
+    "alone : ℕ"
+    "plus : ℕ → ℕ → ℕ\nplus zero n => n\nplus (suc m) n => suc (plus m n)\naccelerate plus addition\nalone : ℕ"
+  , within "a hole in a place before" "two => suc one" "two => suc ?before"
+  , within "another space opened" "open ℕ\n" "open ℕ\nopen ℤ\n"
+  , { name = "a module above", old = "", new = "", base = "2" }
+  ]
+  where
+  within : String -> String -> String -> Edit
+  within name old new = { name = name, old = old, new = new, base = "1" }
+
+written : String -> String
+written t = String.replace "\n" "\\n" (String.replace "\"" "\\\"" t)
+
+requests : Edit -> List String
+requests e =
+  [ "(check \"\(above)\" \"\(written "open import Cute.Data.Nat\nbase : ℕ\nbase => \(e.base)")\")"
+  , "(check \"\(path)\" \"\(written (if e.old == "" then text else String.replace e.old e.new text))\")"
+  , "(names \"\(path)\" \"\")"
+  , "(try 1 \"λ i → ?inner\")"
+  , "(type 1 \"two\")"
+  , "(type 1 \"refl\")"
+  , "(normal 1 \"two + Near.far + one\")"
+  ]
+
+unedited : Edit
+unedited = { name = "", old = "", new = "", base = "1" }
+
+libraryAlone : String
+libraryAlone =
+  "(check \"examples/Library.ct\" \"\(written (String.unlines (List.take 8 (String.split "\n" text))))\")"
+
+inRoot : {e : HFunctor} -> {{disk : filesystem <: e}} -> {{sys : process <: e}} -> Co e Unit
+inRoot = do
+  root <- getEnv "HEFF_TEST_ROOT"
+  _ <- setWorkingDir (Path.parse (fromMaybe "." root))
+  pure ()
+
+sameAnswers : Test
+sameAnswers = integration "what was kept changes no answer" $ do
+  inRoot
+  (empty_, _) <- talk begun [libraryAlone]
+  (ready, _) <- talk empty_ (requests unedited)
+  compared empty_ ready (List.concatMap (\e -> [e, unedited]) edits)
+  where
+  compared : {e : HFunctor}
+           -> {{ch : check <: e}}
+           -> {{disk : filesystem <: e}}
+           -> {{sys : process <: e}}
+           -> Session
+           -> Session
+           -> List Edit
+           -> Co e Unit
+  compared _ _ [] = pure ()
+  compared empty_ session (e :: rest) = do
+    (after, kept) <- talk session (requests e)
+    (_, fresh) <- talk empty_ (requests e)
+    assertEqual (e.name :: kept) (e.name :: fresh)
+    compared empty_ after rest
+
+mark : String
+mark = "kept"
+
+marked : Session -> Session
+marked session = { session | modules = OrdMap.mapValues markedIn session.modules }
+  where
+  markedIn : Checked -> Checked
+  markedIn c =
+    { c
+    | state =
+        { c.state
+        | made =
+            OrdMap.mapValues
+              (\(m : Elab.Made) -> { m | universes = [mark] })
+              c.state.made
+        }
+    }
+
+stateIn : Session -> Elab.State
+stateIn session = maybe start (\(c : Checked) -> c.state) (OrdMap.lookup path session.modules)
+
+checkedAgain : Test
+checkedAgain = integration "what is checked again" $ do
+  inRoot
+  (before, _) <- talk begun (requests unedited)
+  said <- described before edits
+  golden "again.txt" (String.unlines said)
+  where
+  shownFor : String -> Elab.State -> Elab.State -> String
+  shownFor name before after =
+    let changed =
+      List.mapMaybe
+        (\(x, key) ->
+           if OrdMap.lookup x before.keys == Just key then Nothing
+           else Just (Elab.calledIn after x))
+        (OrdMap.toList after.keys)
+    in
+    let kept =
+      List.length (List.keepIf (\(_, m) -> m.universes == [mark]) (OrdMap.toList after.made))
+    in
+    "\(name): \(String.join " " changed); \(show kept) kept"
+  described : {e : HFunctor}
+            -> {{disk : filesystem <: e}}
+            -> {{sys : process <: e}}
+            -> Session
+            -> List Edit
+            -> Co e (List String)
+  described _ [] = pure []
+  described before (e :: rest) = do
+    (after, _) <- talk (marked before) (List.take 2 (requests e))
+    others <- described before rest
+    pure (shownFor e.name (stateIn before) (stateIn after) :: others)

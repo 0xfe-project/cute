@@ -1,0 +1,13 @@
+module cute.util.digest (digestOf)
+
+import bytes as Bytes
+import std.hex as Hex
+import std.sha256 as Sha256
+import string as String
+
+digestOf : List String -> String
+digestOf parts =
+  Hex.encode
+    (Sha256.digest
+       (Bytes.fromString
+          (String.join "" (List.map (\x -> "\(String.length x):\(x)") parts))))

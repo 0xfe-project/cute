@@ -45,13 +45,33 @@ through is for the next `check` to say.
 
 ## What is checked again
 
-What was checked is kept until cute ends, by a hash of the module's text
-and of all it imports. A module whose hash is the same is not checked
-again. A file that exists only as TEXT can be checked, but not imported.
+What was checked is kept until cute ends. A module is not checked again
+while its text and all it imports are the same.
+
+When a module has changed, a definition in it is not checked again
+while these are the same:
+
+- its own text, apart from remarks, line breaks and where it stands
+- what each name in it means
+- each definition it names, and each of those that one names, and so on:
+  their bodies as well as their types
+- what is accelerated before it
+
+A definition that leaves a hole, a problem or a note is always checked
+again. So are `#normal` and the other commands. A definition that uses
+`linear` or a string is checked again when anything in `Cute.Data` has
+changed, and one that uses a tactic when anything before it has, because
+a tactic can use what the definition does not name.
+
+The answers are those of a cute just started. Nothing is kept on disk,
+and `cute check` starts from nothing each time.
+
+A file that exists only as TEXT can be checked, but not imported.
 
 ## After a mistake
 
 A definition that does not check is still known by its type to what
 comes after it, so one mistake is reported once. A line that cannot be
 read costs only the definition it is in; a bracket never closed costs
-the file.
+the file. While FILE is `unread`, its holes and names stay those of when
+it last could be read.

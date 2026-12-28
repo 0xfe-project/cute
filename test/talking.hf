@@ -1,0 +1,31 @@
+module test.talking (talk)
+
+import co
+import cute.project
+import cute.server
+import cute.syntax.sexp
+import std.filesystem
+import std.process
+
+talk : {e : HFunctor}
+     -> {{disk : filesystem <: e}}
+     -> {{sys : process <: e}}
+     -> Session
+     -> List String
+     -> Co e (Session, List String)
+talk session [] = pure (session, [])
+talk session (request :: rest) = case answer session request of
+  Leaves -> pure (session, [])
+  Says after said -> saying after said
+  Reads after path -> do
+    loaded <- loadGiven after.texts [path]
+    case loaded of
+      Left why -> saying after (unread path why)
+      Right sources ->
+        let (whole, said) = files after (elaborateAfter after.modules sources) path in
+        saying whole said
+  where
+  saying : Session -> Sexp -> Co e (Session, List String)
+  saying after said = do
+    (last, others) <- talk after rest
+    pure (last, rendered said :: others)

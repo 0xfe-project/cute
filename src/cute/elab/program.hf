@@ -18,6 +18,7 @@ import cute.stamp
 import cute.elab.clauses
 import cute.elab.expression
 import cute.elab.boxes
+import cute.elab.key
 import cute.elab.monad
 import cute.elab.print
 import cute.elab.readback
@@ -46,6 +47,9 @@ type Outcome =
   , notes : List Note
   , holes : List Hole
   }
+
+noneMade : OrdMap.OrdMap String Made
+noneMade = (OrdMap.empty : OrdMap.OrdMap String Made)
 
 start : State
 start =
@@ -88,6 +92,10 @@ start =
   , closed = False
   , fixities = builtin
   , home = ""
+  , keys = (OrdMap.empty : OrdMap.OrdMap String String)
+  , accelerated = []
+  , earlier = noneMade
+  , made = noneMade
   }
 
 elaborating : State -> Context
@@ -221,8 +229,8 @@ unread body = case body of
     failing { place = s.place, message = why, unfounded = False }
   _ -> pure ()
 
-definition : Manner -> String -> List Parameter -> Expression -> Body -> Elab Unit
-definition manner x ps a body = do
+definition : String -> List Parameter -> Expression -> Body -> Elab Unit
+definition x ps a body = do
   unread body
   s <- look
   let scope = top (elaborating s)
@@ -240,16 +248,22 @@ definition manner x ps a body = do
       admitting (Postulate x count typ)
       modify (\t -> { t | unfinished = x :: t.unfinished })
       if isRead body then failing why else pure ()
-  case manner of
-    Plain -> pure ()
-    Opaque -> modify (\t -> { t | hidden = x :: t.hidden })
-    Tactic -> Tactic.declared x
   where
   settling : Term -> Elab Term
   settling t = do
     done <- solved t
     forgetting
     pure done
+
+postulate : String -> Expression -> Elab Unit
+postulate x a = do
+  s <- look
+  (typ, count) <-
+    bindingLevels (do
+      (t, _) <- typeOf (top (elaborating s)) a
+      solved t)
+  forgetting
+  admitting (Postulate x count typ)
 
 dimensions : Scope -> List String -> Elab Scope
 dimensions s [] = pure s
@@ -285,7 +299,6 @@ inductive x ps sort cs = do
          , higher = higher
          , constructors = done
          })
-  each owned cs
   where
   higher : Bool
   higher = List.any (\(c : ConstructorSyntax) -> not (List.null c.dimensions)) cs
@@ -294,8 +307,6 @@ inductive x ps sort cs = do
     Pi b a c -> let (ps_, l) = split c in ((b, a) :: ps_, l)
     Univ l -> ([], l)
     _ -> ([], fixed 0)
-  owned : ConstructorSyntax -> Elab Unit
-  owned c = modify (constructing c.name [x])
   unpack : Term -> (List (Binder, Term), Term)
   unpack t = case t of
     Pi b a c -> let (rest, end) = unpack c in ((b, a) :: rest, end)
@@ -507,23 +518,58 @@ lettersIn t = go [] t
       | n < 256 -> go (String.fromByte (UInt8.fromInt n) :: done) rest
     _ -> Nothing
 
+unlessMade : Statement -> String -> Elab Unit -> Elab Unit
+unlessMade st x making = do
+  before <- look
+  let key = keyOf before st x
+  case OrdMap.lookup key before.earlier of
+    Just m ->
+      modify
+        (\t ->
+           { t
+           | globals = OrdMap.insert x m.global t.globals
+           , count = t.count + m.counted
+           , universes = m.universes
+           , made = OrdMap.insert key m t.made
+           })
+    Nothing -> do
+      making
+      modify (\t -> { t | made = withMade before key t })
+  modify (\t -> { t | keys = OrdMap.insert x key t.keys })
+  where
+  saysMore : State -> State -> Bool
+  saysMore before after =
+    List.length after.reports > List.length before.reports
+    || List.length after.failures > List.length before.failures
+  withMade : State -> String -> State -> OrdMap.OrdMap String Made
+  withMade before key after = case OrdMap.lookup x after.globals of
+    Just global
+      | not (saysMore before after) ->
+        OrdMap.insert
+          key
+          { global = global
+          , counted = after.count - before.count
+          , universes = after.universes
+          }
+          after.made
+    _ -> after.made
+
 statement : Statement -> Elab Unit
 statement st = case st of
   Define manner short ps a body -> do
     x <- declaredName short
-    definition manner x ps a body
+    unlessMade st x (definition x ps a body)
+    case manner of
+      Plain -> pure ()
+      Opaque -> modify (\t -> { t | hidden = x :: t.hidden })
+      Tactic -> Tactic.declared x
   Assume short a -> do
     x <- declaredName short
-    s <- look
-    (typ, count) <-
-      bindingLevels (do
-        (t, _) <- typeOf (top (elaborating s)) a
-        solved t)
-    forgetting
-    admitting (Postulate x count typ)
+    unlessMade st x (postulate x a)
   Inductively short ps level cs -> do
     x <- declaredName short
-    inductive x ps level cs
+    unlessMade st x (inductive x ps level cs)
+    each (\(c : ConstructorSyntax) -> modify (constructing c.name [x])) cs
   Import i -> importing i
   Open space -> do
     frame <- framed (Opening space)
@@ -555,6 +601,7 @@ statement st = case st of
   Accelerate short p -> do
     x <- defined short
     admitting (Accelerated x p)
+    modify (\s -> { s | accelerated = x :: s.accelerated })
   Evaluate e -> do
     n <- normalised (\scope -> inferred scope e)
     modify

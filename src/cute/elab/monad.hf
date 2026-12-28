@@ -78,6 +78,8 @@ type Sighting =
 
 type Framework = { place : Position, scope : Scope, term : Term, walls : List (Position, Term) }
 
+type Made = { global : Global, counted : Int, universes : List String }
+
 type Wall = { place : Position, faces : List String }
 
 type Cell = { name : String, shown : String, still : Bool }
@@ -150,6 +152,10 @@ mutual
     , closed : Bool
     , fixities : Fixities
     , home : String
+    , keys : OrdMap.OrdMap String String
+    , accelerated : List String
+    , earlier : OrdMap.OrdMap String Made
+    , made : OrdMap.OrdMap String Made
     }
 
 type Elab a = State -> Either Problem (a, State)

@@ -20,7 +20,6 @@ module cute.project
   , stateOf
   )
 
-import bytes as Bytes
 import co
 import cute.contract.c as C
 import cute.contract.clause as Clause
@@ -34,14 +33,13 @@ import cute.syntax.interchange as Interchange
 import cute.syntax.namespace
 import cute.syntax.presyntax
 import cute.syntax.surface as Surface
+import cute.util.digest
 import cute.util.result as Result
 import cute.kernel.value
 import std.filesystem as Filesystem
 import std.ordmap as OrdMap
-import std.hex as Hex
 import std.path as Path
 import std.process as Process
-import std.sha256 as Sha256
 import string as String
 
 type Source =
@@ -296,6 +294,8 @@ joined s imported =
   , tactics = List.unique (imported.tactics ++ s.tactics)
   , count = max imported.count s.count
   , interfaces = OrdMap.insert imported.self imported.offered s.interfaces
+  , keys = OrdMap.union imported.keys s.keys
+  , accelerated = List.unique (imported.accelerated ++ s.accelerated)
   }
 
 stateOf : Report -> String -> Elab.State
@@ -324,10 +324,7 @@ keyIn r s =
       s.modules
   in
   let parts = s.name :: s.path :: s.text :: used in
-  Hex.encode
-    (Sha256.digest
-       (Bytes.fromString
-          (String.join "" (List.map (\x -> "\(String.length x):\(x)") parts))))
+  digestOf parts
 
 begunIn : Elab.State -> Report -> Source -> Progress
 begunIn first r s =
@@ -346,7 +343,7 @@ completed r s p =
   in
   { source = s
   , key = keyIn r s
-  , state = { o.state | reports = [], frames = [] }
+  , state = { o.state | reports = [], frames = [], earlier = start.made }
   , problems = said o.problems
   , notes = said o.notes
   , holes = o.holes
@@ -359,7 +356,15 @@ elaborateFrom first before = List.foldl checkedAfter noReport
   checkedAfter r s =
     let c : Checked = case OrdMap.lookup s.path before of
       Just old | old.key == keyIn r s -> old
-      _ -> completed r s (List.foldl advanced (begunIn first r s) (stepsOf s.statements))
+      old ->
+        let earlier = maybe start.made (\(c : Checked) -> c.state.made) old in
+        completed
+          r
+          s
+          (List.foldl
+             advanced
+             (begunIn { first | earlier = earlier } r s)
+             (stepsOf s.statements))
     in
     including c r
 
