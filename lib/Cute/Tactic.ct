@@ -10,10 +10,12 @@ Given : Type 0
 Given => Quoted × Quoted
 
 -- What a tactic may ask where it is used. `unfolded t` is none when no
--- definition at the head of `t` gets further.
+-- definition at the head of `t` gets further. `fields-of t` are the fields of
+-- the record `t`, each a function from it, and none when `t` is no record.
 data Question : Type 0 where
   goal hypotheses : Question
   type-of unfolded : (t : Quoted) → Question
+  fields-of : (t : Quoted) → Question
   same : (a b : Quoted) → Question
 
 Answer : Question → Type 0
@@ -22,6 +24,7 @@ Answer q <= elim q
   hypotheses => List Given
   (type-of t) => Maybe Quoted
   (unfolded t) => Maybe Quoted
+  (fields-of t) => List (Name × Quoted)
   (same a b) => Bool
 
 data Said : Type 0 where

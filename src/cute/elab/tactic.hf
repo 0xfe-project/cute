@@ -1,10 +1,13 @@
-module cute.elab.tactic (declared, provedBy)
+module cute.elab.tactic (declared, provedBy, foundBy)
 
+import cute.elab.lemma
 import cute.elab.monad
 import cute.elab.quoted
 import cute.elab.readback
+import cute.elab.record
 import cute.elab.scope
 import cute.elab.terms
+import cute.elab.text
 import cute.elab.unify
 import cute.kernel.check as Kernel
 import cute.kernel.conversion
@@ -12,15 +15,17 @@ import cute.kernel.eval as Eval
 import cute.kernel.level
 import cute.kernel.syntax
 import cute.kernel.value
+import cute.syntax.namespace
 import std.ordmap as OrdMap
 import string as String
 
 most : Int
 most = 10000
 
-quotedType, givenType, tacticType : Value
+quotedType, givenType, fieldType, tacticType : Value
 quotedType = VData "Cute.Quoted.Quoted" [] []
 givenType = VSigma (explicit "_") quotedType (\_ _ _ -> quotedType)
+fieldType = VSigma (explicit "_") (VData stringName [] []) (\_ _ _ -> quotedType)
 tacticType =
   VPi
     (explicit "_")
@@ -94,15 +99,50 @@ seen n ctx v = VLazy ~(shallow (folded ctx v))
     VSigma x a b -> formed "pair-type" [] [later a, abstracted x (beneath b)]
     _ -> whole w
 
+seeingRecords : Scope -> Elab Kernel.Scope
+seeingRecords s = do
+  st <- look
+  ctx <- context s
+  let shows : String -> Bool = \x -> ctx.visible x || OrdMap.member x st.records
+  pure { s.kernel | ctx = { ctx | visible = shows } }
+
 checkedAs : Scope -> (Kernel.Scope -> Term -> Either String Unit) -> Term -> Elab Unit
 checkedAs s judged t = do
-  ctx <- context s
+  around <- seeingRecords s
   case metasIn t of
-    [] -> lifted (judged { s.kernel | ctx = ctx } t)
+    [] -> lifted (judged around t)
     _ -> pure ()
 
-provedBy : Scope -> String -> List (Term, Value) -> Value -> Elab Term
-provedBy scope tactic given wanted = do
+typeSaid : Term -> Maybe Term
+typeSaid t = case t of
+  Let _ a _ (Var 0) -> Just a
+  _ -> Nothing
+
+leaving : Scope -> Term -> Value -> Elab (Maybe Value)
+leaving s t wanted = do
+  ctx <- context s
+  around <- seeingRecords s
+  let refused : String -> Elab (Maybe Value) = \why ->
+      fail "the proof this tactic makes is refused: \(why)"
+  case (metasIn t, typeSaid t) of
+    ([], _) -> case Kernel.check around t wanted of
+      Right _ -> pure Nothing
+      Left why -> case (Kernel.infer around t, typeSaid t) of
+        (Right a, _) | isFunction ctx a -> pure (Just a)
+        (Left other, Just _) -> refused other
+        _ -> refused why
+    (_, Just a) -> do
+      v <- evaluate s a
+      pure (if convert ctx v wanted then Nothing else Just v)
+    _ -> pure Nothing
+  where
+  isFunction : Context -> Value -> Bool
+  isFunction ctx a = case Eval.whnf ctx a of
+    VPi _ _ _ -> True
+    _ -> False
+
+foundBy : Scope -> String -> List (Term, Value) -> Value -> Elab Found
+foundBy scope tactic given wanted = do
   wake
   s <- look
   ctx <- context scope
@@ -112,13 +152,8 @@ provedBy scope tactic given wanted = do
       (Eval.eval (computing s) empty (Const tactic []))
       (listOf givenType (List.map (\(t, a) -> hypothesis ctx scope (quoted t) a) given))
   (t, _) <- running (computing s) scope most begun
-  checkedAs
-      scope
-      (\k u -> case Kernel.check k u wanted of
-       Right _ -> Right ()
-       Left why -> Left "the proof this tactic makes is refused: \(why)")
-      t
-  pure t
+  left <- leaving scope t wanted
+  pure { term = t, leaving = left }
   where
   read : Context -> Scope -> Value -> Value
   read ctx s v = seen (renamingInto ctx (indexOfLevel s)) ctx v
@@ -138,6 +173,12 @@ provedBy scope tactic given wanted = do
          Left why -> Left "a tactic asks about what has no type: \(why)")
         t
     evaluate s t
+  fieldsOf : Scope -> Known -> Elab (List Value)
+  fieldsOf s r = do
+    parameters <- traverse (readIn s) r.parameters
+    let taken : String -> Term = \field ->
+        List.foldl (App Implicit) (Const (qualified r.name field) r.levels) parameters
+    pure (List.map (\x -> VTuple (nameOf x) (quoted (taken x))) (fieldsIn r.recorded))
   answered : Context -> Scope -> String -> List Value -> Elab Value
   answered here s question about = do
     ctx <- context s
@@ -161,6 +202,11 @@ provedBy scope tactic given wanted = do
       ("unfolded", [v]) -> do
         w <- meant here s v
         pure (perhaps (maybeMap (read ctx s) (further ctx (folded ctx w))))
+      ("fields-of", [v]) -> do
+        w <- meant here s v
+        record <- recordAt s w
+        named <- maybe (pure []) (fieldsOf s) record
+        pure (listOf fieldType named)
       ("same", [v, w]) -> do
         a <- meant here s v
         b <- meant here s w
@@ -196,3 +242,24 @@ provedBy scope tactic given wanted = do
       (t, rest) <- running here deeper left inner
       running here s rest (Eval.call here next (abstracted binder (quoted t)))
     _ -> fail "a tactic that does not compute"
+
+provedBy : Scope -> String -> List (Term, Value) -> Value -> Elab Term
+provedBy s tactic given wanted = do
+  found <- foundBy s tactic given wanted
+  case found.leaving of
+    Nothing -> pure found.term
+    Just a -> do
+      premises <- premisesOf s wanted a
+      left <-
+        traverse
+          (\(p : Premise) -> do
+           shows <- showing s premises p.typ
+           pure ".\(p.binder.name) : \(shows)")
+          (List.keepIf (\(p : Premise) -> p.binder.icit == Explicit) premises)
+      failAbout
+          tactic
+          (\x ->
+             String.join
+               "\n  "
+               ("\(x) leaves something to show, so it stands after <= with clauses below it:"
+                :: left))

@@ -797,15 +797,28 @@ mutual
       [] -> pure (p.rows, [])
       top :: more -> do
         now <- look
-        let names = List.mapMaybe (caseText now []) (List.keepIf isAsked lemma.premises)
-        located
-            top.position
-            (require
-               (isSome lemma.abstracted)
-               "the clauses of a lemma are named: \(String.join ", " names)")
-        found <- traverse (placedIn lemma cases targets) (top :: more)
-        rows <- traverse (\r -> maybe (pure r) (rewritten targets r) (belonging found r)) p.rows
-        pure (rows, List.map (\(_, (c, f)) -> ((c : Case).place, (f : Fitting).others)) found)
+        let asked = List.keepIf isAsked lemma.premises
+        known <- traverse isFound asked
+        let open_ = List.mapMaybe (\(q, k) -> if k then Nothing else Just q) (List.zip asked known)
+        case (lemma.abstracted, open_) of
+          (Just _, _) -> do
+            found <- traverse (placedIn lemma cases targets) (top :: more)
+            rows <- traverse (\r -> maybe (pure r) (rewritten targets r) (belonging found r)) p.rows
+            pure (rows, List.map (\(_, (c, f)) -> ((c : Case).place, (f : Fitting).others)) found)
+          (Nothing, [q])
+            | q.binder.name /= "_"
+              && List.all isByPattern (List.keepIf (\r -> List.null r.above) p.rows) ->
+              pure
+                ( List.map
+                  (\r -> if isByPattern r then { r | premise = Just q.binder.name } else r)
+                  p.rows
+                , []
+                )
+          (Nothing, _) ->
+            let names = List.mapMaybe (caseText now []) asked in
+            located
+              top.position
+              (fail "the clauses of a lemma are named: \(String.join ", " names)")
     shown : Maybe Abstracted
           -> List String
           -> List Row

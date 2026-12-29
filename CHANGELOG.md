@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- A tactic may stand after `<=`, and what it leaves to show is shown by the
+  clauses below it. `ext`, in `Cute.Tactic.Ext`, shows an equation of
+  functions, pairs, records or equivalences by their parts. A tactic can ask
+  for the `fields-of` a record.
+- Where a lemma after `<=` leaves only one thing to show, its clauses may go
+  without the name.
+
 ## 0.2.0
 
 Cases are told apart by rules, algebra stands on records, and cute reads its

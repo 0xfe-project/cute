@@ -132,7 +132,7 @@ as they are now; the name `f` may be left out:
 | `unfolding a b`, `folding a` | lets `opaque` definitions unfold below, or not |
 | `open N`                     | opens a namespace                              |
 | `box`                        | builds the goal as a lid                       |
-| `lemma a`                    | shows the goal by a lemma or an eliminator, see below |
+| `lemma a`                    | shows the goal by a lemma, an eliminator or a tactic, see below |
 
 ```cute
 open ℕ
@@ -282,6 +282,10 @@ the lemma leaves to show, each by a clause of its own:
 ```
 
 A parameter without a name is given after the lemma: `<= lemma a`.
+
+Where only one thing is left, its clauses may go without the name: `n x => …`.
+A [tactic](tactics.md#what-a-tactic-leaves) stands after `<=` too, and what it
+leaves is shown in the same way.
 
 Where a lemma shows `P n` for a parameter `P` of its own, it is an
 eliminator like `elim`, and `P` is found from the goal. After its name

@@ -1,0 +1,137 @@
+open import Cute.Path
+open import Cute.Equiv
+open import Cute.Data.Nat
+open import Cute.Data.Int
+open import Cute.Data.Integer
+open import Cute.Tactic.Ext
+open import Cute.Tactic.Linear
+open import Cute.Data.Bool
+open import Cute.Data.List
+open import Cute.Quoted
+open import Cute.Tactic
+open import Cute.Tactic.Terms
+
+same {A B : Type 0} (f g : A → B) (h : (x : A) → f x ≡ g x) : f ≡ g
+same <= ext
+  x => h x
+
+same-twice {A : Type 0} {B : A → Type 0} (f g : (x : A) → B x → B x) (h : (x : A) (y : B x) → f x y ≡ g x y) : f ≡ g
+same-twice <= ext
+  x y => h x y
+
+same-pair {A B : Type 0} (p q : A × B) (a : p.1 ≡ q.1) (b : p.2 ≡ q.2) : p ≡ q
+same-pair <= ext
+  .1 => a
+  .2 => b
+
+same-dependent {A : Type 0} {B : A → Type 0} (p q : (x : A) × B x) (a : p.1 ≡ q.1) (b : PathP (λ i → B (a i)) p.2 q.2) : p ≡ q
+same-dependent <= ext
+  .1 => a
+  .2 => b
+
+same-pairs (f g : ℤ → ℤ → ℤ × ℤ) (h : f ≡ g) : f ≡ g
+same-pairs <= ext
+  x y <= ext
+    .1 x y i => (h i x y).1
+    .2 x y i => (h i x y).2
+
+same-equivalence (A B : Type 0) (e f : A ≃ B) (h : (x : A) → e.1 x ≡ f.1 x) : e ≡ f
+same-equivalence <= ext
+  x => h x
+
+sums (a b : ℤ) : a ℤ.+ b ≡ b ℤ.+ a
+sums <= linear
+
+record Joined (A : Type 0) : Type 0 where
+  one : A
+  two : A
+  three : one ≡ two
+
+same-joined {A : Type 0} (p q : Joined A) (a : p .one ≡ q .one) (b : p .two ≡ q .two) (c : PathP (λ i → a i ≡ b i) p .three q .three) : p ≡ q
+same-joined <= ext
+  .one => a
+  .two => b
+  .three => c
+
+record Wrapped (A : Type 0) : Type 0 where
+  only : A
+
+same-wrapped {A : Type 0} (p q : Wrapped A) (a : p .only ≡ q .only) : p ≡ q
+same-wrapped <= ext
+  .only => a
+
+bools (f g : Bool → ℕ) (a : f true ≡ g true) (b : f false ≡ g false) : f ≡ g
+bools <= ext
+  x <= elim x
+    true => a
+    false => b
+
+named (f g : Bool → ℕ) (h : (b : Bool) → f b ≡ g b) : f ≡ g
+named <= ext
+  .each x => h x
+
+hidden (f g : {b : Bool} → ℕ) (h : (b : Bool) → Path ℕ (f {b}) (g {b})) : Path ({b : Bool} → ℕ) (λ {b} → f {b}) (λ {b} → g {b})
+hidden <= ext
+  x => h x
+
+over (A : Type 0) (B : ℕ → A → Type 0) (p : Path ℕ 0 1) (f : (x : A) → B 0 x) (g : (x : A) → B 1 x)
+  (h : (x : A) → PathP (λ i → B (p i) x) (f x) (g x))
+  : PathP (λ i → (x : A) → B (p i) x) f g
+over <= ext
+  x i => h x i
+
+#refuse
+  in-an-expression (f g : ℕ → ℕ) : f ≡ g
+  in-an-expression => ext
+
+#refuse
+  of-numbers (m n : ℕ) : m ≡ n
+  of-numbers <= ext
+
+#refuse
+  no-equation (n : ℕ) : ℕ
+  no-equation <= ext
+
+#refuse
+  missing (p q : ℕ × ℕ) (a : p.1 ≡ q.1) : p ≡ q
+  missing <= ext
+    .1 => a
+
+#refuse
+  of-no-part (p q : ℕ × ℕ) (a : p.1 ≡ q.1) : p ≡ q
+  of-no-part <= ext
+    .1 => a
+    .3 => a
+
+#refuse
+  by-pattern (p q : ℕ × ℕ) (a : p.1 ≡ q.1) : p ≡ q
+  by-pattern <= ext
+    x => a
+
+#refuse
+  missing-one (f g : ℕ → ℕ) : f ≡ g
+  missing-one <= ext
+
+#refuse
+  changing (p : ℕ ≡ Bool) (f : ℕ → ℕ) (g : Bool → ℕ) : PathP (λ i → p i → ℕ) f g
+  changing <= ext
+
+by-only-one (f : ℕ → ℕ) : f ≡ f
+by-only-one <= funExt
+  x => refl
+
+tactic leaves-falsely : List Given → Tactic
+leaves-falsely given =>
+  done
+    (given-to (former local)
+      (function-to-goal ∷ abstraction (explicit "x") (variable 0) ∷ abstraction (explicit "p") (variable 0) ∷ nil))
+  where
+    function-to-goal : Quoted
+    function-to-goal =>
+      given-to (former function-type)
+        (former (family "Cute.Data.Nat.ℕ" nil) ∷ abstraction (explicit "x") (former (family "Cute.Data.Bool.Bool" nil)) ∷ nil)
+
+#refuse
+  leaving-falsely : Bool
+  leaving-falsely <= leaves-falsely
+    x => x

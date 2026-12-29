@@ -1,0 +1,73 @@
+open import Cute.Data.Nat
+open import Cute.Data.Integer
+open import Cute.Data.Bool
+open import Cute.Data.If
+open import Cute.Data.List
+open import Cute.Quoted
+
+open ℕ
+
+given-to : Quoted → List Quoted → Quoted
+given-to f args <= elim args
+  f nil => f
+  f (a ∷ args) => given-to (application false f a) args
+
+-- The term with `by` more variables around it, behind the nearest `bound`.
+weakened (by : ℕ) : ℕ → Quoted → Quoted
+weakened bound q <= elim q
+  bound (variable k) => if bound ≤? k then variable (k + by) else variable k
+  bound (numeral d n) => numeral d n
+  bound (global x ls) => global x ls
+  bound (former f) => former f
+  bound (abstraction x b) => abstraction x (weakened by (suc bound) b)
+  bound (application h f a) =>
+    application h (weakened by bound f) (weakened by bound a)
+
+deeper : Quoted → Quoted
+deeper => weakened 1 0
+
+-- The term with `u` for the variable `bound`, which is gone.
+instantiated (u : Quoted) : ℕ → Quoted → Quoted
+instantiated bound q <= elim q
+  bound (variable k) =>
+    if k ≟ bound then weakened bound 0 u
+    else if bound ≤? k then variable (k ∸ 1)
+    else variable k
+  bound (numeral d n) => numeral d n
+  bound (global x ls) => global x ls
+  bound (former f) => former f
+  bound (abstraction x b) => abstraction x (instantiated u (suc bound) b)
+  bound (application h f a) =>
+    application h (instantiated u bound f) (instantiated u bound a)
+
+-- What stands at the head of a term, with what it is applied to.
+data Headed : Type 0 where
+  called : (x : Name) (args : List Quoted) → Headed
+  built : (x : Name) (args : List Quoted) → Headed
+  typed : (x : Name) → Headed
+  counted : (n : ℕ) → Headed
+  function-of : (a : Quoted) (x : Binder) (b : Quoted) → Headed
+  sum-of : (a b : Quoted) → Headed
+  path-in : (a : Quoted) (u v : Quoted) → Headed
+  other : Headed
+
+formed : Former → List Quoted → Headed
+formed f parts <= elim f parts
+  function-type (a ∷ abstraction x b ∷ nil) => function-of a x b
+  pair-type (a ∷ abstraction x b ∷ nil) => sum-of a b
+  path-type (abstraction x a ∷ u ∷ v ∷ nil) => path-in a u v
+  (family x ls) parts => typed x
+  (constructor d ls x) parts => built x parts
+  f parts => other
+
+spine : Quoted → List Quoted → Headed
+spine q args <= elim q
+  (application hidden f a) args => spine f (a ∷ args)
+  (global x ls) args => called x args
+  (former f) args => formed f args
+  (numeral d n) args => counted n
+  (variable k) args => other
+  (abstraction x b) args => other
+
+headed : Quoted → Headed
+headed t => spine t nil
