@@ -615,14 +615,6 @@ mutual
     , infers = inferredAs
     , names = \s e -> infer s Nothing e
     , defines = accompanied
-    , finds = \s e goal -> do
-        tactic <- tacticIn s e
-        case tactic of
-          Just (x, arguments) -> do
-            given <- traverse (\u -> inferred s u) arguments
-            found <- Tactic.foundBy s x given goal
-            pure (Just found)
-          Nothing -> pure Nothing
     }
 
   definedBy : Scope -> List Held -> Body -> Value -> Elab Term

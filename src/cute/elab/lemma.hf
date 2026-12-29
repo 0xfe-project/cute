@@ -15,14 +15,11 @@ import cute.syntax.presyntax
 import std.ordmap as OrdMap
 import string as String
 
-type Found = { term : Term, leaving : Maybe Value }
-
 type Leaf =
   { checks : Scope -> Expression -> Value -> Elab Term
   , infers : Scope -> Maybe Value -> Expression -> Elab (Term, Value)
   , names : Scope -> Expression -> Elab (Term, Value)
   , defines : Scope -> Helper -> Elab (Scope, Term -> Term)
-  , finds : Scope -> Expression -> Value -> Elab (Maybe Found)
   }
 
 type Opened = { scope : Scope, binders : List Binder, shows : List Term }
@@ -39,12 +36,7 @@ type Target = { place : Int, written : Expression }
 
 type Abstracted = { motive : Motive, targets : List Term, written : List Target }
 
-type Lemma =
-  { proof : Term
-  , premises : List Premise
-  , abstracted : Maybe Abstracted
-  , byTactic : Bool
-  }
+type Lemma = { proof : Term, premises : List Premise, abstracted : Maybe Abstracted }
 
 isGiven : Premise -> Bool
 isGiven p = maybe False (\_ -> True) p.given
@@ -304,7 +296,6 @@ eliminated leaf s named equation how h args goal = do
                   , targets = targets
                   , written = List.mapMaybe (writtenFor premises) (List.indexed how.sources)
                   }
-            , byTactic = False
             }
       _ -> fail "a motive that is no function"
     _ -> fail "a motive that is no function"
@@ -351,8 +342,8 @@ eliminated leaf s named equation how h args goal = do
       opened <- openedBy arity m s p.typ
       pure { p | opened = opened }
 
-writtenLemma : Leaf -> Scope -> Scope -> Maybe String -> Expression -> Value -> Elab Lemma
-writtenLemma leaf s named equation e goal = do
+lemmaOf : Leaf -> Scope -> Scope -> Maybe String -> Expression -> Value -> Elab Lemma
+lemmaOf leaf s named equation e goal = do
   let h = headPlaced e
   let (_, args) = headAndArguments e
   seen <-
@@ -365,14 +356,4 @@ writtenLemma leaf s named equation e goal = do
       require (equation == Nothing) (unequated (nameLeading e))
       (t, a) <- leaf.infers named (Just goal) e
       premises <- premisesOf s goal a
-      pure { proof = t, premises = premises, abstracted = Nothing, byTactic = False }
-
-lemmaOf : Leaf -> Scope -> Scope -> Maybe String -> Expression -> Value -> Elab Lemma
-lemmaOf leaf s named equation e goal = do
-  found <- leaf.finds named e goal
-  case found of
-    Just f -> do
-      require (equation == Nothing) (unequated (nameLeading e))
-      premises <- maybe (pure []) (premisesOf s goal) f.leaving
-      pure { proof = f.term, premises = premises, abstracted = Nothing, byTactic = True }
-    Nothing -> writtenLemma leaf s named equation e goal
+      pure { proof = t, premises = premises, abstracted = Nothing }

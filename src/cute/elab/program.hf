@@ -1115,13 +1115,6 @@ refining (MkHole h) rule = case rule of
         asked <- traverse (clauseOf now (List.mapMaybe (\c -> c) cases)) asking
         pure
             (Clauses [MkClause h.place [] (Applies e equation (List.concat asked))])
-      Nothing
-        | lemma.byTactic && not (List.null asking) -> do
-          now <- look
-          opened <- traverse argumentsOf asking
-          asked <- traverse (clauseOf now []) opened
-          pure
-              (Clauses [MkClause h.place [] (Applies e equation (unnamed now (List.concat asked)))])
       Nothing -> do
         given <-
           traverse
@@ -1142,19 +1135,6 @@ refining (MkHole h) rule = case rule of
         binders
     in
     List.map Variable (freshly (List.map fst h.scope.names) explicits)
-  argumentsOf : Premise -> Elab Premise
-  argumentsOf p = do
-    a <- readIn h.scope p.typ
-    let binders = List.map fst (bindersOf a)
-    pure { p | opened = Just { scope = h.scope, binders = binders, shows = [] } }
-  unnamed : State -> List (Maybe String, Clause) -> List (Maybe String, Clause)
-  unnamed now clauses = case clauses of
-    [(_, MkClause at ps@(_ :: _) _)] ->
-      [ ( Nothing
-        , MkClause at ps (Gives (At h.place (Goal (patternsText (styleOf now) ps))))
-        )
-      ]
-    _ -> clauses
   besideEach : Int -> List Pattern -> List Pattern
   besideEach n ps = List.map Beside (List.take n ps) ++ List.drop n ps
   clauseOf : State -> List Case -> Premise -> Elab (List (Maybe String, Clause))

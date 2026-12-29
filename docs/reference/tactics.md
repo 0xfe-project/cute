@@ -29,40 +29,6 @@ first => assumption
 `assumption p q` gives the tactic `p` and `q`, each with its type. A
 tactic stands only where the type of what it is to prove is known.
 
-## What a tactic leaves
-
-After `<=` a tactic may leave something to show, in clauses as
-[a lemma](syntax.md#clauses) does. `ext` shows an equation by what it says
-of the parts:
-
-```cute
-open import Cute.Path
-open import Cute.Data.Nat
-open import Cute.Tactic.Ext
-
-same-pairs {A B : Type 0} (p q : A × B) (h : p.1 ≡ q.1) (k : p.2 ≡ q.2) : p ≡ q
-same-pairs <= ext
-  .1 => h
-  .2 => k
-
-same-functions (f g : ℕ → ℕ × ℕ) (h : (n : ℕ) → (f n).1 ≡ (g n).1)
-  (k : (n : ℕ) → (f n).2 ≡ (g n).2)
-  : f ≡ g
-same-functions <= ext
-  n <= ext
-    .1 n => h n
-    .2 n => k n
-```
-
-It leaves that functions agree on all their arguments, pairs in `.1` and
-`.2`, records in each field by its name, and equivalences as functions.
-Within an expression a tactic has to prove everything.
-
-To leave something, `done` gives a function to the proof. Its arguments,
-by their names, are what is left. The type of an abstraction is not known, so
-it stands beside it: `former local` applied to the type, the abstraction, and
-`abstraction x (variable 0)`.
-
 ## What a tactic does
 
 | `Tactic`               |                                                                        |
@@ -78,7 +44,6 @@ it stands beside it: `former local` applied to the type, the abstraction, and
 | `hypotheses`   | what is in scope, the nearest first, each with its type             |
 | `type-of t`    | the type of `t`, or `none`                                          |
 | `unfolded t`   | `t` with the definition at its head unfolded, or `none`             |
-| `fields-of t`  | the fields of the record `t`, each a name and a function, or `[ ]`   |
 | `same a b`     | whether `a` and `b` are equal by computing                          |
 
 A tactic may ask 10000 questions. `unfolded` also opens what is `opaque`.

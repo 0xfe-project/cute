@@ -9,7 +9,6 @@ open import Cute.Data.Maybe
 open import Cute.Data.String
 open import Cute.Quoted
 open import Cute.Tactic
-open import Cute.Tactic.Terms
 
 open ℕ
 
@@ -229,6 +228,11 @@ namespace Term where
   both-true => global "Cute.Data.Bool.isTrue-and" [ ]
 
 namespace Building where
+  given-to : Quoted → List Quoted → Quoted
+  given-to f args <= elim args
+    f nil => f
+    f (a ∷ args) => given-to (application false f a) args
+
   typed : Name → Quoted
   typed x => former (family x nil)
 
@@ -271,8 +275,65 @@ namespace Building where
   star-proof : Quoted
   star-proof => given-to Term.star-made nil
 
+  weakened (by : ℕ) : ℕ → Quoted → Quoted
+  weakened bound q <= elim q
+    bound (variable k) => if bound ≤? k then variable (k + by) else variable k
+    bound (numeral d n) => numeral d n
+    bound (global x ls) => global x ls
+    bound (former f) => former f
+    bound (abstraction x b) => abstraction x (weakened by (suc bound) b)
+    bound (application h f a) =>
+      application h (weakened by bound f) (weakened by bound a)
+
+  deeper : Quoted → Quoted
+  deeper => weakened 1 0
+
+  instantiated (u : Quoted) : ℕ → Quoted → Quoted
+  instantiated bound q <= elim q
+    bound (variable k) =>
+      if k ≟ bound then weakened bound 0 u
+      else if bound ≤? k then variable (k ∸ 1)
+      else variable k
+    bound (numeral d n) => numeral d n
+    bound (global x ls) => global x ls
+    bound (former f) => former f
+    bound (abstraction x b) => abstraction x (instantiated u (suc bound) b)
+    bound (application h f a) =>
+      application h (instantiated u bound f) (instantiated u bound a)
+
 namespace Reading where
   open Naming
+
+  data Headed : Type 0 where
+    called : (x : Name) (args : List Quoted) → Headed
+    built : (x : Name) (args : List Quoted) → Headed
+    typed : (x : Name) → Headed
+    counted : (n : ℕ) → Headed
+    function-of : (a : Quoted) (x : Binder) (b : Quoted) → Headed
+    sum-of : (a b : Quoted) → Headed
+    path-in : (a : Quoted) (u v : Quoted) → Headed
+    other : Headed
+
+  formed : Former → List Quoted → Headed
+  formed f parts <= elim f parts
+    function-type (a ∷ abstraction x b ∷ nil) => function-of a x b
+    pair-type (a ∷ abstraction x b ∷ nil) => sum-of a b
+    path-type (abstraction x a ∷ u ∷ v ∷ nil) => path-in a u v
+    (family x ls) parts => typed x
+    (constructor d ls x) parts => built x parts
+    f parts => other
+
+  spine : Quoted → List Quoted → Headed
+  spine q args <= elim q
+    (application hidden f a) args => spine f (a ∷ args)
+    (global x ls) args => called x args
+    (former f) args => formed f args
+    (numeral d n) args => counted n
+    (variable k) args => other
+    (abstraction x b) args => other
+
+  headed : Quoted → Headed
+  headed t => spine t nil
 
   -- The digits of a row are the factors of its atoms, the constant first. A
   -- row that may have a factor of `half` or more is left out.
@@ -337,7 +398,7 @@ namespace Reading where
   as-atom => sought atoms t natural next atoms 0 base
 
   positive : Quoted → Quoted
-  positive n => given-to Term.pos-made (n ∷ nil)
+  positive n => Building.given-to Term.pos-made (n ∷ nil)
 
   mapped {A B : Type 0} (f : A → B) : Maybe A → Maybe B
   mapped m <= elim m
@@ -580,17 +641,17 @@ namespace Reading where
   evidence r <= elim r
     at-most => (false , x , y , t) ∷ nil
     below =>
-      (true , x , y , given-to Term.lt-next (x ∷ y ∷ t ∷ nil)) ∷ nil
+      (true , x , y , Building.given-to Term.lt-next (x ∷ y ∷ t ∷ nil)) ∷ nil
     not-below =>
-      (false , y , x , given-to Term.not-lt (x ∷ y ∷ t ∷ nil)) ∷ nil
+      (false , y , x , Building.given-to Term.not-lt (x ∷ y ∷ t ∷ nil)) ∷ nil
     equal =>
-      (false , x , y , given-to Term.eq-le (x ∷ y ∷ t ∷ nil))
-        ∷ (false , y , x , given-to Term.eq-ge (x ∷ y ∷ t ∷ nil))
+      (false , x , y , Building.given-to Term.eq-le (x ∷ y ∷ t ∷ nil))
+        ∷ (false , y , x , Building.given-to Term.eq-ge (x ∷ y ∷ t ∷ nil))
         ∷ nil
     different => nil
     same-point =>
-      (false , x , y , given-to Term.path-le (x ∷ y ∷ t ∷ nil))
-        ∷ (false , y , x , given-to Term.path-ge (x ∷ y ∷ t ∷ nil))
+      (false , x , y , Building.given-to Term.path-le (x ∷ y ∷ t ∷ nil))
+        ∷ (false , y , x , Building.given-to Term.path-ge (x ∷ y ∷ t ∷ nil))
         ∷ nil
 
   -- what to do with the type of a term that is no fact, given how to pass it by
@@ -598,7 +659,7 @@ namespace Reading where
   Strange => Quoted → Tactic → Tactic
 
   is-true : Quoted → Quoted
-  is-true c => given-to Term.truth (c ∷ nil)
+  is-true c => Building.given-to Term.truth (c ∷ nil)
 
   learning (again : Known → Quoted → Quoted → (Known → Tactic) → Tactic) (strange : Strange)
     (k : Known) (t a : Quoted) (next : Known → Tactic)
@@ -609,11 +670,11 @@ namespace Reading where
     (conjoined c d) =>
       let one = Building.first-part t in
       again k one c
-        (λ more → again more (Building.second-part t) (instantiated one 0 d) next)
+        (λ more → again more (Building.second-part t) (Building.instantiated one 0 d) next)
     (both c d) =>
-      again k (given-to Term.and-left (c ∷ d ∷ t ∷ nil)) (is-true c)
+      again k (Building.given-to Term.and-left (c ∷ d ∷ t ∷ nil)) (is-true c)
         (λ more →
-           again more (given-to Term.and-right (c ∷ d ∷ t ∷ nil)) (is-true d)
+           again more (Building.given-to Term.and-right (c ∷ d ∷ t ∷ nil)) (is-true d)
              next)
     trivial => next k
     impossible-one => next k
@@ -865,7 +926,7 @@ namespace Proving where
 
   facts-term (used : List Weighted) : Quoted
   facts-term =>
-    Building.quoted-list (given-to Term.fact-type nil) (side-terms used)
+    Building.quoted-list (Building.given-to Term.fact-type nil) (side-terms used)
 
   proofs-term : List Weighted → Quoted
   proofs-term xs <= elim xs
@@ -884,7 +945,7 @@ namespace Proving where
   refuted-by (lemma : Quoted) (env : Quoted) (a b : Linear) (w : ℕ) (used : List Weighted) : Quoted
   refuted-by =>
     let g = weights-gcd used w in
-    given-to lemma
+    Building.given-to lemma
       (env ∷ facts-term used ∷ Building.quoted-Linear a ∷ Building.quoted-Linear b
         ∷ weights-term (Building.quoted-ℕ (w / g) ∷ weight-terms g used)
         ∷ Building.star-proof
@@ -893,7 +954,7 @@ namespace Proving where
 
   absurd-by (env : Quoted) (used : List Weighted) : Quoted
   absurd-by =>
-    given-to Term.linear-absurd
+    Building.given-to Term.linear-absurd
       (env ∷ facts-term used ∷ weights-term (weight-terms (weights-gcd used 0) used)
         ∷ Building.star-proof
         ∷ proofs-term used
@@ -925,23 +986,23 @@ namespace Proving where
   deeper-said xs <= elim xs
     nil => nil
     (words text ∷ rest) => words text ∷ deeper-said rest
-    (term t ∷ rest) => term (deeper t) ∷ deeper-said rest
+    (term t ∷ rest) => term (Building.deeper t) ∷ deeper-said rest
 
   deeper-facts : List Fact-known → List Fact-known
   deeper-facts xs <= elim xs
     nil => nil
     (fact (a , b , t) l r s told ∷ rest) =>
-      fact (a , b , deeper t) l r s (deeper-said told) ∷ deeper-facts rest
+      fact (a , b , Building.deeper t) l r s (deeper-said told) ∷ deeper-facts rest
 
   deeper-atoms : List Atom → List Atom
   deeper-atoms xs <= elim xs
     nil => nil
-    ((t , natural) ∷ rest) => (deeper t , natural) ∷ deeper-atoms rest
+    ((t , natural) ∷ rest) => (Building.deeper t , natural) ∷ deeper-atoms rest
 
   deeper-shares : List Shared → List Shared
   deeper-shares xs <= elim xs
     nil => nil
-    ((down , m , x) ∷ rest) => (down , m , deeper x) ∷ deeper-shares rest
+    ((down , m , x) ∷ rest) => (down , m , Building.deeper x) ∷ deeper-shares rest
 
   deeper-known : Known → Known
   deeper-known (known atoms facts looked shares around) =>
@@ -971,10 +1032,10 @@ namespace Proving where
   by-denial m <= elim m
     none => none
     (some o) =>
-      let env = deeper (environment atoms) in
+      let env = Building.deeper (environment atoms) in
       some
-        (given-to Term.by-refutation
-          (given-to test-of (x ∷ y ∷ nil)
+        (Building.given-to Term.by-refutation
+          (Building.given-to test-of (x ∷ y ∷ nil)
             ∷ abstraction denied-binder (absurd-by env (used-in env facts o))
             ∷ nil))
 
@@ -983,14 +1044,14 @@ namespace Proving where
 
   comparing (strict : Bool) (x y : Quoted) (s t : Shape) : Attempt
   comparing rounding (known atoms facts looked shares around) =>
-    let x' = deeper x in
-    let y' = deeper y in
+    let x' = Building.deeper x in
+    let y' = Building.deeper y in
     let refused : Fact-known =
       if strict
       then compared false
-        (given-to Term.not-lt (x' ∷ y' ∷ variable 0 ∷ nil)) nil t s
+        (Building.given-to Term.not-lt (x' ∷ y' ∷ variable 0 ∷ nil)) nil t s
       else compared true
-        (given-to Term.lt-next (y' ∷ x' ∷ variable 0 ∷ nil)) nil t s in
+        (Building.given-to Term.lt-next (y' ∷ x' ∷ variable 0 ∷ nil)) nil t s in
     if rounding
     then
       (let whole = refused ∷ deeper-facts facts in
@@ -1062,22 +1123,22 @@ namespace Sharing where
   share-records =>
     let by = Building.quoted-ℤ (pos (suc m)) in
     let q =
-      given-to
+      Building.given-to
         (if down then Term.quotient else Term.cut-quotient)
         (x ∷ by ∷ nil) in
     let r =
-      given-to
+      Building.given-to
         (if down then Term.remainder else Term.cut-remainder)
         (x ∷ by ∷ nil) in
     let whole =
-      given-to Term.plus
-        (given-to Term.times (by ∷ q ∷ nil) ∷ r ∷ nil) in
+      Building.given-to Term.plus
+        (Building.given-to Term.times (by ∷ q ∷ nil) ∷ r ∷ nil) in
     let equation = Building.first-part t in
     let bounds = Building.second-part t in
     (false , x , whole
-      , given-to Term.path-le (x ∷ whole ∷ equation ∷ nil))
+      , Building.given-to Term.path-le (x ∷ whole ∷ equation ∷ nil))
       ∷ (false , whole , x
-          , given-to Term.path-ge (x ∷ whole ∷ equation ∷ nil))
+          , Building.given-to Term.path-ge (x ∷ whole ∷ equation ∷ nil))
       ∷ (false , Building.quoted-ℤ low , r , Building.first-part bounds)
       ∷ (false , r , Building.quoted-ℤ high , Building.second-part bounds)
       ∷ nil
@@ -1090,7 +1151,7 @@ namespace Sharing where
       λ lemma more low high →
         remembering false next
           (share-records false m x
-            (given-to lemma (Building.quoted-ℕ m ∷ x ∷ more)) low high)
+            (Building.given-to lemma (Building.quoted-ℕ m ∷ x ∷ more)) low high)
           k in
     let settled : Quoted → Quoted → Shape → Shape → (Quoted → Tactic) → Tactic → Tactic =
       λ a b sa sb win lose →
@@ -1120,7 +1181,7 @@ namespace Sharing where
     (some (down , m , x)) =>
       let more = with-share (down , m , x) k in
       let lemma =
-        given-to
+        Building.given-to
           (if down then Term.shares else Term.cut-shares)
           (Building.quoted-ℕ m ∷ x ∷ nil) in
       ask (type-of lemma)
@@ -1241,7 +1302,7 @@ namespace Concluding where
     settled false x y
       (λ more t →
         settled false y x
-          (λ most u → win most (given-to lemma (x ∷ y ∷ t ∷ u ∷ nil)))
+          (λ most u → win most (Building.given-to lemma (x ∷ y ∷ t ∷ u ∷ nil)))
           lose more)
       lose k
 
@@ -1252,15 +1313,15 @@ namespace Concluding where
     below => settled true x y win lose k
     not-below =>
       settled false y x
-        (λ more t → win more (given-to Term.le-not-lt (x ∷ y ∷ t ∷ nil)))
+        (λ more t → win more (Building.given-to Term.le-not-lt (x ∷ y ∷ t ∷ nil)))
         lose k
     equal => settled-both Term.le-eq x y win lose k
     different =>
       settled true x y
-        (λ more t → win more (given-to Term.lt-differs (x ∷ y ∷ t ∷ nil)))
+        (λ more t → win more (Building.given-to Term.lt-differs (x ∷ y ∷ t ∷ nil)))
         (λ more why →
           settled true y x
-            (λ most t → win most (given-to Term.gt-differs (x ∷ y ∷ t ∷ nil)))
+            (λ most t → win most (Building.given-to Term.gt-differs (x ∷ y ∷ t ∷ nil)))
             lose more)
         k
     same-point => settled-both Term.le-path x y win lose k
@@ -1287,19 +1348,19 @@ namespace Concluding where
     (conjoined b c) =>
       again b
         (λ more t →
-          again (instantiated t 0 c) (λ most u → win most (Building.paired t u)) lose more)
+          again (Building.instantiated t 0 c) (λ most u → win most (Building.paired t u)) lose more)
         lose k
     (both c d) =>
       again (is-true c)
         (λ more t →
           again (is-true d)
             (λ most u →
-              win most (given-to Term.both-true (c ∷ d ∷ t ∷ u ∷ nil)))
+              win most (Building.given-to Term.both-true (c ∷ d ∷ t ∷ u ∷ nil)))
             lose more)
         lose k
     (implied b x c) =>
       under x b
-        (learned passing-by depth (deeper-known k) (variable 0) (deeper b)
+        (learned passing-by depth (deeper-known k) (variable 0) (Building.deeper b)
           (again c (λ more t → done t) gave-up))
         (win k)
     trivial => win k Building.star-proof

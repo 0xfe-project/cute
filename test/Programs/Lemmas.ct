@@ -90,3 +90,20 @@ no-need <= unnamed unit-prop true
   wrongly n <= isProp-sigma
     .h n => ⋆
     .k n x => isProp->isSet unit-prop x ⋆
+
+one-left (f g : Bool → Unit) : f ≡ g
+one-left <= funExt
+  b <= elim b
+    true => unit-prop (f true) (g true)
+    false => unit-prop (f false) (g false)
+
+record Joined (A : Type 0) : Type 0 where
+  one : A
+  two : A
+  three : one ≡ two
+
+by-fields {A : Type 0} (p q : Joined A) (a : p .one ≡ q .one) (b : p .two ≡ q .two) (c : PathP (λ i → a i ≡ b i) p .three q .three) : p ≡ q
+by-fields i <= split
+  i .one => a i
+  i .two => b i
+  i .three => c i

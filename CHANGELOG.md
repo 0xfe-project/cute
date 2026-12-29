@@ -5,10 +5,6 @@
 - On the pages of `cute doc` the names that `include … renaming … as …` gives
   have a place of their own, to which links to them go. A field taken in under
   its own name leads to the record that wrote it.
-- A tactic may stand after `<=`, and what it leaves to show is shown by the
-  clauses below it. `ext`, in `Cute.Tactic.Ext`, shows an equation of
-  functions, pairs, records or equivalences by their parts. A tactic can ask
-  for the `fields-of` a record.
 - Where a lemma after `<=` leaves only one thing to show, its clauses may go
   without the name.
 - `Cute.Parsing.Accepted` proves, for every grammar written as data in which

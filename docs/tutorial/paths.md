@@ -34,6 +34,32 @@ pointwise {A : Type ℓ} {B : Type ℓ'} {f g : A → B} (h : (x : A) → f x �
 pointwise i x => h x i
 ```
 
+The library calls this `funExt`. It turns a proof for each `x` into the
+goal, as an eliminator turns its cases into the goal, so it may stand after
+`<=`, with the proof for each `x` below:
+
+```cute
+open import Cute.Data.Bool
+
+twice-not : (λ (b : Bool) → not (not b)) ≡ (λ b → b)
+twice-not <= funExt
+  b <= elim b
+    true => refl
+    false => refl
+```
+
+Pairs are equal when their parts are. Take the point `i`, and what is wanted
+is a pair, which `split` builds:
+
+```cute
+by-parts {A : Type ℓ} {B : Type ℓ'} (u v : A × B) (first : u.1 ≡ v.1) (second : u.2 ≡ v.2) : u ≡ v
+by-parts i <= split
+  i .1 => first i
+  i .2 => second i
+```
+
+Records go the same way, with a clause for each field.
+
 ## Paths whose type changes
 
 `a ≡ b` asks that `a` and `b` have one type. Where the type changes

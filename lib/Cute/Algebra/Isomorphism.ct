@@ -6,7 +6,6 @@ open import Cute.HITs.Groupoid
 open import Cute.Algebra.Monoid
 open import Cute.Algebra.Group
 open import Cute.Algebra.Homomorphism
-open import Cute.Tactic.Ext
 
 -- A homomorphism that is an equivalence. The isomorphisms of groups are those
 -- of their monoids, `Isomorphism G .monoid H .monoid`.
@@ -30,10 +29,10 @@ compose-isomorphism => (composeEquiv d.1 e.1 , (◌∘◌ {L} {M} {N} (e.1.1 , e
 isomorphism-path {M : Monoid ℓ} {N : Monoid ℓ'} {d e : Isomorphism M N}
   (p : d.1.1 ≡ e.1.1)
   : d ≡ e
-isomorphism-path <= ext
-  .1 => equiv-path p
-  .2 =>
-    isProp-over (λ (f : Element M ≃ Element N) → isProp-Preserves M N f.1) (equiv-path p) d.2 e.2
+isomorphism-path i <= split
+  i .1 => equiv-path p i
+  i .2 =>
+    isProp-over (λ (f : Element M ≃ Element N) → isProp-Preserves M N f.1) (equiv-path p) d.2 e.2 i
 
 -- The operations of two isomorphic monoids are joined over the path their
 -- elements are joined by.
