@@ -1,5 +1,5 @@
 -- Written by cute 0.1.0; to change it, change what it is written from.
--- sha256 e54750133d128542f2f4b38b1d4a9d599f9eef086f9380cfadc9fd28e610f326
+-- sha256 e53c1d25649f1288eb544aa2a59dfa023c37c624cbdc7f6b6d9bc011dde432e3
 
 module cute.syntax.parts
 
@@ -112,6 +112,7 @@ data Clash
 data Owed
   = NotStartingWith String (Sign -> Clash) (List Sign)
   | NotGoingOnAt String (List Sign)
+  | NotGoingOnInto String String
   | NotEmpty String
 
 data Seen
@@ -1315,6 +1316,8 @@ unclosed ds =
           unclosed as_
         NotGoingOnAt name_ signs ->
           unclosed as_
+        NotGoingOnInto name_ other ->
+          unclosed as_
         NotEmpty name_ ->
           (IsNoCharacter (Kind name_)) :: (unclosed as_)
 
@@ -1474,11 +1477,27 @@ endingBefore ns xs =
         a1 :: as_1 ->
           (NotGoingOnAt a (a1 :: as_1)) :: (endingBefore as_ (a1 :: as_1))
 
-following : List String -> Start -> (List Clash, List Owed)
+endingBeforeEach : String -> List String -> List Owed
+endingBeforeEach circle ms =
+  case ms of
+    [] ->
+      []
+    a :: as_ ->
+      (NotGoingOnInto circle a) :: (endingBeforeEach circle as_)
+
+endingBeforeCircles : List String -> List String -> List Owed
+endingBeforeCircles ns xs =
+  case ns of
+    [] ->
+      []
+    a :: as_ ->
+      plusPlus (endingBeforeEach a xs) (endingBeforeCircles as_ xs)
+
+following : List String -> Start -> List Owed
 following ends a =
   case a of
     Start1 signs names ->
-      (bothUnknown ends names, endingBefore ends signs)
+      plusPlus (endingBefore ends signs) (endingBeforeCircles ends names)
 
 inSequence : Seen -> Seen -> (Seen, List Clash)
 inSequence a a1 =
@@ -1489,13 +1508,11 @@ inSequence a a1 =
           let here : (List Clash, List Owed) =
               meeting (\t ->
                  UnclearWhetherToGoOnAt t) (orStart goesOn (ifStart empty ~starts)) starts1 in
-          let after : (List Clash, List Owed) =
-              following ends starts1 in
           (Seen1 (if empty
             then empty1
             else False) (orStart starts (ifStart empty ~starts1)) (orStart goesOn1 (ifStart empty1 ~(orStart goesOn starts1))) (union sameText ends1 (if empty1
              then ends
-             else [])) (union sameText circles circles1) (plusPlus (snd here) (plusPlus (snd after) (plusPlus owed owed1))), plusPlus (fst here) (fst after))
+             else [])) (union sameText circles circles1) (plusPlus (snd here) (plusPlus (following ends starts1) (plusPlus owed owed1))), fst here)
 
 againAndAgain : Seen -> (Seen, List Clash)
 againAndAgain a =
@@ -1504,11 +1521,9 @@ againAndAgain a =
       let here : (List Clash, List Owed) =
           meeting (\t ->
              UnclearWhetherToGoOnAt t) goesOn starts in
-      let after : (List Clash, List Owed) =
-          following ends starts in
-      (Seen1 True starts (orStart goesOn starts) ends circles (plusPlus (snd here) (plusPlus (snd after) owed)), plusPlus (if empty
+      (Seen1 True starts (orStart goesOn starts) ends circles (plusPlus (snd here) (plusPlus (following ends starts) owed)), plusPlus (if empty
         then BothMayBeEmpty :: []
-        else []) (plusPlus (fst here) (fst after)))
+        else []) (fst here))
 
 oneOrMore : Seen -> (Seen, List Clash)
 oneOrMore s =
@@ -1920,6 +1935,11 @@ endsOf a =
     Seen1 empty starts goesOn ends circles owed ->
       ends
 
+unclearAfter : Seen -> Start -> (List Clash, List Owed)
+unclearAfter s next =
+  judgedToo (meeting (\t ->
+      UnclearWhetherToGoOnAt t) (goesOnSeen s) next) ([], following (endsOf s) next)
+
 settled : String -> Seen -> List Owed -> (List Clash, List Owed)
 settled name_ s ds =
   case ds of
@@ -1936,6 +1956,18 @@ settled name_ s ds =
            then judgedToo (apart (\t ->
                  UnclearWhetherToGoOnAt t) signs (goesOnSeen s)) ([], endingBefore (endsOf s) signs)
            else ([], (NotGoingOnAt name_1 signs) :: [])) (settled name_ s as_)
+        NotGoingOnInto name_1 other ->
+          judgedToo (if sameText name_ name_1
+           then unclearAfter s (if sameText name_ other
+              then startsSeen s
+              else Start1 [] (other :: []))
+           else if sameText name_ other
+             then let x : (List Clash) =
+                   [] in
+               let x1 : (List Owed) =
+                   following (name_1 :: []) (startsSeen s) in
+               (x, x1)
+             else ([], (NotGoingOnInto name_1 other) :: [])) (settled name_ s as_)
         NotEmpty name_1 ->
           judgedToo (if sameText name_ name_1
            then let x : (List Clash) =

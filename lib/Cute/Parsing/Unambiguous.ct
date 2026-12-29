@@ -143,18 +143,17 @@ member-when b p m <= elim b
 sequence-starts (W : Around) {n : ℕ} : (s r : Seen) → (in-sequence s r).2 ≡ nil → All-kept W (owed-of (in-sequence s r).1)
   → isTrue (may-end-empty s) → Starting W (starts-seen s) n → ¬ Starting W (starts-seen r) n
 sequence-starts (seen e s g n c o) (seen e' s' g' n' c' o') p k q a b =>
-  do-not-meet W (λ t → unclear-whether-to-go-on-at t) (or-start g (if-start e s)) s' (nil-left _ _ p) (kept-left W _ _ k)
+  do-not-meet W (λ t → unclear-whether-to-go-on-at t) (or-start g (if-start e s)) s' p (kept-left W _ _ k)
     (starting-right W g (if-start e s) (if-started W s e q a)) b
 
 sequence-goes (W : Around) {n : ℕ} : (s r : Seen) → (in-sequence s r).2 ≡ nil → All-kept W (owed-of (in-sequence s r).1)
   → Going-on W s n → ¬ Starting W (starts-seen r) n
 sequence-goes s r p k a b <= elim a
   (seen e s g n c o) (seen e' s' g' n' c' o') p k (left a) b =>
-    do-not-meet W (λ t → unclear-whether-to-go-on-at t) (or-start g (if-start e s)) s' (nil-left _ _ p) (kept-left W _ _ k)
+    do-not-meet W (λ t → unclear-whether-to-go-on-at t) (or-start g (if-start e s)) s' p (kept-left W _ _ k)
       (starting-left W g (if-start e s) a) b
   (seen e s g n c o) (seen e' s' g' n' c' o') p k (right (m , l , h)) b =>
     does-not-follow W n s'
-      (nil-right (meeting (λ t → unclear-whether-to-go-on-at t) (or-start g (if-start e s)) s').1 _ p)
       (kept-left W _ _ (kept-right W (meeting (λ t → unclear-whether-to-go-on-at t) (or-start g (if-start e s)) s').2 _ k))
       l h b
 
@@ -330,10 +329,9 @@ again-goes (W : Around) {n : ℕ} : (s : Seen) → (again-and-again s).2 ≡ nil
 again-goes s p k a b <= elim a
   (seen e s g n c o) p k (left a) b =>
     do-not-meet W (λ t → unclear-whether-to-go-on-at t) g s
-      (nil-left _ _ (nil-right (when e (both-may-be-empty ∷ nil)) _ p)) (kept-left W _ _ k) a b
+      (nil-right (when e (both-may-be-empty ∷ nil)) _ p) (kept-left W _ _ k) a b
   (seen e s g n c o) p k (right (m , l , h)) b =>
     does-not-follow W n s
-      (nil-right (meeting (λ t → unclear-whether-to-go-on-at t) g s).1 _ (nil-right (when e (both-may-be-empty ∷ nil)) _ p))
       (kept-left W _ _ (kept-right W (meeting (λ t → unclear-whether-to-go-on-at t) g s).2 _ k)) l h b
 
 tidy-many (W : Around) {A : Type 0} {L : Language A} {s : Seen} (l : Tidy W L s) (p' : (again-and-again s).2 ≡ nil)
@@ -612,6 +610,15 @@ goes-kept p k k' a b <= elim a
   p k k' (left a) b => apart-holds W (λ t → unclear-whether-to-go-on-at t) ts (goes-on-seen s) p k a b
   p k k' (right (m , l , h)) b => kept-ending W (ends-of s) ts k' l h b
 
+unclear-kept (W : Around) (s : Seen) (next : Start) {n : ℕ} (p : (unclear-after s next).1 ≡ nil)
+  (k : All-kept W (unclear-after s next).2) (a : Going-on W s n)
+  : ¬ Starting W next n
+unclear-kept <= elim a
+  | left a => do-not-meet W (λ t → unclear-whether-to-go-on-at t) (goes-on-seen s) next (nil-left _ _ p) (kept-left W _ _ k) a
+  | right (m , l , h) =>
+    does-not-follow W (ends-of s) next
+      (kept-right W (meeting (λ t → unclear-whether-to-go-on-at t) (goes-on-seen s) next).2 _ k) l h
+
 -- what was owed by a circle is kept once it is closed
 settled-keeps (W : Around) (name : String) (s : Seen)
   : (ds : List Owed) → (settled name s ds).1 ≡ nil → All-kept W (settled name s ds).2 → All-kept (inside-circle W name s) ds
@@ -629,6 +636,21 @@ settled-keeps ds p k <= elim ds
         (kept-right W goes.2 _ (kept-left W (goes.2 ++ ending-before (ends-of s) ts) _ k)))
       , settled-keeps W name s ds (nil-right (goes.1 ++ nil) _ p) (kept-right W (goes.2 ++ ending-before (ends-of s) ts) _ k)
     (not-going-on-at m ts ∷ ds) p k | false => k.1 , settled-keeps W name s ds p k.2
+  (not-going-on-into m other ∷ ds) p k <= elim (same-text name m)
+    (not-going-on-into m other ∷ ds) p k | true <= elim (same-text name other)
+      (not-going-on-into m other ∷ ds) p k | true | true =>
+        (λ n → unclear-kept W s (starts-seen s) (nil-left _ _ p) (kept-left W _ _ k))
+        , settled-keeps W name s ds (nil-right (unclear-after s (starts-seen s)).1 _ p)
+            (kept-right W (unclear-after s (starts-seen s)).2 _ k)
+      (not-going-on-into m other ∷ ds) p k | true | false =>
+        let next : Start = start nil (other ∷ nil) in
+        (λ n a b → unclear-kept W s next (nil-left _ _ p) (kept-left W _ _ k) a (right (other , left refl , b)))
+        , settled-keeps W name s ds (nil-right (unclear-after s next).1 _ p) (kept-right W (unclear-after s next).2 _ k)
+    (not-going-on-into m other ∷ ds) p k | false <= elim (same-text name other)
+      (not-going-on-into m other ∷ ds) p k | false | true =>
+        (λ n a → does-not-follow W (m ∷ nil) (starts-seen s) (kept-left W _ _ k) (left refl) a)
+        , settled-keeps W name s ds p (kept-right W (following (m ∷ nil) (starts-seen s)) _ k)
+      (not-going-on-into m other ∷ ds) p k | false | false => k.1 , settled-keeps W name s ds p k.2
   (not-empty m ∷ ds) p k <= elim (same-text name m)
     (not-empty m ∷ ds) p k | true =>
       no-when (may-end-empty s) (nil-left _ _ p)
@@ -1072,6 +1094,7 @@ nothing-owed ds <= elim ds
   nil => ⋆
   (not-starting-with m blame ts ∷ ds) => (λ n h → absurd h) , nothing-owed l p ds
   (not-going-on-at m ts ∷ ds) => (λ n h → absurd h) , nothing-owed l p ds
+  (not-going-on-into m k ∷ ds) => (λ n h → absurd h) , nothing-owed l p ds
   (not-empty m ∷ ds) => (λ h → h) , nothing-owed l p ds
 
 checked-whole {A : Type 0} (g : Shape no-holes A) (rule : clashes-in g ≡ nil) (p : sharing-numbers (signs-used (lexis-in g)) ≡ nil)

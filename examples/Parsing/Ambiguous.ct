@@ -55,6 +55,25 @@ sum => rec "a sum" λ s → name <* maybe (key "+" ⨟ the s)
   sum-of-sums : Rule Token
   sum-of-sums => rec "a sum" λ s → name ∣ key "-" *> the s <* maybe (key "+" ⨟ the s)
 
+-- a circle again and again: its end is always clear
+data Item : Type 0 where
+  a-word : (t : Token) → Item
+  empty : Item
+  in-front : (first rest : Item) → Item
+
+in-a-row : List Item → Item
+in-a-row items <= elim items
+  nil => empty
+  (i ∷ is) => in-front i (in-a-row is)
+
+item : Rule Item
+item => rec "an item" λ i → a-word <$> name ∣ in-a-row <$> inside "(" ")" (many (the i))
+
+-- after some names a name is one of them, or begins the circle after it
+#refuse
+  names-after-names : Rule (List Token)
+  names-after-names => rec "names" λ ns → many1 name ∣ key "+" *> the ns *> the ns
+
 -- the circle begins again before anything is read
 #refuse
   sum-first : Rule Token

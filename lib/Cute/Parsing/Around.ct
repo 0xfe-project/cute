@@ -206,6 +206,7 @@ Kept (W : Around) : Owed → Type 0
 Kept d <= elim d
   (not-starting-with m blame ts) => (n : ℕ) → W .starts m n → ¬ Among W ts n
   (not-going-on-at m ts) => (n : ℕ) → W .goes-on m n → ¬ Among W ts n
+  (not-going-on-into m k) => (n : ℕ) → W .goes-on m n → ¬ W .starts k n
   (not-empty m) => ¬ W .may-be-nothing m
 
 All-kept (W : Around) : List Owed → Type 0
@@ -267,9 +268,26 @@ do-not-meet s r p k a b <= elim s r a b
   (start xs ns) (start ys ms) p k (right (m , l , h)) (right (m' , l' , h')) =>
     one-is-known ns ms (nil-right (each blame (common xs ys)) _ p) l l'
 
+kept-ending-each (W : Around) {n : ℕ} {m k : String}
+  : (ms : List String) → All-kept W (ending-before-each m ms) → Member k ms → W .goes-on m n → ¬ W .starts k n
+kept-ending-each ms o l h b <= elim ms
+  nil o l h b => l
+  (m' ∷ ms) (o , os) l h b <= elim l
+    (m' ∷ ms) (o , os) (left p) h b => o n h (subst (λ z → W .starts z n) p b)
+    (m' ∷ ms) (o , os) (right l) h b => kept-ending-each W ms os l h b
+
+kept-ending-circles (W : Around) {n : ℕ} {m k : String} (ms : List String)
+  : (ns : List String) → All-kept W (ending-before-circles ns ms) → Member m ns → Member k ms → W .goes-on m n → ¬ W .starts k n
+kept-ending-circles ns o l l' h b <= elim ns
+  nil o l l' h b => l
+  (n' ∷ ns) o l l' h b <= elim l
+    (n' ∷ ns) o (left p) l' h b =>
+      kept-ending-each W {n} {n'} {k} ms (kept-left W _ _ o) l' (subst (λ z → W .goes-on z n) p h) b
+    (n' ∷ ns) o (right l) l' h b => kept-ending-circles W ms ns (kept-right W (ending-before-each n' ms) _ o) l l' h b
+
 does-not-follow (W : Around) (ends : List String) {n : ℕ} {m : String}
-  : (r : Start) → (following ends r).1 ≡ nil → All-kept W (following ends r).2 → Member m ends → W .goes-on m n
-    → ¬ Starting W r n
-does-not-follow r p k l h b <= elim r b
-  (start ys ms) p k l h (left b) => kept-ending W ends ys k l h b
-  (start ys ms) p k l h (right (m' , l' , h')) => one-is-known ends ms p l l'
+  : (r : Start) → All-kept W (following ends r) → Member m ends → W .goes-on m n → ¬ Starting W r n
+does-not-follow r k l h b <= elim r b
+  (start ys ms) k l h (left b) => kept-ending W ends ys (kept-left W _ _ k) l h b
+  (start ys ms) k l h (right (m' , l' , h')) =>
+    kept-ending-circles W ms ends (kept-right W (ending-before ends ys) _ k) l l' h h'

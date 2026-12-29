@@ -130,6 +130,7 @@ if-start b s <= elim b
 data Owed : Type 0 where
   not-starting-with : (name : String) (blame : Sign → Clash) (signs : List Sign) → Owed
   not-going-on-at : (name : String) (signs : List Sign) → Owed
+  not-going-on-into : (name other : String) → Owed
   not-empty : (name : String) → Owed
 
 -- of a part: whether it may be empty, what it starts with, what it may go on with where it could
@@ -170,8 +171,18 @@ meeting blame (start xs ns) (start ys ms) =>
   each blame (common xs ys) ++ both-unknown ns ms
   , apart-from blame ns ys ++ apart-from blame ms xs
 
-following : List String → Start → Judged
-following ends (start ys ms) => both-unknown ends ms , ending-before ends ys
+ending-before-each : (circle : String) → List String → List Owed
+ending-before-each n ms <= elim ms
+  n nil => nil
+  n (m ∷ ms) => not-going-on-into n m ∷ ending-before-each n ms
+
+ending-before-circles : List String → List String → List Owed
+ending-before-circles ns ms <= elim ns
+  nil ms => nil
+  (n ∷ ns) ms => ending-before-each n ms ++ ending-before-circles ns ms
+
+following : List String → Start → List Owed
+following ends (start ys ms) => ending-before ends ys ++ ending-before-circles ends ms
 
 read-one : List Sign → Seen
 read-one ts => seen false (start ts nil) no-start nil nil nil
@@ -185,13 +196,12 @@ bracketed from (seen e s g n c o) => seen false (start (from ∷ nil) nil) no-st
 in-sequence : Seen → Seen → Seen × List Clash
 in-sequence (seen e s g n c o) (seen e' s' g' n' c' o') =>
   let here : Judged = meeting (λ t → unclear-whether-to-go-on-at t) (or-start g (if-start e s)) s' in
-  let after : Judged = following n s' in
   seen (both e e') (or-start s (if-start e s'))
     (or-start g' (if-start e' (or-start g s')))
     (union same-text n' (when e' n))
     (union same-text c c')
-    (here.2 ++ after.2 ++ o ++ o')
-  , here.1 ++ after.1
+    (here.2 ++ following n s' ++ o ++ o')
+  , here.1
 
 in-choice : Seen → Seen → Seen × List Clash
 in-choice (seen e s g n c o) (seen e' s' g' n' c' o') =>
@@ -203,9 +213,8 @@ in-choice (seen e s g n c o) (seen e' s' g' n' c' o') =>
 again-and-again : Seen → Seen × List Clash
 again-and-again (seen e s g n c o) =>
   let here : Judged = meeting (λ t → unclear-whether-to-go-on-at t) g s in
-  let after : Judged = following n s in
-  seen true s (or-start g s) n c (here.2 ++ after.2 ++ o)
-  , when e (both-may-be-empty ∷ nil) ++ here.1 ++ after.1
+  seen true s (or-start g s) n c (here.2 ++ following n s ++ o)
+  , when e (both-may-be-empty ∷ nil) ++ here.1
 
 at-circle : String → Seen
 at-circle n => seen false (start nil (n ∷ nil)) no-start (n ∷ nil) nil (not-empty n ∷ nil)
@@ -228,6 +237,10 @@ apart blame ts (start xs ns) => each blame (common ts xs) , apart-from blame ns 
 judged-too : Judged → Judged → Judged
 judged-too (cs , os) (cs' , os') => cs ++ cs' , os ++ os'
 
+unclear-after : Seen → Start → Judged
+unclear-after s next =>
+  judged-too (meeting (λ t → unclear-whether-to-go-on-at t) (goes-on-seen s) next) (nil , following (ends-of s) next)
+
 -- what is owed by the circle of this name, now that all of it is known
 settled (name : String) (s : Seen) : List Owed → Judged
 settled ds <= elim ds
@@ -241,6 +254,12 @@ settled ds <= elim ds
       (if same-text name m
         then judged-too (apart (λ t → unclear-whether-to-go-on-at t) ts (goes-on-seen s)) (nil , ending-before (ends-of s) ts)
         else (nil , (not-going-on-at m ts ∷ nil)))
+      (settled name s ds)
+  (not-going-on-into m other ∷ ds) =>
+    judged-too
+      (if same-text name m then unclear-after s (if same-text name other then starts-seen s else start nil (other ∷ nil))
+        else if same-text name other then (nil , following (m ∷ nil) (starts-seen s))
+        else (nil , (not-going-on-into m other ∷ nil)))
       (settled name s ds)
   (not-empty m ∷ ds) =>
     judged-too
