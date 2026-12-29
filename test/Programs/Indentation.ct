@@ -1,0 +1,46 @@
+-- each line that stands wrong is told once, and what is on it and around it holds all the same
+
+data N : Type 0 where
+  z : N
+   s : N → N
+
+data M : Type 0 where
+   a : M
+  b : M
+
+one : N
+  one => s z
+
+  two : N
+two => s one
+
+keeps : N → N
+keeps n <= elim n
+  z => two
+    (s n) => n
+
+drops : N → N
+drops n <= elim n
+    z => two
+  (s n) => n
+
+namespace A where
+    three : N
+    three => s two
+  four : N
+  four => s three
+
+five : N → M
+five n <= elim n
+  z => a
+  (s n) => b
+
+data Without : Type 0
+  without : Without
+
+data Nothing-below : Type 0 where
+
+six : Nothing-below → Without
+six n => without
+
+#normal keeps (drops (s A.four))

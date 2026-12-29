@@ -1,5 +1,5 @@
 -- Written by cute 0.2.0; to change it, change what it is written from.
--- sha256 bb7731e67a64734e79a072e9b215670ea158c5b30746774a7fa73b552fa6e757
+-- sha256 8cb11de28eab987182e1e543dd9daa922c4581d46232cc79e4e54b975f028656
 
 module cute.syntax.parts
 
@@ -152,8 +152,14 @@ data Ended
   = ABlock
   | ABracket
 
+data Said
+  = NothingYet
+  | Heading
+  | Told
+  | ToldOfAHeading
+
 data Awaited
-  = Margin Int Bool
+  = Margin Int Said
   | Closing
   | In_
   | Below
@@ -167,6 +173,7 @@ data Effect_
   | Tells
   | BeginsBelow
   | BeginsAtOnce
+  | Heads
   | NothingSpecial
 
 data Laid
@@ -1534,13 +1541,13 @@ maybe_ a1 =
      sideOneOrOther seek (madeOf (nothingBut None) seek) (sideGiving (given (\x ->
           Just1 x)) (madeOf (force a1) seek)))
 
-between : Rune -> Rune -> Part Rune
-between from to =
+between1 : Rune -> Rune -> Part Rune
+between1 from to =
   coded (runeToInt from) (runeToInt to) ""
 
 char : Rune -> Part Rune
 char c =
-  between c c
+  between1 c c
 
 many : {a : Type} -> ~(Part a) -> Part (List a)
 many a1 =
@@ -2147,9 +2154,17 @@ block : {a : Type} -> Part a -> Part a
 block a1 =
   enclosing (Kind "the beginning of a block") (Kind "the end of a block") a1
 
+allOrNone : {a : Type} -> Maybe_ (List a) -> List a
+allOrNone m =
+  case m of
+    None ->
+      []
+    Just1 a1 ->
+      a1
+
 statements : Hole Statement -> Part Statement
 statements s =
-  belowX24x3e inLines (block (many1By newLine ~(the s)))
+  belowX24x3e inLines (block (belowX24x3e allOrNone (maybe_ ~(many1By newLine ~(the s)))))
 
 helpers1 : Hole Statement -> Part (Maybe_ Statement)
 helpers1 s =
@@ -2338,6 +2353,10 @@ aBeginning : Token -> Token
 aBeginning t =
   madeUp beginNumber Opens "the beginning of a block" t
 
+astray : String -> Token -> Token
+astray name_ t =
+  madeUp 0 Stands name_ t
+
 endNumber : Int
 endNumber =
   numberOf (Kind "the end of a block")
@@ -2346,13 +2365,13 @@ anEnd : Token -> Token
 anEnd t =
   madeUp endNumber Closes "the end of a block" t
 
-emptyBlock : Token -> List Token -> List Token
-emptyBlock t ts =
-  (aBeginning t) :: ((anEnd t) :: ts)
-
-nowhere : Token
-nowhere =
-  Lexed 0 Stands "" "" "" (Place1 0 0 0) False
+emptyBlock : Maybe_ Token -> List Token -> List Token
+emptyBlock after xs =
+  case after of
+    None ->
+      xs
+    Just1 a ->
+      (aBeginning a) :: ((astray "nothing below" a) :: ((anEnd a) :: xs))
 
 endOfLinesNumber : Int
 endOfLinesNumber =
@@ -2374,6 +2393,10 @@ endsBefore t es xs =
         ABracket ->
           (anEndOfLines t) :: (endsBefore t as_ xs)
 
+nowhere : Token
+nowhere =
+  Lexed 0 Stands "" "" "" (Place1 0 0 0) False
+
 stillOpen : List Awaited -> List Ended
 stillOpen xs =
   case xs of
@@ -2381,7 +2404,7 @@ stillOpen xs =
       []
     a :: as_ ->
       case a of
-        Margin column told ->
+        Margin column said ->
           case as_ of
             [] ->
               []
@@ -2394,11 +2417,41 @@ stillOpen xs =
         Below ->
           stillOpen as_
 
-isFirst : Token -> Bool
-isFirst a =
-  case a of
-    Lexed number role text name_ skipped at beginsALine ->
-      beginsALine
+isThere : Maybe_ Token -> Bool
+isThere m =
+  case m of
+    None ->
+      False
+    Just1 a ->
+      True
+
+hasTold : Said -> Bool
+hasTold s =
+  case s of
+    NothingYet ->
+      False
+    Heading ->
+      False
+    Told ->
+      True
+    ToldOfAHeading ->
+      True
+
+saidIn : List Awaited -> Said
+saidIn xs =
+  case xs of
+    [] ->
+      NothingYet
+    a :: as_ ->
+      case a of
+        Margin column said ->
+          said
+        Closing ->
+          NothingYet
+        In_ ->
+          NothingYet
+        Below ->
+          NothingYet
 
 isFurtherIn : Int -> List Awaited -> Bool
 isFurtherIn column xs =
@@ -2407,7 +2460,7 @@ isFurtherIn column xs =
       True
     a :: as_ ->
       case a of
-        Margin column1 told ->
+        Margin column1 said ->
           (column1 + 1) <= column
         Closing ->
           True
@@ -2424,21 +2477,11 @@ columnOf a =
         Place1 row column offset ->
           column
 
-isTold : List Awaited -> Bool
-isTold xs =
-  case xs of
-    [] ->
-      False
-    a :: as_ ->
-      case a of
-        Margin column told ->
-          told
-        Closing ->
-          False
-        In_ ->
-          False
-        Below ->
-          False
+isFirst : Token -> Bool
+isFirst a =
+  case a of
+    Lexed number role text name_ skipped at beginsALine ->
+      beginsALine
 
 tellsFrom : Effect_ -> ~(Int -> Bool) -> Int -> Bool
 tellsFrom e after depth =
@@ -2463,6 +2506,8 @@ tellsFrom e after depth =
       else (force after) depth
     BeginsAtOnce ->
       False
+    Heads ->
+      (force after) depth
     NothingSpecial ->
       (force after) depth
 
@@ -2489,7 +2534,9 @@ effectOf t =
               then BeginsBelow
               else if sameText t "where"
                 then BeginsAtOnce
-                else NothingSpecial
+                else if has sameText t ("data" :: ("record" :: []))
+                  then Heads
+                  else NothingSpecial
 
 effect_ : Token -> Effect_
 effect_ a =
@@ -2508,17 +2555,95 @@ tellsMore ts depth =
       else tellsFrom (effect_ a) ~((\v1 ->
              tellsMore as_ v1) : Int -> Bool) depth
 
-beginsUnannounced : Token -> List Token -> List Awaited -> Bool
-beginsUnannounced t ts waiting =
-  if ((if isFirst t
-   then isTold waiting
-   else False) : Bool)
+saysItsOwn : Token -> List Token -> Bool
+saysItsOwn t ts =
+  if isFirst t
+  then if isTelling (effect_ t)
+    then False
+    else tellsFrom (effect_ t) ~(tellsMore ts) 0
+  else False
+
+isTooFarIn : Token -> List Token -> List Awaited -> Bool
+isTooFarIn t ts waiting =
+  if hasTold (saidIn waiting)
   then if isFurtherIn (columnOf t) waiting
-    then if isTelling (effect_ t)
-      then False
-      else tellsFrom (effect_ t) ~(tellsMore ts) 0
+    then saysItsOwn t ts
     else False
   else False
+
+wantsWhere : Said -> Bool
+wantsWhere s =
+  case s of
+    NothingYet ->
+      False
+    Heading ->
+      True
+    Told ->
+      False
+    ToldOfAHeading ->
+      True
+
+isBetween : Int -> List Awaited -> Bool
+isBetween column xs =
+  case xs of
+    [] ->
+      False
+    a :: as_ ->
+      case a of
+        Margin column1 said ->
+          if (column + 1) <= column1
+          then if isFurtherIn column as_
+            then True
+            else isBetween column as_
+          else False
+        Closing ->
+          isBetween column as_
+        In_ ->
+          isBetween column as_
+        Below ->
+          isBetween column as_
+
+isAstrayBetween : Token -> List Token -> List Awaited -> Bool
+isAstrayBetween t ts waiting =
+  if isBetween (columnOf t) waiting
+  then saysItsOwn t ts
+  else False
+
+asItWas : List Awaited -> Laid
+asItWas w =
+  Laid1 w [] False False
+
+oneMoreEnd : Ended -> Laid -> Laid
+oneMoreEnd e a =
+  case a of
+    Laid1 waiting ends new begun ->
+      Laid1 waiting (e :: ends) new begun
+
+atTheNearest : Int -> List Awaited -> Laid
+atTheNearest column xs =
+  case xs of
+    [] ->
+      asItWas []
+    a :: as_ ->
+      case a of
+        Margin column1 said ->
+          case as_ of
+            [] ->
+              Laid1 ((Margin (if (column + 1) <= column1
+                 then column
+                 else column1) NothingYet) :: []) [] True False
+            a1 :: as_1 ->
+              if ((if column1 <= column
+               then True
+               else isFurtherIn column (a1 :: as_1)) : Bool)
+              then Laid1 ((Margin column1 NothingYet) :: (a1 :: as_1)) [] True False
+              else oneMoreEnd ABlock (atTheNearest column as_)
+        Closing ->
+          oneMoreEnd ABracket (atTheNearest column as_)
+        In_ ->
+          atTheNearest column as_
+        Below ->
+          atTheNearest column as_
 
 isClosing : Effect_ -> Bool
 isClosing e =
@@ -2539,6 +2664,8 @@ isClosing e =
       False
     BeginsAtOnce ->
       False
+    Heads ->
+      False
     NothingSpecial ->
       False
 
@@ -2549,7 +2676,7 @@ awaitsBracket xs =
       False
     a :: as_ ->
       case a of
-        Margin column told ->
+        Margin column said ->
           awaitsBracket as_
         Closing ->
           True
@@ -2567,16 +2694,6 @@ isAtALine t waiting =
     then False
     else True
   else False
-
-asItWas : List Awaited -> Laid
-asItWas w =
-  Laid1 w [] False False
-
-oneMoreEnd : Ended -> Laid -> Laid
-oneMoreEnd e a =
-  case a of
-    Laid1 waiting ends new begun ->
-      Laid1 waiting (e :: ends) new begun
 
 saysNothing : Laid -> Bool
 saysNothing l =
@@ -2599,14 +2716,12 @@ atALine column xs =
       asItWas []
     a :: as_ ->
       case a of
-        Margin column1 told ->
+        Margin column1 said ->
           if (column + 1) <= column1
           then oneMoreEnd ABlock (atALine column as_)
-          else Laid1 ((Margin column1 (if told
-               then if column == column1
-                 then False
-                 else True
-               else False)) :: as_) [] (column == column1) False
+          else Laid1 ((Margin column1 (if column == column1
+               then NothingYet
+               else Told)) :: as_) [] (column == column1) False
         Closing ->
           let past : Laid =
               atALine column as_ in
@@ -2621,7 +2736,7 @@ atALine column xs =
           else past
         Below ->
           if isFurtherIn column as_
-          then Laid1 ((Margin column False) :: as_) [] False True
+          then Laid1 ((Margin column NothingYet) :: as_) [] False True
           else atALine column as_
 
 upToBracket : Bool -> List Awaited -> Laid
@@ -2631,7 +2746,7 @@ upToBracket withIt xs =
       asItWas []
     a :: as_ ->
       case a of
-        Margin column told ->
+        Margin column said ->
           oneMoreEnd ABlock (upToBracket withIt as_)
         Closing ->
           asItWas (if withIt
@@ -2649,7 +2764,7 @@ awaitsIn xs =
       False
     a :: as_ ->
       case a of
-        Margin column told ->
+        Margin column said ->
           awaitsIn as_
         Closing ->
           False
@@ -2665,7 +2780,7 @@ pastIn xs =
       asItWas []
     a :: as_ ->
       case a of
-        Margin column told ->
+        Margin column said ->
           oneMoreEnd ABlock (pastIn as_)
         Closing ->
           asItWas (Closing :: as_)
@@ -2699,6 +2814,8 @@ beforeIt e xs =
       asItWas xs
     BeginsAtOnce ->
       asItWas xs
+    Heads ->
+      asItWas xs
     NothingSpecial ->
       asItWas xs
 
@@ -2716,15 +2833,25 @@ aNewLine : Token -> Token
 aNewLine t =
   madeUp newLineNumber Stands "a new line" t
 
-putIn : Token -> Laid -> List Token -> List Token
-putIn t a xs =
+putIn : Token -> Laid -> List Token -> List Token -> List Token
+putIn t a wrong xs =
   case a of
     Laid1 waiting ends new begun ->
-      endsBefore t ends (plusPlus (if new
-        then (aNewLine t) :: []
-        else []) (plusPlus (if begun
-         then (aBeginning t) :: []
-         else []) xs))
+      endsBefore t ends (plusPlus wrong (plusPlus (if new
+         then (aNewLine t) :: []
+         else []) (plusPlus (if begun
+          then (aBeginning t) :: []
+          else []) xs)))
+
+aMissingWhere : Token -> List Token
+aMissingWhere t =
+  (astray "no where" t) :: ((madeUp (numberOf (Word_ "where")) Stands "where" t) :: [])
+
+onceTold : Said -> Said
+onceTold s =
+  if wantsWhere s
+  then ToldOfAHeading
+  else Told
 
 toldIn : List Awaited -> List Awaited
 toldIn xs =
@@ -2733,8 +2860,26 @@ toldIn xs =
       []
     a :: as_ ->
       case a of
-        Margin column told ->
-          (Margin column True) :: as_
+        Margin column said ->
+          (Margin column (onceTold said)) :: as_
+        Closing ->
+          Closing :: as_
+        In_ ->
+          In_ :: as_
+        Below ->
+          Below :: as_
+
+headed : List Awaited -> List Awaited
+headed xs =
+  case xs of
+    [] ->
+      []
+    a :: as_ ->
+      case a of
+        Margin column said ->
+          (Margin column (if hasTold said
+            then said
+            else Heading)) :: as_
         Closing ->
           Closing :: as_
         In_ ->
@@ -2761,6 +2906,8 @@ afterIt e xs =
       Below :: (toldIn xs)
     BeginsAtOnce ->
       xs
+    Heads ->
+      headed xs
     NothingSpecial ->
       xs
 
@@ -2783,40 +2930,62 @@ beginsABlock e =
       False
     BeginsAtOnce ->
       True
+    Heads ->
+      False
     NothingSpecial ->
       False
 
-inBlocks : List Token -> List Awaited -> Bool -> List Token
+inBlocks : List Token -> List Awaited -> Maybe_ Token -> List Token
 inBlocks ts xs due =
   case ts of
     [] ->
-      plusPlus (if due
-       then emptyBlock nowhere []
-       else []) (endsBefore nowhere (stillOpen xs) [])
+      emptyBlock due (endsBefore nowhere (stillOpen xs) [])
     a :: as_ ->
+      let tooFar : ~Bool =
+          ~((if isThere due
+             then False
+             else isTooFarIn a as_ xs) : Bool) in
       let begins : Bool =
-          if due
+          if isThere due
           then if isFirst a
             then isFurtherIn (columnOf a) xs
             else True
-          else beginsUnannounced a as_ xs in
+          else if force tooFar
+            then wantsWhere (saidIn xs)
+            else False in
+      let between : ~Bool =
+          ~((if begins
+             then False
+             else isAstrayBetween a as_ xs) : Bool) in
       let e : Effect_ =
           effect_ a in
       let line : Laid =
           if begins
-          then Laid1 ((Margin (columnOf a) False) :: xs) [] False True
-          else if isAtALine a xs
-            then atALine (columnOf a) xs
-            else asItWas xs in
+          then Laid1 ((Margin (columnOf a) NothingYet) :: xs) [] False True
+          else if ((if force tooFar
+             then True
+             else force between) : Bool)
+            then atTheNearest (columnOf a) xs
+            else if isAtALine a xs
+              then atALine (columnOf a) xs
+              else asItWas xs in
       let before : Laid =
           beforeIt e (waitingOf line) in
       let rest : (List Token) =
-          putIn a line (putIn a before (a :: (inBlocks as_ (afterIt e (waitingOf before)) (beginsABlock e)))) in
+          putIn a line (if begins
+           then if isThere due
+             then []
+             else aMissingWhere a
+           else if force tooFar
+             then (astray "a line too far in" a) :: []
+             else if force between
+               then (astray "a line astray" a) :: []
+               else []) (putIn a before [] (a :: (inBlocks as_ (afterIt e (waitingOf before)) (if beginsABlock e
+              then Just1 a
+              else None)))) in
       if begins
       then rest
-      else if due
-        then emptyBlock a rest
-        else rest
+      else emptyBlock due rest
 
 lined : List Token -> List Token
 lined ts =
@@ -2824,7 +2993,7 @@ lined ts =
     [] ->
       []
     a :: as_ ->
-      inBlocks (a :: as_) ((Margin (columnOf a) False) :: []) False
+      inBlocks (a :: as_) ((Margin (columnOf a) NothingYet) :: []) None
 
 readCute : String -> Done (List Statement)
 readCute input =

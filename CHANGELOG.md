@@ -8,6 +8,8 @@
 - `cute get` fetches the packages that `cute.mod` requires, so heff is not needed
   to use them. `cute get example.org/name` requires one more. What was fetched is
   recorded in `cute.sum`.
+- A line indented wrongly is told once, and what is on it and around it is read
+  all the same. So is a `where` that is missing, or has nothing below it.
 - Ways to write a proof are under `Cute.Reasoning`, one module for each kind of
   statement ([more](docs/reference/reasoning.md)): chains `a ≡⟨ p ⟩ b ∎` in
   `Path`, `A ≃⟨ e ⟩ B ≃∎` in `Equivalence`, `a ≤⟨ p ⟩ b <⟨ q ⟩ c ≤∎` in

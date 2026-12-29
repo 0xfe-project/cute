@@ -327,6 +327,9 @@ bytesShown s =
 afterAll : Presyntax.Point
 afterAll = { row = 1000000000, column = 1 }
 
+isAstray : String -> Bool
+isAstray name = List.elem name ["a line too far in", "a line astray", "nothing below", "no where"]
+
 faultOf : Bool -> Mistake -> Fault
 faultOf mayEnd m = case m of
   Mistake1 wanted None ->
@@ -334,7 +337,19 @@ faultOf mayEnd m = case m of
   Mistake1 wanted (Just1 t) ->
     let (Lexed _ _ text name _ there first) = t in
     let at = pointOf there in
-    if text == ""
+    if isAstray name
+    then { at = at
+         , place = Just (between_ t t)
+         , beginsRow = True
+         , message =
+             if name == "a line too far in"
+             then "this line is further in than the one above, and is no part of it"
+             else if name == "no where" then "where is wanted at the end of the line above"
+             else if name == "nothing below"
+             then "nothing is below this where: what is below has to be further in than the line of the where"
+             else "this line is indented as none of the blocks it may be in"
+         }
+    else if text == ""
     then { at = if at.row == 1 then afterAll else { at | column = at.column - 1 }
          , place = Nothing
          , beginsRow = False
@@ -425,16 +440,17 @@ mutual
 linesOf : String -> List Line
 linesOf text = case readCute text of
   Done1 value mistakes _ ->
-    let (broken, others) = List.partition isOfBytes mistakes in
+    let (broken, others) = List.partition isBesideAll mistakes in
     List.map alone (faultsOf False broken)
     ++ hung
       (faultsOf False others) (case value of
         None -> []
         Just1 ss -> List.map lineIn_ ss)
   where
-  isOfBytes : Mistake -> Bool
-  isOfBytes m = case m of
+  isBesideAll : Mistake -> Bool
+  isBesideAll m = case m of
     NoCharacter _ _ -> True
+    Mistake1 _ (Just1 (Lexed _ _ _ name _ _ _)) -> isAstray name
     _ -> False
 
 wellRead : {a b : Type} -> (a -> b) -> Done a -> Result b

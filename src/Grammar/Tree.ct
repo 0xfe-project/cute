@@ -97,6 +97,11 @@ in-lines ss <= elim ss
   nil => no-statement
   (s ∷ ss) => and-then s (in-lines ss)
 
+all-or-none : {A : Type 0} → Maybe (List A) → List A
+all-or-none m <= elim m
+  none => nil
+  (just xs) => xs
+
 or-no-statement : Maybe Statement → Statement
 or-no-statement m <= elim m
   none => no-statement

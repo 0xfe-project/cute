@@ -975,7 +975,9 @@ sightsOf p l places = case located
 
 outcomeOf : Progress -> Outcome
 outcomeOf p =
-  let problems = List.reverse p.problems in
+  let problems =
+    List.sortOn (\(why : Problem) -> (why.place.row, why.place.column)) (List.reverse p.problems)
+  in
   { state = p.state
   , problems = List.concatMap asNotes problems
   , notes = List.reverse p.state.reports

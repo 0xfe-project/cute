@@ -100,7 +100,16 @@ staysABlock : Test
 staysABlock = integration "lines below are a block, though the word before it is missing" $ do
   home
   mistakesIn "data N : Type 0\n  zero : N\n  suc : N → N\nf : N → N\n"
-    `assertEqual` [ "1:1: where is wanted before the lines below"
+    `assertEqual` [ "2:3: where is wanted at the end of the line above"
+                  ]
+  mistakesIn "data N : Type 0 where\n  zero : N\n   suc : N → N\nf : N → N\n"
+    `assertEqual` [ "3:4: this line is further in than the one above, and is no part of it"
+                  ]
+  mistakesIn "namespace A where\n    f : A\n  g : A\n"
+    `assertEqual` [ "3:3: this line is indented as none of the blocks it may be in"
+                  ]
+  mistakesIn "data N : Type 0 where\nf : N → N\n"
+    `assertEqual` [ "1:17: nothing is below this where: what is below has to be further in than the line of the where"
                   ]
 
 alone : Test

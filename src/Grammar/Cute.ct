@@ -158,7 +158,7 @@ Hole-in-statement : Type 0
 Hole-in-statement => Hole Statement "a statement"
 
 statements (s : Hole-in-statement) : Rule Statement
-statements => in-lines <$> block (many1-by new-line (the s))
+statements => in-lines <$> block (all-or-none <$> maybe (many1-by new-line (the s)))
 
 -- `where`, and below it the definitions the answer before it uses
 helpers (s : Hole-in-statement) : Rule (Maybe Statement)
