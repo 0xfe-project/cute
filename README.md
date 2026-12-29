@@ -31,14 +31,14 @@ This makes `.heff/bin/cute`.
 
 ## The grammar
 
-cute reads its own files by a parser written in cute. `examples/Parsing/Cute.ct`
-is the grammar of `.ct` files and `examples/Parsing/Package.ct` that of
-`package.hf`. `examples/Parsing/Extract.ct` writes both as heff to
-`src/cute/syntax/parts.hf`, which is kept here so that heff alone can build cute.
-To change the grammar:
+cute reads its own files by a parser written in cute, with the library in
+`lib/Cute/Parsing`. `src/Grammar/Cute.ct` is the grammar of `.ct` files, and
+`src/Grammar/Package.ct` that of `package.hf`. `src/Grammar/Extract.ct` writes
+both as heff to `src/cute/syntax/parts.hf`, which is kept so that heff alone can
+build cute. To change the grammar:
 
 ```sh
-.heff/bin/cute check examples/Parsing/Extract.ct
+.heff/bin/cute check src/Grammar/Extract.ct
 heff build
 ```
 

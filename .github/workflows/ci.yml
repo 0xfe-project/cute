@@ -31,13 +31,13 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/heff
       - run: heff build
-      - run: .heff/bin/cute check $(find lib examples -name '*.ct')
+      - run: .heff/bin/cute check $(find lib examples src -name '*.ct')
       - shell: bash
         run: |
           .heff/bin/cute check --times $(find lib -name '*.ct') | tee times.txt
           { echo '```'; cat times.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      - run: .heff/bin/cute check --kept examples/Parsing/Extract.ct test/Programs/Extracting.ct test/Programs/Agreeing.ct
-      - run: .heff/bin/cute fmt $(find lib examples test -name '*.ct')
+      - run: .heff/bin/cute check --kept src/Grammar/Extract.ct test/Programs/Extracting.ct test/Programs/Agreeing.ct
+      - run: .heff/bin/cute fmt $(find lib examples src test -name '*.ct')
       - run: git diff --exit-code -- '*.ct'
       - run: ci/docs.sh
       - uses: actions/upload-artifact@v7
