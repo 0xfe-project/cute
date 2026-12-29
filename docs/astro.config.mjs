@@ -2,21 +2,29 @@ import { themes } from './src/mango.js';
 import { diagrams } from './src/diagrams.js';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
-import { readFileSync } from 'node:fs';
+import { globSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
+import { base, ref } from './src/site.mjs';
 
-const base = '/cute';
 const repository = 'https://github.com/0xfe-project/cute';
 const root = fileURLToPath(new URL('.', import.meta.url));
 const local = (file) => readFileSync(new URL(file, import.meta.url), 'utf8');
 
+function listed(section, first) {
+  const written = globSync(`${section}/*.md`, { cwd: path.join(root, 'api/docs') }).map((file) => file.split(path.sep).join('/').replace(/\.md$/, '')).sort();
+  const named = first.map((name) => `${section}/${name}`).filter((page) => written.includes(page));
+  return [...named, ...written.filter((page) => !named.includes(page))];
+}
+
 function pageUrl(dir, url) {
+  const absolute = `${repository}/blob/main/`;
+  if (url.startsWith(absolute)) return `${repository}/blob/${ref}/${url.slice(absolute.length)}`;
   if (url.includes(':')) return url;
   const source = /^((?:lib|examples|test)\/[^#]+)(#.*)?$/.exec(url);
-  if (source) return `${repository}/blob/main/${source[1]}${source[2] ?? ''}`;
+  if (source) return `${repository}/blob/${ref}/${source[1]}${source[2] ?? ''}`;
   const page = /^([^#]+?)(\/?index)?\.md(#.*)?$/.exec(url);
   if (!page) return url;
   const to = path.posix.normalize(path.posix.join(dir, page[1])).replace(/^api\/docs\//, '').toLowerCase();
@@ -55,23 +63,12 @@ export default defineConfig({
       social: [{ icon: 'github', label: 'GitHub', href: repository }],
       customCss: ['@fontsource/juliamono/400.css', 'katex/dist/katex.min.css', 'node-tikzjax/css/fonts.css', './src/theme.css', './src/cute-code.css'],
       head: ['cute-code', 'boxes', 'sidebar', 'kinds'].map((name) => ({ tag: 'script', content: local(`./src/${name}.js`) })),
+      components: { SiteTitle: './src/components/SiteTitle.astro', Banner: './src/components/Banner.astro' },
       sidebar: [
-        { label: 'Tutorial', items: ['tutorial/first-proof', 'tutorial/paths', 'tutorial/interval', 'tutorial/holes', 'tutorial/contracts'] },
+        { label: 'Tutorial', items: listed('tutorial', ['first-proof', 'paths', 'interval', 'holes', 'contracts']) },
         {
           label: 'Reference',
-          items: [
-            'reference/commands',
-            'reference/syntax',
-            'reference/strings',
-            'reference/theory',
-            'reference/linear',
-            'reference/tactics',
-            'reference/contracts',
-            'reference/programs',
-            'reference/extraction',
-            'reference/server',
-            'reference/trust',
-          ],
+          items: listed('reference', ['commands', 'syntax', 'strings', 'theory', 'linear', 'tactics', 'contracts', 'programs', 'extraction', 'server', 'trust']),
         },
         { label: 'API', items: [{ autogenerate: { directory: 'api' } }] },
       ],

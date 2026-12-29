@@ -20,6 +20,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      actions: write
     steps:
       - uses: actions/checkout@v7
       - env:
@@ -28,6 +29,9 @@ jobs:
           version=${GITHUB_REF_NAME#v}
           awk -v heading="## $version" '$0 == heading { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > notes.md
           gh release create "$GITHUB_REF_NAME" --title "cute $version" --notes-file notes.md
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run docs.yml --ref main
 
   package:
     needs: release

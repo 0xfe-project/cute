@@ -9,6 +9,9 @@ on:
       - src/**
       - app/**
       - package.hf
+      - ci/api.sh
+      - ci/doc-moved.mjs
+      - ci/doc-versions.mjs
       - .github/workflows/docs.yml
       - .github/actions/heff/**
   workflow_dispatch:
@@ -18,14 +21,82 @@ permissions:
   pages: write
   id-token: write
 
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
 jobs:
-  build:
+  versions:
     runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+      list: ${{ steps.versions.outputs.list }}
+      releases: ${{ steps.versions.outputs.releases }}
+      cached: ${{ steps.releases.outputs.cache-hit }}
     steps:
       - uses: actions/checkout@v7
-      - uses: ./.github/actions/heff
-      - run: heff build
-      - run: .heff/bin/cute doc docs/api $(find lib -name "*.ct") docs/tutorial/*.md docs/reference/*.md
+        with:
+          ref: main
+      - id: versions
+        run: |
+          git ls-remote --tags origin 'v*' > tags
+          git ls-files -s .github/workflows/docs.yml ci/doc-versions.mjs docs/src docs/astro.config.mjs docs/package.json docs/package-lock.json docs/tsconfig.json > look
+          echo "list=$(node ci/doc-versions.mjs json < tags)" >> "$GITHUB_OUTPUT"
+          if [ -n "$(node ci/doc-versions.mjs < tags)" ]; then
+            echo "releases=cute-docs-releases-$(cat tags look | sha256sum | cut -c 1-16)" >> "$GITHUB_OUTPUT"
+          fi
+          node ci/doc-versions.mjs < tags
+      - id: releases
+        if: steps.versions.outputs.releases
+        uses: actions/cache/restore@v6
+        with:
+          path: releases
+          key: ${{ steps.versions.outputs.releases }}
+          lookup-only: true
+      - id: matrix
+        run: |
+          node ci/doc-versions.mjs matrix < tags > matrix.json
+          if [ "${{ steps.releases.outputs.cache-hit }}" = true ]; then
+            jq -c 'map(select(.ref == "main"))' matrix.json > main.json
+            mv main.json matrix.json
+          fi
+          echo "matrix=$(cat matrix.json)" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: versions
+    runs-on: ubuntu-24.04
+    name: build ${{ matrix.version }}
+    strategy:
+      matrix:
+        include: ${{ fromJSON(needs.versions.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.ref }}
+      - id: ref
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - id: api
+        if: matrix.ref != 'main'
+        uses: actions/cache@v6
+        with:
+          path: docs/api
+          key: cute-docs-api-${{ steps.ref.outputs.sha }}
+      - if: steps.api.outputs.cache-hit != 'true'
+        uses: ./.github/actions/heff
+      - if: steps.api.outputs.cache-hit != 'true'
+        run: |
+          if [ -x ci/api.sh ]; then ci/api.sh
+          else
+            heff build
+            .heff/bin/cute doc docs/api $(find lib -name '*.ct')
+            mkdir docs/api/docs
+            cp -R docs/tutorial docs/reference docs/api/docs/
+          fi
+      - if: matrix.ref != 'main'
+        run: |
+          git fetch --depth 1 origin main
+          rm -rf docs/src
+          git checkout FETCH_HEAD -- docs/src docs/astro.config.mjs docs/package.json docs/package-lock.json docs/tsconfig.json
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -33,17 +104,60 @@ jobs:
           cache-dependency-path: docs/package-lock.json
       - run: npm ci
         working-directory: docs
-      - run: npm run build
+      - run: |
+          for dir in ${{ matrix.dirs }}; do
+            if [ "$dir" = . ]; then base=/cute; else base=/cute/$dir; fi
+            rm -rf dist
+            DOCS_ROOT=/cute DOCS_BASE=$base DOCS_VERSION=${{ matrix.version }} npm run build
+            mkdir -p "$RUNNER_TEMP/site/$dir"
+            cp -R dist/. "$RUNNER_TEMP/site/$dir/"
+          done
         working-directory: docs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: site-${{ matrix.version }}
+          path: ${{ runner.temp }}/site
+          retention-days: 1
+
+  pages:
+    needs: [versions, build]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - if: needs.versions.outputs.cached == 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: releases
+          key: ${{ needs.versions.outputs.releases }}
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: site-*
+          merge-multiple: true
+          path: site
+      - if: needs.versions.outputs.releases && needs.versions.outputs.cached != 'true'
+        run: |
+          mkdir -p releases
+          cp -R site/. releases/
+          rm -rf releases/dev
+      - if: needs.versions.outputs.releases && needs.versions.outputs.cached != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: releases
+          key: ${{ needs.versions.outputs.releases }}
+      - if: needs.versions.outputs.cached == 'true'
+        run: cp -R releases/. site/
+      - env:
+          LIST: ${{ needs.versions.outputs.list }}
+        run: printf '%s\n' "$LIST" > site/versions.json
+      - run: node ci/doc-moved.mjs site /cute
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: docs/dist
+          path: site
 
   deploy:
-    needs: build
-    concurrency:
-      group: pages
-      cancel-in-progress: false
+    needs: pages
     runs-on: ubuntu-24.04
     environment:
       name: github-pages
