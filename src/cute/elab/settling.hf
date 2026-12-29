@@ -54,21 +54,27 @@ wakeGuessing = do
   isGuessed <- firstTo (\c -> guessed c.ctx c.left c.right) (List.reverse s.postponed)
   if isGuessed then wakeGuessing else pure ()
 
-computedFrom : State -> Typed -> Elab (List Int)
-computedFrom s p = case leftOver p.term s of
+sourcesOf : State -> Typed -> Elab (Maybe (Int, List Int))
+sourcesOf s p = case leftOver p.term s of
   Just (m, _)
     | List.elem m s.conditions -> do
       ctx <- refreshed p.scope.ctx
       pure (case quote (levels ctx) ctx p.typ of
-        Right a -> metasIn a
-        Left _ -> [])
-  _ -> pure []
+        Right a -> Just (m, metasIn a)
+        Left _ -> Nothing)
+  _ -> pure Nothing
 
 premisesMarked : Elab Unit
 premisesMarked = do
   s <- look
-  found <- traverse (computedFrom s) s.typed
-  modify (\u -> { u | closedOnes = List.unique (List.concat found ++ u.closedOnes) })
+  all <- traverse (sourcesOf s) s.typed
+  let found = List.mapMaybe (\f -> f) all
+  modify
+      (\u ->
+         { u
+         | closedOnes = List.unique (List.concatMap snd found ++ u.closedOnes)
+         , computedFrom = u.computedFrom ++ found
+         })
 
 wakeReading : Elab Unit
 wakeReading = do
@@ -89,14 +95,14 @@ listIn ctx v = case Eval.whnf ctx v of
   VCon _ _ _ _ [x, rest] _ -> x :: listIn ctx rest
   _ -> []
 
-reasonIn : Context -> Value -> Elab String
-reasonIn ctx v = case Eval.whnf ctx v of
+reasonIn : List Int -> Context -> Value -> Elab String
+reasonIn sources ctx v = case Eval.whnf ctx v of
   VCon _ _ "words" _ [w] _ -> case Eval.whnf ctx w of
     VCon _ _ _ _ [bytes] _ -> pure (maybe "" (\(_, n) -> bytesOf n) (Eval.numeral ctx bytes))
     _ -> pure ""
   VCon _ _ "shown" _ [a, x] _ -> case Eval.whnf ctx a of
-    VData family _ _ -> printMeant ctx family x
-    _ -> printMeant ctx "" x
+    VData family _ _ -> printMeant sources ctx family x
+    _ -> printMeant sources ctx "" x
   _ -> pure ""
 
 readAgain : Context -> Value -> Elab Value
@@ -152,7 +158,11 @@ refusedOnes = do
        case filling of
          Impossible [why] -> do
            ctx <- refreshed p.scope.ctx
-           said <- traverse (reasonIn ctx) (listIn ctx why)
+           said <- traverse
+              (reasonIn
+                 (fromMaybe [] (maybe Nothing (\(m, _) -> List.lookup m s.computedFrom) (leftOver p.term s)))
+                 ctx)
+              (listIn ctx why)
            located p.place (fail (String.join "" said))
          _ -> pure ())
       (List.reverse s.typed)

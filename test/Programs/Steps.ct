@@ -1,0 +1,51 @@
+open import Cute.Path
+open import Cute.Data.Nat using (ℕ)
+open import Cute.Data.List using (List)
+open import Cute.Data.Int
+open import Cute.Data.Integer
+open import Cute.Data.Linear
+open import Cute.Data.Linear.Reading
+open import Cute.Data.Linear.Following
+
+open ℤ
+
+chain (low mid high : ℤ) (p : low ≤ mid) (q : mid < high) : low + 1 ≤ high
+chain =>
+  low + 1 ≤ high ⟶⟨ use p ⟩
+  mid + 1 ≤ high ⟶⟨ use q ⟩
+  done
+
+several-at-once (a b c d : ℤ) (p : a ≤ b × b ≤ c) (q : c ≤ d) : a ≤ d × b ≤ d
+several-at-once =>
+  a ≤ d × b ≤ d ⟶⟨ use p ⟩
+  c ≤ d         ⟶⟨ use q ⟩
+  done
+
+by-any-step (A B : Type 0) (f : B → A) (b : B) : A
+by-any-step =>
+  A ⟶⟨ enough f ⟩
+  b
+
+#refuse
+  first-wrong (low mid high : ℤ) (p : low ≤ mid) (q : mid < high) : low + 1 ≤ high
+  first-wrong =>
+    low + 1 ≤ high ⟶⟨ use p ⟩
+    mid ≤ high     ⟶⟨ use q ⟩
+    done
+
+#refuse
+  second-wrong (low mid high : ℤ) (p : low ≤ mid) (q : mid < high) : low + 1 ≤ high
+  second-wrong =>
+    low + 1 ≤ high ⟶⟨ use p ⟩
+    mid + 2 ≤ high ⟶⟨ use q ⟩
+    done
+
+twice-over {ns : List ℕ} {is : List ℤ} {wanted : Claim} (rest : claim ns is (claims wanted wanted))
+  {follows : Follows Dividing.divided (claims wanted wanted) wanted}
+  : claim ns is wanted
+twice-over => rest.1
+
+-- What a lemma leaves is told as what it says.
+#refuse
+  left-twice (a b : ℤ) (p : a ≤ b) : a ≤ b
+  left-twice <= twice-over

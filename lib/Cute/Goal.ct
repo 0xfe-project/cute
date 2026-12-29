@@ -1,0 +1,24 @@
+open import Cute.Path
+open import Cute.Equiv
+open import Cute.Data.Bool
+open import Cute.Data.Bool using (Unit) public
+
+-- One step in a proof: to show `A`, it is enough to show `B`.
+data ◌⟶◌ (A : Type ℓ) (B : Type ℓ') : Type (ℓ ⊔ ℓ') where
+  enough : (back : B → A) → A ⟶ B
+
+none ◌⟶◌ weaker than ◌×◌ ◌≡◌ ◌≃◌, stronger than ◌→◌
+
+back-through {A : Type ℓ} {B : Type ℓ'} : A ⟶ B → B → A
+back-through s <= elim s
+  (enough back) => back
+
+-- What is to be shown, the step taken, and what is then to be shown.
+◌⟶⟨◌⟩◌ (A : Type ℓ) {B : Type ℓ'} (s : A ⟶ B) (rest : B) : A
+◌⟶⟨◌⟩◌ => back-through s rest
+
+right ◌⟶⟨◌⟩◌ weaker than ◌×◌ ◌≡◌ ◌→◌ ◌≃◌
+
+-- Nothing is left to show.
+done : Unit
+done => ⋆
