@@ -207,8 +207,23 @@ noticedAs isRow s x =
   modify
     (\st ->
        if st.watching
-       then { st | occurrences = { place = st.place, name = x, scope = s, isRow = isRow } :: st.occurrences }
+       then { st
+            | occurrences =
+                { place = st.place, name = x, scope = s, aim = st.aim, isRow = isRow }
+                :: st.occurrences
+            }
        else st)
+
+aimedAt : {a : Type} -> Maybe Aim -> Elab a -> Elab a
+aimedAt aim m = do
+  st <- look
+  modify (\t -> { t | aim = aim })
+  x <- m
+  modify (\t -> { t | aim = st.aim })
+  pure x
+
+aiming : {a : Type} -> Scope -> Value -> Elab a -> Elab a
+aiming s goal = aimedAt (Just { scope = s, goal = goal })
 
 noticed : Scope -> String -> Elab Unit
 noticed = noticedAs False
@@ -240,8 +255,13 @@ sighted = do
   found <- traverse sighting st.occurrences
   modify (\t -> { t | occurrences = [], sightings = found ++ t.sightings })
   where
+  aimShown : Aim -> Elab String
+  aimShown a = do
+    relabelled a.scope
+    display a.scope a.goal
   sighting : Occurrence -> Elab Sighting
   sighting o = do
+    goal <- traverse aimShown (maybe [] (\a -> [a]) o.aim)
     relabelled o.scope
     around <-
       traverse
@@ -251,7 +271,13 @@ sighted = do
       traverse
         (entryShown o.scope)
         (List.keepIf (\(x, _) -> x == o.name && String.contains " " x) (innermost o.scope.names))
-    pure { place = o.place, around = around, blank = maybeMap snd (List.head blank), isRow = o.isRow }
+    pure
+        { place = o.place
+        , around = around
+        , goal = List.head goal
+        , blank = maybeMap snd (List.head blank)
+        , isRow = o.isRow
+        }
 
 passing : Scope -> Maybe Term -> Told -> Elab Unit
 passing s term told =

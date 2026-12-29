@@ -322,7 +322,12 @@ mutual
   check : Scope -> Expression -> Value -> Elab Term
   check s e expected = case e of
     At place f ->
-      passedAt s place (OfType expected) (\t -> (t, OfType expected)) (check s f expected)
+      passedAt
+        s
+        place
+        (OfType expected)
+        (\t -> (t, OfType expected))
+        (aiming s expected (check s f expected))
     _ -> checkedHere s e expected
 
   checkedHere : Scope -> Expression -> Value -> Elab Term
@@ -546,8 +551,8 @@ mutual
 
   accompanied : Scope -> Helper -> Elab (Scope, Term -> Term)
   accompanied s d = located d.position $ do
-    (inner, bs) <- telescope s d.parameters
-    (t, _) <- typeOf inner d.typ
+    (inner, bs) <- aimedAt Nothing (telescope s d.parameters)
+    (t, _) <- aimedAt Nothing (typeOf inner d.typ)
     let typ = List.foldr (\(b, c) e -> Pi b c e) t bs
     ty <- evaluate s typ
     let itself = held s (Const d.name []) (Element ty)

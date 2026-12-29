@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- On the pages of `cute doc`, pointing at a name shows the goal at that place,
+  below what is in scope there.
+- The tutorial is rewritten around one proof, and [The
+  interval](docs/reference/interval.md) is now a page of the reference.
+
 ## 0.3.0
 
 Proofs are written as ordinary functions and as steps that show each goal,

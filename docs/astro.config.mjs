@@ -65,10 +65,10 @@ export default defineConfig({
       head: ['cute-code', 'boxes', 'sidebar', 'kinds'].map((name) => ({ tag: 'script', content: local(`./src/${name}.js`) })),
       components: { SiteTitle: './src/components/SiteTitle.astro', Banner: './src/components/Banner.astro' },
       sidebar: [
-        { label: 'Tutorial', items: listed('tutorial', ['first-proof', 'paths', 'interval', 'holes', 'contracts']) },
+        { label: 'Tutorial', items: listed('tutorial', ['first-proof', 'holes', 'paths', 'contracts']) },
         {
           label: 'Reference',
-          items: listed('reference', ['commands', 'packages', 'syntax', 'strings', 'theory', 'reasoning', 'reading-back', 'contracts', 'programs', 'extraction', 'server', 'trust']),
+          items: listed('reference', ['commands', 'packages', 'syntax', 'strings', 'theory', 'interval', 'reasoning', 'reading-back', 'contracts', 'programs', 'extraction', 'server', 'trust']),
         },
         { label: 'API', items: [{ autogenerate: { directory: 'api' } }] },
       ],

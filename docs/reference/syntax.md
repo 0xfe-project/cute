@@ -17,8 +17,11 @@ constant b => a
 Parameters left of the colon are in scope in the clauses, which do not
 repeat them. A recursive call still gives them.
 
-A definition whose type names levels may be given them right after its
-name, in the order in which they first stand there:
+A level that a type names, such as `ℓ`, is an implicit parameter. It
+needs no declaration, and where the arguments settle it you do not write
+it. `Map P P` below finds both of its levels from `P`. `Pointed` has no
+arguments to find its level from, so there it is written, as in
+`Type ℓ`:
 
 ```cute
 Pointed : Type (ℓ + 1)
@@ -30,11 +33,13 @@ Map => P.1 → Q.1
 number : Pointed 0
 number => (ℕ , 0)
 
-kept (P : Pointed ℓ) : Map ℓ ℓ P P
+kept (P : Pointed ℓ) : Map P P
 kept p => p
 ```
 
-- All of them are given, or none, and then they are inferred.
+- Levels that are written stand right after the name, in the order in
+  which the type first names them. Either all of them are written or
+  none.
 - What begins with `ℓ` is a level, and so are `(ℓ + 1)` and `(ℓ ⊔ ℓ')`.
 - A numeral or a `_` is a level where the definition takes no argument,
   as in `Pointed 0`, and where one beside it is a level, as in
@@ -51,13 +56,13 @@ In expressions:
 - A numeral is of the type wanted where it stands: `0` in ℕ or ℤ, `-1`
   in ℤ, and `# 3` in a type with a constructor `#◌`. `∧` and `∨` join
   points of `𝕀`, and truths where a truth is wanted.
-- `"a\n"` is a `String` and `'a'` a `Rune`, with the escapes of heff: see
-  [Strings](strings.md). A `'` begins a rune only where a word begins, so
-  `x'` is a name.
+- `"a\n"` is a `String` and `'a'` a `Rune`, with the escapes of heff:
+  see [Strings](strings.md). A `'` begins a rune only where a word
+  begins, so `x'` is a name.
 - `[ a , b , c ]` is `a ∷ b ∷ c ∷ nil`, and `[ ]` is `nil`, in patterns
   too. It is of the type wanted where it stands, which may be any with
-  constructors `nil` and `◌∷◌`. An element that is a pair has brackets of
-  its own, and so has a `λ` with more after it.
+  constructors `nil` and `◌∷◌`. An element that is a pair has brackets
+  of its own, and so has a `λ` with more after it.
 - A clause, a `let` and a `λ` take tuples apart:
   `let (a , b , c) = e in`, `λ (x , y) → e`. In a `let` and a `λ` the
   names stand for the parts themselves.
@@ -65,18 +70,18 @@ In expressions:
 
 Other statements:
 
-| Statement                |                                                                                    |
-| ------------------------ | ---------------------------------------------------------------------------------- |
-| `data T : Type ℓ where`  | a type and its constructors, paths among them                                      |
-| `record R : Type ℓ where` | a type of values with named [fields](#records)                                    |
-| `include R as x`         | the fields of the record `R` as [fields of another](#records-within-records)       |
-| `postulate x : A`        | takes `x` as given; `cute check` [says what rests on it](trust.md#postulates)      |
-| `opaque f`               | a definition that unfolds only where asked to                                      |
-| `#normal e`              | prints what `e` computes to, and stops at a definition that did not go through     |
-| `#write e to "FILE"`     | writes the string `e` computes to, beside the file it stands in                    |
-| `#extract fs as M to "FILE"` | writes the functions `fs` as the heff module `M`, beside the file it stands in |
-| `#refuse`                | holds when the block under it does not check, and prints why                       |
-| `accelerate f operation` | ties a function of numbers to a built-in operation, once its equations are checked |
+| Statement                    |                                                                                    |
+| ---------------------------- | ---------------------------------------------------------------------------------- |
+| `data T : Type ℓ where`      | a type and its constructors, paths among them                                      |
+| `record R : Type ℓ where`    | a type of values with named [fields](#records)                                     |
+| `include R as x`             | the fields of the record `R` as [fields of another](#records-within-records)       |
+| `postulate x : A`            | takes `x` as given; `cute check` [says what rests on it](trust.md#postulates)      |
+| `opaque f`                   | a definition that unfolds only where asked to                                      |
+| `#normal e`                  | prints what `e` computes to, and stops at a definition that did not go through     |
+| `#write e to "FILE"`         | writes the string `e` computes to, beside the file it stands in                    |
+| `#extract fs as M to "FILE"` | writes the functions `fs` as the heff module `M`, beside the file it stands in     |
+| `#refuse`                    | holds when the block under it does not check, and prints why                       |
+| `accelerate f operation`     | ties a function of numbers to a built-in operation, once its equations are checked |
 
 ## Operators
 
@@ -97,15 +102,16 @@ The relation is not transitive. An expression that does not read in
 exactly one way is an error. `≡`, `×` and `→` are weaker than every
 other operator unless declared otherwise, and so is an operator that is
 declared weaker than one of them. How such an operator stands to the
-other two has to be said, `right ¬◌ weaker than ◌≡◌, stronger than ◌×◌ ◌→◌`,
-where they meet. More in
-[`test/Programs/Operators.ct`](test/Programs/Operators.ct).
+other two has to be said,
+`right ¬◌ weaker than ◌≡◌, stronger than ◌×◌ ◌→◌`, where they meet. More
+in [`test/Programs/Operators.ct`](test/Programs/Operators.ct).
 
 ## Modules
 
 `open import Cute.Data.Nat` is `Cute/Data/Nat.ct`, looked for in `lib/`,
 `examples/`, `test/` and `src/` of the [package](packages.md), and in
-`lib/` of each package it requires. The same module in two places is an error.
+`lib/` of each package it requires. The same module in two places is an
+error.
 
 `import M`, `import M as N`, `open import M`, and with it
 `using (a; b)`, `hiding (a)`, `renaming (a to b)` and `public` mean what
@@ -124,17 +130,16 @@ conditions.
 indented below it go on from there. Each says all the arguments again,
 as they are now; the name `f` may be left out:
 
-| Rule                         |                                                |
-| ---------------------------- | ---------------------------------------------- |
-| `elim e`                     | splits on the value of `e`                     |
-| `elim e g`                   | the same, then on the value of `g`             |
-| `elim e in p`                | the same, and `p` is that `e` is that value    |
-| `intro`                      | takes one more argument                        |
-| `split`                      | builds a pair or a record, by a clause for each part or field |
-| `unfolding a b`, `folding a` | lets `opaque` definitions unfold below, or not |
-| `open N`                     | opens a namespace                              |
-| `box`                        | builds the goal as a lid                       |
-| `lemma a`                    | shows the goal by a lemma or an eliminator, see below |
+| Rule                         |                                                                                                                                           |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `elim e …`                   | tells apart the cases of `e`, and of any others after it                                                                                  |
+| `elim e in p`                | the same for one `e`, and in each case `p` proves that `e` equals the value it has there                                                  |
+| `intro`                      | takes one more argument                                                                                                                   |
+| `split`                      | builds a pair or a record, by a clause for each part or field                                                                             |
+| `unfolding a b`, `folding a` | lets `opaque` definitions unfold below, or not                                                                                            |
+| `open N`                     | opens a namespace                                                                                                                         |
+| `box`                        | builds the goal as a lid                                                                                                                  |
+| any other term               | applies it, a lemma or an eliminator, and leaves what it still needs as clauses, as in `<= isProp-sigma` [below](#lemmas-and-eliminators) |
 
 ```cute
 open ℕ
@@ -154,9 +159,10 @@ smaller m n <= elim m
     (suc k) (suc l) => suc (smaller k l)
 ```
 
-Only a rule tells cases apart. A clause without one still names the parts
-of what has one shape: a pair, `⋆`, or a type with a single constructor.
-What has several constructors, or none, needs `elim`, also inside a pair:
+Only a rule tells cases apart. A clause without one still names the
+parts of what has one shape: a pair, `⋆`, or a type with a single
+constructor. What has several constructors, or none, needs `elim`, also
+inside a pair:
 
 ```cute
 swap : ℕ × ℕ → ℕ × ℕ
@@ -223,8 +229,11 @@ rule.
 computed value stands in brackets: `elim (f n)`, `elim (m ℕ.≤? n)`,
 `elim (f n) m`. `elim f n` would take `f` apart, and is refused.
 
-`in` names the equation of `e` and what it came to, for what is not in
-the goal or an argument yet. It stands after a single `e`:
+`elim (f n)` replaces `f n` by `true` or `false` in the goal and in the
+arguments, but afterwards nothing says that `f n` had that value. Where
+a proof needs to know, `in p` keeps it: `p` is a proof of `f n ≡ true`
+in the first case and of `f n ≡ false` in the second. Below, `use` asks
+for just such a proof. `in` stands after a single `e`:
 
 ```cute
 used (f : ℕ → Bool) (use : (n : ℕ) → f n ≡ true → ℕ) (n : ℕ) : ℕ
@@ -256,10 +265,15 @@ counted <= split
 
 What `.1` is stands in the type of `.2`.
 
-Any other expression after `<=` is a lemma. What it shows is made to
-agree with the goal, and what it still asks for is shown below, in
-clauses named after its parameters. They say all the arguments again,
-and then those of what they show:
+### Lemmas and eliminators
+
+Any other term after `<=` is a lemma to prove the goal by. Its
+conclusion is matched with the goal, and each of its premises that this
+does not settle becomes a clause below, named after the parameter. Such
+a clause says all the arguments again, and then those of what it proves.
+
+`isProp-sigma` has two premises: `h`, that the first part of the pair is
+a proposition, and `k`, that the second is:
 
 ```cute
 open import Cute.HLevel
@@ -283,9 +297,11 @@ the lemma leaves to show, each by a clause of its own:
   .k : (x : Unit) → isProp (x ≡ ⋆)
 ```
 
-A parameter without a name is given after the lemma: `<= lemma a`.
+The lemma may be given arguments, as in any application. A parameter
+that has no name must be, since no clause could be named after it.
 
-Where only one thing is left, its clauses may go without the name: `n x => …`.
+Where only one thing is left, its clauses may go without the name:
+`n x => …`.
 
 Where a lemma shows `P n` for a parameter `P` of its own, it is an
 eliminator like `elim`, and `P` is found from the goal. After its name
@@ -308,11 +324,11 @@ plus-zero n <= two-steps n
   (suc (suc m)) | h => ap (λ k → suc (suc k)) h
 ```
 
-The pattern of a case is what `P` is applied to in it. The arguments are all
-said again, as below `elim`, and after a `|` comes what else the case is
-given, in order: here `h`, that it holds for `m`. Each case has one clause,
-and its pattern is neither finer nor coarser than the case. Rules may
-follow below it.
+The pattern of a case is what `P` is applied to in it. The arguments are
+all said again, as below `elim`, and after a `|` comes what else the
+case is given, in order: here `h`, that it holds for `m`. Each case has
+one clause, and its pattern is neither finer nor coarser than the case.
+Rules may follow below it.
 
 The name of a case serves as well, with all it is given in order:
 
@@ -324,15 +340,15 @@ halved n <= two-steps n
   .further n m h => suc h
 ```
 
-Where the patterns of two cases are the same, or a case shows no `P` of a
-pattern, as `(x : A) → isProp (P x)`, only the name tells which is meant.
-One rule may have clauses of both kinds. In a clause by name, the argument
-`n` is what the case is about, here `suc (suc m)`.
+Where the patterns of two cases are the same, or a case shows no `P` of
+a pattern, as `(x : A) → isProp (P x)`, only the name tells which is
+meant. One rule may have clauses of both kinds. In a clause by name, the
+argument `n` is what the case is about, here `suc (suc m)`.
 
-What is taken apart may be a value computed, and `in p` names the equation,
-as for `elim`. The arguments whose types depend on it go along. A function
-that calls itself below such a rule does not use `h` too: the results are
-then of a type that says more.
+What is taken apart may be a value computed, and `in p` names the
+equation, as for `elim`. The arguments whose types depend on it go
+along. A function that calls itself below such a rule does not use `h`
+too: the results are then of a type that says more.
 
 What an answer uses may be defined after it, by `where`. Such a
 definition has a type and clauses as one at the top has, with arguments
@@ -454,11 +470,11 @@ sum-of-units (G : Group ℓ) : G .◌·◌ G .unit G .unit ≡ G .unit
 sum-of-units => twice-unit G .monoid
 ```
 
-- They are fields like the others, so `<= split` asks for all of them side
-  by side, and `G .unit` takes one.
-- `as monoid` names the whole that was taken in: `G .monoid` is the monoid
-  that the fields make. `<= split` does not ask for it. A group is no monoid
-  unless it is named so.
+- They are fields like the others, so `<= split` asks for all of them
+  side by side, and `G .unit` takes one.
+- `as monoid` names the whole that was taken in: `G .monoid` is the
+  monoid that the fields make. `<= split` does not ask for it. A group
+  is no monoid unless it is named so.
 - An operator taken in is as strong as it was. With
   `renaming [ .◌·◌ => ◌+◌ , .unit => zero ]` before `as` the fields have
   other names, and an operator with another name is placed anew.
@@ -493,10 +509,12 @@ mixed => M .◌·◌ x (N .◌·◌ x x)
 - Such an `M` may stand where a `Monoid ℓ` is wanted, and a monoid whose
   `.Element` computes to `A` where such an `M` is.
 - Where the type of a field speaks of another, that one is fixed too:
-  `.unit` only with `.Element`. Commas part the fields, and a function or a
-  pair needs brackets: `[ .Element => A , .unit-left => (λ x → p x) ]`.
+  `.unit` only with `.Element`. Commas part the fields, and a function
+  or a pair needs brackets:
+  `[ .Element => A , .unit-left => (λ x → p x) ]`.
 - `with` stands after the name of a record and its arguments. What it
-  fixes is said there in terms of what is around, not of the other fields.
+  fixes is said there in terms of what is around, not of the other
+  fields.
 
 Two records are two types, even with the same fields, and none is a type
 of pairs. A record is equal to the one built from its fields.

@@ -2,6 +2,10 @@
 title: A first proof
 ---
 
+On this page you install cute, define a function `double`, and prove a
+fact about it. The next two pages come back to the same proof: first to
+see how one finds it, then to see what it is made of.
+
 ## Installing
 
 Archives for macOS (arm64) and Linux (x64, arm64) are with each
@@ -34,11 +38,15 @@ double n <= elim n
   (suc n) => suc (suc (double n))
 ```
 
-A definition is its type, then its clauses. `<= elim n` takes `n` apart:
-below it stands a clause for each way to make a number. `open ℕ` brings in the
-operators of [`ℕ`](../api/Cute/Data/Nat.md), such as `+`.
+The first line of `double` is its type. The second, `<= elim n`, splits
+the definition into cases on `n`. A natural number is either `zero` or
+`suc n`, the successor of another number, so there are two cases below
+it, and each gives its result after `=>`.
 
-`#normal` prints what a term computes to:
+The imports bring in the library's natural numbers and its lemmas about
+equality. `open ℕ` lets you write `+` instead of `ℕ.+`.
+
+To run the function, ask for the value of a term with `#normal`:
 
 ```cute
 #normal double 21
@@ -46,16 +54,19 @@ operators of [`ℕ`](../api/Cute/Data/Nat.md), such as `+`.
 
 ```sh
 $ cute check Double.ct
-Double.ct:10:1: 42
+Double.ct:11:1: 42
 3 files hold
 ```
 
-The three files are this one and the two it imports.
+"Hold" means that everything in the file was checked. The three files
+are `Double.ct` and the two it imports.
 
 ## A proof
 
-A proposition is a type, and a proof of it is a term of that type.
-`a ≡ b` is the type of proofs that `a` and `b` are equal:
+`double n` should be the same as `n + n`. In cute that statement is a
+type, `double n ≡ n + n`, and proving it means writing a term of that
+type. A proof for every `n` is therefore a function that takes `n` and
+returns such a term. It is written like `double` itself, by cases:
 
 ```cute
 double-is-sum : (n : ℕ) → double n ≡ n + n
@@ -65,14 +76,27 @@ double-is-sum n <= elim n
     ap suc (ap suc (double-is-sum n) ∙ add-suc n n ⁻¹)
 ```
 
-- `refl` proves that a thing is equal to itself. Both sides compute to
-  `0` when `n` is `zero`.
-- `double-is-sum n` is the induction hypothesis: a proof is a function,
-  and it may call itself on a smaller argument.
-- `ap suc p` puts `suc` on both sides of `p`, `p ∙ q` is `p` then `q`,
-  and `p ⁻¹` is `p` turned around.
+For `zero`, both sides compute to `0`. `refl` proves that anything is
+equal to itself, so it is enough.
 
-## When it is wrong
+For `suc n`, the left side computes to `suc (suc (double n))` and the
+right side to `suc (n + suc n)`. Three pieces close the gap:
+
+1. `double-is-sum n` proves `double n ≡ n + n`. The function calls
+   itself on a smaller number, which is how induction is written.
+2. `add-suc n n`, from the library, proves `n + suc n ≡ suc (n + n)`. We
+   need it from right to left, and `⁻¹` turns it around.
+3. `∙` joins two proofs end to end, and `ap suc` applies `suc` to both
+   sides of an equality.
+
+You are not expected to come up with that line in one go. The
+[next page](holes.md) finds a proof of the same fact step by step.
+
+## A wrong proof
+
+If a proof is wrong, the file does not check, and cute says where. To
+keep a wrong definition in a file as an example, put it under `#refuse`,
+which demands that it fails:
 
 ```cute
 #refuse
@@ -80,14 +104,12 @@ double-is-sum n <= elim n
   double-is-odd => refl
 ```
 
-`#refuse` holds when what is under it does not check, and prints where
-and why. Without it the same definition is an error.
-
 ```text
-Double.ct:19:19: refused: 0
+Double.ct:21:20: refused: 0
   is not
   1
 ```
 
-`double 2` and `5` were compared with the four `suc` they share taken
-off.
+`refl` would need `double 2` and `5` to be the same number. Both start
+with four `suc`; cute removes those and reports what is left, `0`
+against `1`.

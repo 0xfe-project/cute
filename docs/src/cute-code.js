@@ -24,8 +24,10 @@
     document.querySelectorAll(".cute-code .ct-ref").forEach((other) => {
       if (other.dataset.key === key) other.classList.add("ct-same");
     });
-    const around = contextOf(el);
-    if (!el.dataset.sig && !around.length) return;
+    const lines = contextOf(el);
+    const goal = lines.find((line) => line.startsWith(": "));
+    const around = lines.filter((line) => line !== goal);
+    if (!el.dataset.sig && !lines.length) return;
     if (!pop) {
       pop = document.createElement("div");
       pop.className = "ct-pop";
@@ -38,6 +40,12 @@
       list.className = "ct-context";
       list.textContent = around.join("\n");
       pop.append(list);
+    }
+    if (goal !== undefined) {
+      const wanted = document.createElement("div");
+      wanted.className = "ct-goal";
+      wanted.textContent = goal;
+      pop.append(wanted);
     }
     pop.hidden = false;
     const at = el.getBoundingClientRect();

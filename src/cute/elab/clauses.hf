@@ -630,12 +630,13 @@ mutual
       [] -> automatic leaf s p goal
 
   refine : Leaf -> Scope -> Row -> Rule -> Problem -> Value -> Elab Term
-  refine leaf s r rule whole goal = do
-    if List.length whole.targets < List.length r.columns then pure ()
+  refine leaf s r rule whole goal =
+    if List.length whole.targets < List.length r.columns then refining leaf s r rule whole goal
     else do
       known <- withNames (List.zip (patternsOf r) whole.targets) r
-      located r.position (rowSeen { s | names = known.names })
-    refining leaf s r rule whole goal
+      let inside = { s | names = known.names }
+      located r.position (rowSeen inside)
+      aiming inside goal (refining leaf s r rule whole goal)
 
   refining : Leaf -> Scope -> Row -> Rule -> Problem -> Value -> Elab Term
   refining leaf s r rule whole goal = case rule of

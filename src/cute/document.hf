@@ -48,6 +48,7 @@ type Reader =
   , signatures : OrdMap.OrdMap String String
   , drawings : List Elab.Drawing
   , around : OrdMap.OrdMap (Int, Int) (List (String, String))
+  , goals : OrdMap.OrdMap (Int, Int) String
   , rows : OrdMap.OrdMap (Int, Int) (List (String, String))
   , blanks : OrdMap.OrdMap (Int, Int) String
   , meant : List Meant
@@ -815,7 +816,7 @@ builtinsPage =
   guided : String -> String
   guided word =
     if List.elem word ["𝕀", "∧", "∨", "~"]
-    then "[The interval](../tutorial/interval.md) shows how to use it.\n\n"
+    then "[The interval](../reference/interval.md) shows how to use it.\n\n"
     else ""
   section : (String, String, String) -> String
   section (word, shape, meaning) =
@@ -823,6 +824,7 @@ builtinsPage =
 
 type Known =
   { around : OrdMap.OrdMap Int (List (String, String))
+  , goals : OrdMap.OrdMap Int String
   , blanks : OrdMap.OrdMap Int Meaning
   , locals : OrdMap.OrdMap Int Meaning
   , operators : OrdMap.OrdMap Int String
@@ -912,6 +914,7 @@ knownIn r block =
   let words = OrdMap.fromList (List.map (\p -> (p.at, p.word)) pieces) in
   let types = OrdMap.fromList (List.mapMaybe (keyedType around words) found) in
   { around = around
+  , goals = OrdMap.fromList (List.mapMaybe (seenAt r.goals) pieces)
   , blanks =
       OrdMap.fromList
         (List.map
@@ -1013,8 +1016,11 @@ knownIn r block =
         (\a -> (p.at, { key = "\(block.place):\(p.word)", says = "\(p.word) : \(a)" }))
         (typeAt around p.word p.at)
 
-toldScope : List (String, String) -> String
-toldScope names = String.join "\n" (List.map (\(x, a) -> "\(x) : \(a)") names)
+toldScope : List (String, String) -> Maybe String -> String
+toldScope names goal =
+  String.join
+    "\n"
+    (List.map (\(x, a) -> "\(x) : \(a)") names ++ maybe [] (\a -> [": \(a)"]) goal)
 
 data Joint = Group_ | Result_ | Arrow_
 
@@ -1091,8 +1097,8 @@ inlined r block known from to =
   let told =
     List.mapMaybe
       (\(at, names) ->
-         if at >= from && at < to && not (List.null names) then Just (at, toldScope names)
-         else Nothing)
+         let scope = toldScope names (OrdMap.lookup at known.goals) in
+         if at >= from && at < to && scope /= "" then Just (at, scope) else Nothing)
       (OrdMap.toList known.around)
   in
   let scopes = List.map fst (OrdMap.toList (OrdMap.fromList (List.map (\(at, x) -> (x, at)) told)))
@@ -1517,6 +1523,11 @@ documented paths sources report =
         OrdMap.fromList
           (List.map
              (\(o : Elab.Sighting) -> ((o.place.row, o.place.column), o.around))
+             (List.dropIf (\(o : Elab.Sighting) -> o.isRow) state.sightings))
+    , goals =
+        OrdMap.fromList
+          (List.mapMaybe
+             (\(o : Elab.Sighting) -> maybeMap (\a -> ((o.place.row, o.place.column), a)) o.goal)
              (List.dropIf (\(o : Elab.Sighting) -> o.isRow) state.sightings))
     , rows =
         OrdMap.fromList

@@ -2,127 +2,73 @@
 title: Paths and shapes
 ---
 
-In cute an equality is a path: a function from the interval `𝕀`, whose
-ends are `0` and `1`.
+The proofs so far were put together from `refl`, `ap`, `⁻¹` and `∙`.
+None of these is built into cute. This page defines each of them, which
+takes one idea: a proof that two things are equal is a path from one to
+the other.
+
+## Equality is a path
+
+Picture a line with two ends, `0` and `1`. cute calls it the interval,
+`𝕀`. A proof of `a ≡ b` is a function `p` that gives a point `p i` for
+every place `i` on that line, with `p 0` equal to `a` and `p 1` equal to
+`b`:
+
+```tikzcd
+a \arrow[rr, "p\,i"] && b
+```
+
+To prove an equality, then, take an `i` and say which point is there. At
+the two ends the answer has to compute to the two sides of the equality,
+and cute checks that it does.
+
+The simplest path never moves. This is `refl`:
 
 ```cute
 open import Cute.Path
+open import Cute.Data.Nat
+
+open ℕ
 
 same {A : Type ℓ} (a : A) : a ≡ a
 same i => a
+```
 
+If `p` goes from `a` to `b`, applying `f` to each of its points gives a
+path from `f a` to `f b`. This is `ap`:
+
+```cute
 mapped {A : Type ℓ} {B : Type ℓ'} (f : A → B) {a b : A} (p : a ≡ b) : f a ≡ f b
 mapped i => f (p i)
 ```
 
-`same` takes a point `i` of the interval and stays at `a`. `mapped`
-walks along `p` and applies `f` at each step. The library calls them
-`refl` and `ap`.
-
-A point `i` of `𝕀` has `~ i`, the way back, and `i ∧ j` and `i ∨ j`,
-which [The interval](interval.md) draws:
+For `⁻¹`, walk along `p` from the other end. `~ i` is the place opposite
+to `i`, so `~ 0` is `1` and `~ 1` is `0`:
 
 ```cute
 backwards {A : Type ℓ} {a b : A} (p : a ≡ b) : b ≡ a
 backwards i => p (~ i)
 ```
 
-Functions that agree everywhere are equal, with no axiom:
-
-```cute
-pointwise {A : Type ℓ} {B : Type ℓ'} {f g : A → B} (h : (x : A) → f x ≡ g x) : f ≡ g
-pointwise i x => h x i
-```
-
-The library calls this `funExt`. It turns a proof for each `x` into the
-goal, as an eliminator turns its cases into the goal, so it may stand after
-`<=`, with the proof for each `x` below:
-
-```cute
-open import Cute.Data.Bool
-
-twice-not : (λ (b : Bool) → not (not b)) ≡ (λ b → b)
-twice-not <= funExt
-  b <= elim b
-    true => refl
-    false => refl
-```
-
-Pairs are equal when their parts are. Take the point `i`, and what is wanted
-is a pair, which `split` builds:
-
-```cute
-by-parts {A : Type ℓ} {B : Type ℓ'} (u v : A × B) (first : u.1 ≡ v.1) (second : u.2 ≡ v.2) : u ≡ v
-by-parts i <= split
-  i .1 => first i
-  i .2 => second i
-```
-
-Records go the same way, with a clause for each field.
-
-## Paths whose type changes
-
-`a ≡ b` asks that `a` and `b` have one type. Where the type changes
-along the way, say first how it changes. In `PathP (λ i → A i) x y`,
-`A i` is the type at `i`, so `x` is in `A 0` and `y` in `A 1`. `x ≡ y`
-is the case where `A i` stays the same.
-
-Two vectors whose lengths are only proved equal have different types,
-and `v ≡ w` cannot be written. `PathP` goes along the proof `e`:
-
-```cute
-open import Cute.Data.Nat
-open import Cute.Data.Vector
-
-same-entries {A : Type ℓ} {m n : ℕ} (e : m ≡ n) (v : Vector A m) (w : Vector A n) : Type ℓ
-same-entries => PathP (λ i → Vector A (e i)) v w
-```
-
-Such a path is used like any other: at each `i` it is a vector, of
-length `e i`. So one entry more in front of both keeps them equal, and
-the length goes along with it:
-
-```cute
-longer {A : Type ℓ} {m n : ℕ} (e : m ≡ n) (a : A) {v : Vector A m} {w : Vector A n}
-  (same : same-entries e v w)
-  : same-entries (ap suc e) (a ∷ v) (a ∷ w)
-longer i => a ∷ same i
-```
-
-With this step for each entry,
-[`append-empty`](../api/Cute/Data/Vector.md#append-empty) proves that a
-vector followed by nothing is itself, though one has length `n + 0` and
-the other `n`.
-
-`A` has to be given for every `i`, not only at the ends. A path between
-two types is such a line, and any one will do:
-
-```cute
-over {C D : Type ℓ} (e : C ≡ D) (x : C) (y : D) : Type ℓ
-over => PathP (e ◌) x y
-```
-
-There may be many lines from `C` to `D`, and which one is taken decides
-which `x` and `y` are joined.
-
-Paths are things too, and their type changes when an end moves. Here the
-start slides along `p` to `b`, and `p` shrinks to nothing. `(p ◌ ≡ b)`
-is short for `(λ j → p j ≡ b)`:
-
-```cute
-shorter {A : Type ℓ} {a b : A} (p : a ≡ b) : PathP (p ◌ ≡ b) p refl
-shorter j i => p (i ∨ j)
-```
-
-| `j`     | the type  | what is there       |
-| ------- | --------- | ------------------- |
-| `0`     | `a ≡ b`   | `p`                 |
-| between | `p j ≡ b` | what is left of `p` |
-| `1`     | `b ≡ b`   | `refl`              |
+You can check it as cute does, by putting in the ends: at `0` it is
+`p 1`, which is `b`, and at `1` it is `p 0`, which is `a`.
 
 ## Boxes
 
-To join two paths, make a box with a floor and walls, and take its lid:
+That leaves `∙`, which joins a path from `a` to `b` with one from `b` to
+`c`. No single point of `p` or `q` will do as the answer here, because
+the new path has to use both. Instead we describe three sides of a
+square and let cute supply the fourth:
+
+```tikzcd
+[sep=large]
+a \arrow[r, dashed] & c \\
+a \arrow[u, equal] \arrow[r, "p"'] & b \arrow[u, "q"']
+```
+
+The bottom is `p`. The left side stays at `a`, and the right side
+follows `q` from `b` to `c`. The top, dashed, is the path we want. Such
+a square without its top is called a box, and the top is its lid:
 
 ```cute
 joined {A : Type ℓ} {a b c : A} (p : a ≡ b) (q : b ≡ c) : a ≡ c
@@ -133,58 +79,136 @@ joined i <= box
   p i
 ```
 
-Below the line is the floor, the path `p`. Above it are the walls: at
-`i = 0` nothing moves, and at `i = 1` the wall goes along `q`. The lid
-goes from `a` to `c`. Type `___` for the line, and `cute fmt` draws it.
+Below the line is the bottom of the box. Above it are the sides: the
+left one, where `i` is `0`, and the right one, where `i` is `1`. You can
+type `___` for the line, and `cute fmt` draws it in full.
 
-The library calls it `p ∙ q`. Where there are many steps, write what stands
-between them too:
+That is everything the first proof used. The chains of the
+[previous page](holes.md#filling-it-in-steps) are nothing new either:
+each `≡⟨ p ⟩` joins `p` to the rest with `∙`.
+
+## Equal functions and pairs
+
+Seeing equality as a path makes some proofs very short. Suppose `f x`
+and `g x` are equal for every `x`. To show that `f` and `g` themselves
+are equal, we need a function for each `i`, and `λ x → h x i` is one:
 
 ```cute
-open import Cute.Data.IntegerLaws
-open import Cute.Reasoning.Path
-open ℕ
-
-moved (a b c : ℕ) : a + (b + c) ≡ b + a + c
-moved =>
-  a + (b + c) ≡⟨ add-assoc a b c ⁻¹ ⟩
-  a + b + c   ≡⟨ ap (◌+ c) (add-comm a b) ⟩
-  b + a + c   ∎
+pointwise {A : Type ℓ} {B : Type ℓ'} {f g : A → B} (h : (x : A) → f x ≡ g x) : f ≡ g
+pointwise i x => h x i
 ```
 
-Each line is a term and the proof that it is equal to the next, and `∎`
-ends the chain. A wrong step is told at its own line, and `?hole` in place
-of a proof shows what it has to prove.
+The library calls this `funExt`. With it, what we proved about each
+`double n` becomes a statement about `double` as a whole:
 
-There are such chains for equivalences, inequalities, runs and goals too:
-see [Reasoning](../reference/reasoning.md).
+```cute
+double : ℕ → ℕ
+double n <= elim n
+  zero => zero
+  (suc n) => suc (suc (double n))
+
+double-is-sum : (n : ℕ) → double n ≡ n + n
+double-is-sum n <= elim n
+  zero => refl
+  (suc n) => ap suc (ap suc (double-is-sum n) ∙ add-suc n n ⁻¹)
+
+double-is-adding : double ≡ (λ n → n + n)
+double-is-adding => funExt double-is-sum
+```
+
+Pairs work the same way. A path between two pairs is a pair for each
+`i`, and `<= split` asks for its two parts separately:
+
+```cute
+by-parts {A : Type ℓ} {B : Type ℓ'} (u v : A × B) (first : u.1 ≡ v.1) (second : u.2 ≡ v.2) : u ≡ v
+by-parts i <= split
+  i .1 => first i
+  i .2 => second i
+```
+
+## Paths whose type changes
+
+`a ≡ b` only makes sense when `a` and `b` have the same type. Sometimes
+they almost do. `Vector A n` is the type of lists of length `n`. If `v`
+has length `n + 0` and `w` has length `n`, their types differ, even
+though the two lengths can be proved equal, and `v ≡ w` is refused.
+
+`PathP` allows the type to change along the way. Its first argument
+gives the type at each `i`; the other two are the ends. Here `e` proves
+the lengths equal, so at `i` the length is `e i`:
+
+```cute
+open import Cute.Data.Vector
+
+same-entries {A : Type ℓ} {m n : ℕ} (e : m ≡ n) (v : Vector A m) (w : Vector A n) : Type ℓ
+same-entries => PathP (λ i → Vector A (e i)) v w
+```
+
+These paths are written like any others. If `v` and `w` are equal in
+this sense, they stay equal with one more entry `a` in front. At each
+`i`, `same i` is a vector, and we put `a` before it:
+
+```cute
+longer {A : Type ℓ} {m n : ℕ} (e : m ≡ n) (a : A) {v : Vector A m} {w : Vector A n}
+  (same : same-entries e v w)
+  : same-entries (ap suc e) (a ∷ v) (a ∷ w)
+longer i => a ∷ same i
+```
+
+The library uses this idea to prove
+[`append-empty`](../api/Cute/Data/Vector.md#append-empty): adding an
+empty vector at the end changes nothing.
+
+When the type does not depend on `i`, `PathP` is ordinary equality:
+`a ≡ b` is short for `PathP (λ i → A) a b`.
 
 ## Shapes
 
-A type may be made of paths as well as points. The circle is a point and
-a path from it to itself:
+Constructors of a type usually make points. They can also make paths.
+The circle has one point, `base`, and one path that leaves `base` and
+comes back to it:
 
 ```cute
 data Circle : Type 0 where
   base : Circle
   loop : (i : 𝕀) → Circle [ i = 0 ↦ base | i = 1 ↦ base ]
+```
 
+The brackets say where the path is at its ends. A function out of the
+circle has a case for the point and a case for the path. This one goes
+around the other way:
+
+```cute
 around : Circle → Circle
 around c <= elim c
   base => base
   (loop i) => loop (~ i)
 ```
 
-A function out of the circle says where the point goes and where the
-path goes. The library proves with
-[`Cute.HITs.Circle`](../api/Cute/HITs/Circle.md) that the loops of the
-circle are the integers, and with
-[`Cute.Theorem.Hopf`](../api/Cute/Theorem/Hopf.md) and
-[`Cute.Theorem.Freudenthal`](../api/Cute/Theorem/Freudenthal.md) facts
-about spheres.
+`loop` is not `refl`: there is no way to shrink it to a point. The
+library proves more than that. The paths from `base` to itself
+correspond exactly to the integers, which count how often a path goes
+around ([`Cute.HITs.Circle`](../api/Cute/HITs/Circle.md)).
 
 ## Equal types
 
-Types that are equivalent are equal, and
-[`Cute.Univalence`](../api/Cute/Univalence.md) proves it. `transport`
-along such a path computes.
+Types can be equal too, and a path between two types carries the
+elements of one to the other. This is `transport`:
+
+```cute
+carried {A B : Type ℓ} (p : A ≡ B) (a : A) : B
+carried => transport p a
+```
+
+Such paths come from equivalences, which are functions that can be
+undone. [`Cute.Univalence`](../api/Cute/Univalence.md) turns every
+equivalence into a path, and `transport` along that path computes by
+applying the function.
+
+## Where to go next
+
+- [The interval](../reference/interval.md) shows what else can be done
+  with places, such as filling a square from a single path.
+- [Reasoning](../reference/reasoning.md) has chains for other relations,
+  such as `≤` and equivalence.
+- [Functions of C](contracts.md) uses proofs to check programs.

@@ -14,7 +14,7 @@ statement has a module of its own under `Cute.Reasoning`; open those you use.
 | [`Goal`](../api/Cute/Reasoning/Goal.md) | any goal | `A ▸⟨ s ⟩`, last `done` or a proof |
 | [`Linear`](../api/Cute/Reasoning/Linear.md) | facts about integers | `linear p` in the rows of others, `use p` in those of `Goal` |
 
-Chains of `≡` are in the [tutorial](../tutorial/paths.md#boxes), runs in
+Chains of `≡` are in the [tutorial](../tutorial/holes.md#filling-it-in-steps), runs in
 [`examples/SmallStep.ct`](https://github.com/0xfe-project/cute/blob/main/examples/SmallStep.ct).
 
 ## Order

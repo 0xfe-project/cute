@@ -70,11 +70,20 @@ type Scope =
   , recursive : List Recursing
   }
 
-type Occurrence = { place : Position, name : String, scope : Scope, isRow : Bool }
+type Aim = { scope : Scope, goal : Value }
+
+type Occurrence =
+  { place : Position
+  , name : String
+  , scope : Scope
+  , aim : Maybe Aim
+  , isRow : Bool
+  }
 
 type Sighting =
   { place : Position
   , around : List (String, String)
+  , goal : Maybe String
   , blank : Maybe String
   , isRow : Bool
   }
@@ -159,6 +168,7 @@ mutual
     , reports : List Note
     , files : List (String, String)
     , watching : Bool
+    , aim : Maybe Aim
     , occurrences : List Occurrence
     , sightings : List Sighting
     , constructings : List Constructing
