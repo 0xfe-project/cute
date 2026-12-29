@@ -21,7 +21,6 @@ import cute.elab.readback
 import cute.elab.record
 import cute.elab.scope
 import cute.elab.settling
-import cute.elab.tactic as Tactic
 import cute.elab.terms
 import cute.elab.text
 import cute.elab.unify
@@ -63,26 +62,6 @@ resultAfter s count function = do
       else if left == 0 then result ctx ty
       else go (extend ctx) (left - 1) (Eval.instantiate b (extend ctx) (fresh ctx))
     _ -> if left == 0 then result ctx ty else pure Nothing
-
-tacticIn : Scope -> Expression -> Elab (Maybe (String, List Expression))
-tacticIn s e = go e []
-  where
-  go : Expression -> List Expression -> Elab (Maybe (String, List Expression))
-  go f arguments = case f of
-    At _ g -> go g arguments
-    Application Explicit g u -> go g (u :: arguments)
-    Name x -> do
-      st <- look
-      if List.any (\t -> String.endsWith x t) st.tactics
-         && not (List.any (\(y, _) -> y == x) s.names)
-      then case meaningsIn st x of
-        [global]
-          | List.elem global st.tactics -> do
-            noticed s x
-            pure (Just (global, arguments))
-        _ -> pure Nothing
-      else pure Nothing
-    _ -> pure Nothing
 
 calling : Expression -> List Expression -> Expression
 calling = List.foldl (Application Explicit)
@@ -344,13 +323,7 @@ mutual
   check s e expected = case e of
     At place f ->
       passedAt s place (OfType expected) (\t -> (t, OfType expected)) (check s f expected)
-    _ -> do
-      tactic <- tacticIn s e
-      case tactic of
-        Just (x, arguments) -> do
-          given <- traverse (\u -> inferred s u) arguments
-          Tactic.provedBy s x given expected
-        Nothing -> checkedHere s e expected
+    _ -> checkedHere s e expected
 
   checkedHere : Scope -> Expression -> Value -> Elab Term
   checkedHere s e expected = do
@@ -690,11 +663,7 @@ mutual
   infer : Scope -> Maybe Value -> Expression -> Elab (Term, Value)
   infer s expected e = case e of
     At place f -> inferredAt s place (infer s expected f)
-    Name x -> do
-      tactic <- tacticIn s e
-      case tactic of
-        Just _ -> fail "a proof by \(x) of what is not known"
-        Nothing -> named s expected x
+    Name x -> named s expected x
     Unknown -> do
       a <- unknownType s
       v <- evaluate s a

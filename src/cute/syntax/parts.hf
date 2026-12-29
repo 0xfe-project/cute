@@ -1,5 +1,5 @@
 -- Written by cute 0.2.0; to change it, change what it is written from.
--- sha256 193edcc77a99e6ee48c58fb0ac043af627f1496991e5ee695fe16da33f739a21
+-- sha256 f5b6615a6a2af470b32ed1944adeff45cf43a5de21f231648ecf6e6c20ce1be5
 
 module cute.syntax.parts
 
@@ -2042,7 +2042,7 @@ firstAtom e =
 
 beginningWord : Part Token
 beginningWord =
-  keys ("data" :: ("record" :: ("namespace" :: ("opaque" :: ("tactic" :: ("postulate" :: ("import" :: ("accelerate" :: ("box" :: ("include" :: ("renaming" :: [])))))))))))
+  keys ("data" :: ("record" :: ("namespace" :: ("opaque" :: ("postulate" :: ("import" :: ("accelerate" :: ("box" :: ("include" :: ("renaming" :: []))))))))))
 
 atom : Hole Expression -> Part Expression
 atom e =
@@ -2281,7 +2281,7 @@ definition_ s =
 statement : Part Statement
 statement =
   rec (\s ->
-     belowX24x3e saidAt (spanned ~(instead Unreadable (or_ ~(belowX24x3e dataTypeOf (then_ (keys ("data" :: ("record" :: []))) (then_ name_2 (then_ (many ~piece) (timesX3e (key ":") (then_ expression (helpers1 s))))))) ~(or_ ~(belowX24x3e namespaceFrom (timesX3e (key "namespace") (then_ name_2 (timesX3e (key "where") (statements s))))) ~(or_ ~(belowX24x3e markedOf (then_ (keys ("opaque" :: ("tactic" :: ("postulate" :: [])))) (the s))) ~(or_ ~(belowX24x3e commandOf (then_ (keys ("open" :: ("import" :: []))) (many1 ~(or_ ~(belowX24x3e (\t ->
+     belowX24x3e saidAt (spanned ~(instead Unreadable (or_ ~(belowX24x3e dataTypeOf (then_ (keys ("data" :: ("record" :: []))) (then_ name_2 (then_ (many ~piece) (timesX3e (key ":") (then_ expression (helpers1 s))))))) ~(or_ ~(belowX24x3e namespaceFrom (timesX3e (key "namespace") (then_ name_2 (timesX3e (key "where") (statements s))))) ~(or_ ~(belowX24x3e markedOf (then_ (keys ("opaque" :: ("postulate" :: []))) (the s))) ~(or_ ~(belowX24x3e commandOf (then_ (keys ("open" :: ("import" :: []))) (many1 ~(or_ ~(belowX24x3e (\t ->
                    One t) (or_ ~name_2 ~(keys ("import" :: ("renaming" :: []))))) ~someNames)))) ~(or_ ~(belowX24x3e commandOf (then_ (key "include") (many1 ~(or_ ~firstPiece ~(or_ ~(fill expression ~withFields) ~(fill expression ~(changes "renaming"))))))) ~(or_ ~(belowX24x3e commandWith (then_ (keys ("accelerate" :: ("#normal" :: ("#write" :: ("#extract" :: []))))) expression)) ~(or_ ~(belowX24x3e (\within ->
                   Refused within) (timesX3e (key "#refuse") (or_ ~(statements s) ~(the s)))) ~(definition_ s)))))))))))
 

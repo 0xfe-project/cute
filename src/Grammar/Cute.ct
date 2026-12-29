@@ -92,7 +92,7 @@ first-atom => named "an expression" (but-a-comma e ∣ one <$> key ",")
 beginning-word : Rule Token
 beginning-word =>
   keys
-    [ "data" , "record" , "namespace" , "opaque" , "tactic" , "postulate" , "import" , "accelerate"
+    [ "data" , "record" , "namespace" , "opaque" , "postulate" , "import" , "accelerate"
     , "box" , "include" , "renaming" ]
 
 atom (e : Hole-in-expression) : Rule Expression
@@ -204,7 +204,7 @@ statement =>
         <$> keys [ "data" , "record" ] ⨟ name ⨟ many piece ⨟ key ":" *> expression
           ⨟ helpers s
       ∣ namespace-from <$> key "namespace" *> name ⨟ key "where" *> statements s
-      ∣ marked-of <$> keys [ "opaque" , "tactic" , "postulate" ] ⨟ the s
+      ∣ marked-of <$> keys [ "opaque" , "postulate" ] ⨟ the s
       ∣ command-of
         <$> keys [ "open" , "import" ] ⨟ many1 (one <$> (name ∣ keys [ "import" , "renaming" ]) ∣ some-names)
       ∣ command-of

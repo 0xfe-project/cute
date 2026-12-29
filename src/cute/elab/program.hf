@@ -28,7 +28,6 @@ import cute.elab.record
 import cute.elab.scope
 import cute.elab.settling
 import cute.elab.shape
-import cute.elab.tactic as Tactic
 import cute.elab.terms
 import cute.elab.text
 import cute.elab.told
@@ -103,13 +102,11 @@ start =
   , hidden = []
   , records = (OrdMap.empty : OrdMap.OrdMap String Recorded)
   , unfinished = []
-  , tactics = []
   , frames = []
   , closed = False
   , fixities = builtin
   , home = ""
   , keys = (OrdMap.empty : OrdMap.OrdMap String String)
-  , allKeys = ""
   , accelerated = []
   , earlier = noneMade
   , made = noneMade
@@ -810,7 +807,6 @@ unlessMade st x making = do
       (\t ->
          { t
          | keys = OrdMap.insert x key t.keys
-         , allKeys = digestOf [t.allKeys, x, key]
          })
   where
   saysMore : State -> State -> Bool
@@ -841,7 +837,6 @@ statement st = do
       case manner of
         Plain -> pure ()
         Opaque -> modify (\t -> { t | hidden = x :: t.hidden })
-        Tactic -> Tactic.declared x
     Assume short a -> do
       x <- declaredName short
       unlessMade st x (postulate x a)

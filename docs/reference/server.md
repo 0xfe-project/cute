@@ -91,9 +91,7 @@ while these are the same:
 
 A definition that leaves a hole, a problem or a note is always checked
 again. So are `#normal` and the other commands. A definition that uses
-a string is checked again when anything in `Cute.Data` has changed, and
-one that uses a tactic, such as `linear`, when anything before it has,
-because a tactic can use what the definition does not name.
+a string is checked again when anything in `Cute.Data` has changed.
 
 The answers are those of a cute just started. Nothing is kept on disk,
 and `cute check` starts from nothing each time.

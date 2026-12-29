@@ -73,7 +73,6 @@ Other statements:
 | `postulate x : A`        | takes `x` as given; `cute check` [says what rests on it](trust.md#postulates)      |
 | `opaque f`               | a definition that unfolds only where asked to                                      |
 | `#normal e`              | prints what `e` computes to, and stops at a definition that did not go through     |
-| `tactic f`               | a definition that [finds proofs](tactics.md) where it is used                      |
 | `#write e to "FILE"`     | writes the string `e` computes to, beside the file it stands in                    |
 | `#extract fs as M to "FILE"` | writes the functions `fs` as the heff module `M`, beside the file it stands in |
 | `#refuse`                | holds when the block under it does not check, and prints why                       |
