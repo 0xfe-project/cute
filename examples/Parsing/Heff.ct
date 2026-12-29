@@ -1,0 +1,501 @@
+open import Cute.Data.Bool
+open import Cute.Data.List
+open import Cute.Data.String
+open import Cute.Parsing.Signs
+open import Cute.Parsing.Reading
+open import Cute.Parsing.Rule
+open import Cute.Parsing.Parser
+open import Parsing.Heff.Tree
+open import Parsing.Heff.Words
+open import Parsing.Heff.Lines
+
+-- The grammar of heff 0.9, https://github.com/0xfe-project/heff, from the names up to a whole file
+
+Hole-in-pattern : Type 0
+Hole-in-pattern => Hole Tree "a pattern"
+
+Hole-in-expression : Type 0
+Hole-in-expression => Hole Tree "an expression"
+
+Hole-in-statement : Type 0
+Hole-in-statement => Hole Tree "a statement"
+
+-- `::` is `cons` but in `b[…]`, where it stands before how many bits a value has
+operator-but-colons : Rule Token
+operator-but-colons => named "an operator" (operator-of-symbols ∣ a-name-between ∣ keys [ "-" , ".." ])
+
+operator : Rule Token
+operator => operator-but-colons ∣ key "::"
+
+literal-value : Rule Tree
+literal-value => leaf <$> (a-number ∣ a-string ∣ a-rune)
+
+size-alone : Rule Tree
+size-alone => leaf <$> (name ∣ a-number ∣ key "-")
+
+-- `size(n)-unit(8)-binary`
+size : Rule Tree
+size => size-alone ∣ node "round" <$> inside "(" ")" (many size-alone)
+
+-- after `::`: how many bits a value in `b[…]` has, and of what kind it is
+sizes : Rule Tree
+sizes => listed <$> many size
+
+-- Patterns
+
+but-a-capital-name (p : Hole-in-pattern) (part : Hole Tree "a part of a pattern") : Rule Tree
+but-a-capital-name =>
+  named "a pattern"
+    (with-pattern <$> name ⨟ maybe (as-sign *> the part)
+    ∣ literal-value
+    ∣ node "round" <$> inside "(" ")" (or-none <$> maybe (many1-by (key ",") (the p)))
+    ∣ node "list" <$> inside "[" "]" (or-none <$> maybe (many1-by (key ",") (the p)))
+    ∣ node "binary"
+        <$> inside "b[" "]"
+          (or-none
+            <$> maybe (many1-by (key ",") (two "segment" <$> the part ⨟ (or-nothing <$> maybe (key "::" *> sizes)))))
+    ∣ node "braces" <$> inside "{" "}" (many1-by (key ",") (two "setting" <$> (leaf <$> name) ⨟ key "=" *> the p)))
+
+part-of-pattern (p : Hole-in-pattern) : Rule Tree
+part-of-pattern =>
+  rec "a part of a pattern" λ part → named "a pattern" (but-a-capital-name p part ∣ leaf <$> capital-name)
+
+-- `C x y`, or a part alone
+head-of-pattern (p : Hole-in-pattern) : Rule Tree
+head-of-pattern =>
+  applied <$> (leaf <$> capital-name) ⨟ many (part-of-pattern p) ∣ fill (part-of-pattern p) (but-a-capital-name p)
+
+pattern : Rule Tree
+pattern =>
+  rec "a pattern" λ p →
+    in-operators <$> head-of-pattern p ⨟ many (to-link <$> operator ⨟ head-of-pattern p)
+
+piece-of-pattern : Rule Tree
+piece-of-pattern => fill pattern part-of-pattern
+
+-- Expressions
+
+-- `x`, `{x}`, `(x : T)`, and `(p , q)`
+binder (e : Hole-in-expression) : Rule Tree
+binder =>
+  named "a name or a pattern"
+    (leaf <$> (name ∣ capital-name)
+    ∣ around "braces" <$> inside "{" "}" (leaf <$> (name ∣ capital-name))
+    ∣ node "round"
+        <$> inside "(" ")"
+          (or-none
+            <$> maybe
+              (then-listed
+                <$> pattern ⨟ (typed-binder <$> key ":" *> the e ∣ further <$> many (key "," *> pattern)))))
+
+lambda (e : Hole-in-expression) : Rule Tree
+lambda => two "lambda" <$> key "\\" *> (listed <$> many1 (binder e)) ⨟ key "->" *> the e
+
+-- `p : T = e` after a `let`
+bound-to (e : Hole-in-expression) : Rule (Tree × Tree × Tree)
+bound-to => pattern ⨟ (or-nothing <$> maybe (key ":" *> the e)) ⨟ key "=" *> the e
+
+let-in (e : Hole-in-expression) : Rule Tree
+let-in => let-of <$> key "let" *> bound-to e ⨟ key "in" *> the e
+
+Hole-in-statements : Type 0
+Hole-in-statements => Hole Tree "statements"
+
+do-block (ss : Hole-in-statements) : Rule Tree
+do-block => around "do" <$> key "do" *> the ss
+
+type-word : Rule Token
+type-word =>
+  keys
+    [ "Type" , "Int" , "Float64" , "String" , "Rune" , "Array" , "Int8" , "Int16" , "Int32" , "Int64" , "UInt8" , "UInt16"
+    , "UInt32" , "UInt64" , "Float32" , "abandon" ]
+
+Hole-in-argument : Type 0
+Hole-in-argument => Hole Tree "an argument"
+
+-- `x = e`, `x : A = e`, `x : A := e`, and an expression alone
+field-of-braces (e : Hole-in-expression) : Rule Tree
+field-of-braces =>
+  then-by <$> the e ⨟ maybe (set-by <$> key "=" *> the e ∣ given-by <$> key ":=" *> the e)
+
+-- `x.y = e`
+change (e : Hole-in-expression) : Rule Tree
+change => two "setting" <$> (fields-of <$> (leaf <$> name) ⨟ many field) ⨟ key "=" *> the e
+
+-- `{ x = e , … }`, `{ x : A , … }`, `{ r | x = e , … }`, `{}` and `{{x : A}}`
+braces (e : Hole-in-expression) : Rule Tree
+braces =>
+  node "braces"
+    <$> inside "{" "}"
+      (or-none
+        <$> maybe
+          (then-listed
+            <$> field-of-braces e
+              ⨟ (updated <$> key "|" *> many1-by (key ",") (change e) ∣ further <$> many (key "," *> field-of-braces e))))
+
+-- `()`, `(+)`, `(<- e)`, `(x := e)`, `(e)` and `(a , b)`
+parentheses (e : Hole-in-expression) : Rule Tree
+parentheses =>
+  node "round"
+    <$> inside "(" ")"
+      (or-none
+        <$> maybe
+          (one-alone <$> (leaf <$> operator) ∣ one-alone <$> (around "value of" <$> key "<-" *> the e)
+          ∣ then-listed <$> the e ⨟ (named-by <$> key ":=" *> the e ∣ further <$> many (key "," *> the e))))
+
+-- `[a , b]`, and `[e | p <- xs , let q = d , c]`
+list (e : Hole-in-expression) (but-let : Hole Tree "an expression but a let") : Rule Tree
+list =>
+  node "list"
+    <$> inside "[" "]"
+      (or-none
+        <$> maybe
+          (then-listed
+            <$> the e
+              ⨟ (comprehended
+                    <$> key "|"
+                      *> many1-by (key ",")
+                        (let-alone <$> key "let" *> bound-to e
+                        ∣ then-by <$> the but-let ⨟ maybe (bound-by <$> key "<-" *> the e))
+                ∣ further <$> many (key "," *> the e))))
+
+-- `data { A x | B }`
+sum-type (a : Hole-in-argument) : Rule Tree
+sum-type =>
+  node "data"
+    <$> key "data"
+      *> inside "{" "}" (many1-by (key "|") (applied <$> (leaf <$> capital-name) ⨟ many (the a)))
+
+Hole-but-let : Type 0
+Hole-but-let => Hole Tree "an expression but a let"
+
+Hole-in-condition : Type 0
+Hole-in-condition => Hole Run "a condition"
+
+Hole-in-value : Type 0
+Hole-in-value => Hole Run "a value"
+
+-- `b[ a::16 , b ]`
+binary (v : Hole-in-value) : Rule Tree
+binary => node "binary" <$> inside "b[" "]" (or-none <$> maybe (many1-by (key ",") (segment-of <$> the v)))
+
+-- what a function may be applied to: `x`, `x.y`, `-x`, `~x`, `x@p` and what stands in brackets
+argument (e : Hole-in-expression) (b : Hole-but-let) (v : Hole-in-value) : Rule Tree
+argument =>
+  rec "an argument" λ a →
+    named "an expression"
+      (around "negated" <$> minus-sign *> the a
+      ∣ around "delayed" <$> delay *> the a
+      ∣ then-by <$> (leaf <$> name) ⨟ (just <$> (with-part <$> as-sign *> the a ∣ of-fields <$> many field))
+      ∣ fields-of
+        <$> (leaf <$> capital-name ∣ leaf <$> type-word ∣ literal-value ∣ parentheses e ∣ braces e ∣ list e b ∣ binary v
+            ∣ sum-type a
+            ∣ node "pieces" <$> in-a-string (one-and-more <$> the e ⨟ many (piece-between *> the e)))
+          ⨟ many field)
+
+-- `f x y`, the last perhaps a `do` with its statements
+application (a : Hole-in-argument) (ss : Hole-in-statements) : Rule Tree
+application => applied-to-block <$> the a ⨟ many (the a) ⨟ maybe (do-block ss)
+
+-- `p | c -> e | d -> e'`, or `p -> e`
+alternative {name : String} (c : Hole-in-condition) (e : Hole Tree name) : Rule Tree
+alternative =>
+  then-by-this
+    <$> pattern
+      ⨟ (answering <$> key "->" *> the e
+        ∣ guarding <$> many1 (two "guard" <$> key "|" *> (expression-of <$> the c) ⨟ key "->" *> the e))
+
+-- the action whose value `<-` takes, or an expression
+looked-at (e : Hole-in-expression) : Rule Tree
+looked-at => the e ∣ around "value of" <$> key "<-" *> the e
+
+case-of {name : String} (e : Hole-in-expression) (c : Hole-in-condition) (what : Hole Tree name) : Rule Tree
+case-of =>
+  two "case" <$> key "case" *> looked-at e ⨟ key "of" *> block (listed <$> many1-by new-line (alternative c what))
+
+-- after `if`: an expression, `<- e`, `let p = e`, or `let p = e in e`
+condition-of-if (e : Hole-in-expression) (b : Hole-but-let) : Rule Tree
+condition-of-if =>
+  the b ∣ around "value of" <$> key "<-" *> the e
+    ∣ let-of <$> key "let" *> bound-to e ⨟ (or-nothing <$> maybe (key "in" *> the e))
+
+if-else (e : Hole-in-expression) (b : Hole-but-let) : Rule Tree
+if-else => three "if" <$> key "if" *> condition-of-if e b ⨟ key "then" *> the e ⨟ key "else" *> the e
+
+-- what ends where its block does
+ending-in-a-block (e : Hole-in-expression) (c : Hole-in-condition) (ss : Hole-in-statements) : Rule Tree
+ending-in-a-block => do-block ss ∣ case-of e c e
+
+-- what goes on as far as it can, and may stand last after an operator
+open-ended (e : Hole-in-expression) (b : Hole-but-let) (c : Hole-in-condition) (ss : Hole-in-statements) : Rule Tree
+open-ended => lambda e ∣ if-else e b ∣ let-in e ∣ ending-in-a-block e c ss
+
+-- `a + b`, before a `->` or `=`. What goes on as far as it can would take the `->` for its own
+in-condition (e : Hole-in-expression) (a : Hole-in-argument) (ss : Hole-in-statements) : Rule Run
+in-condition =>
+  rec "a condition" λ c →
+    linked
+      <$> application a ss
+        ⨟ maybe (going-on <$> (operator ∣ key "@") ⨟ (the c ∣ alone <$> ending-in-a-block e c ss))
+
+-- `a + b::16`, a value and its size
+in-segment (e : Hole-in-expression) (b : Hole-but-let) (ss : Hole-in-statements) : Rule Run
+in-segment =>
+  rec "a value" λ v →
+    fill (argument e b v) (λ a →
+      linked
+        <$> application a ss
+          ⨟ maybe
+            (going-on
+                <$> operator-but-colons
+                  ⨟ (the v ∣ alone <$> fill (in-condition e a ss) (λ c → open-ended e b c ss))
+            ∣ is-of-type <$> key "::" *> sizes))
+
+argument-within (e : Hole-in-expression) (b : Hole-but-let) (ss : Hole-in-statements) : Rule Tree
+argument-within => fill (in-segment e b ss) (argument e b)
+
+-- `a -> b + c : T`
+run-of (e : Hole-in-expression) (b : Hole-but-let) (c : Hole-in-condition) (a : Hole-in-argument) (ss : Hole-in-statements)
+  : Rule Run
+run-of =>
+  rec "operands" λ r →
+    linked
+      <$> application a ss
+        ⨟ maybe
+          (going-on <$> (operator ∣ keys [ "->" , "@" ]) ⨟ (the r ∣ alone <$> open-ended e b c ss)
+          ∣ is-of-type <$> key ":" *> the e)
+
+-- an expression but `if`, `case` and `let`, which are statements too, where they say something else
+simple (e : Hole-in-expression) (b : Hole-but-let) (c : Hole-in-condition) (a : Hole-in-argument) (ss : Hole-in-statements)
+  : Rule Tree
+simple =>
+  expression-of <$> run-of e b c a ss ∣ lambda e ∣ around "return" <$> key "return" *> the e
+    ∣ leaf <$> keys [ "break" , "continue" ]
+    ∣ with-type <$> do-block ss ⨟ maybe (key ":" *> the e)
+
+but-let (e : Hole-in-expression) (b : Hole-but-let) (ss : Hole-in-statements) : Rule Tree
+but-let =>
+  fill (argument-within e b ss) (λ a →
+    fill (in-condition e a ss) (λ c →
+      simple e b c a ss ∣ if-else e b ∣ with-type <$> case-of e c e ⨟ maybe (key ":" *> the e)))
+
+-- Statements
+
+statements (s : Hole-in-statement) : Rule Tree
+statements => block (listed <$> many1-by new-line (the s))
+
+for-loop (e : Hole-in-expression) (s : Hole-in-statement) : Rule Tree
+for-loop => three "for" <$> key "for" *> pattern ⨟ key "in" *> the e ⨟ do-of-a-loop *> statements s
+
+-- `with e as p do`, `with x := e do`, and more such on lines below it
+with-block (e : Hole-in-expression) (s : Hole-in-statement) : Rule Tree
+with-block =>
+  three "with"
+    <$> key "with"
+      *> block
+        (listed
+          <$> many1-by new-line
+            (then-by-this <$> the e ⨟ (held-as <$> key "as" *> piece-of-pattern ∣ set-to <$> key ":=" *> the e)))
+      ⨟ (or-nothing <$> maybe (key "once" *> the e))
+      ⨟ do-of-a-loop *> statements s
+
+try-catch (e : Hole-in-expression) (s : Hole-in-statement) : Rule Tree
+try-catch =>
+  four "try"
+    <$> key "try"
+      *> (or-nothing <$> maybe (two "set" <$> inside "(" ")" ((leaf <$> name) ⨟ key ":=" *> the e)))
+      ⨟ statements s
+      ⨟ key "catch" *> binder e
+      ⨟ key "->" *> statements s
+
+-- a statement that begins with a word of its own, and may stand after `then`, `else` and `->`
+begun-by-a-word (e : Hole-in-expression) (b : Hole-but-let) (c : Hole-in-condition) (s : Hole-in-statement)
+  (what : Hole Tree "what is done") : Rule Tree
+begun-by-a-word =>
+  three "if"
+    <$> key "if" *> condition-of-if e b
+      ⨟ key "then" *> the what
+      ⨟ (key "else" *> the what ∣ or-nothing none <$ no-else)
+  ∣ case-of e c what
+  ∣ try-catch e s
+  ∣ with-block e s
+
+done (e : Hole-in-expression) (b : Hole-but-let) (c : Hole-in-condition) (a : Hole-in-argument) (ss : Hole-in-statements)
+  (s : Hole-in-statement) : Rule Tree
+done =>
+  rec "what is done" λ what →
+    begun-by-a-word e b c s what ∣ let-in e ∣ then-by <$> simple e b c a ss ⨟ maybe (set-to <$> key ":=" *> the e)
+
+let-statement (e : Hole-in-expression) (s : Hole-in-statement) : Rule Tree
+let-statement =>
+  key "let"
+    *> (three "let mut" <$> key "mut" *> (leaf <$> name) ⨟ (or-nothing <$> maybe (key ":" *> the e)) ⨟ key "=" *> the e
+      ∣ let-and
+        <$> bound-to e ⨟ maybe (in-body <$> key "in" *> the e ∣ or-else <$> key "else" *> statements s))
+
+statement (e : Hole-in-expression) (b : Hole-but-let) (c : Hole-in-condition) (a : Hole-in-argument) (ss : Hole-in-statements)
+  (s : Hole-in-statement) : Rule Tree
+statement =>
+  let-statement e s
+    ∣ for-loop e s
+    ∣ two "while" <$> key "while" *> the e ⨟ do-of-a-loop *> statements s
+    ∣ fill (done e b c a ss s) (begun-by-a-word e b c s)
+    ∣ then-by
+      <$> simple e b c a ss
+        ⨟ maybe
+          (set-to <$> key ":=" *> the e
+          ∣ bound-by <$> key "<-" *> (for-loop e s ∣ with-block e s ∣ the e))
+
+do-statements (e : Hole-in-expression) (b : Hole-but-let) : Rule Tree
+do-statements =>
+  rec "statements" λ ss →
+    fill (argument-within e b ss) (λ a →
+      fill (in-condition e a ss) (λ c → fill (rec "a statement" λ s → statement e b c a ss s) statements))
+
+but-let-within (e : Hole-in-expression) : Rule Tree
+but-let-within => rec "an expression but a let" λ b → fill (do-statements e b) (but-let e b)
+
+expression : Rule Tree
+expression => rec "an expression" λ e → named "an expression" (but-let-within e ∣ let-in e)
+
+-- Declarations
+
+Hole-in-declaration : Type 0
+Hole-in-declaration => Hole Tree "a declaration"
+
+-- `f`, `T.f`, `(+)`
+declared-name : Rule Tree
+declared-name =>
+  leaf <$> name
+    ∣ fields-of <$> (leaf <$> capital-name ∣ leaf <$> type-word) ⨟ many field
+    ∣ around "round" <$> inside "(" ")" (leaf <$> operator)
+
+declarations (d : Hole-in-declaration) : Rule Tree
+declarations => block (listed <$> many1-by new-line (the d))
+
+wheres (d : Hole-in-declaration) : Rule Tree
+wheres => or-nothing <$> maybe (key "where" *> declarations d)
+
+-- `f , g : T`, `f p q = e`, or `f p | c = e | d = e'`, perhaps with a `where`
+definition (e : Hole-in-expression) (c : Hole-in-condition) (d : Hole-in-declaration) : Rule Tree
+definition =>
+  then-by-this
+    <$> declared-name
+      ⨟ (signed <$> many (key "," *> declared-name) ⨟ key ":" *> the e
+        ∣ equal
+          <$> many piece-of-pattern
+            ⨟ (key "=" *> the e
+              ∣ listed <$> many1 (two "guard" <$> key "|" *> (expression-of <$> the c) ⨟ key "=" *> the e))
+            ⨟ wheres d)
+
+local-definition (e : Hole-in-expression) (c : Hole-in-condition) : Rule Tree
+local-definition => rec "a declaration" λ d → definition e c d
+
+parameter (e : Hole-in-expression) : Rule Tree
+parameter =>
+  leaf <$> name ∣ parentheses e ∣ braces e
+
+deriving (a : Hole-in-argument) : Rule Tree
+deriving => or-nothing <$> maybe (key "deriving" *> the a)
+
+data-type (e : Hole-in-expression) (a : Hole-in-argument) (ss : Hole-in-statements) : Rule Tree
+data-type =>
+  five "data"
+    <$> key "data" *> (leaf <$> capital-name)
+      ⨟ (listed <$> many (parameter e))
+      ⨟ (or-nothing <$> maybe (key ":" *> application a ss))
+      ⨟ (or-nothing
+          <$> maybe
+            (key "=" *> (listed <$> many1-by (key "|") (applied <$> (leaf <$> capital-name) ⨟ many (the a)))))
+      ⨟ deriving a
+
+type-synonym (e : Hole-in-expression) (a : Hole-in-argument) : Rule Tree
+type-synonym =>
+  four "type"
+    <$> key "type" *> (leaf <$> capital-name) ⨟ (listed <$> many (parameter e)) ⨟ key "=" *> the e ⨟ deriving a
+
+theory-field (e : Hole-in-expression) : Rule Tree
+theory-field =>
+  three "declared"
+    <$> (listed <$> many1-by (key ",") (leaf <$> (name ∣ capital-name)))
+      ⨟ key ":" *> the e
+      ⨟ (or-nothing <$> maybe (key "=" *> the e))
+
+theory (e : Hole-in-expression) : Rule Tree
+theory =>
+  three "theory"
+    <$> key "theory" *> (leaf <$> capital-name)
+      ⨟ (listed <$> many (parameter e))
+      ⨟ key "where" *> block (listed <$> many1-by new-line (theory-field e))
+
+watch (e : Hole-in-expression) : Rule Tree
+watch => two "watch" <$> (leaf <$> a-watch) ⨟ the e
+
+-- each a `@` and a name on a line of its own, above what they mark
+marks : Rule (List Token)
+marks => many (marking <* new-line)
+
+mutual-definitions (e : Hole-in-expression) (c : Hole-in-condition) (a : Hole-in-argument) (ss : Hole-in-statements) : Rule Tree
+mutual-definitions =>
+  around "mutual"
+    <$> key "mutual"
+      *> block
+        (listed
+          <$> many1-by new-line
+            (marked <$> marks ⨟ (data-type e a ss ∣ type-synonym e a ∣ watch e ∣ fill (local-definition e c) (definition e c))))
+
+-- `infixl + - above == below *`: the names of operators and of `above` and `below` as they stand
+strength : Rule Tree
+strength =>
+  two "strength"
+    <$> (leaf <$> keys [ "infixl" , "infixr" , "infix" ])
+      ⨟ (listed <$> many (leaf <$> (name ∣ operator)))
+
+-- `x`, `T`, `T.f`, `T(..)`, `(<+>)`
+exposed : Rule Tree
+exposed =>
+  leaf <$> name
+    ∣ applied
+        <$> (fields-of <$> (leaf <$> (capital-name ∣ type-word)) ⨟ many field)
+          ⨟ (or-none <$> maybe (all-tags <$> inside "(" ")" (key "..")))
+    ∣ around "round" <$> inside "(" ")" (leaf <$> operator)
+
+exposed-names : Rule Tree
+exposed-names => listed <$> inside "(" ")" (or-none <$> maybe (many1-by (key ",") exposed))
+
+claim : Rule Tree
+claim =>
+  two "module"
+    <$> module-word *> (or-nothing <$> maybe (leaf <$> module-name)) ⨟ (or-nothing <$> maybe exposed-names)
+
+importing : Rule Tree
+importing =>
+  three "import"
+    <$> key "import" *> (leaf <$> module-name)
+      ⨟ (or-nothing <$> maybe (key "as" *> (leaf <$> (capital-name ∣ type-word))))
+      ⨟ (or-nothing <$> maybe (using-word *> exposed-names))
+
+declaration (e : Hole-in-expression) (c : Hole-in-condition) (a : Hole-in-argument) (ss : Hole-in-statements) : Rule Tree
+declaration =>
+  named "a declaration"
+    (marked
+      <$> marks
+        ⨟ (claim ∣ importing ∣ strength ∣ data-type e a ss ∣ type-synonym e a ∣ theory e ∣ mutual-definitions e c a ss ∣ watch e
+          ∣ two "primitive" <$> key "primitive" *> (leaf <$> name) ⨟ key ":" *> the e
+          ∣ two "instance" <$> key "instance" *> declared-name ⨟ key ":" *> the e
+          ∣ around "test" <$> key "test" *> (leaf <$> name)
+          ∣ fill (local-definition e c) (definition e c)))
+
+-- one that needs something absent is `unreadable`, and those around it are read all the same
+file : Rule (List Tree)
+file =>
+  many
+    (instead (node "unreadable" nil)
+      (new-line
+        *> fill expression (λ e →
+          fill (but-let-within e) (λ b →
+            fill (do-statements e b) (λ ss →
+              fill (argument-within e b ss) (λ a → fill (in-condition e a ss) (λ c → declaration e c a ss)))))))
+
+heff : Parser (List Tree)
+heff => parser nearest (space ∣ comment) file

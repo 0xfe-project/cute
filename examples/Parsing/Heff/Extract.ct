@@ -1,0 +1,22 @@
+open import Cute.Data.List
+open import Cute.Data.String
+open import Cute.Parsing.Signs
+open import Cute.Parsing.Reading
+open import Cute.Parsing.Parser
+open import Parsing.Heff.Tree
+open import Parsing.Heff.Lines
+open import Parsing.Heff
+
+tokens-of-heff (input : String) : List Token
+tokens-of-heff => tokens-in (tokens-of heff input)
+
+arranged (ts : List Token) : List Token
+arranged => lined tokens-of-heff ts
+
+read-heff (input : String) : Done (List Tree) (arranged (tokens-in (tokens-of heff input)))
+read-heff => read heff arranged input
+
+read-tokens-of-heff (ts : List Token) : Done (List Tree) (arranged ts)
+read-tokens-of-heff => read-tokens heff nil (arranged ts)
+
+#extract read-heff read-tokens-of-heff tokens-of-heff as test.parsing.grammar_of_heff to "../../../test/parsing/grammar_of_heff.hf"

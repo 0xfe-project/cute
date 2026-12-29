@@ -1,0 +1,267 @@
+open import Cute.Data.Bool
+open import Cute.Data.If
+open import Cute.Data.List
+open import Cute.Data.String
+open import Cute.Parsing.Signs
+open import Cute.Parsing.Reading
+
+-- What the grammar of heff gives: every part of a file is a token, or has a name and parts in a row
+
+data Tree : Type 0 where
+  leaf : (t : Token) → Tree
+  named-row : (name : String) (parts : Tree) → Tree
+  no-more : Tree
+  row : (first rest : Tree) → Tree
+
+in-a-row : List Tree → Tree
+in-a-row ts <= elim ts
+  nil => no-more
+  (t ∷ ts) => row t (in-a-row ts)
+
+node (name : String) (parts : List Tree) : Tree
+node => named-row name (in-a-row parts)
+
+or-nothing : Maybe Tree → Tree
+or-nothing m <= elim m
+  none => node "nothing" nil
+  (just t) => t
+
+around (name : String) (t : Tree) : Tree
+around => node name [ t ]
+
+two (name : String) : Tree × Tree → Tree
+two (a , b) => node name [ a , b ]
+
+three (name : String) : Tree × Tree × Tree → Tree
+three (a , b , c) => node name [ a , b , c ]
+
+four (name : String) : Tree × Tree × Tree × Tree → Tree
+four (a , b , c , d) => node name [ a , b , c , d ]
+
+five (name : String) : Tree × Tree × Tree × Tree × Tree → Tree
+five (a , b , c , d , e) => node name [ a , b , c , d , e ]
+
+one-and-more : Tree × List Tree → List Tree
+one-and-more (t , ts) => t ∷ ts
+
+with-arguments (name : String) (f : Tree) : List Tree → Tree
+with-arguments xs <= elim xs
+  nil => f
+  (x ∷ xs) => node name (f ∷ x ∷ xs)
+
+-- `f x y`, or `f` alone
+applied : Tree × List Tree → Tree
+applied (f , xs) => with-arguments "applied" f xs
+
+to-the-right (e : Tree) : Maybe Tree → Tree
+to-the-right m <= elim m
+  none => e
+  (just e') => node "arrow" [ e , e' ]
+
+with-last : List Tree → Maybe Tree → List Tree
+with-last ts m <= elim m
+  ts none => ts
+  ts (just t) => ts ++ [ t ]
+
+applied-to-block : Tree × List Tree × Maybe Tree → Tree
+applied-to-block (f , xs , block) => applied (f , with-last xs block)
+
+-- `x.y.z`
+with-fields : Tree → List Token → Tree
+with-fields e fs <= elim fs
+  e nil => e
+  e (f ∷ fs) => with-fields (node "field" [ e , leaf f ]) fs
+
+fields-of : Tree × List Token → Tree
+fields-of (e , fs) => with-fields e fs
+
+-- an operator and the operand after it
+data Link : Type 0 where
+  link : (operator : Token) (operand : Tree) → Link
+
+-- operands with the operators between them as they stand, and the type if one is said
+data Run : Type 0 where
+  run : (first : Tree) (links : List Link) (type : Maybe Tree) → Run
+
+alone (e : Tree) : Run
+alone => run e nil none
+
+-- what may stand behind an operand
+data Rest : Type 0 where
+  goes-on : (operator : Token) (more : Run) → Rest
+  is-of-type : (type : Tree) → Rest
+
+linked : Tree × Maybe Rest → Run
+linked (e , m) <= elim m
+  (e , none) => run e nil none
+  (e , just (is-of-type type)) => run e nil (just type)
+  (e , just (goes-on t (run f ls type))) => run e (link t f ∷ ls) type
+
+is-text (s : String) : Token → Bool
+is-text (lexed n r text name skipped at first) => same-text text s
+
+parts-of-links : List Link → List Tree
+parts-of-links ls <= elim ls
+  nil => nil
+  (link t e ∷ ls) => leaf t ∷ e ∷ parts-of-links ls
+
+operated (e : Tree) : List Link → Tree
+operated ls <= elim ls
+  nil => e
+  (l ∷ ls) => node "operators" (e ∷ parts-of-links (l ∷ ls))
+
+-- the operands of `@`, which binds less strongly than what a file declares
+by-ats : List Link → List Link × List Tree
+by-ats ls <= elim ls
+  nil => nil , nil
+  (link t e ∷ ls) =>
+    let (same , others) = by-ats ls in
+    if is-text "@" t then (nil , operated e same ∷ others) else (link t e ∷ same , others)
+
+joined-by-ats (e : Tree) (ls : List Link) : Tree
+joined-by-ats => let (same , others) = by-ats ls in with-arguments "at" (operated e same) others
+
+-- `a -> b -> c` is `a -> (b -> c)`, and `->` binds the least
+by-arrows : List Link → List Link × Maybe Tree
+by-arrows ls <= elim ls
+  nil => nil , none
+  (link t e ∷ ls) =>
+    let (same , right) = by-arrows ls in
+    if is-text "->" t then (nil , just (to-the-right (joined-by-ats e same) right)) else (link t e ∷ same , right)
+
+typed (e : Tree) : Maybe Tree → Tree
+typed type <= elim type
+  none => e
+  (just t) => node "typed" [ e , t ]
+
+expression-of : Run → Tree
+expression-of (run e ls type) =>
+  let (same , right) = by-arrows ls in typed (to-the-right (joined-by-ats e same) right) type
+
+listed : List Tree → Tree
+listed => node "several"
+
+-- `x p q = e` and `x : A = e`
+set-or-default (left : Tree) : Tree → Tree
+set-or-default e <= elim left
+  e | leaf t => node "setting" [ leaf t , e ]
+  e | named-row name parts => node (if same-text name "typed" then "default" else "setting") [ named-row name parts , e ]
+  e | no-more => node "setting" [ no-more , e ]
+  e | row a b => node "setting" [ row a b , e ]
+
+then-by : Tree × Maybe (Tree → Tree) → Tree
+then-by (left , f) <= elim f
+  (left , none) => left
+  (left , just f) => f left
+
+or-none : Maybe (List Tree) → List Tree
+or-none m <= elim m
+  none => nil
+  (just ts) => ts
+
+-- `x`, and `x@p`
+with-pattern : Token × Maybe Tree → Tree
+with-pattern (x , m) <= elim m
+  (x , none) => leaf x
+  (x , just p) => node "as" [ leaf x , p ]
+
+in-operators : Tree × List Link → Tree
+in-operators (e , ls) => operated e ls
+
+then-listed : Tree × (Tree → List Tree) → List Tree
+then-listed (t , f) => f t
+
+typed-binder : (type name : Tree) → List Tree
+typed-binder type name => [ node "typed" [ name , type ] ]
+
+further : List Tree → Tree → List Tree
+further ts t => t ∷ ts
+
+let-of : (Tree × Tree × Tree) × Tree → Tree
+let-of ((p , type , e) , body) => node "let" [ p , type , e , body ]
+
+to-link : Token × Tree → Link
+to-link (t , e) => link t e
+
+set-by : (e left : Tree) → Tree
+set-by e left => set-or-default left e
+
+given-by : (e left : Tree) → Tree
+given-by e left => node "given" [ left , e ]
+
+named-by : (e left : Tree) → List Tree
+named-by e left => [ node "set" [ left , e ] ]
+
+bound-by : (e left : Tree) → Tree
+bound-by e left => node "bound" [ left , e ]
+
+one-alone : Tree → List Tree
+one-alone t => [ t ]
+
+updated : (changes : List Tree) (record : Tree) → List Tree
+updated cs r => [ node "updated" (r ∷ cs) ]
+
+comprehended : (clauses : List Tree) (e : Tree) → List Tree
+comprehended cs e => [ node "each" (e ∷ cs) ]
+
+let-alone : Tree × Tree × Tree → Tree
+let-alone (p , type , e) => node "let" [ p , type , e , or-nothing none ]
+
+with-part : (part name : Tree) → Tree
+with-part p x => node "as" [ x , p ]
+
+of-fields : List Token → Tree → Tree
+of-fields fs e => with-fields e fs
+
+then-by-this : Tree × (Tree → Tree) → Tree
+then-by-this (left , f) => f left
+
+answering : (e pattern : Tree) → Tree
+answering e p => node "alternative" [ p , e ]
+
+guarding : (guards : List Tree) (pattern : Tree) → Tree
+guarding gs p => node "guarded" [ p , listed gs ]
+
+going-on : Token × Run → Rest
+going-on (t , r) => goes-on t r
+
+with-type : Tree × Maybe Tree → Tree
+with-type (e , type) => typed e type
+
+held-as : (pattern e : Tree) → Tree
+held-as p e => node "held" [ e , p ]
+
+set-to : (e left : Tree) → Tree
+set-to e left => node "set" [ left , e ]
+
+in-body : Tree → Tree × Tree × Tree → Tree
+in-body body bound => let-of (bound , body)
+
+or-else : Tree → Tree × Tree × Tree → Tree
+or-else ss (p , type , e) => node "let else" [ p , type , e , ss ]
+
+let-and : (Tree × Tree × Tree) × Maybe (Tree × Tree × Tree → Tree) → Tree
+let-and (bound , f) <= elim f
+  (bound , none) => let-alone bound
+  (bound , just f) => f bound
+
+signed : List Tree × Tree → Tree → Tree
+signed (names , type) x => node "signature" [ listed (x ∷ names) , type ]
+
+equal : List Tree × Tree × Tree → Tree → Tree
+equal (ps , e , below) x => node "equation" [ x , listed ps , e , below ]
+
+all-tags : Token → List Tree
+all-tags t => [ leaf t ]
+
+-- a value and its size, which stands where a type would
+segment-of : Run → Tree
+segment-of (run e ls size) => node "segment" [ expression-of (run e ls none) , or-nothing size ]
+
+with-marks : List Token → Tree → Tree
+with-marks ms t <= elim ms
+  nil t => t
+  (m ∷ ms) t => node "marked" [ leaf m , with-marks ms t ]
+
+marked : List Token × Tree → Tree
+marked (ms , t) => with-marks ms t

@@ -1,0 +1,142 @@
+open import Cute.Data.Bool
+open import Cute.Data.List
+open import Cute.Data.Rune
+open import Cute.Data.String
+open import Cute.Parsing.Signs
+open import Cute.Parsing.Characters
+open import Cute.Parsing.Reading
+open import Cute.Parsing.Rule
+
+-- The words of heff: what each kind of token is made of
+
+small : Rule Rune
+small => between 'a' 'z' ∣ char '_'
+
+capital : Rule Rune
+capital => between 'A' 'Z'
+
+-- `x'`, and `Bwd/elemAt`: a `/` right before a letter is of the name
+rest-of-name : Rule (List Rune)
+rest-of-name => many (small ∣ capital ∣ digit ∣ char '\'' ∣ char '/' *> (small ∣ capital))
+
+name : Rule Token
+name => token "a name" (small ⨟ rest-of-name)
+
+capital-name : Rule Token
+capital-name => token "a capital name" (capital ⨟ rest-of-name)
+
+-- `1_000`
+more-digits : Rule (List Rune)
+more-digits => many (digit ∣ char '_' *> digit)
+
+hexadecimal-digit : Rule Rune
+hexadecimal-digit => digit ∣ between 'a' 'f' ∣ between 'A' 'F'
+
+fraction : Rule (List Rune)
+fraction =>
+  char '.' *> digit *> more-digits
+    <* maybe ((char 'e' ∣ char 'E') *> maybe (char '+' ∣ char '-') *> digit *> more-digits)
+
+a-number : Rule Token
+a-number =>
+  token "a number"
+    (⋆ <$ between '1' '9' ⨟ more-digits ⨟ maybe fraction
+    ∣ ⋆ <$ char '0'
+        ⨟ (⋆ <$ (char 'x' ∣ char 'X') ⨟ hexadecimal-digit ⨟ many (hexadecimal-digit ∣ char '_' *> hexadecimal-digit)
+          ∣ ⋆ <$ (char 'o' ∣ char 'O') ⨟ between '0' '7' ⨟ many (between '0' '7' ∣ char '_' *> between '0' '7')
+          ∣ ⋆ <$ (char 'b' ∣ char 'B') ⨟ between '0' '1' ⨟ many (between '0' '1' ∣ char '_' *> between '0' '1')
+          ∣ ⋆ <$ more-digits ⨟ maybe fraction))
+
+-- what follows a `\`
+escape : Rule Rune
+escape => any-but "u\n" ∣ char 'u' <* maybe (char '{' ⨟ many hexadecimal-digit ⨟ char '}')
+
+a-rune : Rule Token
+a-rune => token "a rune" (char '\'' ⨟ (any-but "'\\\n" ∣ char '\\' *> escape) ⨟ char '\'')
+
+-- what may stand between two other characters: a name, which may have a `'` in it, or characters in quotes
+name-or-runes : Rule (Maybe (List Rune))
+name-or-runes =>
+  maybe
+    (many1 (char '\'' *> (any-but "'\\\n" ∣ char '\\' *> escape) <* char '\'')
+    ∣ (small ∣ capital ∣ digit) *> many (small ∣ capital ∣ digit ∣ char '\''))
+
+-- after the `\(` in a string: an expression, which may have brackets and strings in it again, and its `)`
+rest-of-an-expression (s : Hole Rune "the rest of a string") : Rule Rune
+rest-of-an-expression =>
+  rec "the rest of an expression in a string" λ e →
+    name-or-runes
+      *> many
+        ((any-but "()\"'\n0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_"
+          ∣ char '"' *> the s
+          ∣ char '(' *> the e) *> name-or-runes)
+      *> char ')'
+
+rest-of-a-string : Rule Rune
+rest-of-a-string =>
+  rec "the rest of a string" λ s →
+    many (any-but "\"\\\n" ∣ char '\\' *> (any-but "(\n" ∣ char '(' *> rest-of-an-expression s)) *> char '"'
+
+a-string : Rule Token
+a-string => token "a string" (char '"' *> rest-of-a-string)
+
+-- a name in backticks, `` a `List.append` b ``
+a-name-between : Rule Token
+a-name-between =>
+  token "a name in backticks"
+    (char '`' ⨟ (small ∣ capital) ⨟ rest-of-name ⨟ many (char '.' ⨟ (small ∣ capital) ⨟ rest-of-name) ⨟ char '`')
+
+symbol-but-a-dash : Rule Rune
+symbol-but-a-dash =>
+  char '!' ∣ between '#' '&' ∣ between '*' '+' ∣ between '.' '/' ∣ char ':' ∣ between '<' '@' ∣ char '\\'
+    ∣ char '^' ∣ char '|' ∣ char '~'
+
+a-watch : Rule Token
+a-watch => token "a watch" (text "-- " *> maybe (text "| ") *> text ">>>")
+
+the-line-but (those : String) : Rule Unit
+the-line-but => ⋆ <$ coded 0 last-code those ⨟ many (any-but "\n")
+
+-- what may stand there instead of `>>>`
+no-watch : Rule Unit
+no-watch => the-line-but ">\n" ∣ ⋆ <$ char '>' ⨟ maybe (the-line-but ">\n" ∣ ⋆ <$ char '>' ⨟ maybe (the-line-but ">\n"))
+
+no-watch-after-a-bar : Rule Unit
+no-watch-after-a-bar => ⋆ <$ char '|' ⨟ maybe (the-line-but " \n" ∣ ⋆ <$ char ' ' ⨟ maybe no-watch)
+
+no-watch-after-a-space : Rule Unit
+no-watch-after-a-space =>
+  the-line-but ">|\n" ∣ no-watch-after-a-bar
+    ∣ ⋆ <$ char '>' ⨟ maybe (the-line-but ">\n" ∣ ⋆ <$ char '>' ⨟ maybe (the-line-but ">\n"))
+
+-- from two dashes or more, with no symbol after them, up to the end of the line
+line-comment : Rule Token
+line-comment =>
+  token "a comment"
+    (text "--"
+      ⨟ maybe
+        (the-line-but "!#$%&*+./<=>?@\\^|-~: \n"
+        ∣ ⋆ <$ char '-' ⨟ many (char '-') ⨟ maybe (the-line-but "!#$%&*+./<=>?@\\^|-~:\n")
+        ∣ ⋆ <$ char ' ' ⨟ maybe no-watch-after-a-space))
+    but-not a-watch
+
+-- after `{-`, up to the `-}` that closes it: a comment may have comments in it
+rest-of-a-comment : Rule Rune
+rest-of-a-comment =>
+  rec "the rest of a comment" λ c →
+    let braces : Rule Rune = many1 (char '{') *> (char '-' *> the c ∣ any-but "{-") in
+    let no-dashes : Rule (List Rune) = many (any-but "{-" ∣ braces) in
+    no-dashes *> many1 (char '-') *> many ((any-but "{-}" ∣ braces) *> no-dashes *> many1 (char '-')) *> char '}'
+
+block-comment : Rule Token
+block-comment => token "a comment in braces" (text "{-" *> rest-of-a-comment)
+
+space : Rule Token
+space => token "spaces" (many1 (char ' ' ∣ char '\t' ∣ char '\n' ∣ char '\r'))
+
+comment : Rule Token
+comment => line-comment ∣ block-comment
+
+operator-of-symbols : Rule Token
+operator-of-symbols =>
+  token "an operator" (many1 (symbol-but-a-dash ∣ char '-')) but-not (line-comment ∣ a-watch)

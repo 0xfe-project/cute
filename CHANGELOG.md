@@ -23,6 +23,8 @@
   it runs: a large grammar starts seven times as fast.
 - In `Cute.Parsing`, a token that the grammar asks for is read, also when the
   comments have it after `but-not`. It was skipped.
+- `examples/Parsing/Heff.ct` is a grammar of heff, the largest example of the
+  library, with what makes lines and strings with expressions ready for it.
 
 ## 0.2.0
 

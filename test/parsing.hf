@@ -11,19 +11,21 @@ import std.path as Path
 import std.process
 import string as String
 import test.parsing.damage
+import test.parsing.of_heff
 
 home : {e : HFunctor} -> {{sys : process <: e}} -> {{ex : exception ProcessError <: e}} -> Co e Bool
 home = do
   root <- getEnv "HEFF_TEST_ROOT"
   setWorkingDir (Path.parse (fromMaybe "." root))
 
-sourcesUnder : {e : HFunctor}
-             -> {{disk : Filesystem.filesystem <: e}}
-             -> {{ex : exception Filesystem.FileError <: e}}
-             -> String
-             -> Co e (List String)
-sourcesUnder d = do
-  found <- Filesystem.findFiles (Path.parse d) (\p _ -> String.endsWith ".ct" (Path.render p))
+filesUnder : {e : HFunctor}
+           -> {{disk : Filesystem.filesystem <: e}}
+           -> {{ex : exception Filesystem.FileError <: e}}
+           -> String
+           -> String
+           -> Co e (List String)
+filesUnder ending d = do
+  found <- Filesystem.findFiles (Path.parse d) (\p _ -> String.endsWith ending (Path.render p))
   pure (List.map Path.render found)
 
 isCute : Source -> Bool
@@ -32,7 +34,7 @@ isCute s = String.endsWith ".ct" s.path
 endsAndKeepsAll : Test
 endsAndKeepsAll = integration "whatever comes in is read to its end, and no byte of it is lost" $ do
   home
-  found <- sourcesUnder "lib"
+  found <- filesUnder ".ct" "lib"
   now <- load found
   case now of
     Left why -> failure why
@@ -131,8 +133,31 @@ alone = integration "an expression, a rule and a package are read by themselves"
                   , "line 1: = is wanted, not \"a\""
                   ]
 
+unreadAsHeff : {e : HFunctor}
+             -> {{disk : Filesystem.filesystem <: e}}
+             -> List String
+             -> Co e (List String)
+unreadAsHeff paths = case paths of
+  [] -> pure []
+  p :: rest -> do
+    text <- contentsOf p
+    others <- unreadAsHeff rest
+    pure (case text of
+      Right s | isHeff s -> others
+      _ -> p :: others)
+
+ofHeff : Test
+ofHeff =
+  withinTime 30000 $ integration "a grammar of heff written in cute reads the heff of cute" $ do
+    home
+    found <- filesUnder ".hf" "src"
+    unread <- unreadAsHeff found
+    List.map isHeff ["f x = (1\n", "f x =\ng = 2\n", "f x =\n  1\n"]
+      `assertEqual` [False, False, True]
+    unread `assertEqual` []
+
 parsing : Test
 parsing =
   group
     "the parser written in cute"
-    [endsAndKeepsAll, longOnes, unusual, staysInItsLine, staysABlock, alone]
+    [endsAndKeepsAll, longOnes, unusual, staysInItsLine, staysABlock, alone, ofHeff]

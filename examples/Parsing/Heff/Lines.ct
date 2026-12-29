@@ -1,0 +1,730 @@
+open import Cute.Data.Nat
+open import Cute.Data.Bool
+open import Cute.Data.If
+open import Cute.Data.Integer
+open import Cute.Data.Rune
+open import Cute.Data.List
+open import Cute.Data.String
+open import Cute.Parsing.Signs
+open import Cute.Parsing.Characters
+open import Cute.Parsing.Reading
+open import Cute.Parsing.Rule
+open import Cute.Parsing.Parser
+open import Parsing.Heff.Words
+
+-- What stands between the characters of heff and its grammar, in three steps. `in-pieces` opens the strings
+-- that have expressions in them, `in-context` tells `a - b` from `f -b` and `r.x` from `a . x`, and `in-blocks`
+-- puts in where the lines and the blocks begin and end
+
+new-line : Rule Token
+new-line => mark "a new line"
+
+block {A : Type 0} (a : Rule A) : Rule A
+block => enclosing (kind "the beginning of a block") (kind "the end of a block") a
+
+no-else : Rule Token
+no-else => mark "the end of an if without an else"
+
+do-of-a-loop : Rule Token
+do-of-a-loop => mark "the do of a loop"
+
+-- the pieces of a string that has expressions in it
+piece-between : Rule Token
+piece-between => mark "a piece of a string"
+
+in-a-string {A : Type 0} (a : Rule A) : Rule A
+in-a-string => enclosing (kind "the beginning of a string") (kind "the end of a string") a
+
+minus-sign : Rule Token
+minus-sign => mark "a minus sign"
+
+delay : Rule Token
+delay => mark "a sign that delays"
+
+as-sign : Rule Token
+as-sign => mark "an @ between a name and a pattern"
+
+field : Rule Token
+field => mark "a field"
+
+marking : Rule Token
+marking => mark "a marking"
+
+module-word : Rule Token
+module-word => mark "the word module"
+
+using-word : Rule Token
+using-word => mark "the word using"
+
+module-name : Rule Token
+module-name => mark "the name of a module"
+
+known-as (number : ℕ) (role : Role) (name : String) : Token → Token
+known-as (lexed n r text name' skipped at first) => lexed number role text name skipped at first
+
+put-in (number : ℕ) (role : Role) (name : String) : Token → Token
+put-in (lexed n r text name' skipped at first) => lexed number role "" name "" at false
+
+text-of : Token → String
+text-of (lexed n r text name skipped at first) => text
+
+kind-of : Token → String
+kind-of (lexed n r text name skipped at first) => name
+
+is-text (s : String) (t : Token) : Bool
+is-text => same-text (text-of t) s
+
+is-first : Token → Bool
+is-first (lexed n r text name skipped at first) => first
+
+column-of : Token → ℕ
+column-of (lexed n r text name skipped (place row column offset) first) => column
+
+-- whether nothing stands before it, not even a space
+touches : Token → Bool
+touches (lexed n r text name skipped at first) => same-text skipped ""
+
+-- two tokens as one
+joined-with (u : Token) : Token → Token
+joined-with (lexed n r text name skipped at first) => lexed n r (text String.++ text-of u) name skipped at first
+
+-- Strings with expressions in them
+
+string-number : ℕ
+string-number => number-of (kind "a string")
+
+string-begins : ℕ
+string-begins => number-of (kind "the beginning of a string")
+
+string-ends : ℕ
+string-ends => number-of (kind "the end of a string")
+
+string-goes-on : ℕ
+string-goes-on => number-of (kind "a piece of a string")
+
+-- where the next `\(` stands
+next-expression (whole : String) : (most at : ℕ) → Maybe ℕ
+next-expression most at <= elim most
+  zero at => none
+  (suc n) at =>
+    let (c , width) = String.rune-at at whole in
+    if width ℕ.≟ 0 then none
+    else if c Rune.≟ '\\'
+    then
+      let (d , more) = String.rune-at (suc at) whole in
+      if d Rune.≟ '(' then just at else next-expression whole n (suc at ℕ.+ more)
+    else next-expression whole n (at ℕ.+ width)
+
+closed-expression : Rule Rune
+closed-expression => fill rest-of-a-string rest-of-an-expression
+
+end-of : Skimmed → ℕ
+end-of s <= elim s
+  (goes-to c) => read-before c
+  (stuck wanted c before) => read-before c
+
+-- behind the `)` that closes the expression that begins at a byte
+after-expression (whole : String) (at : ℕ) : ℕ
+after-expression => end-of (skims-of (made-of closed-expression nowhere-sought) (at-byte whole at))
+
+moved (whole : String) (by : ℕ) : Place → Token → Token
+moved (place row column offset) (lexed n r text name skipped (place row' column' offset') first) =>
+  lexed n r text name skipped
+    (place row (column ℕ.+ String.count-runes (String.slice 0 by whole) ℕ.+ column') (offset ℕ.+ by ℕ.+ offset'))
+    false
+
+place-of : Token → Place
+place-of (lexed n r text name skipped at first) => at
+
+piece (number : ℕ) (role : Role) (name : String) (from upto : ℕ) (t : Token) : Token
+piece => moved (text-of t) from (place-of t) (lexed number role (String.slice from upto (text-of t)) name "" (place 0 0 0) false)
+
+for-each (f : Token → List Token) : List Token → List Token
+for-each ts <= elim ts
+  nil => nil
+  (t ∷ ts) => f t ++ for-each f ts
+
+-- a string as it is, or its first piece and what `rest` makes of all behind the first `\(`
+first-piece (rest : (at : ℕ) → Token → List Token) (t : Token) : List Token
+first-piece =>
+  if number-in t ℕ.≟ string-number then
+    begun (next-expression (text-of t) (String.count-bytes (text-of t)) 1) t
+  else [ t ]
+  where
+    begun : Maybe ℕ → Token → List Token
+    begun m t <= elim m
+      none t => [ t ]
+      (just i) t => piece string-begins opens "the beginning of a string" 0 (i ℕ.+ 2) t ∷ rest (i ℕ.+ 2) t
+
+next-piece (rest : (at : ℕ) → Token → List Token) : Maybe ℕ → (from : ℕ) → Token → List Token
+next-piece m from t <= elim m
+  none from t => [ piece string-ends closes "the end of a string" from (String.count-bytes (text-of t)) t ]
+  (just i) from t => piece string-goes-on stands "a piece of a string" from (i ℕ.+ 2) t ∷ rest (i ℕ.+ 2) t
+
+-- the pieces of a string from the expression on that begins at a byte
+pieces (scan : String → List Token) : (most at : ℕ) → Token → List Token
+pieces most at t <= elim most
+  zero at t => nil
+  (suc n) at t =>
+    let whole : String = text-of t in
+    let behind-it : ℕ = after-expression whole at in
+    let within : List Token = scan (String.slice at (behind-it ℕ.∸ 1) whole) in
+    for-each (first-piece (pieces scan n)) (each (moved whole at (place-of t)) within)
+      ++ next-piece (pieces scan n) (next-expression whole (String.count-bytes whole) behind-it) (behind-it ℕ.∸ 1) t
+
+in-pieces (scan : String → List Token) : List Token → List Token
+in-pieces => for-each (λ t → first-piece (pieces scan (String.count-bytes (text-of t))) t)
+
+-- What a token is by those beside it
+
+name-number : ℕ
+name-number => number-of (kind "a name")
+
+capital-number : ℕ
+capital-number => number-of (kind "a capital name")
+
+number-number : ℕ
+number-number => number-of (kind "a number")
+
+field-number : ℕ
+field-number => number-of (kind "a field")
+
+rune-number : ℕ
+rune-number => number-of (kind "a rune")
+
+operand-numbers : List ℕ
+operand-numbers => [ name-number , capital-number , number-number , field-number , string-number , rune-number ]
+
+is-closing : Role → Bool
+is-closing r <= elim r
+  closes => true
+  opens => false
+  stands => false
+
+-- whether what stands before is applied, or a side of an operator
+ends-an-operand (t : Token) : Bool
+ends-an-operand => either (is-one-of (number-in t) operand-numbers) (is-closing (role-of t))
+
+is-capital-word (t : Token) : Bool
+is-capital-word => same-text (kind-of t) "a capital name"
+
+is-word (t : Token) : Bool
+is-word => either (same-text (kind-of t) "a name") (is-capital-word t)
+
+before-is : (Token → Bool) → Maybe Token → Bool
+before-is p m <= elim m
+  p none => false
+  p (just t) => p t
+
+-- what becomes of a token that the next one touches: it stays, or others stand there, or it is one with the next
+data Met : Type 0 where
+  stays : Met
+  becomes : (ts : List Token) → Met
+  is-one-with-next : (t : Token) → Met
+
+all-tildes : List Rune → Bool
+all-tildes cs <= elim cs
+  nil => true
+  (c ∷ cs) => if c Rune.≟ '~' then all-tildes cs else false
+
+delays (t : Token) : List Rune → List Token
+delays cs <= elim cs
+  nil => nil
+  (c ∷ cs) => known-as (number-of (kind "a sign that delays")) stands "a sign that delays" t ∷ delays t cs
+
+begins-delayed (u : Token) : Bool
+begins-delayed =>
+  either (is-word u)
+    (either (is-one-of (number-in u) [ number-number , string-number , rune-number , string-begins ])
+      (either (is-text "(" u) (is-text "[" u)))
+
+meeting-next (before : Maybe Token) (t u : Token) : Met
+meeting-next =>
+  let behind-operand : Bool = both (touches t) (before-is ends-an-operand before) in
+  if is-not (same-text (kind-of t) "an operator") then stays
+  else if is-text "-" t then
+    if behind-operand then stays
+    else if number-in u ℕ.≟ number-number then is-one-with-next (known-as number-number stands "a number" (joined-with u t))
+    else if either (is-word u) (is-text "(" u)
+    then becomes [ known-as (number-of (kind "a minus sign")) stands "a minus sign" t ]
+    else stays
+  else if is-text "." t then
+    if both (is-word u) (either behind-operand (both (touches t) (before-is is-capital-word before)))
+    then is-one-with-next (known-as field-number stands "a field" (joined-with u t))
+    else stays
+  else if is-text "@" t then
+    if both (touches t) (before-is (λ b → number-in b ℕ.≟ name-number) before)
+    then becomes [ known-as (number-of (kind "an @ between a name and a pattern")) stands "an @ between a name and a pattern" t ]
+    else if both (is-first t) (is-word u)
+    then is-one-with-next (known-as (number-of (kind "a marking")) stands "a marking" (joined-with u t))
+    else stays
+  else if both (is-not behind-operand) (both (begins-delayed u) (all-tildes (String.runes (text-of t))))
+  then becomes (delays t (String.runes (text-of t)))
+  else stays
+
+meeting-first (before : Maybe Token) (t : Token) : List Token → Met
+meeting-first ts <= elim ts
+  nil => stays
+  (u ∷ us) => if touches u then meeting-next before t u else stays
+
+-- `passed` is whether the first of them was made one with the token before
+in-context : (before : Maybe Token) (passed : Bool) → List Token → List Token
+in-context before passed ts <= elim ts passed
+  before passed nil => nil
+  before true (t ∷ ts) => in-context before false ts
+  before false (t ∷ ts) <= elim (meeting-first before t ts)
+    before false (t ∷ ts) | stays => t ∷ in-context (just t) false ts
+    before false (t ∷ ts) | becomes us => us ++ in-context (just t) false ts
+    before false (t ∷ ts) | is-one-with-next v => v ∷ in-context (just v) true ts
+
+module-number : ℕ
+module-number => number-of (kind "the name of a module")
+
+-- how far the reading of the claim and the imports is
+data Header : Type 0 where
+  at-the-top at-a-name in-a-list : Header
+  in-a-name : (so-far : Token) → Header
+
+data Told : Type 0 where
+  told : (ts : List Token) (next : Header) (over : Bool) → Told
+
+begins-declaration (t : Token) : Bool
+begins-declaration => both (is-first t) (column-of t ℕ.≟ 0)
+
+in-list (t : Token) : Told
+in-list =>
+  if begins-declaration t then
+    (if is-text "import" t then told [ t ] at-a-name false else told [ t ] in-a-list true)
+  else if is-text "using" t
+  then told [ known-as (number-of (kind "the word using")) stands "the word using" t ] in-a-list false
+  else told [ t ] in-a-list false
+
+after-token (s : Token) : Told → Told
+after-token (told ts next over) => told (s ∷ ts) next over
+
+in-header (h : Header) (t : Token) : Told
+in-header <= elim h
+  | at-the-top =>
+    if both (is-first t) (is-text "module" t)
+    then told [ known-as (number-of (kind "the word module")) stands "the word module" t ] at-a-name false
+    else in-list t
+  | at-a-name =>
+    if either (is-text "(" t) (begins-declaration t) then in-list t
+    else told nil (in-a-name (known-as module-number stands "the name of a module" t)) false
+  | in-a-list => in-list t
+  | in-a-name s =>
+    if both (touches t) (is-not (is-text "(" t)) then told nil (in-a-name (joined-with t s)) false
+    else after-token s (in-list t)
+
+left-of : Header → List Token
+left-of h <= elim h
+  at-the-top => nil
+  at-a-name => nil
+  in-a-list => nil
+  (in-a-name s) => [ s ]
+
+-- the names in the claim of a module and in its imports, which end where the first declaration begins
+with-header : Header → List Token → List Token
+with-header h ts <= elim ts
+  h nil => left-of h
+  h (t ∷ ts) <= elim (in-header h t)
+    h (t ∷ ts) | told us next over => us ++ (if over then ts else with-header next ts)
+
+-- Lines and blocks
+
+-- the words that something waits for: `of` after `case`, `then` after `if`, `else` after `then`, `in` after `let`
+-- and after `for`, `do` after `for`, `while` and `with`, `catch` after `try`, and `->` after `catch`
+an-of : ℕ
+an-of => 0
+
+a-then : ℕ
+a-then => 1
+
+an-else : ℕ
+an-else => 2
+
+an-in : ℕ
+an-in => 3
+
+an-in-of-for : ℕ
+an-in-of-for => 4
+
+a-do : ℕ
+a-do => 5
+
+a-catch : ℕ
+a-catch => 6
+
+an-arrow : ℕ
+an-arrow => 7
+
+-- What is not closed yet: a block, with its column and whether definitions stand in it, a bracket, a word, with the
+-- column of the `if` for an `else`, and a block that begins behind the bracket that is open
+data Awaited : Type 0 where
+  a-block : (column : ℕ) (defines : Bool) → Awaited
+  a-bracket : Awaited
+  a-word : (w : ℕ) (column : ℕ) → Awaited
+  a-block-behind : Awaited
+
+no-else-number : ℕ
+no-else-number => number-of (kind "the end of an if without an else")
+
+lines-end-number : ℕ
+lines-end-number => number-of (kind "the end of the lines")
+
+begin-number : ℕ
+begin-number => number-of (kind "the beginning of a block")
+
+end-number : ℕ
+end-number => number-of (kind "the end of a block")
+
+line-number : ℕ
+line-number => number-of (kind "a new line")
+
+end-of-word (t : Token) (w : ℕ) : List Token
+end-of-word =>
+  if w ℕ.≟ an-else then [ put-in no-else-number stands "the end of an if without an else" t ] else nil
+
+-- what stands before the token `t` where something ends there
+end-of-awaited (t : Token) : Awaited → List Token
+end-of-awaited a <= elim a
+  (a-block c d) => [ put-in end-number closes "the end of a block" t ]
+  a-bracket => [ put-in lines-end-number closes "the end of the lines" t ]
+  (a-word w c) => end-of-word t w
+  a-block-behind => nil
+
+-- what is still open, and the ends that stand before a token, the last first
+data Closed : Type 0 where
+  closed : (open-still : List Awaited) (ends : List Token) → Closed
+
+-- whether a token ends all up to something that is open, and this too
+data Answer : Type 0 where
+  and-this but-this goes-further nowhere : Answer
+
+data Reached : Type 0 where
+  not-there : Reached
+  there : (it : Awaited) (c : Closed) → Reached
+
+answered (t : Token) (a : Awaited) (rest : List Awaited) (further : List Token → Reached) (ends : List Token) : Answer → Reached
+answered x <= elim x
+  and-this => there a (closed rest ends)
+  but-this => there a (closed (a ∷ rest) ends)
+  goes-further => further (end-of-awaited t a ++ ends)
+  nowhere => not-there
+
+reaching (t : Token) (ask : Awaited → List Awaited → Answer) : List Awaited → List Token → Reached
+reaching ws ends <= elim ws
+  nil ends => not-there
+  (a ∷ rest) ends => answered t a rest (reaching t ask rest) ends (ask a rest)
+
+-- whether a column is further in than the block around
+is-further-in (column : ℕ) : List Awaited → Bool
+is-further-in ws <= elim ws
+  nil => true
+  (a-block c d ∷ rest) => suc c ℕ.≤? column
+  (a-bracket ∷ rest) => true
+  (a-word w c ∷ rest) => is-further-in column rest
+  (a-block-behind ∷ rest) => is-further-in column rest
+
+to-a-bracket (found : Answer) (a : Awaited) (rest : List Awaited) : Answer
+to-a-bracket <= elim a
+  | a-bracket => found
+  | a-block c d => goes-further
+  | a-word w c => goes-further
+  | a-block-behind => goes-further
+
+-- the nearest word of this kind that is awaited, but not past a bracket
+to-word (word : ℕ) (a : Awaited) (rest : List Awaited) : Answer
+to-word <= elim a
+  | a-bracket => nowhere
+  | a-block c d => goes-further
+  | a-word w c => if w ℕ.≟ word then and-this else goes-further
+  | a-block-behind => goes-further
+
+to-in (a : Awaited) (rest : List Awaited) : Answer
+to-in <= elim a
+  | a-bracket => nowhere
+  | a-block c d => goes-further
+  | a-word w c => if either (w ℕ.≟ an-in) (w ℕ.≟ an-in-of-for) then and-this else goes-further
+  | a-block-behind => goes-further
+
+-- an `else` of the same column as its `if`, where a statement may begin
+to-if-above (column : ℕ) (a : Awaited) (rest : List Awaited) : Answer
+to-if-above <= elim a
+  | a-bracket => nowhere
+  | a-block c d => goes-further
+  | a-word w c => if both (w ℕ.≟ an-else) (c ℕ.≟ column) then and-this else goes-further
+  | a-block-behind => goes-further
+
+-- an `else` after `if … then …`, or after `let p = e`. A line that begins with it may end a block, or a `let`
+to-else (column : ℕ) (first : Bool) (a : Awaited) (rest : List Awaited) : Answer
+to-else <= elim a
+  | a-bracket => nowhere
+  | a-block c d => goes-further
+  | a-word w c =>
+    if w ℕ.≟ an-else then (if either (is-not first) (is-further-in (suc column) rest) then and-this else goes-further)
+    else if w ℕ.≟ an-in then (if either (is-not first) (is-further-in column rest) then and-this else goes-further)
+    else goes-further
+  | a-block-behind => goes-further
+
+to-definitions (a : Awaited) (rest : List Awaited) : Answer
+to-definitions <= elim a
+  | a-bracket => nowhere
+  | a-block c defines => if defines then but-this else goes-further
+  | a-word w c => goes-further
+  | a-block-behind => goes-further
+
+to-condition (a : Awaited) (rest : List Awaited) : Answer
+to-condition <= elim a
+  | a-bracket => nowhere
+  | a-block c defines => goes-further
+  | a-word w c => if w ℕ.≟ a-do then but-this else goes-further
+  | a-block-behind => goes-further
+
+-- only the innermost
+to-arrow (a : Awaited) (rest : List Awaited) : Answer
+to-arrow <= elim a
+  | a-bracket => nowhere
+  | a-block c d => nowhere
+  | a-word w c => if w ℕ.≟ an-arrow then and-this else nowhere
+  | a-block-behind => nowhere
+
+or-else-to : Reached → Reached → Reached
+or-else-to r other <= elim r
+  not-there other => other
+  (there a c) other => there a c
+
+-- what a token does to what is open
+data Effect : Type 0 where
+  begins-definitions comes-to-in comes-to-else comes-to-definitions comes-to-condition tries begins-a-with
+    catches nothing-special : Effect
+  awaits : (w : ℕ) → Effect
+  comes-to : (w : ℕ) → Effect
+
+effect-of-word (x : String) : Effect
+effect-of-word =>
+  if same-text x "->" then comes-to an-arrow
+  else if same-text x "if" then awaits a-then
+  else if same-text x "then" then comes-to a-then
+  else if same-text x "else" then comes-to-else
+  else if same-text x "case" then awaits an-of
+  else if same-text x "of" then comes-to an-of
+  else if same-text x "let" then awaits an-in
+  else if same-text x "in" then comes-to-in
+  else if same-text x "do" then comes-to a-do
+  else if same-text x "where" then comes-to-definitions
+  else if same-text x "with" then begins-a-with
+  else if same-text x "for" then awaits an-in-of-for
+  else if same-text x "while" then awaits a-do
+  else if same-text x "try" then tries
+  else if same-text x "catch" then catches
+  else if same-text x "once" then comes-to-condition
+  else if same-text x "mutual" then begins-definitions
+  else nothing-special
+
+effect-of (t : Token) : Effect
+effect-of => if is-one-of (number-in t) operand-numbers then nothing-special else effect-of-word (text-of t)
+
+is-between-parts (t : Token) : Bool
+is-between-parts => either (is-text "," t) (number-in t ℕ.≟ string-goes-on)
+
+reached-by (previous t : Token) (open-now : List Awaited) (e : Effect) : Reached
+reached-by <= elim e
+  | comes-to w =>
+    if both (w ℕ.≟ a-do) (is-not (ends-an-operand previous)) then not-there
+    else reaching t (if w ℕ.≟ an-arrow then to-arrow else to-word w) open-now nil
+  | comes-to-in => reaching t to-in open-now nil
+  | catches => reaching t (to-word a-catch) open-now nil
+  | comes-to-else =>
+    or-else-to
+      (if both (is-first t) (is-not (is-further-in (column-of t) open-now))
+        then reaching t (to-if-above (column-of t)) open-now nil else not-there)
+      (reaching t (to-else (column-of t) (is-first t)) open-now nil)
+  | comes-to-definitions => reaching t to-definitions open-now nil
+  | comes-to-condition => reaching t to-condition open-now nil
+  | begins-definitions => not-there
+  | tries => not-there
+  | begins-a-with => not-there
+  | nothing-special => not-there
+  | awaits w => not-there
+
+-- what ends before a token, by the token itself
+reached-from (previous t : Token) (open-now : List Awaited) (e : Effect) : Reached
+reached-from =>
+  if is-closing (role-of t) then reaching t (to-a-bracket and-this) open-now nil
+  else if is-between-parts t then reaching t (to-a-bracket but-this) open-now nil
+  else reached-by previous t open-now e
+
+-- what is open where a token stands, whether it is the first of the next line in its block
+data Lined : Type 0 where
+  lined-as : (new : Bool) (c : Closed) → Lined
+
+-- what ends before a token by its column, where it begins a line. At the margin even brackets end
+at-a-line (t : Token) (column : ℕ) : List Awaited → List Token → Lined
+at-a-line ws ends <= elim ws
+  nil ends => lined-as false (closed nil ends)
+  (a-block c d ∷ rest) ends =>
+    if suc column ℕ.≤? c then at-a-line t column rest (end-of-awaited t (a-block c d) ++ ends)
+    else lined-as (column ℕ.≟ c) (closed (a-block c d ∷ rest) ends)
+  (a-bracket ∷ rest) ends =>
+    if column ℕ.≟ 0 then at-a-line t column rest (end-of-awaited t a-bracket ++ ends)
+    else lined-as false (closed (a-bracket ∷ rest) ends)
+  (a-word w c ∷ rest) ends =>
+    if both (suc 0 ℕ.≤? column) (is-further-in column rest) then lined-as false (closed (a-word w c ∷ rest) ends)
+    else at-a-line t column rest (end-of-awaited t (a-word w c) ++ ends)
+  (a-block-behind ∷ rest) ends => at-a-line t column rest ends
+
+data Due : Type 0 where
+  no-block-due : Due
+  block-due : (defines : Bool) → Due
+
+-- what is open behind a token, whether a block is due there, and behind an `else` the column of its `if`
+data Behind : Type 0 where
+  behind-it : (open-now : List Awaited) (d : Due) (column-of-if : Maybe ℕ) → Behind
+
+awaiting (w : ℕ) (column : ℕ) (open-now : List Awaited) : Behind
+awaiting => behind-it (a-word w column ∷ open-now) no-block-due none
+
+block-behind (defines : Bool) (open-now : List Awaited) : Behind
+block-behind => behind-it open-now (block-due defines) none
+
+nothing-new (open-now : List Awaited) : Behind
+nothing-new => behind-it open-now no-block-due none
+
+behind-bracket (open-now : List Awaited) : Behind
+behind-bracket <= elim open-now
+  | nil => nothing-new nil
+  | a-block-behind ∷ rest => block-behind false rest
+  | a-bracket ∷ rest => nothing-new (a-bracket ∷ rest)
+  | a-block c d ∷ rest => nothing-new (a-block c d ∷ rest)
+  | a-word w c ∷ rest => nothing-new (a-word w c ∷ rest)
+
+-- `(x :=`, the type of what a `try` hears
+hears-a-type : List Token → Bool
+hears-a-type ts <= elim ts
+  nil => false
+  (t ∷ nil) => false
+  (t ∷ u ∷ nil) => false
+  (t ∷ u ∷ v ∷ ts) => both (is-text "(" t) (both (number-in u ℕ.≟ name-number) (is-text ":=" v))
+
+or-if-nothing (n : ℕ) : Maybe ℕ → ℕ
+or-if-nothing m <= elim m
+  none => n
+  (just k) => k
+
+behind-reached (r : Reached) (open-now : List Awaited) (found : (w column : ℕ) → Behind) : Behind
+behind-reached <= elim r
+  | not-there => nothing-new open-now
+  | there a c <= elim a
+    | there (a-word w column) c => found w column
+    | there a-bracket c => nothing-new open-now
+    | there (a-block column d) c => nothing-new open-now
+    | there a-block-behind c => nothing-new open-now
+
+behind-word (t : Token) (r : Reached) (open-now : List Awaited) (column-of-if : Maybe ℕ) (ts : List Token) (e : Effect)
+  : Behind
+behind-word <= elim e
+  | nothing-special => nothing-new open-now
+  | awaits w => awaiting w (or-if-nothing (column-of t) column-of-if) open-now
+  | comes-to w =>
+    if w ℕ.≟ a-then then behind-reached r open-now (λ w column → awaiting an-else column open-now)
+    else if w ℕ.≟ an-arrow then behind-reached r open-now (λ w column → block-behind false open-now)
+    else block-behind false open-now
+  | comes-to-in =>
+    behind-reached r open-now (λ w column →
+      if w ℕ.≟ an-in-of-for then awaiting a-do column open-now else nothing-new open-now)
+  | comes-to-else =>
+    behind-reached r open-now (λ w column →
+      if w ℕ.≟ an-in then block-behind false open-now else behind-it open-now no-block-due (just column))
+  | comes-to-definitions => block-behind true open-now
+  | begins-definitions => block-behind true open-now
+  | comes-to-condition => nothing-new open-now
+  | begins-a-with => block-behind false (a-word a-do (column-of t) ∷ open-now)
+  | tries =>
+    if hears-a-type ts then nothing-new (a-block-behind ∷ a-word a-catch 0 ∷ open-now)
+    else block-behind false (a-word a-catch 0 ∷ open-now)
+  | catches => awaiting an-arrow 0 open-now
+
+behind-token (t : Token) (r : Reached) (open-now : List Awaited) (column-of-if : Maybe ℕ) (ts : List Token) (e : Effect)
+  : Behind
+behind-token <= elim (role-of t)
+  | opens => nothing-new (a-bracket ∷ open-now)
+  | closes => behind-bracket open-now
+  | stands => behind-word t r open-now column-of-if ts e
+
+-- a token where it stands: what is put in before it, what is open there, and what it was awaited by
+data Standing : Type 0 where
+  standing : (before : List Token) (open-now : List Awaited) (r : Reached) → Standing
+
+at-its-line (previous t : Token) : Lined → Standing
+at-its-line (lined-as new (closed ws ends)) =>
+  let line : List Token =
+    if both new (is-not (is-text "in" previous)) then [ put-in line-number stands "a new line" t ] else nil in
+  standing (backwards ends line) ws not-there
+
+at-awaited (previous t : Token) (open-now : List Awaited) (r : Reached) : Standing
+at-awaited <= elim r
+  | there a (closed ws ends) => standing (backwards ends nil) ws (there a (closed ws ends))
+  | not-there =>
+    if is-first t then at-its-line previous t (at-a-line t (column-of t) open-now nil) else standing nil open-now not-there
+
+stood (previous t : Token) (open-now : List Awaited) (e : Effect) : Standing
+stood =>
+  if begins-declaration t then at-its-line previous t (at-a-line t 0 open-now nil)
+  else at-awaited previous t open-now (reached-from previous t open-now e)
+
+a-beginning : Token → Token
+a-beginning t => put-in begin-number opens "the beginning of a block" t
+
+preceded-by (ts : List Token) : Standing → Standing
+preceded-by (standing us ws r) => standing (ts ++ us) ws r
+
+stood-where-due (previous t : Token) (open-now : List Awaited) (e : Effect) (d : Due) : Standing
+stood-where-due <= elim d
+  | no-block-due => stood previous t open-now e
+  | block-due defines =>
+    if either (is-not (is-first t)) (is-further-in (column-of t) open-now)
+    then standing [ a-beginning t ] (a-block (column-of t) defines ∷ open-now) not-there
+    else preceded-by (a-beginning t ∷ end-of-awaited t (a-block 0 defines)) (stood previous t open-now e)
+
+nothing-at-all : Token
+nothing-at-all => lexed 0 stands "" "" "" (place 0 0 0) false
+
+ends-of-all : Lined → List Token
+ends-of-all (lined-as new (closed ws ends)) => backwards ends nil
+
+put-before : Standing → List Token
+put-before (standing us ws r) => us
+
+open-at : Standing → List Awaited
+open-at (standing us ws r) => ws
+
+reached-at : Standing → Reached
+reached-at (standing us ws r) => r
+
+do-number : ℕ
+do-number => number-of (kind "the do of a loop")
+
+-- the `do` of a loop is told from one that begins an expression
+as-reached (r : Reached) (t : Token) : Token
+as-reached <= elim r
+  | not-there => t
+  | there a c <= elim a
+    | there (a-word w column) c =>
+      if both (w ℕ.≟ a-do) (is-text "do" t) then known-as do-number stands "the do of a loop" t else t
+    | there a-bracket c => t
+    | there (a-block column d) c => t
+    | there a-block-behind c => t
+
+in-blocks : (previous : Token) → Behind → List Token → List Token
+in-blocks previous b ts <= elim ts b
+  previous (behind-it ws d c) nil => ends-of-all (at-a-line nothing-at-all 0 ws nil)
+  previous (behind-it ws d c) (t ∷ ts) =>
+    let e : Effect = effect-of t in
+    let s : Standing = stood-where-due previous t ws e d in
+    put-before s ++ (as-reached (reached-at s) t ∷ in-blocks t (behind-token t (reached-at s) (open-at s) c ts e) ts)
+
+lined (scan : String → List Token) (ts : List Token) : List Token
+lined =>
+  in-blocks nothing-at-all (nothing-new [ a-block 0 true ])
+    (with-header at-the-top (in-context none false (in-pieces scan ts)))
