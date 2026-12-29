@@ -630,7 +630,15 @@ mutual
       [] -> automatic leaf s p goal
 
   refine : Leaf -> Scope -> Row -> Rule -> Problem -> Value -> Elab Term
-  refine leaf s r rule whole goal = case rule of
+  refine leaf s r rule whole goal = do
+    if List.length whole.targets < List.length r.columns then pure ()
+    else do
+      known <- withNames (List.zip (patternsOf r) whole.targets) r
+      located r.position (rowSeen { s | names = known.names })
+    refining leaf s r rule whole goal
+
+  refining : Leaf -> Scope -> Row -> Rule -> Problem -> Value -> Elab Term
+  refining leaf s r rule whole goal = case rule of
     Refining x -> refineBy leaf s r x whole goal
     Applying e equation -> do
       ty <- settled s goal
@@ -1212,6 +1220,7 @@ mutual
           Applies e equation _ -> located r.position (refine leaf s r (Applying e equation) p goal)
           Gives e -> do
             reaching r
+            located r.position (rowSeen { s | names = r.names })
             located r.position (leaf.checks { s | names = r.names } e goal)
         else argument leaf s p goal
 

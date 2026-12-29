@@ -48,6 +48,7 @@ type Reader =
   , signatures : OrdMap.OrdMap String String
   , drawings : List Elab.Drawing
   , around : OrdMap.OrdMap (Int, Int) (List (String, String))
+  , rows : OrdMap.OrdMap (Int, Int) (List (String, String))
   , blanks : OrdMap.OrdMap (Int, Int) String
   , meant : List Meant
   , broughtFrom : OrdMap.OrdMap String String
@@ -606,6 +607,15 @@ localsIn r block = go [] [] [] pieces []
     else if p.word == ":" && defines && List.null outer && List.null shared
     then go locals locals outer ps done
     else if p.word == "where" then go (if defines then shared else locals) locals outer ps done
+    else if defines && p.opens && isArm (p :: ps)
+    then let (heads, after) = headUpTo ["=>", "<="] (p :: ps) in
+         let (called, patterns) = List.span (\q -> q.opens && List.elem q.word helpers) heads in
+         let names = List.keepIf isNew patterns in
+         let found = introducing names in
+         let itself =
+           List.mapMaybe (\q -> maybeMap (\m -> (q.at, m)) (List.lookup q.word locals)) called
+         in
+         go shared (found ++ locals) outer after (marks names found ++ itself ++ done)
     else if isOpening p.word
     then case binders locals ps of
       Just (names, after, typ) ->
@@ -625,15 +635,6 @@ localsIn r block = go [] [] [] pieces []
          let names = List.keepIf isName heads in
          let found = introducing names in
          go shared (found ++ locals) outer after (marks names found ++ done)
-    else if defines && p.opens && isArm (p :: ps)
-    then let (heads, after) = headUpTo ["=>", "<="] (p :: ps) in
-         let (called, patterns) = List.span (\q -> q.opens && List.elem q.word helpers) heads in
-         let names = List.keepIf isNew patterns in
-         let found = introducing names in
-         let itself =
-           List.mapMaybe (\q -> maybeMap (\m -> (q.at, m)) (List.lookup q.word locals)) called
-         in
-         go shared (found ++ locals) outer after (marks names found ++ itself ++ done)
     else case List.lookup p.word locals of
       Just m -> go shared locals outer ps ((p.at, m) :: done)
       Nothing -> go shared locals outer ps done
@@ -833,6 +834,13 @@ type Table = OrdMap.OrdMap Int (List (String, String))
 typeAt : Table -> String -> Int -> Maybe String
 typeAt around x at = maybe Nothing (List.lookup x) (OrdMap.lookup at around)
 
+rowType : Table -> String -> Int -> Maybe String
+rowType rows x at =
+  maybe
+    Nothing
+    (\(_, names) -> List.lookup x names)
+    (List.last (List.takeWhile (\(from, _) -> from <= at) (OrdMap.toList rows)))
+
 laterType : Table -> String -> Int -> Maybe String
 laterType around x at =
   List.head
@@ -897,6 +905,7 @@ knownIn : Reader -> Block -> Known
 knownIn r block =
   let pieces = blockPieces r block in
   let around : Table = OrdMap.fromList (List.mapMaybe (seenAt r.around) pieces) in
+  let rows = OrdMap.fromList (List.mapMaybe (seenAt r.rows) pieces) in
   let blanks = OrdMap.fromList (List.mapMaybe (seenAt r.blanks) pieces) in
   let found = localsIn r block in
   let marked = OrdMap.fromList found in
@@ -910,7 +919,7 @@ knownIn r block =
            (OrdMap.toList blanks))
   , locals =
       OrdMap.fromList
-        (List.map (typed around words types) found
+        (List.map (typed around rows words types) found
          ++ List.mapMaybe (unmarked around marked) pieces)
   , operators =
       OrdMap.fromList (operatorsAlong True [] pieces ++ List.mapMaybe constructorMeant pieces)
@@ -978,16 +987,19 @@ knownIn r block =
       (\a -> (m.key, a))
       (typeAt around (fromMaybe "" (OrdMap.lookup at words)) at)
   typed : Table
+        -> Table
         -> OrdMap.OrdMap Int String
         -> OrdMap.OrdMap String String
         -> (Int, Meaning)
         -> (Int, Meaning)
-  typed around words types (at, m) =
+  typed around rows words types (at, m) =
     if String.contains " : " m.says then (at, m)
     else let x = fromMaybe "" (OrdMap.lookup at words) in
          let known : Maybe String = case OrdMap.lookup m.key types of
            Just a -> Just a
-           Nothing -> laterType around x at
+           Nothing -> case rowType rows x at of
+             Just a -> Just a
+             Nothing -> laterType around x at
          in
          let here_ : Maybe String = case typeAt around x at of
            Just a -> Just a
@@ -1505,7 +1517,12 @@ documented paths sources report =
         OrdMap.fromList
           (List.map
              (\(o : Elab.Sighting) -> ((o.place.row, o.place.column), o.around))
-             state.sightings)
+             (List.dropIf (\(o : Elab.Sighting) -> o.isRow) state.sightings))
+    , rows =
+        OrdMap.fromList
+          (List.map
+             (\(o : Elab.Sighting) -> ((o.place.row, o.place.column), o.around))
+             (List.keepIf (\(o : Elab.Sighting) -> o.isRow) state.sightings))
     , blanks =
         OrdMap.fromList
           (List.mapMaybe

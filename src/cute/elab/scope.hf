@@ -202,13 +202,19 @@ relabelled s = modify (\st -> { st | labels = List.foldr named st.labels s.names
       else maybe labels (\l -> OrdMap.insert l x labels) (levelAt i)
     _ -> labels
 
-noticed : Scope -> String -> Elab Unit
-noticed s x =
+noticedAs : Bool -> Scope -> String -> Elab Unit
+noticedAs isRow s x =
   modify
     (\st ->
        if st.watching
-       then { st | occurrences = { place = st.place, name = x, scope = s } :: st.occurrences }
+       then { st | occurrences = { place = st.place, name = x, scope = s, isRow = isRow } :: st.occurrences }
        else st)
+
+noticed : Scope -> String -> Elab Unit
+noticed = noticedAs False
+
+rowSeen : Scope -> Elab Unit
+rowSeen s = noticedAs True s ""
 
 innermost : List (String, Held) -> List (String, Held)
 innermost names = case names of
@@ -245,7 +251,7 @@ sighted = do
       traverse
         (entryShown o.scope)
         (List.keepIf (\(x, _) -> x == o.name && String.contains " " x) (innermost o.scope.names))
-    pure { place = o.place, around = around, blank = maybeMap snd (List.head blank) }
+    pure { place = o.place, around = around, blank = maybeMap snd (List.head blank), isRow = o.isRow }
 
 passing : Scope -> Maybe Term -> Told -> Elab Unit
 passing s term told =

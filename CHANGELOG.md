@@ -28,6 +28,8 @@
   where it was read as `A × (B & C)`.
 - `examples/SmallStep.ct` has the steps of a small language, runs written as
   chains of steps, and a proof that every run to a number gives the same one.
+- On the pages of `cute doc` the names bound by a row that begins with a bracket,
+  as `(suc n) => …`, say their types too, and so do those a row never uses.
 - On the pages of `cute doc` the names that `include … renaming … as …` gives
   have a place of their own, to which links to them go. A field taken in under
   its own name leads to the record that wrote it.

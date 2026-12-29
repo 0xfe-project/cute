@@ -18,3 +18,18 @@ claimed t <= elim t
   (either b) => either b
   (p and q) => claimed p and claimed q
 ```
+
+A row that begins with a bracket binds names, used after it or not:
+
+```cute
+open import Cute.Data.Nat
+
+data Tree : Type 0 where
+  leaf : (n : ℕ) → Tree
+  fork : (a b : Tree) → Tree
+
+forks : Tree → ℕ
+forks t <= elim t
+  (fork a b) => 1
+  (leaf a) => a
+```
