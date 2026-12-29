@@ -29,3 +29,25 @@ record Group ℓ : Type (ℓ + 1) where
 one-of (G : Group ℓ) : (G .monoid) .Element
 one-of => G .one
 ```
+
+```cute
+record Pair-of-monoids ℓ : Type (ℓ + 1) where
+  include Monoid ℓ as first
+  include Monoid ℓ with [ .Element => Element ]
+    renaming [ .◌·◌ => ◌*◌ , .unit => ones , .unit-left => one-left ]
+    as second
+  same-unit : unit ≡ ones
+
+record Named ℓ : Type (ℓ + 1) where
+  include Pair-of-monoids ℓ as pair
+  chosen : Element
+
+squared (N : Named ℓ) : N .Element
+squared => N .◌*◌ (N .unit) (N .◌·◌ (N .ones) (N .chosen))
+
+first-of (N : Named ℓ) : Monoid ℓ
+first-of => N .pair .first
+
+unit-within (N : Named ℓ) : N .Element
+unit-within => Named.unit N
+```

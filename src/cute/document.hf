@@ -50,6 +50,7 @@ type Reader =
   , around : OrdMap.OrdMap (Int, Int) (List (String, String))
   , blanks : OrdMap.OrdMap (Int, Int) String
   , meant : List Meant
+  , broughtFrom : OrdMap.OrdMap String String
   , documented : List String
   }
 
@@ -288,9 +289,54 @@ namesIn sources members spaces state =
 isDefined : Maybe String -> Bool
 isDefined = maybe False (\_ -> True)
 
-pointed : Reader -> String -> String -> String -> Maybe String
-pointed r global word scope = maybeMap link (ownerOf r.sources global)
+recordIncluded : Expression -> String
+recordIncluded e = case e of
+  At _ u -> recordIncluded u
+  Fixing u _ -> recordIncluded u
+  _ -> nameLeading e
+
+broughtIn : Source
+          -> Names
+          -> OrdMap.OrdMap String Elab.Recorded
+          -> List (String, String)
+broughtIn s names records = within "" s.statements
   where
+  bringing : String -> Member -> List (String, String)
+  bringing record m = case m of
+    Single _ -> []
+    Included i -> case OrdMap.lookup (recordIncluded i.record) names.visible of
+      Nothing -> []
+      Just from ->
+        List.map
+          (\x -> (qualified record x, qualified from x))
+          (List.dropIf
+             (\x -> isDefined (List.lookup x i.renamed))
+             (maybe [] Elab.fieldsIn (OrdMap.lookup from records)))
+  within : String -> List Located -> List (String, String)
+  within space =
+    List.concatMap (\(l : Located) -> case l.statement of
+      Record x _ _ _ members ->
+        let record = qualified s.name (qualified space x) in
+        let written = List.map (qualified record) (List.concatMap namesWritten members) in
+        List.dropIf
+          (\(global, _) -> List.elem global written)
+          (List.concatMap (bringing record) members)
+      Namespace name ls ->
+        within
+          (qualified space name)
+          (List.map (\(p, st) -> ({ position = p, statement = st } : Located)) ls)
+      _ -> [])
+
+firstWritten : OrdMap.OrdMap String String -> String -> String
+firstWritten broughtFrom global = case OrdMap.lookup global broughtFrom of
+  Just from -> firstWritten broughtFrom from
+  Nothing -> global
+
+pointed : Reader -> String -> String -> String -> Maybe String
+pointed r found word scope = maybeMap link (ownerOf r.sources global)
+  where
+  global : String
+  global = firstWritten r.broughtFrom found
   said : String
   said =
     "data-key=\"\(escaped global)\" data-sig=\"\(escaped (fromMaybe "" (OrdMap.lookup global r.signatures)))\"\(scope)"
@@ -405,6 +451,20 @@ columnAt text at =
 
 startsWithDigit : String -> Bool
 startsWithDigit w = let b = String.byteAt 0 w in b >= 48 && b <= 57
+
+namedByInclude : String -> List Piece -> List Int
+namedByInclude text = go Nothing False ""
+  where
+  go : Maybe Int -> Bool -> String -> List Piece -> List Int
+  go _ _ _ [] = []
+  go margin renaming before (p :: ps) =
+    let column = columnAt text p.at in
+    if p.opens && maybe True (\m -> column <= m) margin
+    then go (if p.word == "include" then Just column else Nothing) False p.word ps
+    else if margin == Nothing then go margin False p.word ps
+    else let names = before == "as" || (renaming && before == "=>") in
+         (if names then [p.at] else [])
+         ++ go margin (renaming || p.word == "renaming") p.word ps
 
 isOpening, isClosing : String -> Bool
 isOpening w = List.elem w ["(", "{", "["]
@@ -766,6 +826,7 @@ type Known =
   , blanks : OrdMap.OrdMap Int Meaning
   , locals : OrdMap.OrdMap Int Meaning
   , operators : OrdMap.OrdMap Int String
+  , included : List Int
   }
 
 type Table = OrdMap.OrdMap Int (List (String, String))
@@ -854,6 +915,7 @@ knownIn r block =
          ++ List.mapMaybe (unmarked around marked) pieces)
   , operators =
       OrdMap.fromList (operatorsAlong True [] pieces ++ List.mapMaybe constructorMeant pieces)
+  , included = if List.null block.own then [] else namedByInclude block.text pieces
   }
   where
   takesNext : String -> String -> Bool
@@ -1145,7 +1207,7 @@ inlined r block known from to =
      -> List String
   go _ _ _ _ i _ [] done = List.reverse (escaped (String.slice i to block.text) :: done)
   go opens closes gaps places i heading (p :: ps) done =
-    let leads = p.opens || heading == p.at || p.at == 0 in
+    let leads = p.opens || heading == p.at || p.at == 0 || List.elem p.at known.included in
     let defines : Maybe String = if leads then List.lookup p.word block.own else Nothing in
     let after = p.at + String.length p.word in
     let following : Int =
@@ -1389,10 +1451,18 @@ pageOf r =
 
 documented : List String -> List Source -> Report -> List Page
 documented paths sources report =
+  let broughtFrom =
+    OrdMap.fromList
+      (List.concatMap
+         (\(s : Source) -> broughtIn s (namesFor s) (stateOf report s.path).records)
+         sources)
+  in
+  let page : Source -> Page = \s ->
+      let r = readerFor broughtFrom s in
+      if isMarkdown s.path then woven r else pageOf r
+  in
   builtinsPage
-  :: List.map
-    (\s -> if isMarkdown s.path then woven (readerFor s) else pageOf (readerFor s))
-    (List.keepIf (\(s : Source) -> List.elem s.path paths) sources)
+  :: List.map page (List.keepIf (\(s : Source) -> List.elem s.path paths) sources)
   where
   signatures : OrdMap.OrdMap String String
   signatures =
@@ -1416,10 +1486,12 @@ documented paths sources report =
        Namespace x _ -> [x]
        _ -> [])
       s.statements
-  readerFor : Source -> Reader
-  readerFor s =
+  namesFor : Source -> Names
+  namesFor s = namesIn sources members (spacesIn s ++ [""]) (stateOf report s.path)
+  readerFor : OrdMap.OrdMap String String -> Source -> Reader
+  readerFor broughtFrom s =
     let state = stateOf report s.path in
-    let names = namesIn sources members (spacesIn s ++ [""]) state in
+    let names = namesFor s in
     { source = s
     , sources = sources
     , visible = names.visible
@@ -1452,5 +1524,6 @@ documented paths sources report =
                     })
                  (OrdMap.lookup (k.family, k.name) members))
           state.constructings
+    , broughtFrom = broughtFrom
     , documented = paths
     }
