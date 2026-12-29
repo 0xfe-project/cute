@@ -1,6 +1,8 @@
 open import Cute.Path
 open import Cute.Data.Nat
 open import Cute.Data.Bool
+open import Cute.Data.Empty
+open import Cute.Data.Unit
 open import Cute.Data.If
 open import Cute.Data.Integer
 open import Cute.Data.List
@@ -528,7 +530,7 @@ inside-itself <= elim (same-text name name) in q
   | true => l .empty , l .begins , l .goes , l .one , l .even
   | false => absurd (subst isTrue q (string-≟-refl name))
 
-inside-another (W : Around) {A : Type 0} (name other : String) (s : Seen) (differ : ¬ other ≡ name) {L : Language A}
+inside-another (W : Around) {A : Type 0} (name other : String) (s : Seen) (differ : other ≢ name) {L : Language A}
   (h : Hole-tidy W other L)
   : Hole-tidy (inside-circle W name s) other L
 inside-another <= elim (same-text name other) in q
@@ -1058,7 +1060,7 @@ all-signs-used g u <= elim g
   (at-hole h) u => ⋆
   (circle name b) u => all-signs-used used b u
 
-not-numbered-like (t x : Sign) : (us : List Sign) → numbered-like t us ≡ nil → Member x us → ¬ number-of t ≡ number-of x
+not-numbered-like (t x : Sign) : (us : List Sign) → numbered-like t us ≡ nil → Member x us → number-of t ≢ number-of x
 not-numbered-like us p m q <= elim us
   nil p m q => m
   (u ∷ us) p m q <= elim m

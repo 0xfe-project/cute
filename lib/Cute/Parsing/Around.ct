@@ -1,6 +1,8 @@
 open import Cute.Path
 open import Cute.Data.Nat
 open import Cute.Data.Bool
+open import Cute.Data.Empty
+open import Cute.Data.Unit
 open import Cute.Data.If
 open import Cute.Data.Integer
 open import Cute.Data.List
@@ -155,7 +157,7 @@ name-member n => has-member same-text string-≟-path n
 member-name : (n : String) (ns : List String) → Member n ns → isTrue (has same-text n ns)
 member-name n ns => member-has same-text (string-≟-refl n) ns
 
-common-member {x : Sign} (itself : isTrue (overlaps x x)) : (xs ys : List Sign) → Member x xs → Member x ys → ¬ common xs ys ≡ nil
+common-member {x : Sign} (itself : isTrue (overlaps x x)) : (xs ys : List Sign) → Member x xs → Member x ys → common xs ys ≢ nil
 common-member xs ys m l p <= elim xs
   nil ys m l p => m
   (z ∷ xs) ys m l p <= elim (has overlaps z ys) in q

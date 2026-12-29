@@ -1,0 +1,21 @@
+open import Cute.Path
+open import Cute.Data.Bool
+open import Cute.Data.Empty
+open import Cute.Data.Sum
+
+same-or-not : (a b : Bool) → a ≡ b ⊎ a ≢ b
+same-or-not a b <= elim a b
+  true true => left refl
+  true false => right true-is-not-false
+  false true => right (λ p → true-is-not-false (p ⁻¹))
+  false false => left refl
+
+not-unequal {A : Type ℓ} (a : A) : ¬ a ≢ a
+not-unequal p => p refl
+
+unequal-both {A : Type ℓ} {a b : A} (p : a ≢ b) : a ≢ b × b ≢ a
+unequal-both => p , λ q → p (q ⁻¹)
+
+#refuse
+  unequal-to-itself : true ≢ true
+  unequal-to-itself => λ p → p

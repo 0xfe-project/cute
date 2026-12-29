@@ -1,6 +1,8 @@
 open import Cute.Path
 open import Cute.Data.Nat
 open import Cute.Data.Bool
+open import Cute.Data.Empty
+open import Cute.Data.Unit
 open import Cute.Data.If
 open import Cute.Data.Integer
 open import Cute.Data.List
@@ -214,7 +216,7 @@ reads-itself =>
     (reads-seen M W (inside-circle W name s) s (at-circle name) (λ n → starts-in-hole W name s) (λ n → goes-in-hole W name s) h)
 
 -- a circle around, read within another
-reads-another (M : Token → Type 0) (room : String → ℕ → Type 0) (W : Around) {A : Type 0} (name other : String) (differ : ¬ other ≡ name)
+reads-another (M : Token → Type 0) (room : String → ℕ → Type 0) (W : Around) {A : Type 0} (name other : String) (differ : other ≢ name)
   (s : Seen) (enough : ℕ → Type 0) {r : Reader A} {L : Language A} (h : Reads M room W r L (at-circle other))
   : Reads M (room-inside room name s enough) (inside-circle W name s) r L (at-circle other)
 reads-another =>

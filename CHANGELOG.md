@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `Empty`, `¬◌` and `absurd` are in `Cute.Data.Empty`, and `Unit` in
+  `Cute.Data.Unit`, no longer in `Cute.Data.Bool`: import them where they are
+  used. `x ≢ y` is new, and is `¬ x ≡ y`.
 - `◌` may stand deeper in brackets: `ap (suc (suc ◌)) p` is
   `ap (λ x → suc (suc x)) p`. Its function begins at the nearest brackets
   where one is wanted.

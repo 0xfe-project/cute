@@ -1,18 +1,10 @@
 open import Cute.Path
 open import Cute.Equiv
+open import Cute.Data.Empty
+open import Cute.Data.Unit
 
 data Bool : Type 0 where
   false true : Bool
-
-data Empty : Type 0
-
-right ¬◌ weaker than ◌≡◌, stronger than ◌×◌ ◌→◌
-
-¬◌ (A : Type ℓ) : Type ℓ
-¬◌ => A → Empty
-
-data Unit : Type 0 where
-  ⋆ : Unit
 
 not : Bool → Bool
 not b <= elim b
@@ -27,15 +19,12 @@ notnot b <= elim b
 notPath : Bool ≡ Bool
 notPath => isoToPath not not notnot notnot
 
-absurd {A : Type ℓ} : Empty → A
-absurd e <= elim e
-
 isTrue : Bool → Type 0
 isTrue b <= elim b
   false => Empty
   true => Unit
 
-true-is-not-false : ¬ true ≡ false
+true-is-not-false : true ≢ false
 true-is-not-false p => transp (λ i → isTrue (p i)) 0 ⋆
 
 ◌∧◌ : Bool → Bool → Bool

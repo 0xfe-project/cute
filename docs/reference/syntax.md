@@ -201,6 +201,8 @@ arguments:
 
 ```cute
 open import Cute.Data.Bool
+open import Cute.Data.Empty
+open import Cute.Data.Unit
 
 isTrue-to-path : (f : ℕ → Bool) (n : ℕ) → isTrue (f n) → f n ≡ true
 isTrue-to-path f n p <= elim (f n)
@@ -425,9 +427,10 @@ unit-idempotent (M : Monoid ℓ) : M .◌·◌ (M .unit) (M .unit) ≡ M .unit
 unit-idempotent => M .unit-left (M .unit)
 ```
 
-- `Monoid 0` is the type of the monoids whose elements form a `Type 0`. The
-  level is written there because nothing else settles it. After `include` and
-  before `with [ .Element => ℕ ]` it is found, and left out.
+- `Monoid 0` is the type of the monoids whose elements form a `Type 0`.
+  The level is written there because nothing else settles it. After
+  `include` and before `with [ .Element => ℕ ]` it is found, and left
+  out.
 - The levels stand after the name, and then the parameters:
   `record Over ℓ (A : Type ℓ) : Type ℓ where`. A field may use no other
   level.

@@ -1,6 +1,8 @@
 open import Cute.Path
 open import Cute.Data.Nat
 open import Cute.Data.Bool
+open import Cute.Data.Empty
+open import Cute.Data.Unit
 open import Cute.Data.If
 open import Cute.Data.Integer
 open import Cute.Data.List
@@ -458,7 +460,7 @@ holes-shown-inside Γ Ls hs p h <= elim Γ
   (with-hole other B Γ) (L , Ls) (a , hs) (p , r) (h , k) =>
     another (λ q → p (left q)) h , holes-shown-inside W known name now s Γ Ls hs r k
     where
-      another : {A : Type 0} {a : Side A} {L : Language A} → ¬ other ≡ name → Hole-shown W known other a L
+      another : {A : Type 0} {a : Side A} {L : Language A} → other ≢ name → Hole-shown W known other a L
         → Hole-shown (inside-circle W name s) (in-place-of known name now) other a L
       another differ h <= elim (same-text name other) in q
         differ h | true => absurd (differ (string-≟-path name other (subst isTrue (q ⁻¹) ⋆) ⁻¹))
