@@ -37,6 +37,28 @@ finds both claims by [reading them back](reading-back.md) through `claim`.
 one. A checker with a proof of its own rechecks what is found, so the search
 is not trusted.
 
+## One fact at a time
+
+After `<=`, `by p` takes one fact away from the goal and leaves the rest, with
+what stands on both sides taken away:
+
+```cute
+less (low mid high : ℤ) (p : low ≤ mid) (q : mid < high) : low + 1 ≤ high
+less <= by p
+  .rest <= by q
+```
+
+After `by p`, `mid + 1 ≤ high` is left. After `by q` nothing is, so no clause
+follows. A clause that is missing is asked for with what is left, and a goal
+like `1 ≤ 0` says that the facts do not suffice. `.rest => linear q` shows
+what is left at once.
+
+A fact is used once: for `2 * x ≤ 2 * y` from `x ≤ y`, write `by p` twice.
+Whatever needs rounding is for `linear`. `by` stands after `<=`, not within an
+expression.
+
+## Contradictions, messages and limits
+
 A contradiction proves everything else: `absurd (linear h)`. A fact with
 more beside it that is not about numbers is given by its parts, as `h.2`.
 

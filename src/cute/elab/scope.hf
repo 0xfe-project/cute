@@ -129,6 +129,14 @@ unknownOf s ty = do
   typing s t ty
   pure t
 
+premiseOf : Scope -> Icit -> Value -> Elab Term
+premiseOf s icit ty = do
+  t <- unknownOf s ty
+  case icit of
+    Implicit -> modify (\st -> { st | conditions = metasIn t ++ st.conditions })
+    Explicit -> pure ()
+  pure t
+
 unknownType : Scope -> Elab Term
 unknownType s = do
   l <- newLevel

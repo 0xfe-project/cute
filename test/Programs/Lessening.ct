@@ -1,0 +1,38 @@
+open import Cute.Path
+open import Cute.Data.Int
+open import Cute.Data.Integer
+open import Cute.Data.Linear
+
+open ℤ
+
+chain (low mid high : ℤ) (p : low ≤ mid) (q : mid < high) : low + 1 ≤ high
+chain <= by p
+  .rest <= by q
+
+then-another-way (low mid high : ℤ) (p : low ≤ mid) (q : mid < high) : low + 1 ≤ high
+then-another-way <= by p
+  .rest => linear q
+
+several-at-once (a b c : ℤ) (p : a ≤ b × b ≤ c) : a ≤ c
+several-at-once <= by p
+
+used-twice (x y : ℤ) (p : x ≤ y) : 2 * x ≤ 2 * y
+used-twice <= by p
+  .rest <= by p
+
+an-equation (x y z : ℤ) (p : x ≡ y + 1) (q : y ≤ z) : x ≤ z + 3
+an-equation <= by p
+  .rest => linear q
+
+#refuse
+  first-left (low mid high : ℤ) (p : low ≤ mid) (q : mid < high) : low + 1 ≤ high
+  first-left <= by p
+
+#refuse
+  equation-left (x y z : ℤ) (p : x ≡ y + 1) (q : y ≤ z) : x ≤ z + 3
+  equation-left <= by p
+
+#refuse
+  too-much (x y z : ℤ) (p : x ≤ y) (q : y ≤ z) : x + 1 ≤ z
+  too-much <= by p
+    .rest <= by q

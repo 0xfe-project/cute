@@ -69,7 +69,7 @@ premisesOf s goal shown = go [] shown
         ty <- settled s a
         case ty of
           VPi x c d -> do
-            m <- unknownOf s c
+            m <- premiseOf s x.icit c
             v <- evaluate s m
             now <- context s
             go
@@ -170,7 +170,7 @@ takingArguments checks s x motive (isCase :: cases) args taken = do
         _ -> (Nothing, args)
       m <- case own of
         Just e | List.length taken.premises /= motive -> checks s e c
-        _ -> unknownOf s c
+        _ -> premiseOf s y.icit c
       v <- evaluate s m
       ctx <- context s
       let p : Premise =

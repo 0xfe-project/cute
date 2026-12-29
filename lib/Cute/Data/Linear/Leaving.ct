@@ -1,0 +1,98 @@
+open import Cute.Data.Nat
+open import Cute.Data.Int
+open import Cute.Data.Integer
+open import Cute.Data.Bool
+open import Cute.Data.If
+open import Cute.Data.List
+open import Cute.Data.Linear.Checking
+open import Cute.Data.Linear.Stating
+open import Cute.Data.Linear.Reading
+open import Cute.Data.Linear.Placing
+open import Cute.Data.Linear.Following
+
+open ℕ
+
+more-of : List ℕ → List ℕ → List ℕ
+more-of cs ds <= elim cs ds
+  nil ds => nil
+  (c ∷ cs) nil => c ∷ cs
+  (c ∷ cs) (d ∷ ds) => c ∸ d ∷ more-of cs ds
+
+more (s t : Weights) : Weights
+more => (s.1 ∸ t.1 , more-of s.2 t.2)
+
+apart (p : Weights × Weights) : Weights × Weights
+apart => (more p.1 p.2 , more p.2 p.1)
+
+size : List ℕ → ℕ
+size cs <= elim cs
+  nil => 0
+  (c ∷ cs) => c + size cs
+
+bulk (p : Weights × Weights) : ℕ
+bulk => size p.1.2 + size p.2.2
+
+sides (f : Fact) : Weights × Weights
+sides => apart (joined (parts f.1).1 (parts f.2).2 , joined (parts f.2).1 (parts f.1).2)
+
+lessened (wanted given : Weights × Weights) : Weights × Weights
+lessened => apart (joined wanted.1 given.2 , joined wanted.2 given.1)
+
+smaller (p q : Weights × Weights) : Weights × Weights
+smaller => if bulk p ≤? bulk q then p else q
+
+one-or-many (c : ℕ) (d : Number) : Number
+one-or-many => if c ≟ 1 then d else scale (pos c) d
+
+terms : List ℕ → List Number → List Number
+terms cs ds <= elim cs ds
+  nil ds => nil
+  (c ∷ cs) nil => nil
+  (c ∷ cs) (d ∷ ds) => if c ≟ 0 then terms cs ds else (one-or-many c d ∷ terms cs ds)
+
+summed : Number → List Number → Number
+summed a as <= elim as
+  a nil => a
+  a (b ∷ as) => summed (plus a b) as
+
+written (n : ℕ) : List Number → Number
+written as <= elim as
+  nil => count (exactly n)
+  (a ∷ as) => summed a (as ++ (if n ≟ 0 then nil else [ count (exactly n) ]))
+
+number (ds : List Number) (s : Weights) : Number
+number => written s.1 (terms s.2 ds)
+
+used : Statement → Weights × Weights → Weights × Weights
+used p w <= elim p
+  (at-most a b) w => lessened w (sides (a , b))
+  (below a b) w => lessened w (sides (sum a (constant 1) , b))
+  (not-below a b) w => lessened w (sides (b , a))
+  (equal a b) w => smaller (lessened w (sides (a , b))) (lessened w (sides (b , a)))
+  (different a b) w => w
+  (same a b) w => smaller (lessened w (sides (a , b))) (lessened w (sides (b , a)))
+  (both p q) w => used q (used p w)
+  nothing w => w
+
+at-most-left (ds : List Number) (w : Weights × Weights) : Claim
+at-most-left => number-at-most (number ds w.1) (number ds w.2)
+
+same-left (ds : List Number) (w : Weights × Weights) : Claim
+same-left => number-same (number ds w.1) (number ds w.2)
+
+left-by (ds : List Number) (given : Statement) : Statement → Claim
+left-by wanted <= elim wanted
+  (at-most a b) => at-most-left ds (used given (sides (a , b)))
+  (below a b) => at-most-left ds (used given (sides (sum a (constant 1) , b)))
+  (not-below a b) => at-most-left ds (used given (sides (b , a)))
+  (equal a b) => same-left ds (used given (sides (a , b)))
+  (different a b) => no-claim
+  (same a b) => same-left ds (used given (sides (a , b)))
+  (both p q) => claims (left-by ds given p) (left-by ds given q)
+  nothing => no-claim
+
+-- What is left to show of what is wanted when what is given is taken from it.
+left (given wanted : Claim) : Claim
+left =>
+  let ds = claim-atoms wanted (claim-atoms given nil) in
+  left-by ds (stated ds nothing given) (stated ds nothing wanted)

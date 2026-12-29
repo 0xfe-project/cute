@@ -56,12 +56,13 @@ wakeGuessing = do
 
 computedFrom : State -> Typed -> Elab (List Int)
 computedFrom s p = case leftOver p.term s of
-  Nothing -> pure []
-  Just _ -> do
-    ctx <- refreshed p.scope.ctx
-    pure (case quote (levels ctx) ctx p.typ of
-      Right a -> metasIn a
-      Left _ -> [])
+  Just (m, _)
+    | List.elem m s.conditions -> do
+      ctx <- refreshed p.scope.ctx
+      pure (case quote (levels ctx) ctx p.typ of
+        Right a -> metasIn a
+        Left _ -> [])
+  _ -> pure []
 
 premisesMarked : Elab Unit
 premisesMarked = do

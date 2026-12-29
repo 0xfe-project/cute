@@ -1,4 +1,4 @@
-module cute.elab.reading (Outcome(..), readBack, awaitedBy, printMeant)
+module cute.elab.reading (Outcome(..), readBack, awaitedBy, printMeant, meant)
 
 import cute.elab.monad
 import cute.elab.print
@@ -318,6 +318,33 @@ readBack ctx v w = case (scrutineeOf ctx v, scrutineeOf ctx w) of
                })
         reading ctx r.reader u x)
 
+throughReaders : State -> Context -> Context
+throughReaders s ctx = { ctx | visible = \h -> List.elem h s.readers }
+
+meant : Context -> Value -> Elab Value
+meant ctx v = do
+  s <- look
+  case (callOf ctx v, quote (levels ctx) ctx v) of
+    (Just (f, _), Right t)
+      | List.elem f s.readers -> do
+        let local : Term -> Value = Eval.eval ctx { empty | values = variablesOf ctx }
+        let through = throughReaders s ctx
+        let u = Eval.eval through { empty | values = variablesOf ctx } (computed local t)
+        said <- lifted (quote { levels ctx | eager = True } through u)
+        pure (local said)
+    _ -> pure v
+  where
+  closedTerm : Value -> Maybe Term
+  closedTerm u = case closedValue ctx u of
+    Just w -> case quote (levels ctx) ctx w of
+      Right a -> Just a
+      Left _ -> Nothing
+    Nothing -> Nothing
+  computed : (Term -> Value) -> Term -> Term
+  computed local t = case t of
+    App i f u -> App i (computed local f) (fromMaybe u (closedTerm (local u)))
+    _ -> t
+
 printMeant : Context -> String -> Value -> Elab String
 printMeant ctx family v = do
   s <- look
@@ -330,6 +357,5 @@ printMeant ctx family v = do
           now
           { empty | values = variablesOf now }
           (zonk (\k -> if k == m.meta then Just put else Nothing) m.term)
-      let through : Context = { now | visible = \h -> List.elem h s.readers }
-      pure (printedBy { levels now | eager = True } (styleOf s) s through u)
+      pure (printedBy { levels now | eager = True } (styleOf s) s (throughReaders s now) u)
     _ -> pure (printValue s ctx v)

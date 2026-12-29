@@ -12,6 +12,7 @@ open import Cute.Data.Linear.Checking
 open import Cute.Data.Linear.Reading
 open import Cute.Data.Linear.Placing
 open import Cute.Data.Linear.Following
+import Cute.Data.Linear.Leaving as Leaving
 
 open ℤ
 
@@ -123,3 +124,11 @@ linear {ns : List ℕ} {is : List ℤ} {given wanted : Claim} (h : claim ns is g
   {follows : Follows Dividing.divided given wanted}
   : claim ns is wanted
 linear => follow Dividing.divided Dividing.divided-true ns is given wanted h follows
+
+-- After `<=`, what is given is taken from what is wanted, and `rest` is what is
+-- then left to show, with what is on both sides taken away.
+by {ns : List ℕ} {is : List ℤ} {given wanted : Claim} (h : claim ns is given)
+  (rest : claim ns is (Leaving.left given wanted))
+  {follows : Follows Dividing.divided (claims given (Leaving.left given wanted)) wanted}
+  : claim ns is wanted
+by => follow Dividing.divided Dividing.divided-true ns is (claims given (Leaving.left given wanted)) wanted (h , rest) follows

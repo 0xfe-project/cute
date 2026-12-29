@@ -7,6 +7,8 @@
   nothing. It no longer looks for facts in scope, shows no functions, and gives
   a contradiction only as `absurd (linear p)`. It knows division without an
   import. What was in `Cute.Data.Linear` is in `Cute.Data.Linear.Checking`.
+- `<= by p` takes one fact away from an inequality or equation of integers and
+  leaves the rest, simplified, as `.rest`.
 - `tactic`, `Cute.Tactic` and `Cute.Quoted` are gone. What a tactic did, a
   lemma does that states its goal through a function.
 - Where a lemma states its goal through a function, `meaning p`, and `p` is not

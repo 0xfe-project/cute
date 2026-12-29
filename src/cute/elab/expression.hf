@@ -650,7 +650,7 @@ mutual
       VPi x d b ->
         if x.icit == Implicit
         then do
-          m <- unknownOf s d
+          m <- premiseOf s Implicit d
           v <- evaluate s m
           ctx <- context s
           inserted s expected (applied Implicit t m) (Eval.instantiate b ctx v)
@@ -1121,7 +1121,7 @@ mutual
       VPi x c d ->
         if x.icit == Implicit && i == Explicit
         then do
-          m <- unknownOf s c
+          m <- premiseOf s Implicit c
           v <- evaluate s m
           ctx <- context s
           application s expected count i (applied Implicit f m) (Eval.instantiate d ctx v) u

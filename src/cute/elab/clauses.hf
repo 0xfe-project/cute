@@ -6,8 +6,10 @@ import cute.elab.monad
 import cute.elab.motive
 import cute.elab.print
 import cute.elab.readback
+import cute.elab.reading
 import cute.elab.record
 import cute.elab.scope
+import cute.elab.settling
 import cute.elab.shape
 import cute.elab.terms
 import cute.elab.told
@@ -655,8 +657,8 @@ mutual
            -> Value
            -> Elab Term
   applying leaf s known e equation p goal = do
-    lemma <- lemmaOf leaf s { s | names = known.names } equation e goal
-    let premises = lemma.premises
+    lemma <- readingAfter (lemmaOf leaf s { s | names = known.names } equation e goal)
+    premises <- traverse (saidPlainly s) lemma.premises
     let targets = maybe [] (\(a : Abstracted) -> a.written) lemma.abstracted
     cases <- casesAmong targets premises
     (rows, others) <- told lemma cases targets
@@ -699,6 +701,11 @@ mutual
            else whole)
           a.motive.moved)
     where
+    saidPlainly : Scope -> Premise -> Elab Premise
+    saidPlainly inner q = do
+      ctx <- context inner
+      a <- meant ctx q.typ
+      pure { q | typ = a }
     place : Int
     place = List.length p.targets
     repeated : String
