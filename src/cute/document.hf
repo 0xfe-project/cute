@@ -1222,18 +1222,19 @@ pageOf r =
     let s = shownAs r ls e in
     let within_ = readerWithin r e in
     let known = knownIn within_ s.block in
-    let body : String =
+    let source = "[Source](\(r.source.path)#L\(e.row))" in
+    let signature = rendered within_ s.block known 0 s.cut in
+    let below : String =
       if s.clauses
-      then rendered r s.block known (s.cut + 1) (String.length s.block.text) ^ "\n\n"
-      else ""
+      then rendered r s.block known (s.cut + 1) (String.length s.block.text) ^ "\n\n" ^ s.pictures
+      else s.pictures
     in
     "## `\(e.name)` {.\(e.kind)}\n\n"
     ^ paragraph r (remarksAbove ls e.row)
-    ^ "<details class=\"cute-definition\">\n<summary>\n\n\(rendered within_ s.block known 0 s.cut)\n\n</summary>\n\n"
-    ^ "<div class=\"cute-body\">\n\n"
-    ^ body
-    ^ s.pictures
-    ^ "[Source](\(r.source.path)#L\(e.row))\n\n</div>\n</details>\n"
+    ^ (if below == ""
+       then "<div class=\"cute-definition\">\n\n\(signature)\n\n\(source)\n\n</div>\n"
+       else "<details class=\"cute-definition\">\n<summary>\n\n\(signature)\n\n</summary>\n\n"
+         ^ "<div class=\"cute-body\">\n\n\(below)\(source)\n\n</div>\n</details>\n")
 
 documented : List String -> List Source -> Report -> List Page
 documented paths sources report =

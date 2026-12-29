@@ -122,7 +122,7 @@
     document.querySelectorAll(".cute-switch").forEach((el) => {
       el.checked = boxes.includes(el.dataset.draws);
     });
-    document.querySelectorAll(".cute-definition").forEach((el) => {
+    document.querySelectorAll("details.cute-definition").forEach((el) => {
       el.open = definitions.includes(nameOf(el));
     });
     drawAll(document);
