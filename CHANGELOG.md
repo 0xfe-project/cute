@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `◌` may stand deeper in brackets: `ap (suc (suc ◌)) p` is
+  `ap (λ x → suc (suc x)) p`. Its function begins at the nearest brackets
+  where one is wanted.
 - On the pages of `cute doc`, pointing at a name shows the goal at that place,
   below what is in scope there.
 - The tutorial is rewritten around one proof, and [The

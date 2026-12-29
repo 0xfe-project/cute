@@ -27,8 +27,8 @@ open import Cute.Reasoning.Order
 
 open ℤ
 
-above (low mid high : ℤ) (p : low ≤ mid) (q : mid < high) : low + 1 < high + 1
-above =>
+add-one-below (low mid high : ℤ) (p : low ≤ mid) (q : mid < high) : low + 1 < high + 1
+add-one-below =>
   low + 1  ≤⟨ linear p ⟩
   mid + 1  <⟨ linear q ⟩
   high + 1 ≤∎
@@ -41,8 +41,8 @@ A chain shows `<` where one of its rows is `<`, and `≤` where none is.
 Here a row says what is still to be shown:
 
 ```cute
-steps (low mid high : ℤ) (p : low ≤ mid) (q : mid < high) : low + 1 ≤ high
-steps =>
+one-below (low mid high : ℤ) (p : low ≤ mid) (q : mid < high) : low + 1 ≤ high
+one-below =>
   low + 1 ≤ high ▸⟨ use p ⟩
   mid + 1 ≤ high ▸⟨ use q ⟩
   done
@@ -86,11 +86,11 @@ open import Cute.Reasoning.Linear
 
 open ℤ
 
-next (x y : ℤ) (below : x < y) : x + 1 ≤ y
-next => linear below
+suc-below (x y : ℤ) (below : x < y) : x + 1 ≤ y
+suc-below => linear below
 
-between : (x y z : ℤ) → x ≤ y → y ≤ z → x ≤ z × x ≤ z + 1
-between => λ x y z low high → linear (low , high)
+through-middle : (x y z : ℤ) → x ≤ y → y ≤ z → x ≤ z × x ≤ z + 1
+through-middle => λ x y z low high → linear (low , high)
 ```
 
 `linear` is an ordinary function, in

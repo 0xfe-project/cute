@@ -51,6 +51,7 @@ type Reader =
   , goals : OrdMap.OrdMap (Int, Int) String
   , rows : OrdMap.OrdMap (Int, Int) (List (String, String))
   , blanks : OrdMap.OrdMap (Int, Int) String
+  , widenings : OrdMap.OrdMap (Int, Int) (Int, Int)
   , meant : List Meant
   , broughtFrom : OrdMap.OrdMap String String
   , documented : List String
@@ -850,10 +851,17 @@ laterType around x at =
        (\(from, names) -> if from > at then List.lookup x names else Nothing)
        (OrdMap.toList around))
 
-blankMeant : Block -> Table -> OrdMap.OrdMap Int String -> List Piece -> Int -> String -> Meaning
-blankMeant block around blanks pieces at typ =
+blankMeant : Block
+           -> Table
+           -> OrdMap.OrdMap Int String
+           -> OrdMap.OrdMap Int Int
+           -> List Piece
+           -> Int
+           -> String
+           -> Meaning
+blankMeant block around blanks wider pieces at typ =
   { key = "\(block.place):\(at)"
-  , says = "◌ : \(typ)" ^ maybe "" (\x -> "\n" ^ x) (written (enclosing [] pieces))
+  , says = "◌ : \(typ)" ^ maybe "" (\x -> "\n" ^ x) (written (reaching (enclosing [] pieces)))
   }
   where
   flat : String -> String
@@ -890,6 +898,28 @@ blankMeant block around blanks pieces at typ =
         else enclosing further rest
       else enclosing ((start, p :: own) :: further) rest
     (_ :: rest, []) -> enclosing [] rest
+  closedBy : Int -> List Piece -> Maybe Int
+  closedBy _ [] = Nothing
+  closedBy depth (p :: rest) =
+    if isClosing p.word then if depth == 0 then Just (p.at + 1) else closedBy (depth - 1) rest
+    else closedBy (if isOpening p.word then depth + 1 else depth) rest
+  bracketsFrom : Int -> List Piece -> Maybe (Int, Int)
+  bracketsFrom inner ps = case ps of
+    p :: q :: rest ->
+      if isOpening p.word && q.at == inner
+      then maybeMap (\end -> (p.at, end)) (closedBy 0 (q :: rest))
+      else bracketsFrom inner (q :: rest)
+    _ -> Nothing
+  firstIn : Int -> Maybe Int
+  firstIn start =
+    maybeMap (\(p : Piece) -> p.at) (List.head (List.dropWhile (\p -> p.at <= start) pieces))
+  reaching : Maybe (Int, Int, List Piece) -> Maybe (Int, Int, List Piece)
+  reaching found = case found of
+    Nothing -> Nothing
+    Just (start, end, own) ->
+      case maybe Nothing (\inner -> OrdMap.lookup inner wider) (firstIn start) of
+      Nothing -> Just (start, end, own)
+      Just outer -> maybeMap (\(from, to) -> (from, to, own)) (bracketsFrom outer pieces)
   written : Maybe (Int, Int, List Piece) -> Maybe String
   written found = case found of
     Nothing -> Nothing
@@ -909,6 +939,13 @@ knownIn r block =
   let around : Table = OrdMap.fromList (List.mapMaybe (seenAt r.around) pieces) in
   let rows = OrdMap.fromList (List.mapMaybe (seenAt r.rows) pieces) in
   let blanks = OrdMap.fromList (List.mapMaybe (seenAt r.blanks) pieces) in
+  let places = OrdMap.fromList (List.map (\p -> (placeOf p, p.at)) pieces) in
+  let wider =
+    OrdMap.fromList
+      (List.mapMaybe
+         (\(at, outer) -> maybeMap (\o -> (at, o)) (OrdMap.lookup outer places))
+         (List.mapMaybe (seenAt r.widenings) pieces))
+  in
   let found = localsIn r block in
   let marked = OrdMap.fromList found in
   let words = OrdMap.fromList (List.map (\p -> (p.at, p.word)) pieces) in
@@ -918,7 +955,7 @@ knownIn r block =
   , blanks =
       OrdMap.fromList
         (List.map
-           (\(at, typ) -> (at, blankMeant block around blanks pieces at typ))
+           (\(at, typ) -> (at, blankMeant block around blanks wider pieces at typ))
            (OrdMap.toList blanks))
   , locals =
       OrdMap.fromList
@@ -967,6 +1004,8 @@ knownIn r block =
     { row = block.row + String.occurrences "\n" (String.slice 0 p.at block.text)
     , column = block.margin + columnAt block.text p.at
     }
+  placeOf : Piece -> (Int, Int)
+  placeOf p = let at = positionOf p in (at.row, at.column)
   narrower : Maybe Meant -> Meant -> Maybe Meant
   narrower found m = case found of
     Just n -> if isWithin m.place n.place then found else Just m
@@ -1539,6 +1578,11 @@ documented paths sources report =
           (List.mapMaybe
              (\(o : Elab.Sighting) -> maybeMap (\t -> ((o.place.row, o.place.column), t)) o.blank)
              state.sightings)
+    , widenings =
+        OrdMap.fromList
+          (List.map
+             (\(section, group) -> ((section.row, section.column), (group.row, group.column)))
+             state.widenings)
     , meant =
         List.mapMaybe
           (\(k : Elab.Constructing) ->

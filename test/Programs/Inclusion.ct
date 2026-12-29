@@ -10,7 +10,7 @@ record Monoid ℓ : Type (ℓ + 1) where
 
 -- its fields are fields of this one, and the operator keeps its strength
 record Group ℓ : Type (ℓ + 1) where
-  include Monoid ℓ as monoid
+  include Monoid as monoid
   inverse : Element → Element
   inverse-left : (x : Element) → inverse x · x ≡ unit
 
@@ -25,10 +25,10 @@ record AbelianGroup ℓ : Type (ℓ + 1) where
 record Ring ℓ : Type (ℓ + 1) where
   left ◌+◌ stronger than ◌≡◌
   left ◌*◌ stronger than ◌+◌ ◌≡◌
-  include AbelianGroup ℓ
+  include AbelianGroup
     renaming [ .◌·◌ => ◌+◌ , .unit => zero , .unit-left => zero-plus , .commutes => plus-commutes ]
     as additive
-  include Monoid ℓ with [ .Element => Element ]
+  include Monoid with [ .Element => Element ]
     renaming [ .◌·◌ => ◌*◌ , .unit => one , .unit-left => one-times ]
     as multiplicative
   distribute : (x y z : Element) → x * (y + z) ≡ x * y + x * z

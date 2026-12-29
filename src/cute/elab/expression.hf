@@ -40,6 +40,7 @@ import string as String
 
 stripped : Expression -> Expression
 stripped (At _ e) = stripped e
+stripped (Reaching e) = stripped e
 stripped e = e
 
 resultAfter : Scope -> Int -> Value -> Elab (Maybe Value)
@@ -92,6 +93,8 @@ dimensionOf s e = case e of
   Negated a -> do
     r <- dimensionOf s a
     pure (DimNegate r)
+  Reaching a -> dimensionOf s a
+  Abstraction _ x _ _ | isBlankName x -> escaping (fail "a point of 𝕀 is wanted")
   _ -> fail "a point of 𝕀 is wanted"
 
 sidesUnder : {a b : Type}
@@ -356,6 +359,7 @@ mutual
 
   checked : Scope -> Expression -> Value -> Value -> Elab Term
   checked s e goal ty = case e of
+    Reaching u -> reaching_ s u goal ty
     Abstraction i x domain b -> abstraction s i x domain b ty
     PairOf a b -> case ty of
       VSigma _ c d -> do
@@ -468,6 +472,25 @@ mutual
     shown <- display s ty
     fail "\(what) where an element of\n  \(shown)\nis wanted"
 
+  reaching_ : Scope -> Expression -> Value -> Value -> Elab Term
+  reaching_ s e goal ty st = case (takesOne, check s e goal st) of
+    (True, Left why) ->
+      case maybe Nothing (\at -> maybeMap (\w -> (at, w)) (widened at e)) why.escapes of
+      Nothing -> Left why
+      Just (at, w) ->
+        (do
+           t <- check s (w.around w.body) goal
+           modify (\u -> { u | widenings = (at, st.place) :: u.widenings })
+           pure t)
+          st
+    (_, result) -> result
+    where
+    takesOne : Bool
+    takesOne = case ty of
+      VPi _ _ _ -> True
+      VPathP _ _ _ _ -> True
+      _ -> False
+
   abstraction : Scope
               -> Icit
               -> String
@@ -488,12 +511,12 @@ mutual
             unify ctx v a
         inner <- binding s x a
         ctx <- context inner
-        t <- check inner b (Eval.instantiate c ctx (fresh s.kernel.ctx))
+        t <- enclosing $ check inner b (Eval.instantiate c ctx (fresh s.kernel.ctx))
         pure (Lam (binderOf i x) t)
     VPathP _ a u v -> do
       inner <- bindingDim s x
       ctx <- context inner
-      t <- check inner b (Eval.at a ctx (freshDim s.kernel.ctx))
+      t <- enclosing $ check inner b (Eval.at a ctx (freshDim s.kernel.ctx))
       line <- evaluateLine s t
       now <- context s
       unify now (Eval.at line now zero) u
@@ -502,7 +525,9 @@ mutual
       pure (PLam x t)
     _ -> do
       ctx <- context s
-      if blocked ctx ty then functionOf ctx else wrong s "an abstraction" ty
+      if blocked ctx ty then functionOf ctx 
+      else if isBlankName x then escaping (wrong s "an abstraction" ty)
+      else wrong s "an abstraction" ty
     where
     functionOf : Context -> Elab Term
     functionOf ctx = do
@@ -668,6 +693,7 @@ mutual
   infer : Scope -> Maybe Value -> Expression -> Elab (Term, Value)
   infer s expected e = case e of
     At place f -> inferredAt s place (infer s expected f)
+    Reaching f -> infer s expected f
     Name x -> named s expected x
     Unknown -> do
       a <- unknownType s
@@ -1098,6 +1124,7 @@ mutual
     headed : Expression -> Elab (Term, Value)
     headed e = case e of
       At place h -> inferredAt s place (headed h)
+      Reaching h -> headed h
       Application j h w -> spine s (if i == Implicit then Nothing else expected) (count + 1) j h w
       _ -> infer s (if i == Implicit then Nothing else expected) e
 

@@ -70,7 +70,7 @@ date when its `sha256` line is that of the original.
 | a name heff cannot spell               | one close to it: `◌<?◌` is `below`         |
 
 - A record that holds a type, as a `Monoid` does, cannot be written. One
-  with that type fixed can: `Monoid 0 with [ .Element => ℕ ]`.
+  with that type fixed can: `Monoid with [ .Element => ℕ ]`.
 - cute computes an argument when it is needed, and heff before the call.
   The lazy arguments keep a function from computing what cute would not.
 - A caller in heff has to keep what the types said in cute: a number that

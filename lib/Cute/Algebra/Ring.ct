@@ -8,11 +8,11 @@ open import Cute.Reasoning.Path
 record Ring ℓ : Type (ℓ + 1) where
   left ◌+◌ stronger than ◌≡◌
   left ◌*◌ stronger than ◌+◌ ◌≡◌
-  include AbelianGroup ℓ
+  include AbelianGroup
     renaming [ .◌·◌ => ◌+◌ , .unit => zero , .assoc => plus-assoc , .unit-left => zero-plus
       , .unit-right => plus-zero , .inverses => negatives , .commutes => plus-commutes ]
     as additive
-  include Monoid ℓ with [ .Element => Element , .isSet-Element => isSet-Element ]
+  include Monoid with [ .Element => Element , .isSet-Element => isSet-Element ]
     renaming [ .◌·◌ => ◌*◌ , .unit => one , .assoc => times-assoc , .unit-left => one-times
       , .unit-right => times-one ]
     as multiplicative
@@ -21,7 +21,7 @@ record Ring ℓ : Type (ℓ + 1) where
 
 -- A ring in which products do not mind the order.
 record CommutativeRing ℓ : Type (ℓ + 1) where
-  include Ring ℓ as ring
+  include Ring as ring
   commutes : Commutative ring .multiplicative
 
 additive (R : Ring ℓ) : Group ℓ

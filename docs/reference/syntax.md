@@ -30,11 +30,11 @@ Pointed => (A : Type ℓ) × A
 Map (P : Pointed ℓ) (Q : Pointed ℓ') : Type (ℓ ⊔ ℓ')
 Map => P.1 → Q.1
 
-number : Pointed 0
-number => (ℕ , 0)
+pointed-ℕ : Pointed 0
+pointed-ℕ => (ℕ , 0)
 
-kept (P : Pointed ℓ) : Map P P
-kept p => p
+identity (P : Pointed ℓ) : Map P P
+identity p => p
 ```
 
 - Levels that are written stand right after the name, in the order in
@@ -86,8 +86,12 @@ Other statements:
 ## Operators
 
 `◌` marks the arguments of an operator, as in `◌+◌`. In an expression it
-leaves an argument out: `(◌+ 1)`, `(p ◌)`. Its scope is the nearest
-brackets.
+leaves an argument out: `(◌+ 1)`, `(p ◌)`. The function begins at the
+nearest brackets. If no function is wanted there, it begins at the next
+brackets out where one is: `ap (suc (suc ◌)) p` is
+`ap (λ x → suc (suc x)) p`, because `suc` takes a number. It never
+leaves a `λ` or a `let`, and brackets with a `◌` of their own take no
+other in.
 
 ```cute fragment
 order addition
@@ -151,12 +155,12 @@ twice-suc : (n : ℕ) → twice (suc n) ≡ suc (n + suc n)
 twice-suc n <= unfolding twice
   n => refl
 
-smaller : ℕ → ℕ → ℕ
-smaller m n <= elim m
+minimum : ℕ → ℕ → ℕ
+minimum m n <= elim m
   zero n => zero
   (suc k) n <= elim n
     (suc k) zero => zero
-    (suc k) (suc l) => suc (smaller k l)
+    (suc k) (suc l) => suc (minimum k l)
 ```
 
 Only a rule tells cases apart. A clause without one still names the
@@ -168,8 +172,8 @@ inside a pair:
 swap : ℕ × ℕ → ℕ × ℕ
 swap (a , b) => b , a
 
-first-or-second : ℕ × ℕ → ℕ
-first-or-second p <= elim p
+pred-or-second : ℕ × ℕ → ℕ
+pred-or-second p <= elim p
   (zero , b) => b
   (suc a , b) => a
 ```
@@ -198,8 +202,8 @@ arguments:
 ```cute
 open import Cute.Data.Bool
 
-holds : (f : ℕ → Bool) (n : ℕ) → isTrue (f n) → f n ≡ true
-holds f n p <= elim (f n)
+isTrue-to-path : (f : ℕ → Bool) (n : ℕ) → isTrue (f n) → f n ≡ true
+isTrue-to-path f n p <= elim (f n)
   f n p | true => refl
   f n p | false => absurd p
 ```
@@ -213,12 +217,12 @@ Several are taken apart in turn, with one row of clauses for all of
 them, the same as one `elim` within the clauses of another:
 
 ```cute
-both : ℕ → ℕ → ℕ
-both m n <= elim m n
+distance : ℕ → ℕ → ℕ
+distance m n <= elim m n
   zero zero => 0
-  zero (suc l) => l
-  (suc k) zero => k
-  (suc k) (suc l) => both k l
+  zero (suc l) => suc l
+  (suc k) zero => suc k
+  (suc k) (suc l) => distance k l
 ```
 
 A later one is split where a clause tells its cases apart. Each that is
@@ -236,8 +240,8 @@ in the first case and of `f n ≡ false` in the second. Below, `use` asks
 for just such a proof. `in` stands after a single `e`:
 
 ```cute
-used (f : ℕ → Bool) (use : (n : ℕ) → f n ≡ true → ℕ) (n : ℕ) : ℕ
-used <= elim (f n) in p
+when-true (f : ℕ → Bool) (use : (n : ℕ) → f n ≡ true → ℕ) (n : ℕ) : ℕ
+when-true <= elim (f n) in p
   | true => use n p
   | false => 0
 ```
@@ -257,8 +261,8 @@ halves n <= elim n
   (suc n) .1 => suc (halves n).2
   (suc n) .2 => (halves n).1
 
-counted (n : ℕ) : ℕ × (ℕ → ℕ)
-counted <= split
+with-adder (n : ℕ) : ℕ × (ℕ → ℕ)
+with-adder <= split
   .1 => n
   .2 k => k + n
 ```
@@ -321,7 +325,7 @@ plus-zero : (n : ℕ) → n + 0 ≡ n
 plus-zero n <= two-steps n
   zero => refl
   (suc zero) => refl
-  (suc (suc m)) | h => ap (λ k → suc (suc k)) h
+  (suc (suc m)) | h => ap (suc (suc ◌)) h
 ```
 
 The pattern of a case is what `P` is applied to in it. The arguments are
@@ -373,13 +377,13 @@ It sees the arguments as they are in the clause with the rule, not what
 the rule takes apart or unfolds:
 
 ```cute
-shifted (n by : ℕ) : ℕ
-shifted <= elim n
-  | zero => by
-  | suc k => step (shifted k by)
+scaled (n by : ℕ) : ℕ
+scaled <= elim n
+  | zero => 0
+  | suc k => step (scaled k by)
   where
     step : ℕ → ℕ
-    step m => suc m + by
+    step m => m + by
 ```
 
 The definition itself can be called there only on what is smaller, as
@@ -410,17 +414,20 @@ record Monoid ℓ : Type (ℓ + 1) where
   unit : Element
   unit-left : (x : Element) → unit · x ≡ x
 
-add : Monoid 0
-add <= split
+sums : Monoid 0
+sums <= split
   .Element => ℕ
   .◌·◌ => ℕ.◌+◌
   .unit => 0
   .unit-left n => refl
 
-twice-unit (M : Monoid ℓ) : M .◌·◌ (M .unit) (M .unit) ≡ M .unit
-twice-unit => M .unit-left (M .unit)
+unit-idempotent (M : Monoid ℓ) : M .◌·◌ (M .unit) (M .unit) ≡ M .unit
+unit-idempotent => M .unit-left (M .unit)
 ```
 
+- `Monoid 0` is the type of the monoids whose elements form a `Type 0`. The
+  level is written there because nothing else settles it. After `include` and
+  before `with [ .Element => ℕ ]` it is found, and left out.
 - The levels stand after the name, and then the parameters:
   `record Over ℓ (A : Type ℓ) : Type ℓ where`. A field may use no other
   level.
@@ -453,7 +460,7 @@ open import Cute.Data.Integer
 open import Cute.Data.IntegerLaws
 
 record Group ℓ : Type (ℓ + 1) where
-  include Monoid ℓ as monoid
+  include Monoid as monoid
   inverse : Element → Element
   inverse-left : (x : Element) → inverse x · x ≡ unit
 
@@ -466,8 +473,8 @@ integers <= split
   .inverse => ℤ.-◌
   .inverse-left => neg-plus
 
-sum-of-units (G : Group ℓ) : G .◌·◌ G .unit G .unit ≡ G .unit
-sum-of-units => twice-unit G .monoid
+group-unit-idempotent (G : Group ℓ) : G .◌·◌ G .unit G .unit ≡ G .unit
+group-unit-idempotent => unit-idempotent G .monoid
 ```
 
 - They are fields like the others, so `<= split` asks for all of them
@@ -480,27 +487,27 @@ sum-of-units => twice-unit G .monoid
   other names, and an operator with another name is placed anew.
 - A name that comes in twice is an error. Rename one, or fix it.
 
-`Monoid ℓ with [ .Element => A ]` is the type of the monoids on `A`:
+`Monoid with [ .Element => A ]` is the type of the monoids on `A`:
 
 ```cute
-record Rig ℓ : Type (ℓ + 1) where
+record Semiring ℓ : Type (ℓ + 1) where
   left ◌+◌ stronger than ◌≡◌
   left ◌*◌ stronger than ◌+◌ ◌≡◌
-  include Monoid ℓ
-    renaming [ .◌·◌ => ◌+◌ , .unit => zero , .unit-left => zero-plus-it ]
+  include Monoid
+    renaming [ .◌·◌ => ◌+◌ , .unit => zero , .unit-left => zero-left ]
     as additive
-  include Monoid ℓ with [ .Element => Element ]
-    renaming [ .◌·◌ => ◌*◌ , .unit => one , .unit-left => one-times-it ]
+  include Monoid with [ .Element => Element ]
+    renaming [ .◌·◌ => ◌*◌ , .unit => one , .unit-left => one-left ]
     as multiplicative
-  distribute : (x y z : Element) → x * (y + z) ≡ x * y + x * z
+  distribute-left : (x y z : Element) → x * (y + z) ≡ x * y + x * z
 
-products : Monoid 0 with [ .Element => ℕ ]
+products : Monoid with [ .Element => ℕ ]
 products <= split
   .◌·◌ => ℕ.◌*◌
   .unit => 1
   .unit-left => add-zero
 
-mixed {A : Type ℓ} (M N : Monoid ℓ with [ .Element => A ]) (x : A) : A
+mixed {A : Type ℓ} (M N : Monoid with [ .Element => A ]) (x : A) : A
 mixed => M .◌·◌ x (N .◌·◌ x x)
 ```
 

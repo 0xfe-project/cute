@@ -2,6 +2,7 @@ module cute.syntax.presyntax
 
 import cute.syntax.namespace
 import cute.kernel.syntax
+import string as String
 
 type Point = { row : Int, column : Int }
 
@@ -61,6 +62,7 @@ mutual
     | Accompanied Helper Expression
     | Annotated Expression Expression
     | Framed Frame Expression
+    | Reaching Expression
 
   data Clause = MkClause Position (List Pattern) Answer
 
@@ -104,18 +106,70 @@ mutual
     | Folding (List String)
     | Opening String
 
+blankNamed : Int -> String
+blankNamed n = "blank \(n)"
+
+isBlankName : String -> Bool
+isBlankName x = String.startsWith "blank " x
+
+type Widened = { around : Expression -> Expression, body : Expression }
+
+leftOpen : Expression -> Widened
+leftOpen e = case e of
+  At p (Abstraction i x domain b)
+    | isBlankName x ->
+      let inner = leftOpen b in
+      { inner | around = \u -> At p (Abstraction i x domain (inner.around u)) }
+  _ -> { around = \u -> u, body = e }
+
+mutual
+  widened : Position -> Expression -> Maybe Widened
+  widened section e = case e of
+    At p u -> case u of
+      Abstraction _ x _ _ | isBlankName x ->
+        if samePlace p section then Just (leftOpen e) else Nothing
+      _ -> widenedIn section (At p) u
+    Reaching u -> widenedIn section Reaching u
+    Application i f u -> widenedInEither section (Application i) f u
+    PairOf a b -> widenedInEither section PairOf a b
+    FirstOf u -> widenedIn section FirstOf u
+    SecondOf u -> widenedIn section SecondOf u
+    FieldOf x u -> widenedIn section (FieldOf x) u
+    Function i x a b -> widenedInEither section (Function i x) a b
+    Pairs x a b -> widenedInEither section (Pairs x) a b
+    Path a b -> widenedInEither section Path a b
+    Meet a b -> widenedInEither section Meet a b
+    Join a b -> widenedInEither section Join a b
+    Negated u -> widenedIn section Negated u
+    _ -> Nothing
+
+  widenedIn : Position -> (Expression -> Expression) -> Expression -> Maybe Widened
+  widenedIn section make u =
+    maybeMap (\(w : Widened) -> { w | body = make w.body }) (widened section u)
+
+  widenedInEither : Position
+                  -> (Expression -> Expression -> Expression)
+                  -> Expression
+                  -> Expression
+                  -> Maybe Widened
+  widenedInEither section make a b = case widenedIn section (\u -> make u b) a of
+    Just w -> Just w
+    Nothing -> widenedIn section (make a) b
+
 headAndArguments : Expression -> (Expression, List (Icit, Expression))
 headAndArguments e = go e []
   where
   go : Expression -> List (Icit, Expression) -> (Expression, List (Icit, Expression))
   go f args = case f of
     At _ g -> go g args
+    Reaching g -> go g args
     Application i g u -> go g ((i, u) :: args)
     _ -> (f, args)
 
 headPlaced : Expression -> Expression
 headPlaced e = case e of
   At _ (At place f) -> headPlaced (At place f)
+  At place (Reaching f) -> headPlaced (At place f)
   At _ (Application _ f _) -> headPlaced f
   Application _ f _ -> headPlaced f
   _ -> e

@@ -68,8 +68,8 @@ Double.ct:17:29: ?move
 
 The first is `double-is-sum n` with two `suc` around both sides.
 `ap f p` applies the function `f` to both sides of `p`, and
-`λ k → suc (suc k)` is the function that puts two `suc` around its
-argument.
+`suc (suc ◌)` is the function that puts two `suc` around what stands at
+`◌`.
 
 For the second, `suc n + suc n` computes to `suc (n + suc n)`. The
 library has `add-suc n n : n + suc n ≡ suc (n + n)`. Turn it around with
@@ -91,7 +91,7 @@ double-is-sum : (n : ℕ) → double n ≡ n + n
 double-is-sum n <= elim n
   zero => refl
   (suc n) =>
-    suc (suc (double n)) ≡⟨ ap (λ k → suc (suc k)) (double-is-sum n) ⟩
+    suc (suc (double n)) ≡⟨ ap (suc (suc ◌)) (double-is-sum n) ⟩
     suc (suc (n + n))    ≡⟨ ap suc (add-suc n n ⁻¹) ⟩
     suc n + suc n        ∎
 ```

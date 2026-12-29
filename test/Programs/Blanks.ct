@@ -7,6 +7,7 @@ three (a b c : ℕ) : ℕ
 three => a + (b + b) + (c + c + c)
 
 -- an argument left out is the argument of the nearest brackets
+-- that are wanted to be a function
 first : ℕ → ℕ
 first => (three ◌ 1 1)
 
@@ -40,3 +41,30 @@ section => (◌+ 1)
 too-many : ℕ → ℕ
 too-many => (three ◌ ◌ 0)
 
+
+beyond {m n : ℕ} (p : m ≡ n) : suc (suc (m + 1)) ≡ suc (suc (n + 1))
+beyond => ap (suc (suc (◌+ 1))) p
+
+turned {A : Type 0} {a b : A} (p : a ≡ b) : b ≡ a
+turned => (p (~ ◌))
+
+two-beyond : ℕ → ℕ → ℕ
+two-beyond => (1 + (three ◌ 0 ◌))
+
+nearest : ℕ
+nearest => (inner (suc (suc ◌)))
+
+#normal two-beyond 1 2
+#normal nearest
+
+#refuse
+  each-of-two : ℕ → ℕ → ℕ
+  each-of-two => (suc ◌ + suc (suc ◌))
+
+#refuse
+  apart : ℕ → ℕ → ℕ
+  apart => ((suc ◌) + (suc ◌))
+
+#refuse
+  nowhere : ℕ
+  nowhere => suc (suc ◌)

@@ -129,6 +129,7 @@ mutual
     { place : Position
     , message : String
     , unfounded : Bool
+    , escapes : Maybe Position = Nothing
     , open_ : List Hole = []
     , within : Maybe State = Nothing
     }
@@ -172,6 +173,7 @@ mutual
     , occurrences : List Occurrence
     , sightings : List Sighting
     , constructings : List Constructing
+    , widenings : List (Position, Position)
     , sought : List Position
     , passed : List Passed
     , sights : List Sight
@@ -235,6 +237,16 @@ located : {a : Type} -> Position -> Elab a -> Elab a
 located place m s = case m { s | place = place } of
   Left e -> Left e
   Right (x, t) -> Right (x, { t | place = s.place })
+
+escaping : {a : Type} -> Elab a -> Elab a
+escaping m s = case m s of
+  Left why -> Left { why | escapes = Just s.place }
+  right -> right
+
+enclosing : {a : Type} -> Elab a -> Elab a
+enclosing m s = case m s of
+  Left why -> Left { why | escapes = Nothing }
+  right -> right
 
 orElse : {a : Type} -> Elab a -> Elab a -> Elab a
 orElse m n s = case m s of

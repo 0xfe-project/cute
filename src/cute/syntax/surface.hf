@@ -174,6 +174,7 @@ impossible = "()"
 bare : Expression -> Expression
 bare e = case e of
   At _ u -> bare u
+  Reaching u -> bare u
   _ -> e
 
 built : Operator -> List Expression -> Maybe Expression
@@ -218,12 +219,29 @@ blanked f ts =
   numbered n (t :: rest) = case t of
     Leaf p w
       | w == holeOf ->
-        let name = "blank " ^ show n in
+        let name = blankNamed n in
         let (names, us) = numbered (n + 1) rest in
         (name :: names, Leaf p name :: us)
     _ ->
       let (names, us) = numbered n rest in
       (names, t :: us)
+
+holdsBlank : List Piece -> Bool
+holdsBlank ts = List.any within (List.takeWhile (\t -> not (opens t)) ts)
+  where
+  isSectionLeaf : Piece -> Bool
+  isSectionLeaf u = case u of
+    Leaf _ w -> isOperatorName w
+    _ -> False
+  isOpen : List Piece -> Bool
+  isOpen us =
+    let own = List.takeWhile (\u -> not (opens u)) us in
+    List.any (\u -> isLeaf holeOf u || isSectionLeaf u) own || holdsBlank us
+  within : Piece -> Bool
+  within t = case t of
+    Grouped _ us Nothing -> isOpen us
+    Taken _ _ u -> within u
+    _ -> False
 
 folded : {a b : Type} -> (b -> a -> Result b) -> b -> List a -> Result b
 folded _ f [] = pure f
@@ -445,7 +463,11 @@ mutual
     let start = rowIn row ts
     let names = String.join " " (operatorsIn items)
     e <- case readings f items of
-      [e] -> pure (At (placeIn row ts) e)
+      [e] ->
+        pure
+            (At
+              (placeIn row ts)
+              (if List.null blanks && List.length ts > 1 && holdsBlank ts then Reaching e else e))
       [] -> bad start "no way to read these together, write brackets: \(names)"
       _ -> bad start "more than one way to read these, write brackets: \(names)"
     pure
@@ -1029,6 +1051,7 @@ mutual
   unwound : Expression -> List Expression -> (Expression, List Expression)
   unwound e args = case e of
     At _ u -> unwound u args
+    Reaching u -> unwound u args
     Application Explicit g a -> unwound g (a :: args)
     Meet a b -> (Name "◌∧◌", a :: b :: args)
     Join a b -> (Name "◌∨◌", a :: b :: args)
