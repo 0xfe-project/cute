@@ -1,12 +1,7 @@
-module cute.syntax.sexp
-  ( Sexp(..)
-  , Bracket(..)
-  , parse
-  , rendered
-  , unescaped
-  , unfinished
-  )
+module cute.syntax.sexp (Sexp(..), Bracket(..), parse, rendered, unfinished)
 
+import cute.syntax.parts
+import cute.syntax.reader as Reader
 import cute.util.result
 import string as String
 
@@ -14,31 +9,6 @@ data Bracket = Round | Square | Curly
   deriving (Equality, Debug)
 
 data Sexp = Atom Int String | Text Int String | Nested Int Bracket (List Sexp)
-
-data Token
-  = Word Int String
-  | Quoted Int String
-  | Open Int Bracket
-  | Close Int Bracket
-
-isDelimiter : Int -> Bool
-isDelimiter b = b <= 32 || List.elem b [40, 41, 91, 93, 123, 125, 34, 59]
-
-wordEnd : String -> Int -> Int
-wordEnd s i =
-  if i >= String.length s || isDelimiter (String.byteAt i s) then i
-  else wordEnd s (i + 1)
-
-lineEnd : String -> Int -> Int
-lineEnd s i =
-  if i >= String.length s || String.byteAt i s == 10 then i
-  else lineEnd s (i + 1)
-
-quoteEnd : String -> Int -> Int
-quoteEnd s i =
-  if i >= String.length s || String.byteAt i s == 34 then i
-  else if String.byteAt i s == 92 then quoteEnd s (i + 2)
-  else quoteEnd s (i + 1)
 
 unescaped : String -> String
 unescaped w = String.join "\\" (List.map plain (String.split "\\\\" w))
@@ -70,64 +40,39 @@ rendered s = case s of
   spaced : List Sexp -> String
   spaced xs = String.join " " (List.map rendered xs)
 
-unfinished : String -> Bool
-unfinished s = go 0 0
-  where
-  go : Int -> Int -> Bool
-  go depth i = case String.byteAt i s of
-    (-1) -> depth > 0
-    59 -> go depth (lineEnd s i)
-    34 -> let end = quoteEnd s (i + 1) in end >= String.length s || go depth (end + 1)
-    b ->
-      if List.elem b [40, 91, 123] then go (depth + 1) (i + 1)
-      else if List.elem b [41, 93, 125] then go (depth - 1) (i + 1)
-      else go depth (i + 1)
+rowOf : Token -> Int
+rowOf (Lexed _ _ _ _ _ (Place1 row _ _) _) = row + 1
 
-tokens : String -> Int -> Int -> List Token -> List Token
-tokens s i row done = case String.byteAt i s of
-  (-1) -> List.reverse done
-  10 -> tokens s (i + 1) (row + 1) done
-  40 -> tokens s (i + 1) row (Open row Round :: done)
-  41 -> tokens s (i + 1) row (Close row Round :: done)
-  91 -> tokens s (i + 1) row (Open row Square :: done)
-  93 -> tokens s (i + 1) row (Close row Square :: done)
-  123 -> tokens s (i + 1) row (Open row Curly :: done)
-  125 -> tokens s (i + 1) row (Close row Curly :: done)
-  59 -> tokens s (lineEnd s i) row done
-  34 ->
-    let end = quoteEnd s (i + 1) in
-    tokens s (end + 1) row (Quoted row (unescaped (String.slice (i + 1) end s)) :: done)
-  b ->
-    if b <= 32
-    then tokens s (i + 1) row done
-    else let end = wordEnd s i in
-         tokens s end row (Word row (String.slice i end s) :: done)
+startOf : Span -> Int
+startOf s = case s of
+  FromTo from _ -> rowOf from
+  NowhereRead -> 1
 
-type Pending = { row : Int, bracket : Bracket, items : List Sexp }
-
-closed : Pending -> Sexp
-closed p = Nested p.row p.bracket (List.reverse p.items)
-
-build : List Token -> List Sexp -> List Pending -> Result (List Sexp)
-build [] top [] = pure (List.reverse top)
-build [] _ (p :: _) = refuse ("line \(p.row): a bracket never closed")
-build (t :: ts) top stack = case t of
-  Word row w -> place (Atom row w)
-  Quoted row w -> place (Text row w)
-  Open row b -> build ts top ({ row = row, bracket = b, items = [] } :: stack)
-  Close row b -> case stack of
-    [] -> refuse "line \(row): a bracket never opened"
-    p :: rest ->
-      if p.bracket == b
-      then case rest of
-        [] -> build ts (closed p :: top) []
-        q :: outer -> build ts top ({ q | items = closed p :: q.items } :: outer)
-      else refuse "line \(row): a bracket closed by another"
-  where
-  place : Sexp -> Result (List Sexp)
-  place x = case stack of
-    [] -> build ts (x :: top) []
-    p :: rest -> build ts top ({ p | items = x :: p.items } :: rest)
+formsIn : Form -> List Sexp
+formsIn f = case f of
+  NoForm -> []
+  ThenForm first rest -> formsIn first ++ formsIn rest
+  WordForm t -> let (Lexed _ _ written _ _ _ _) = t in [Atom (rowOf t) written]
+  TextForm t ->
+    let (Lexed _ _ written _ _ _ _) = t in
+    [Text (rowOf t) (unescaped (String.slice 1 (String.length written - 1) written))]
+  RoundForm at within_ -> [Nested (startOf at) Round (formsIn within_)]
+  SquareForm at within_ -> [Nested (startOf at) Square (formsIn within_)]
+  CurlyForm at within_ -> [Nested (startOf at) Curly (formsIn within_)]
 
 parse : String -> Result (List Sexp)
-parse s = build (tokens s 0 1 []) [] []
+parse s = Reader.wellRead formsIn (readForms s)
+
+unfinished : String -> Bool
+unfinished s = case readForms s of
+  Done1 _ mistakes _ -> List.any endsEarly mistakes && not (List.any isMisplaced mistakes)
+  where
+  endsEarly : Mistake -> Bool
+  endsEarly m = case m of
+    Mistake1 _ None -> True
+    Unfinished _ _ _ -> True
+    _ -> False
+  isMisplaced : Mistake -> Bool
+  isMisplaced m = case m of
+    Mistake1 _ (Just1 _) -> True
+    _ -> False

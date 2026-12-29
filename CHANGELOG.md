@@ -46,6 +46,8 @@
 - `cute serve` answers `(at "FILE" ROW COLUMN)` for any term: its type, what is
   in scope there and what brought it in, and which definition or constructor a
   name means.
+- `cute serve` reads requests by a grammar written in cute, as it reads files,
+  and says what is wanted where one is wrong.
 - The pages of `cute doc` tell constructors of one name apart, such as `and`
   of a test and `and` of a claim: each links to its own type.
 - `λ i → ?hole` where a path is wanted leaves a hole, and is no longer

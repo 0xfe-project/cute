@@ -3,6 +3,7 @@ module test.server
 import check
 import co
 import cute.server
+import cute.syntax.sexp
 import std.path as Path
 import std.process
 import string as String
@@ -182,6 +183,37 @@ anywhere = integration "a term anywhere" $ do
   setWorkingDir (Path.parse (fromMaybe "." root))
   (_, said) <- talk begun askedAt
   golden "terms.txt" (String.unlines said)
+
+misread : Test
+misread =
+  integration "requests that are unfinished or wrong"
+  $ golden "misread.txt" (String.unlines (List.map told requests))
+  where
+  requests : List String
+  requests =
+    [ ""
+    , "(holes)"
+    , "(holes) ; behind"
+    , "; (holes"
+    , "(try 1 \"a\nb"
+    , "(try 1 \"a\nb\\\")"
+    , "(try 1\n  \"a\""
+    , "(try 1 (a [b"
+    , "(a'b,c {x} [y])"
+    , "(holes ]"
+    , "(holes ]\n"
+    , "(a\n  [b)\n"
+    , "(holes))"
+    , "\n\n)"
+    ]
+  readAs : String -> String
+  readAs request =
+    if unfinished request then "goes on"
+    else case parse request of
+      Left why -> why
+      Right forms -> String.join " " (List.map rendered forms)
+  told : String -> String
+  told request = String.replace "\n" "\\n" request ^ "  =>  " ^ readAs request
 
 conversation : Test
 conversation = integration "conversation" $ do

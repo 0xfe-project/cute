@@ -1,5 +1,5 @@
 -- Written by cute 0.1.0; to change it, change what it is written from.
--- sha256 284975a06d64301b708faf6752d26be251b972ce20d3ace02bc52d45fdbb8f06
+-- sha256 e54750133d128542f2f4b38b1d4a9d599f9eef086f9380cfadc9fd28e610f326
 
 module cute.syntax.parts
 
@@ -208,6 +208,15 @@ data Value
   | ListValue Value
   | RecordValue Value
   | FieldValue Token Value
+
+data Form
+  = NoForm
+  | ThenForm Form Form
+  | WordForm Token
+  | TextForm Token
+  | RoundForm Span Form
+  | SquareForm Span Form
+  | CurlyForm Span Form
 
 leftIn : Tokens -> String
 leftIn a =
@@ -2064,9 +2073,9 @@ changed : {a : Type} -> {b : Type} -> ((Maybe_ a) -> Maybe_ b) -> Part a -> Part
 changed f a1 =
   givenFrom f ~[] a1
 
-belowX24x3e : {a : Type} -> {b : Type} -> (a -> b) -> Part a -> Part b
+belowX24x3e : {a : Type} -> {b : Type} -> ~(a -> b) -> Part a -> Part b
 belowX24x3e f a1 =
-  changed (given ~f) a1
+  changed (given f) a1
 
 saidAt : (Span, Statement) -> Statement
 saidAt a =
@@ -2294,7 +2303,7 @@ placed a =
 
 located : Part Expression -> Part Expression
 located a =
-  belowX24x3e placed (spanned a)
+  belowX24x3e ~placed (spanned a)
 
 endingWith : (List Expression, Maybe_ Expression) -> Expression
 endingWith p =
@@ -2416,7 +2425,7 @@ key t =
 
 annotated : Hole Expression -> Part Expression
 annotated e =
-  belowX24x3e orNothing (maybe_ (belowX24x3e withType (then_ (the "an expression" e) (maybe_ (timesX3e (key ":") (the "an expression" e))))))
+  belowX24x3e ~orNothing (maybe_ (belowX24x3e ~withType (then_ (the "an expression" e) (maybe_ (timesX3e (key ":") (the "an expression" e))))))
 
 someOf : (Maybe_ Expression, List (Maybe_ Expression)) -> Expression
 someOf a =
@@ -2434,24 +2443,24 @@ withFace p =
 
 aWall : Hole Expression -> Part Expression
 aWall e =
-  belowX24x3e withFace (then_ (the "an expression" e) (maybe_ (timesX3e (key "↦") (the "an expression" e))))
+  belowX24x3e ~withFace (then_ (the "an expression" e) (maybe_ (timesX3e (key "↦") (the "an expression" e))))
 
 walls : Hole Expression -> Part Expression
 walls e =
-  belowX24x3e someOf (then_ (maybe_ (aWall e)) (many (timesX3e (key "|") (maybe_ (aWall e)))))
+  belowX24x3e ~someOf (then_ (maybe_ (aWall e)) (many (timesX3e (key "|") (maybe_ (aWall e)))))
 
 butAComma : Hole Expression -> Part Expression
 butAComma e =
-  or_ (belowX24x3e (\t ->
-      One t) name_2) (located (or_ (belowX24x3e (\within ->
-        Round within) (inside1 "(" ")" (annotated e))) (or_ (belowX24x3e (\within ->
-         Curly within) (inside1 "{" "}" (annotated e))) (belowX24x3e (\within ->
-         Faces within) (inside1 "[" "]" (walls e))))))
+  or_ (belowX24x3e ~((\t ->
+        One t) : Token -> Expression) name_2) (located (or_ (belowX24x3e ~((\within ->
+          Round within) : Expression -> Expression) (inside1 "(" ")" (annotated e))) (or_ (belowX24x3e ~((\within ->
+           Curly within) : Expression -> Expression) (inside1 "{" "}" (annotated e))) (belowX24x3e ~((\within ->
+           Faces within) : Expression -> Expression) (inside1 "[" "]" (walls e))))))
 
 firstAtom : Hole Expression -> Part Expression
 firstAtom e =
-  named_ "an expression" (or_ (butAComma e) (belowX24x3e (\t ->
-       One t) (key ",")))
+  named_ "an expression" (or_ (butAComma e) (belowX24x3e ~((\t ->
+         One t) : Token -> Expression) (key ",")))
 
 beginningWord : Part Token
 beginningWord =
@@ -2459,13 +2468,13 @@ beginningWord =
 
 atom : Hole Expression -> Part Expression
 atom e =
-  named_ "an expression" (or_ (firstAtom e) (belowX24x3e (\t ->
-       One t) beginningWord))
+  named_ "an expression" (or_ (firstAtom e) (belowX24x3e ~((\t ->
+         One t) : Token -> Expression) beginningWord))
 
 operatorOfCute : Part Expression
 operatorOfCute =
-  belowX24x3e (\t ->
-     One t) (keys ("→" :: ("=" :: [])))
+  belowX24x3e ~((\t ->
+       One t) : Token -> Expression) (keys ("→" :: ("=" :: [])))
 
 changing : (Token, List Expression) -> Expression
 changing a =
@@ -2496,7 +2505,7 @@ changeOf a =
 
 changes : String -> Hole Expression -> Part Expression
 changes word_ e =
-  located (belowX24x3e changing (then_ (key word_) (inside1 "[" "]" (many1By (key ",") (belowX24x3e changeOf (then_ name_2 (timesX3e (key "=>") (many1 (or_ (butAComma e) operatorOfCute)))))))))
+  located (belowX24x3e ~changing (then_ (key word_) (inside1 "[" "]" (many1By (key ",") (belowX24x3e ~changeOf (then_ name_2 (timesX3e (key "=>") (many1 (or_ (butAComma e) operatorOfCute)))))))))
 
 withFields : Hole Expression -> Part Expression
 withFields e =
@@ -2513,7 +2522,7 @@ bound e =
 
 function : Hole Expression -> Part Expression
 function e =
-  belowX24x3e functionOf (timesX3e (key "λ") (then_ (many1 (bound e)) (timesX3e (key "→") (the "an expression" e))))
+  belowX24x3e ~functionOf (timesX3e (key "λ") (then_ (many1 (bound e)) (timesX3e (key "→") (the "an expression" e))))
 
 letInOf : (List Expression, (Maybe_ (List Expression), (Expression, Expression))) -> Expression
 letInOf p =
@@ -2529,8 +2538,8 @@ letInOf p =
 
 letIn : Hole Expression -> Part Expression
 letIn e =
-  belowX24x3e letInOf (timesX3e (key "let") (then_ (many1 (bound e)) (then_ (maybe_ (timesX3e (key ":") (many1 (or_ (atom e) (or_ (belowX24x3e (\t ->
-              One t) (key "→")) (withFields e)))))) (timesX3e (key "=") (then_ (the "an expression" e) (timesX3e (key "in") (the "an expression" e)))))))
+  belowX24x3e ~letInOf (timesX3e (key "let") (then_ (many1 (bound e)) (then_ (maybe_ (timesX3e (key ":") (many1 (or_ (atom e) (or_ (belowX24x3e ~((\t ->
+                One t) : Token -> Expression) (key "→")) (withFields e)))))) (timesX3e (key "=") (then_ (the "an expression" e) (timesX3e (key "in") (the "an expression" e)))))))
 
 framedOf : (Token, (List Token, Expression)) -> Expression
 framedOf a =
@@ -2545,7 +2554,7 @@ frameWord =
 
 framed : Hole Expression -> Part Expression
 framed e =
-  belowX24x3e framedOf (then_ frameWord (then_ (many1 name_2) (timesX3e (key "in") (the "an expression" e))))
+  belowX24x3e ~framedOf (then_ frameWord (then_ (many1 name_2) (timesX3e (key "in") (the "an expression" e))))
 
 openEnded : Hole Expression -> Part Expression
 openEnded e =
@@ -2553,7 +2562,7 @@ openEnded e =
 
 run : Hole Expression -> Part Expression
 run e =
-  belowX24x3e endingWith (then_ (many1 (or_ (atom e) (or_ operatorOfCute (withFields e)))) (maybe_ (located (openEnded e))))
+  belowX24x3e ~endingWith (then_ (many1 (or_ (atom e) (or_ operatorOfCute (withFields e)))) (maybe_ (located (openEnded e))))
 
 expression : Part Expression
 expression =
@@ -2578,7 +2587,7 @@ block a1 =
 
 statements : Hole Statement -> Part Statement
 statements s =
-  belowX24x3e inLines (block (many1By newLine (the "a statement" s)))
+  belowX24x3e ~inLines (block (many1By newLine (the "a statement" s)))
 
 helpers1 : Hole Statement -> Part (Maybe_ Statement)
 helpers1 s =
@@ -2601,9 +2610,9 @@ commandOf a =
 
 someNames : Part Expression
 someNames =
-  located (belowX24x3e (\within ->
-      Round within) (inside1 "(" ")" (belowX24x3e inARow (many (belowX24x3e (\t ->
-          One t) (or_ name_2 (keys (";" :: ("," :: [])))))))))
+  located (belowX24x3e ~((\within ->
+        Round within) : Expression -> Expression) (inside1 "(" ")" (belowX24x3e ~inARow (many (belowX24x3e ~((\t ->
+            One t) : Token -> Expression) (or_ name_2 (keys (";" :: ("," :: [])))))))))
 
 firstPiece : Part Expression
 firstPiece =
@@ -2664,8 +2673,8 @@ boxing a left =
 
 storeys : Hole Expression -> Part Expression
 storeys e =
-  belowX24x3e someOf (then_ (maybe_ (aWall e)) (many (or_ (timesX3e newLine (maybe_ (aWall e))) (belowX24x3e (\t ->
-         Just1 (One t)) lineAcross))))
+  belowX24x3e ~someOf (then_ (maybe_ (aWall e)) (many (or_ (timesX3e newLine (maybe_ (aWall e))) (belowX24x3e ~((\t ->
+           Just1 (One t)) : Token -> Maybe_ Expression) lineAcross))))
 
 ruledBy : ((Expression, Maybe_ Token), Maybe_ Statement) -> Expression -> Statement
 ruledBy a left =
@@ -2680,12 +2689,12 @@ ruleOf a =
 
 ruleAlone : Part (Expression, Maybe_ Token)
 ruleAlone =
-  belowX24x3e ruleOf (then_ (named_ "a rule" (or_ firstPiece (belowX24x3e (\t ->
-         One t) frameWord))) (then_ (many piece) (maybe_ (timesX3e (key "in") name_2))))
+  belowX24x3e ~ruleOf (then_ (named_ "a rule" (or_ firstPiece (belowX24x3e ~((\t ->
+           One t) : Token -> Expression) frameWord))) (then_ (many piece) (maybe_ (timesX3e (key "in") name_2))))
 
 answer : Hole Statement -> Part (Expression -> Statement)
 answer s =
-  or_ (belowX24x3e helpedBy (timesX3e (key "=>") (then_ (belowX24x3e defining expression) (helpers1 s)))) (timesX3e (key "<=") (or_ (belowX24x3e boxing (timesX3e (key "box") (then_ (many piece) (block (then_ (fill "an expression" expression storeys) (helpers1 s)))))) (belowX24x3e ruledBy (then_ ruleAlone (maybe_ (statements s))))))
+  or_ (belowX24x3e ~helpedBy (timesX3e (key "=>") (then_ (belowX24x3e ~defining expression) (helpers1 s)))) (timesX3e (key "<=") (or_ (belowX24x3e ~boxing (timesX3e (key "box") (then_ (many piece) (block (then_ (fill "an expression" expression storeys) (helpers1 s)))))) (belowX24x3e ~ruledBy (then_ ruleAlone (maybe_ (statements s))))))
 
 ofNothing : (Expression -> Statement) -> Statement
 ofNothing f =
@@ -2693,17 +2702,17 @@ ofNothing f =
 
 definition_ : Hole Statement -> Part Statement
 definition_ s =
-  or_ (belowX24x3e statementOf (then_ (belowX24x3e oneAndMore (then_ (or_ firstPiece (belowX24x3e (\t ->
-           One t) barOrIn)) (many (or_ piece (belowX24x3e (\t ->
-            One t) barOrIn))))) (maybe_ (or_ (belowX24x3e typing (instead Nothing1 (timesX3e (key ":") expression))) (instead unanswered (answer s)))))) (or_ (belowX24x3e ofNothing (answer s)) (belowX24x3e (\helpers ->
-       ForTheAbove helpers) (timesX3e (key "where") (statements s))))
+  or_ (belowX24x3e ~statementOf (then_ (belowX24x3e ~oneAndMore (then_ (or_ firstPiece (belowX24x3e ~((\t ->
+             One t) : Token -> Expression) barOrIn)) (many (or_ piece (belowX24x3e ~((\t ->
+              One t) : Token -> Expression) barOrIn))))) (maybe_ (or_ (belowX24x3e ~typing (instead Nothing1 (timesX3e (key ":") expression))) (instead unanswered (answer s)))))) (or_ (belowX24x3e ~ofNothing (answer s)) (belowX24x3e ~((\helpers ->
+         ForTheAbove helpers) : Statement -> Statement) (timesX3e (key "where") (statements s))))
 
 statement : Part Statement
 statement =
   rec "a statement" (\s ->
-     belowX24x3e saidAt (spanned (instead Unreadable (or_ (belowX24x3e dataTypeOf (then_ (keys ("data" :: ("record" :: []))) (then_ name_2 (then_ (many piece) (timesX3e (key ":") (then_ expression (helpers1 s))))))) (or_ (belowX24x3e namespaceFrom (timesX3e (key "namespace") (then_ name_2 (timesX3e (key "where") (statements s))))) (or_ (belowX24x3e markedOf (then_ (keys ("opaque" :: ("tactic" :: ("postulate" :: [])))) (the "a statement" s))) (or_ (belowX24x3e commandOf (then_ (keys ("open" :: ("import" :: []))) (many1 (or_ (belowX24x3e (\t ->
-                   One t) (or_ name_2 (keys ("import" :: ("renaming" :: []))))) someNames)))) (or_ (belowX24x3e commandOf (then_ (key "include") (many1 (or_ firstPiece (or_ (fill "an expression" expression withFields) (fill "an expression" expression (changes "renaming"))))))) (or_ (belowX24x3e commandWith (then_ (keys ("accelerate" :: ("#normal" :: ("#write" :: ("#extract" :: []))))) expression)) (or_ (belowX24x3e (\within ->
-                  Refused within) (timesX3e (key "#refuse") (or_ (statements s) (the "a statement" s)))) (definition_ s)))))))))))
+     belowX24x3e ~saidAt (spanned (instead Unreadable (or_ (belowX24x3e ~dataTypeOf (then_ (keys ("data" :: ("record" :: []))) (then_ name_2 (then_ (many piece) (timesX3e (key ":") (then_ expression (helpers1 s))))))) (or_ (belowX24x3e ~namespaceFrom (timesX3e (key "namespace") (then_ name_2 (timesX3e (key "where") (statements s))))) (or_ (belowX24x3e ~markedOf (then_ (keys ("opaque" :: ("tactic" :: ("postulate" :: [])))) (the "a statement" s))) (or_ (belowX24x3e ~commandOf (then_ (keys ("open" :: ("import" :: []))) (many1 (or_ (belowX24x3e ~((\t ->
+                     One t) : Token -> Expression) (or_ name_2 (keys ("import" :: ("renaming" :: []))))) someNames)))) (or_ (belowX24x3e ~commandOf (then_ (key "include") (many1 (or_ firstPiece (or_ (fill "an expression" expression withFields) (fill "an expression" expression (changes "renaming"))))))) (or_ (belowX24x3e ~commandWith (then_ (keys ("accelerate" :: ("#normal" :: ("#write" :: ("#extract" :: []))))) expression)) (or_ (belowX24x3e ~((\within ->
+                    Refused within) : Statement -> Statement) (timesX3e (key "#refuse") (or_ (statements s) (the "a statement" s)))) (definition_ s)))))))))))
 
 file : Part (List Statement)
 file =
@@ -3303,8 +3312,8 @@ those1 vs =
         Just1 a1 ->
           a1 :: (those1 as_)
 
-within1 : (Maybe_ Value, List (Maybe_ Value)) -> Value
-within1 a =
+within2 : (Maybe_ Value, List (Maybe_ Value)) -> Value
+within2 a =
   ((\x x1 ->
      allBeside (those1 (x :: x1))) : (Maybe_ Value) -> (List (Maybe_ Value)) -> Value) (fst a) (snd a)
 
@@ -3315,20 +3324,20 @@ fieldOf a =
 
 aField : Hole Value -> Part Value
 aField v =
-  belowX24x3e fieldOf (then_ plainName (timesX3e (key "=") (the "a value" v)))
+  belowX24x3e ~fieldOf (then_ plainName (timesX3e (key "=") (the "a value" v)))
 
 value2 : Part Value
 value2 =
   rec "a value" (\v ->
-     or_ (belowX24x3e (\t ->
-         TextValue t) inQuotes) (or_ (belowX24x3e (\within ->
-          ListValue within) (inside1 "[" "]" (belowX24x3e within1 (then_ (maybe_ (the "a value" v)) (many (timesX3e (key ",") (maybe_ (the "a value" v)))))))) (belowX24x3e (\within ->
-          RecordValue within) (inside1 "{" "}" (belowX24x3e within1 (then_ (maybe_ (aField v)) (many (timesX3e (key ",") (maybe_ (aField v))))))))))
+     or_ (belowX24x3e ~((\t ->
+           TextValue t) : Token -> Value) inQuotes) (or_ (belowX24x3e ~((\within ->
+            ListValue within) : Value -> Value) (inside1 "[" "]" (belowX24x3e ~within2 (then_ (maybe_ (the "a value" v)) (many (timesX3e (key ",") (maybe_ (the "a value" v)))))))) (belowX24x3e ~((\within ->
+            RecordValue within) : Value -> Value) (inside1 "{" "}" (belowX24x3e ~within2 (then_ (maybe_ (aField v)) (many (timesX3e (key ",") (maybe_ (aField v))))))))))
 
 line1 : Part Value
 line1 =
-  belowX24x3e allBeside (many (or_ value2 (belowX24x3e (\t ->
-        WordValue t) (or_ plainName (or_ oneCharacter (keys ("=" :: ("," :: (";" :: [])))))))))
+  belowX24x3e ~allBeside (many (or_ value2 (belowX24x3e ~((\t ->
+          WordValue t) : Token -> Value) (or_ plainName (or_ oneCharacter (keys ("=" :: ("," :: (";" :: [])))))))))
 
 package : Grammar (List Value)
 package =
@@ -3337,3 +3346,59 @@ package =
 readPackage : String -> Done (List Value)
 readPackage input =
   read1 package lined input
+
+remark : Part Token
+remark =
+  token "a remark" (then_ (char ';') (many (anyBut "\n")))
+
+orNone : Maybe_ Form -> Form
+orNone m =
+  case m of
+    None ->
+      NoForm
+    Just1 a ->
+      a
+
+allForms : List Form -> Form
+allForms fs =
+  case fs of
+    [] ->
+      NoForm
+    a :: as_ ->
+      ThenForm a (allForms as_)
+
+formWord : Part Token
+formWord =
+  token "a word" (many1 (visibleBut "()[]{};\""))
+
+formText : Part Token
+formText =
+  token "a text" (then_ (char '"') (then_ (many (or_ (anyBut "\"\\") (timesX3e (char '\\') (anyBut "")))) (char '"')))
+
+placedAs : (Span -> Form -> Form) -> (Span, Form) -> Form
+placedAs f a =
+  ((\x x1 ->
+     f x x1) : Span -> Form -> Form) (fst a) (snd a)
+
+form : Hole Form -> Part Form
+form within =
+  or_ (belowX24x3e ~((\t ->
+        WordForm t) : Token -> Form) formWord) (or_ (belowX24x3e ~((\t ->
+         TextForm t) : Token -> Form) formText) (or_ (belowX24x3e ~(placedAs (\at within1 ->
+         RoundForm at within1)) (spanned (inside1 "(" ")" (belowX24x3e ~orNone (maybe_ (the "forms" within)))))) (or_ (belowX24x3e ~(placedAs (\at within1 ->
+          SquareForm at within1)) (spanned (inside1 "[" "]" (belowX24x3e ~orNone (maybe_ (the "forms" within)))))) (belowX24x3e ~(placedAs (\at within1 ->
+          CurlyForm at within1)) (spanned (inside1 "{" "}" (belowX24x3e ~orNone (maybe_ (the "forms" within)))))))))
+
+manyForms : Part Form
+manyForms =
+  rec "forms" (\within ->
+     belowX24x3e ~allForms (many1 (form within)))
+
+forms : Grammar Form
+forms =
+  parser nearest (or_ space remark) (belowX24x3e ~orNone (maybe_ manyForms))
+
+readForms : String -> Done Form
+readForms input =
+  read1 forms (\ts ->
+     ts) input

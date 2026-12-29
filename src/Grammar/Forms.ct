@@ -1,0 +1,54 @@
+open import Cute.Data.List
+open import Cute.Data.String
+open import Cute.Parsing.Signs
+open import Cute.Parsing.Reading
+open import Cute.Parsing.Rule
+open import Cute.Parsing.Parser
+open import Grammar.Lines
+open import Grammar.Cute
+
+-- What a program writes to cute: the requests of `cute serve`, and statements in brackets. A form is a
+-- word, a text, or forms within brackets
+
+data Form : Type 0 where
+  no-form : Form
+  then-form : (first rest : Form) → Form
+  word-form text-form : (t : Token) → Form
+  round-form square-form curly-form : (at : Span) (within : Form) → Form
+
+all-forms : List Form → Form
+all-forms fs <= elim fs
+  nil => no-form
+  (f ∷ fs) => then-form f (all-forms fs)
+
+or-none : Maybe Form → Form
+or-none m <= elim m
+  none => no-form
+  (just f) => f
+
+remark : Rule Token
+remark => token "a remark" (char ';' ⨟ many (any-but "\n"))
+
+form-word : Rule Token
+form-word => token "a word" (many1 (visible-but "()[]{};\""))
+
+-- a text may go on over several lines
+form-text : Rule Token
+form-text => token "a text" (char '"' ⨟ many (any-but "\"\\" ∣ char '\\' *> any-but "") ⨟ char '"')
+
+placed-as (f : Span → Form → Form) : Span × Form → Form
+placed-as (at , within) => f at within
+
+form (within : Hole Form "forms") : Rule Form
+form =>
+  word-form <$> form-word
+  ∣ text-form <$> form-text
+  ∣ placed-as round-form <$> spanned (inside "(" ")" (or-none <$> maybe (the within)))
+  ∣ placed-as square-form <$> spanned (inside "[" "]" (or-none <$> maybe (the within)))
+  ∣ placed-as curly-form <$> spanned (inside "{" "}" (or-none <$> maybe (the within)))
+
+many-forms : Rule Form
+many-forms => rec "forms" λ within → all-forms <$> many1 (form within)
+
+forms : Parser Form
+forms => parser nearest (space ∣ remark) (or-none <$> maybe many-forms)

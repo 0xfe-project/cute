@@ -32,9 +32,9 @@ This makes `.heff/bin/cute`.
 ## The grammar
 
 cute reads its own files by a parser written in cute, with the library in
-`lib/Cute/Parsing`. `src/Grammar/Cute.ct` is the grammar of `.ct` files, and
-`src/Grammar/Package.ct` that of `package.hf`. `src/Grammar/Extract.ct` writes
-both as heff to `src/cute/syntax/parts.hf`, which is kept so that heff alone can
+`lib/Cute/Parsing`. `src/Grammar/Cute.ct` is the grammar of `.ct` files,
+`src/Grammar/Package.ct` that of `package.hf`, and `src/Grammar/Forms.ct` that
+of the requests of `cute serve`. `src/Grammar/Extract.ct` writes them as heff to `src/cute/syntax/parts.hf`, which is kept so that heff alone can
 build cute. To change the grammar:
 
 ```sh

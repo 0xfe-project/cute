@@ -7,6 +7,7 @@ open import Grammar.Lines
 open import Grammar.Tree
 open import Grammar.Cute
 open import Grammar.Package
+open import Grammar.Forms
 
 read-cute (input : String) : Done (List Statement) (lined (tokens-in (tokens-of cute input)))
 read-cute => read cute lined input
@@ -29,4 +30,7 @@ read-rule => read a-rule lined input
 read-package (input : String) : Done (List Value) (lined (tokens-in (tokens-of package input)))
 read-package => read package lined input
 
-#extract left-by-cute read-cute read-tokens-of-cute tokens-of-cute read-expression read-rule read-package as cute.syntax.parts to "../cute/syntax/parts.hf"
+read-forms (input : String) : Done Form (tokens-in (tokens-of forms input))
+read-forms => read forms (λ ts → ts) input
+
+#extract left-by-cute read-cute read-tokens-of-cute tokens-of-cute read-expression read-rule read-package read-forms as cute.syntax.parts to "../cute/syntax/parts.hf"
