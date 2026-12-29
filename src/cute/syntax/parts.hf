@@ -1,5 +1,5 @@
 -- Written by cute 0.1.0; to change it, change what it is written from.
--- sha256 e53c1d25649f1288eb544aa2a59dfa023c37c624cbdc7f6b6d9bc011dde432e3
+-- sha256 dd87c804e166276e170e9f2eca958411136b7bdc25198708bd38e5cc58ea97ea
 
 module cute.syntax.parts
 
@@ -255,13 +255,13 @@ andMaybe m xs =
     Just1 a ->
       a :: xs
 
-onward : ((List Token) -> Going -> Tokens) -> List Token -> Going -> Step -> Tokens
+onward : ~((List Token) -> Going -> Tokens) -> List Token -> Going -> Step -> Tokens
 onward more readAlready g s =
   case s of
     AtTheEnd ->
       allTokens readAlready g
     GoesOn t g1 ->
-      more (andMaybe t readAlready) g1
+      (force more) (andMaybe t readAlready) g1
 
 isAtEnd : Cursor -> Bool
 isAtEnd a =
@@ -541,14 +541,18 @@ tokensFrom : Words -> List ReadyKind -> Int -> List Token -> Going -> Tokens
 tokensFrom words kinds most readAlready a =
   if most == 0
   then allTokens readAlready a
-  else onward (\v3 v4 ->
-       tokensFrom words kinds (most - 1) v3 v4) readAlready a (step1 words kinds a)
+  else onward ~((\v3 v4 ->
+         tokensFrom words kinds (most - 1) v3 v4) : (List Token) -> Going -> Tokens) readAlready a (step1 words kinds a)
+
+atTheStart : String -> Going
+atTheStart input =
+  Going1 0 0 (Walked1 0 0 []) (atByte input 0)
 
 tokensOf : {a : Type} -> Grammar a -> String -> Tokens
 tokensOf p input =
   case p of
     Grammar1 reads words kinds seek ->
-      tokensFrom words kinds (strLength input) [] (Going1 0 0 (Walked1 0 0 []) (atByte input 0))
+      tokensFrom words kinds (strLength input) [] (atTheStart input)
 
 lexisOf : {a : Type} -> Part a -> Lexis
 lexisOf a1 =
@@ -3403,9 +3407,13 @@ formWord : Part Token
 formWord =
   token "a word" (many1 (visibleBut "()[]{};\""))
 
+endOfText : Part Rune
+endOfText =
+  timesX3e (many (or_ (anyBut "\"\\") (timesX3e (char '\\') (anyBut "")))) (char '"')
+
 formText : Part Token
 formText =
-  token "a text" (then_ (char '"') (then_ (many (or_ (anyBut "\"\\") (timesX3e (char '\\') (anyBut "")))) (char '"')))
+  token "a text" (timesX3e (char '"') endOfText)
 
 placedAs : (Span -> Form -> Form) -> (Span, Form) -> Form
 placedAs f a =
@@ -3434,3 +3442,25 @@ readForms : String -> Done Form
 readForms input =
   read1 forms (\ts ->
      ts) input
+
+goingFrom : {a : Type} -> Grammar a -> Int -> List Token -> Going -> Tokens
+goingFrom p most readAlready g =
+  case p of
+    Grammar1 reads words kinds seek ->
+      tokensFrom words kinds most readAlready g
+
+tokensAfter : {a : Type} -> {b : Type} -> Grammar a -> Grammar b -> String -> Tokens
+tokensAfter first p input =
+  case first of
+    Grammar1 reads words kinds seek ->
+      onward ~(goingFrom p (strLength input)) [] (atTheStart input) (step1 words kinds (atTheStart input))
+
+restOfText : Grammar Token
+restOfText =
+  parser nearest (nothingBut ()) (token "a text" endOfText)
+
+tokensOfLine : Bool -> String -> Tokens
+tokensOfLine withinText line =
+  if withinText
+  then tokensAfter restOfText forms line
+  else tokensOf forms line

@@ -1,4 +1,14 @@
-module cute.syntax.sexp (Sexp(..), Bracket(..), parse, rendered, unfinished)
+module cute.syntax.sexp
+  ( Sexp(..)
+  , Bracket(..)
+  , parse
+  , rendered
+  , Gathered
+  , noLines
+  , withLine
+  , goesOn
+  , requestOf
+  )
 
 import cute.syntax.parts
 import cute.syntax.reader as Reader
@@ -63,16 +73,32 @@ formsIn f = case f of
 parse : String -> Result (List Sexp)
 parse s = Reader.wellRead formsIn (readForms s)
 
-unfinished : String -> Bool
-unfinished s = case readForms s of
-  Done1 _ mistakes _ -> List.any endsEarly mistakes && not (List.any isMisplaced mistakes)
+type Gathered = { lines : List String, isBlank : Bool, depth : Int, withinText : Bool }
+
+noLines : Gathered
+noLines = { lines = [], isBlank = True, depth = 0, withinText = False }
+
+withLine : String -> Gathered -> Gathered
+withLine line g =
+  let (Tokens1 tokens _ mistakes) = tokensOfLine g.withinText (line ^ "\n") in
+  { lines = line :: g.lines
+  , isBlank = g.isBlank && String.trim line == ""
+  , depth = List.foldl after g.depth tokens
+  , withinText = List.any isOpenText mistakes
+  }
   where
-  endsEarly : Mistake -> Bool
-  endsEarly m = case m of
-    Mistake1 _ None -> True
+  after : Int -> Token -> Int
+  after depth (Lexed _ role _ _ _ _ _) = case role of
+    Opens -> depth + 1
+    Closes -> depth - 1
+    Stands -> depth
+  isOpenText : Mistake -> Bool
+  isOpenText m = case m of
     Unfinished _ _ _ -> True
     _ -> False
-  isMisplaced : Mistake -> Bool
-  isMisplaced m = case m of
-    Mistake1 _ (Just1 _) -> True
-    _ -> False
+
+goesOn : Gathered -> Bool
+goesOn g = g.isBlank || g.withinText || g.depth > 0
+
+requestOf : Gathered -> String
+requestOf g = String.join "\n" (List.reverse ("" :: g.lines))

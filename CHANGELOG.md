@@ -69,6 +69,7 @@ files by a parser written and checked in cute.
   they are checked. `Cute.Parsing.Described` has grammars as data and says what
   each describes, and `Cute.Parsing.Unambiguous` proves that one in which the
   check finds nothing wrong reads no tokens in two ways.
+  `tokens-after` goes on with a token that an earlier text left unfinished.
 - `Cute.HITs.Quotient`: the quotient of a type by a relation, as a set.
 - `Cute.Theorem.HomotopyGroup`: the homotopy groups of a space, which commute
   from dimension two on, what a function does to them, and the suspension

@@ -295,11 +295,26 @@ tokens-from most read-already g <= elim most
   zero read-already g => all-tokens read-already g
   (suc n) read-already g => onward (tokens-from words kinds n) read-already g (step words kinds g)
 
+at-the-start : String → Going
+at-the-start input => going 0 0 (walked 0 0 nil) (at-byte input 0)
+
 -- the tokens of a text, as this grammar has them
 tokens-of {A : Type 0} (p : Parser A) (input : String) : Tokens
 tokens-of <= elim p
   | grammar reads words kinds seek =>
-    tokens-from words kinds (String.count-bytes input) nil (going 0 0 (walked 0 0 nil) (at-byte input 0))
+    tokens-from words kinds (String.count-bytes input) nil (at-the-start input)
+
+going-from {A : Type 0} (p : Parser A) (most : ℕ) (read-already : List Token) (g : Going) : Tokens
+going-from <= elim p
+  | grammar reads words kinds seek => tokens-from words kinds most read-already g
+
+-- the tokens of a text whose first is read by a grammar of its own: what goes on with a token that
+-- was not finished where an earlier text ended
+tokens-after {A B : Type 0} (first : Parser A) (p : Parser B) (input : String) : Tokens
+tokens-after <= elim first
+  | grammar reads words kinds seek =>
+    onward (going-from p (String.count-bytes input)) nil (at-the-start input)
+      (step words kinds (at-the-start input))
 
 tokens-in : Tokens → List Token
 tokens-in (tokens ts left ms) => ts
