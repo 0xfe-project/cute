@@ -13,7 +13,7 @@ t-pi {X : Type 0} (A B : X → Type 0) {x y : X} (p : x ≡ y) (f : A x → B x)
   : Unit
 t-pi =>
   let g : A y → B y = transp (λ i → A (p i) → B (p i)) 0 f in
-  let h : _ ≡ _ = λ j → g (transp (λ _ → A y) j (q j)) in star
+  let h : _ ≡ _ = λ j → g (transp (λ _ → A y) j (q j)) in ⋆
 
 t-pi2 {X : Type 0} (A : X → Type 0) (B : (x : X) → A x → Type 0) {x y : X} (p : x ≡ y)
   (f : (a : A x) → B x a)
@@ -24,7 +24,7 @@ t-pi2 =>
   let g : (a : A y) → B y a = transp (λ i → (a : A (p i)) → B (p i) a) 0 f in
   let h : PathP (λ j → B y (q j)) _ _ = λ j → g (q j) in
   let k : PathP (λ j → B y (q j)) _ _ = λ j → transp (λ i → B y (q (i ∧ j))) (~ j) (g b) in
-  star
+  ⋆
 
 t-sig2 {X : Type 0} (A : X → Type 0) (B : (x : X) → A x → Type 0) {x y : X} (p : x ≡ y)
   (f : (a : A x) × B x a)
@@ -34,7 +34,7 @@ t-sig2 =>
   let g : (a : A y) × B y a = transp (λ i → (a : A (p i)) × B (p i) a) 0 f in
   let h : PathP (λ j → (a : A (r j)) × B (r j) a) _ _ =
     λ j → transp (λ i → (a : A (r (i ∧ j))) × B (r (i ∧ j)) a) (~ j) g in
-  star
+  ⋆
 
 t-path {X : Type 0} (A : X → Type 0) (u v : (x : X) → A x) {x y : X} (p : x ≡ y)
   (f : u x ≡ v x)
@@ -44,7 +44,7 @@ t-path =>
   let g : u y ≡ v y = transp (λ i → u (p i) ≡ v (p i)) 0 f in
   let h : PathP (λ j → u (r j) ≡ v (r j)) _ _ =
     λ j → transp (λ i → u (r (i ∧ j)) ≡ v (r (i ∧ j))) (~ j) g in
-  let k : PathP (λ j → v y ≡ g j) _ _ = λ j → g ⁻¹ ∙ (λ k → g (k ∧ j)) in star
+  let k : PathP (λ j → v y ≡ g j) _ _ = λ j → g ⁻¹ ∙ (λ k → g (k ∧ j)) in ⋆
 
 t-glue {X : Type 0} (A B : X → Type 0) (e : (x : X) → A x ≃ B x) {x y : X}
   (p : x ≡ y)
@@ -56,14 +56,14 @@ t-glue =>
     λ i → Glue (B (p i)) [ i = 0 ↦ A x , e x | i = 1 ↦ B y , idEquiv (B y) ] in
   let b : B y = transp (λ i → g i) 0 a in
   let h : PathP (λ j → B (r j)) _ _ = λ j → transp (λ i → B (r (i ∧ j))) (~ j) b in
-  let a' : A x = transp (λ i → g (~ i)) 0 b in star
+  let a' : A x = transp (λ i → g (~ i)) 0 b in ⋆
 
 t-glue2 {X : Type 0} (A B : X → Type 0) (e : (x : X) → A x ≃ B x) {x y : X}
   (p : x ≡ y)
   (a : A x)
   (r : y ≡ y)
   : Unit
-t-glue2 => star
+t-glue2 => ⋆
   where
     g : A y ≡ B y
     g => ua (e y)
@@ -90,12 +90,12 @@ t-u =>
     λ j →
       transp (λ i → pq (~ i)) 0
         (transp (λ i → r (j ∧ ~ i)) (~ j) (transp (λ i → r (i ∧ j)) (~ j) c)) in
-  let f : PathP (λ j → pq j) _ _ = λ j → transp (λ i → pq (i ∧ j)) (~ j) (d 0) in star
+  let f : PathP (λ j → pq j) _ _ = λ j → transp (λ i → pq (i ∧ j)) (~ j) (d 0) in ⋆
 
 t-list {X : Type 0} (A : X → Type 0) {x y : X} (p : x ≡ y) (a : A x) (as : List (A x))
   (r : y ≡ y)
   : Unit
-t-list => star
+t-list => ⋆
   where
     c : List (A y)
     c => transp (λ i → List (A (p i))) 0 (cons a (cons a as))
@@ -119,11 +119,11 @@ t-push =>
     λ k → transp (λ i → Pushout (f (p i)) (g (p i))) 0 (push-path a k) in
   let d : Path (PathP (λ j → Pushout (f (r j)) (g (r j))) _ _) _ _ =
     λ k j → transp (λ i → Pushout (f (r (i ∧ j))) (g (r (i ∧ j)))) (~ j) (l k) in
-  star
+  ⋆
 
 t-hcompfun {A B : Type 0} {f g h : A → B} (p : f ≡ g) (q : g ≡ h) {a b : A} (r : a ≡ b)
   : Unit
 t-hcompfun =>
   let k : f ≡ h = p ∙ q in
   let m : Path (f a ≡ h a) _ _ = λ j → (λ i → k i (r (i ∧ j))) ∙ (λ i → h (r (j ∧ ~ i))) in
-  star
+  ⋆

@@ -228,12 +228,12 @@ and then those of what they show:
 open import Cute.HLevel
 
 unit-is-prop : isProp Unit
-unit-is-prop star star => refl
+unit-is-prop ⋆ ⋆ => refl
 
-only-star : (n : ℕ) → isProp ((x : Unit) × x ≡ star)
+only-star : (n : ℕ) → isProp ((x : Unit) × x ≡ ⋆)
 only-star n <= isProp-sigma
   only-star.h n => unit-is-prop
-  .k n x => isProp->isSet unit-is-prop x star
+  .k n x => isProp->isSet unit-is-prop x ⋆
 ```
 
 The name of the function may be left out before the dot. A clause may
@@ -243,7 +243,7 @@ message has the name and the type of all that is still to be shown:
 
 ```
 the lemma leaves to show, each by a clause of its own:
-  .k : (x : Unit) → isProp (x ≡ star)
+  .k : (x : Unit) → isProp (x ≡ ⋆)
 ```
 
 A parameter without a name is given after the lemma: `<= lemma a`.

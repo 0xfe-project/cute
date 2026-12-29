@@ -16,7 +16,7 @@ data H : Type 0 where
   sq : (i j : 𝕀) → H [ i = 0 ∧ i = 1 ∧ j = 1 ↦ ed j | j = 0 ↦ ed i | j = 1 ↦ pt ]
 
 nums : Unit
-nums => star
+nums => ⋆
   where
     x : PathP (λ i → ℕ) _ _
     x i <= box k
@@ -37,7 +37,7 @@ nums => star
       3
 
 junk : Unit
-junk => star
+junk => ⋆
   where
     x : PathP (λ i → ℕ) _ _
     x i <= box k
@@ -46,7 +46,7 @@ junk => star
       5
 
 lists {A : Type 0} {a b : A} (p : a ≡ b) (u v : L A) (q : u ≡ v) (n : ℕ) : Unit
-lists => star
+lists => ⋆
   where
     x : PathP (λ i → PathP (λ j → L A) _ _) _ _
     x i j <= box k
@@ -67,7 +67,7 @@ lists => star
       u
 
 dependent {A : Type 0} (B : A → Type 0) {a b : A} (p : a ≡ b) (u : B a) : Unit
-dependent => star
+dependent => ⋆
   where
     x : PathP (λ i → PathP (λ j → D A B) _ _) _ _
     x i j <= box k
@@ -77,7 +77,7 @@ dependent => star
       mk a u 3
 
 hit : Unit
-hit => star
+hit => ⋆
   where
     x : PathP (λ i → H) _ _
     x i => transp (λ _ → H) 0 (ed i)
@@ -96,7 +96,7 @@ folded (ed i) => 0
 folded (sq i j) => 0
 
 through : Unit
-through => star
+through => ⋆
   where
     z : PathP (λ i → PathP (λ j → H) _ _) _ _
     z i j <= box k
@@ -110,10 +110,10 @@ through => star
 stay {A B : Type 0} (p : A ≡ B) (a : A) : Unit
 stay =>
   let x : PathP (λ j → A) _ _ = λ j → transp (λ i → A) (j ∧ ~ j) a in
-  let y : PathP (λ j → B) _ _ = λ j → transp (λ i → p i) (j ∧ ~ j) a in star
+  let y : PathP (λ j → B) _ _ = λ j → transp (λ i → p i) (j ∧ ~ j) a in ⋆
 
 glues {A B : Type 0} (e : A ≃ B) (b : B) : Unit
 glues =>
   let x : PathP (λ j → Glue B [ j = 0 ∧ j = 1 ↦ A , e ]) _ _ = λ j → transp (λ i → Glue B [ j = 0 ∧ j = 1 ↦ A , e ]) 0 (glue [ j = 0 ∧ j = 1 ↦ b ] b) in
   let y : PathP (λ j → Glue B [ ]) _ _ = λ j → transp (λ i → Glue B [ i = 0 ∧ i = 1 ∧ j = 1 ↦ A , e ]) 0 (glue [ ] b) in
-  let z : PathP (λ j → B) _ _ = λ j → unglue (transp (λ i → Glue B [ i = 0 ∧ i = 1 ∧ j = 1 ↦ A , e | j = 1 ∧ j = 0 ∧ i = 1 ↦ B , idEquiv B ]) 0 (glue [ ] b)) in star
+  let z : PathP (λ j → B) _ _ = λ j → unglue (transp (λ i → Glue B [ i = 0 ∧ i = 1 ∧ j = 1 ↦ A , e | j = 1 ∧ j = 0 ∧ i = 1 ↦ B , idEquiv B ]) 0 (glue [ ] b)) in ⋆

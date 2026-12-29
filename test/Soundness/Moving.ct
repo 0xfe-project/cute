@@ -51,7 +51,7 @@ seam-transp {Z : Type 0} (A : Z → Type 0) {z w : Z} (r : z ≡ w) {a b c d : B
 seam-transp =>
   let t : Path (PathP (λ j → Tee (A (r j)) (s j)) _ _) _ _ =
     λ k j → transp (λ i → Tee (A (r (i ∧ j))) (s (i ∧ j))) (~ j) (seam c d q x y p k) in
-  star
+  ⋆
 
 seam-map {X Y : Type 0} (h : X → Y) {a b c d : Bool} (s : a ≡ b) (q : c ≡ d) (x y : X)
   (p : PathP (λ i → Tee X (q i)) (tip x) (tip y))
@@ -59,7 +59,7 @@ seam-map {X Y : Type 0} (h : X → Y) {a b c d : Bool} (s : a ≡ b) (q : c ≡ 
 seam-map =>
   let t : Path (PathP (λ j → Tee Y (s j)) _ _) _ _ =
     λ k j → tmap X Y h (s j) (transp (λ i → Tee X (s (i ∧ j))) (~ j) (seam c d q x y p k)) in
-  star
+  ⋆
 
 sq-transp {Z : Type 0} (A : Z → Type 0) {z w : Z} (r : z ≡ w) {a b : Bool} (s : a ≡ b)
   (c : Bool)
@@ -70,11 +70,11 @@ sq-transp {Z : Type 0} (A : Z → Type 0) {z w : Z} (r : z ≡ w) {a b : Bool} (
 sq-transp =>
   let t : Path (Path (PathP (λ j → Tee (A (r j)) (s j)) _ _) _ _) _ _ =
     λ l k j → transp (λ i → Tee (A (r (i ∧ j))) (s (i ∧ j))) (~ j) (sq c g u v e k l) in
-  star
+  ⋆
 
 sq-hcomp {X : Type 0} {a b : Bool} (s : a ≡ b) (u v w : Tee X a) (e : u ≡ v) (e2 : v ≡ w)
   : Unit
-sq-hcomp => star
+sq-hcomp => ⋆
   where
     joined : u ≡ w
     joined k <= box l
@@ -95,7 +95,7 @@ seam-comp =>
         (comp (λ l → Tee X (s l))
            (λ l → [ k = 0 ↦ transp (λ i → Tee X (s (i ∧ l))) (~ l) (node (tip x) (tip y)) ])
            (seam c d q x y p k)) in
-  star
+  ⋆
 
 tcount : (b : Bool) → Tee ℕ b → (ℕ → ℕ) → ℕ
 tcount b (tip x) f => f x
@@ -139,4 +139,4 @@ coat-moves {A B : Type 0} (r : A ≡ B) (t : Coat (A × A)) (p : A ≡ A)
 coat-moves =>
   let z : Path (PathP (λ j → Coat (r j)) _ _) _ _ =
     λ k j → coat-id (r j) (transp (λ i → Coat (r (i ∧ j))) (~ j) (turn t true p s k)) in
-  star
+  ⋆

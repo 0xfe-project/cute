@@ -29,7 +29,7 @@ list-transp {X : Type 0} (A : X → Type 0) {x y : X} (p : x ≡ y) (a b : A x)
 list-transp =>
   let t : PathP (λ j → List (A (p j))) _ _ =
     λ j → transp (λ i → List (A (p (i ∧ j)))) (~ j) (cons a (cons b as)) in
-  star
+  ⋆
 
 list-hcomp {A : Type 0} {a b c : A} (p : a ≡ b) (q : b ≡ c) (as : List A)
   : Path (List A) (cons a as) (cons c as)
@@ -48,14 +48,14 @@ dep-transp {X : Type 0} (A : X → Type 0) (B : (x : X) → A x → Type 0) {x y
 dep-transp =>
   let t : PathP (λ j → Dep (A (p j)) (B (p j))) _ _ =
     λ j → transp (λ i → Dep (A (p (i ∧ j))) (B (p (i ∧ j)))) (~ j) (dep a b q c) in
-  star
+  ⋆
 
 dep-hcomp {A : Type 0} (B : A → Type 0) {a a' : A} {b : B a} {b' : B a'} (p : a ≡ a')
   (l : PathP (λ i → B (p i)) b b')
   (r : a' ≡ a')
   (m : PathP (λ i → B (r i)) b' b')
   : Unit
-dep-hcomp => star
+dep-hcomp => ⋆
   where
     t : Path (Dep A B) _ _
     t i <= box k
@@ -71,7 +71,7 @@ w-transp {X : Type 0} (A : X → Type 0) (B : (x : X) → A x → Type 0) {x y :
 w-transp =>
   let t : PathP (λ j → W (A (p j)) (B (p j))) _ _ =
     λ j → transp (λ i → W (A (p (i ∧ j))) (B (p (i ∧ j)))) (~ j) (sup a f) in
-  star
+  ⋆
 
 tree-transp {X : Type 0} (A : X → Type 0) {x y : X} (p : x ≡ y) (f g : ℕ → Tree (A x))
   (h : (n : ℕ) → f n ≡ g n)
@@ -79,7 +79,7 @@ tree-transp {X : Type 0} (A : X → Type 0) {x y : X} (p : x ≡ y) (f g : ℕ �
 tree-transp =>
   let t : Path (PathP (λ j → Tree (A (p j))) _ _) _ _ =
     λ k j → transp (λ i → Tree (A (p (i ∧ j)))) (~ j) (glued f g h k) in
-  star
+  ⋆
 
 tree-map {A B : Type 0} (f : A → B) : Tree A → Tree B
 tree-map (leaf a) => leaf (f a)
@@ -88,7 +88,7 @@ tree-map (glued g h p i) =>
   glued (λ n → tree-map f (g n)) (λ n → tree-map f (h n)) (λ n j → tree-map f (p n j)) i
 
 tree-map-hc {A B : Type 0} (f : A → B) {x y z : Tree A} (p : x ≡ y) (q : y ≡ z) : Unit
-tree-map-hc => let t : _ ≡ _ = λ i → tree-map f ((p ∙ q) i) in star
+tree-map-hc => let t : _ ≡ _ = λ i → tree-map f ((p ∙ q) i) in ⋆
 
 trunc-transp {X : Type 0} (A : X → Type 0) {x y : X} (p : x ≡ y) (u v : SetTrunc (A x))
   (q r : u ≡ v)
@@ -96,7 +96,7 @@ trunc-transp {X : Type 0} (A : X → Type 0) {x y : X} (p : x ≡ y) (u v : SetT
 trunc-transp =>
   let t : Path (Path (PathP (λ j → SetTrunc (A (p j))) _ _) _ _) _ _ =
     λ k l j → transp (λ i → SetTrunc (A (p (i ∧ j)))) (~ j) (trunc u v q r k l) in
-  star
+  ⋆
 
 push-transp {X : Type 0} (A B C : X → Type 0) (f : (x : X) → A x → B x)
   (g : (x : X) → A x → C x)
@@ -107,7 +107,7 @@ push-transp {X : Type 0} (A B C : X → Type 0) (f : (x : X) → A x → B x)
 push-transp =>
   let t : Path (PathP (λ j → Pushout (f (p j)) (g (p j))) _ _) _ _ =
     λ k j → transp (λ i → Pushout (f (p (i ∧ j))) (g (p (i ∧ j)))) (~ j) (push-path a k) in
-  star
+  ⋆
 
 push-transp-hc {X : Type 0} (A B C : X → Type 0) (f : (x : X) → A x → B x)
   (g : (x : X) → A x → C x)
@@ -121,32 +121,32 @@ push-transp-hc =>
     λ k j →
       transp (λ i → Pushout (f (p (i ∧ j))) (g (p (i ∧ j)))) (~ j)
         ((push-path a ∙ q) k) in
-  star
+  ⋆
 
 swap-hc {A B C : Type 0} {f : A → B} {g : A → C} (a : A)
   (q : Path (Pushout f g) (inr (g a)) (inr (g a)))
   : Unit
-swap-hc => let t : _ ≡ _ = λ k → swap ((push-path a ∙ q) k) in star
+swap-hc => let t : _ ≡ _ = λ k → swap ((push-path a ∙ q) k) in ⋆
 
 torus-surf : Unit
-torus-surf => let t : Path (Path Torus _ _) _ _ = λ i j → square i j in star
+torus-surf => let t : Path (Path Torus _ _) _ _ = λ i j → square i j in ⋆
 
 torus-hc : Unit
 torus-hc =>
   let t : Path (Path Torus _ _) _ _ = λ i j → ((λ k → square k j) ∙ (λ k → square (~ k) j)) i in
-  star
+  ⋆
 
 S1-tr : Unit
 S1-tr =>
   let t : PathP (λ j → helix ((loop ∙ loop) j)) _ _ =
     λ j → transp (λ i → helix ((loop ∙ loop) (i ∧ j))) (~ j) 2 in
-  star
+  ⋆
 
 S1-tr-open (p : base ≡ base) : Unit
 S1-tr-open =>
   let t : PathP (λ j → helix ((p ∙ loop) j)) _ _ =
     λ j → transp (λ i → helix ((p ∙ loop) (i ∧ j))) (~ j) 2 in
-  star
+  ⋆
 
 #normal transp (λ i → List (sucPath i)) 0 (cons 1 (cons -1 nil))
 #normal

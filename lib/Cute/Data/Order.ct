@@ -6,22 +6,22 @@ open import Cute.Data.Sum
 open import Cute.Data.Integer
 
 leNat-refl : (n : ℕ) → isTrue (n ℕ.≤? n)
-leNat-refl zero => star
+leNat-refl zero => ⋆
 leNat-refl (suc n) => leNat-refl n
 
 leNat-trans : (a b c : ℕ) → isTrue (a ℕ.≤? b) → isTrue (b ℕ.≤? c) → isTrue (a ℕ.≤? c)
-leNat-trans zero b c p q => star
+leNat-trans zero b c p q => ⋆
 leNat-trans (suc a) zero c p q => absurd p
 leNat-trans (suc a) (suc b) zero p q => absurd q
 leNat-trans (suc a) (suc b) (suc c) p q => leNat-trans a b c p q
 
 leNat-total : (a b : ℕ) → isTrue (not (a ℕ.≤? b)) → isTrue (b ℕ.≤? a)
 leNat-total zero b p => absurd p
-leNat-total (suc a) zero p => star
+leNat-total (suc a) zero p => ⋆
 leNat-total (suc a) (suc b) p => leNat-total a b p
 
 eqNat-refl : (n : ℕ) → isTrue (n ℕ.≟ n)
-eqNat-refl zero => star
+eqNat-refl zero => ⋆
 eqNat-refl (suc n) => eqNat-refl n
 
 eqNat-path : (a b : ℕ) → isTrue (a ℕ.≟ b) → a ≡ b
@@ -42,14 +42,14 @@ le-trans : (a b c : ℤ) → a ≤ b → b ≤ c → a ≤ c
 le-trans (pos a) (pos b) (pos c) p q => leNat-trans a b c p q
 le-trans (pos a) (pos b) (negsuc c) p q => absurd q
 le-trans (pos a) (negsuc b) c p q => absurd p
-le-trans (negsuc a) (pos b) (pos c) p q => star
+le-trans (negsuc a) (pos b) (pos c) p q => ⋆
 le-trans (negsuc a) (pos b) (negsuc c) p q => absurd q
-le-trans (negsuc a) (negsuc b) (pos c) p q => star
+le-trans (negsuc a) (negsuc b) (pos c) p q => ⋆
 le-trans (negsuc a) (negsuc b) (negsuc c) p q => leNat-trans c b a q p
 
 le-total : (a b : ℤ) → isTrue (not (a ≤? b)) → b ≤ a
 le-total (pos a) (pos b) p => leNat-total a b p
-le-total (pos a) (negsuc b) p => star
+le-total (pos a) (negsuc b) p => ⋆
 le-total (negsuc a) (pos b) p => absurd p
 le-total (negsuc a) (negsuc b) p => leNat-total b a p
 
@@ -57,7 +57,7 @@ le-lt : (a b : ℤ) → a < b → a ≤ b
 le-lt a b => le-total b a
 
 isTrue-not-not : (b : Bool) → isTrue (not (not b)) → isTrue b
-isTrue-not-not true p => star
+isTrue-not-not true p => ⋆
 isTrue-not-not false p => absurd p
 
 not-lt : (a b : ℤ) → isTrue (not (a <? b)) → b ≤ a

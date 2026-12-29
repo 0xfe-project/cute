@@ -104,17 +104,17 @@ arguments => array int64 ∷ one int64 ∷ nil
 
 cap-meaningful : Meaningful arguments (capping Here 0 (variable 1))
 cap-meaningful s given =>
-  (star
+  (⋆
    , λ now n t (_ , arrays , _) →
        let whole : Size (t.2.1 0) ≡ Size (s.2.1 0) = ap pos (arrays 0).1 in
-       ((star , star)
+       ((⋆ , ⋆)
         , λ _ k →
-            (((star , star) , λ low → (star , star))
+            (((⋆ , ⋆) , λ low → (⋆ , ⋆))
              , λ (low , high) →
-                 let at = (star , low , high) in
-                 let was-at : Unit × Inside (s.2.1 0) k = (star , low , linear high whole) in
-                 (((was-at , star) , λ _ → (at , was-at))
-                  , λ _ → ((star , was-at) , λ _ → (at , star))))))
+                 let at = (⋆ , low , high) in
+                 let was-at : Unit × Inside (s.2.1 0) k = (⋆ , low , linear high whole) in
+                 (((was-at , ⋆) , λ _ → (at , was-at))
+                  , λ _ → ((⋆ , was-at) , λ _ → (at , ⋆))))))
 
 cap-correct : Correct arguments (capping Here 0 (variable 1))
 cap-correct s (holding , _) now =>
@@ -127,29 +127,29 @@ cap-correct s (holding , _) now =>
        let xs = t.2.1 0 in
        let first = t.2.2 0 in
        let top = t.1 1 in
-       ((star , linear long whole , linear long whole)
+       ((⋆ , linear long whole , linear long whole)
         , (λ more →
              (linear more
-              , (star , star , start , more)
+              , (⋆ , ⋆ , start , more)
               , (λ above →
                    let (d , u) = lowers xs first top i start more (λ k a b → so-far k (a , b)) (λ k a b → untouched k (a , b)) above in
-                   (star , star , (start , more)
-                    , (star , (linear , linear) , linear start , linear more long whole)
+                   (⋆ , ⋆ , (start , more)
+                    , (⋆ , (linear , linear) , linear start , linear more long whole)
                     , (linear start , linear more , (λ k (a , b) → d k a b) , λ k (a , b) → u k a b)
                     , linear))
               , λ within →
                    let (d , u) = leaves xs first top i start more (λ k a b → so-far k (a , b)) (λ k a b → untouched k (a , b)) within in
-                   ((star , (linear , linear) , linear start , linear more long whole)
+                   ((⋆ , (linear , linear) , linear start , linear more long whole)
                     , (linear start , linear more , (λ k (a , b) → d k a b) , λ k (a , b) → u k a b)
                     , linear)))
-        , λ stop → (star
+        , λ stop → (⋆
            , linear stop upto
            , λ k (low , high) →
                let there : Capped (t.1 1) (read (t.2.2 0) k) (read (t.2.1 0) k) =
                  so-far k (low , linear high stop) in
                let from-start : Capped (t.1 1) (read (s.2.1 0) k) (read (t.2.1 0) k) =
                  subst (λ (a : ℕ → Array) → Capped (t.1 1) (read (a 0) k) (read (t.2.1 0) k)) was there in
-               subst (λ (n : ℤ) → Capped n (read (s.2.1 0) k) (read (t.2.1 0) k)) (numbers 1 star)
+               subst (λ (n : ℤ) → Capped n (read (s.2.1 0) k) (read (t.2.1 0) k)) (numbers 1 ⋆)
                  from-start)))
 
 cap : Verified arguments int64

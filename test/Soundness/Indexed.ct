@@ -25,7 +25,7 @@ vector-transp {X : Type 0} (A : X → Type 0) {x y : X} (p : x ≡ y) {n m k : �
 vector-transp =>
   let t : PathP (λ j → Vector (A (p j)) (q j)) _ _ =
     λ j → transp (λ i → Vector (A (p (i ∧ j))) (q (i ∧ j))) (~ j) (cons-at k o a v) in
-  star
+  ⋆
 
 vector-hcomp {A : Type 0} {a b c : A} (p : a ≡ b) (q : b ≡ c) {n k : ℕ} (o : n ≡ suc k)
   (v : Vector A k)
@@ -46,7 +46,7 @@ map-along => λ i → map f (q i) (transp (λ j → Vector A (q (i ∧ j))) (~ i
 
 map-hcomp {A B : Type 0} (f : A → B) {n : ℕ} {u v w : Vector A n} (p : u ≡ v) (q : v ≡ w)
   : Unit
-map-hcomp => star
+map-hcomp => ⋆
   where
     lid : u ≡ w
     lid i <= box l
@@ -63,7 +63,7 @@ walks b (flip c w) v => v
 walks b (undo c w i) v => v
 
 walk-hcomp {b c : Bool} (r : b ≡ c) (w : Walk b) (v : Walk c) : Unit
-walk-hcomp => star
+walk-hcomp => ⋆
   where
     lid : _ ≡ _
     lid i <= box l
@@ -78,7 +78,7 @@ walk-transp {b c d : Bool} (r : b ≡ c) (w : Walk d) : Unit
 walk-transp =>
   let t : Path (PathP (λ j → Walk (r j)) _ _) _ _ =
     λ k j → transp (λ i → Walk (r (i ∧ j))) (~ j) (undo d w k) in
-  star
+  ⋆
 
 turned {A : Type 0} : (n : ℕ) → Fan A n → Fan A n
 turned n (tip a) => tip a
@@ -91,7 +91,7 @@ turned-transp {X : Type 0} (A : X → Type 0) {x y : X} (p : x ≡ y) {n : ℕ} 
 turned-transp =>
   let t : PathP (λ j → Fan (A (p j)) n) _ _ =
     λ j → turned n (transp (λ i → Fan (A (p (i ∧ j))) n) (~ j) (fan m f)) in
-  star
+  ⋆
 
 at-two {A : Type 0} {n : ℕ} (v : Vector A (suc n)) (w : v ≡ v) : v ≡ v
 at-two <= elim v

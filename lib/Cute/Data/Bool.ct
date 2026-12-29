@@ -12,7 +12,7 @@ right ¬◌ weaker than ◌≡◌
 ¬◌ => A → Empty
 
 data Unit : Type 0 where
-  star : Unit
+  ⋆ : Unit
 
 not : Bool → Bool
 not false => true
@@ -33,7 +33,7 @@ isTrue false => Empty
 isTrue true => Unit
 
 true-is-not-false : ¬ true ≡ false
-true-is-not-false p => transp (λ i → isTrue (p i)) 0 star
+true-is-not-false p => transp (λ i → isTrue (p i)) 0 ⋆
 
 ◌∧◌ : Bool → Bool → Bool
 false ∧ _ => false
@@ -50,7 +50,7 @@ isTrue-and p q <= elim a
 
 and-left {a b : Bool} : isTrue (a ∧ b) → isTrue a
 and-left p <= elim a
-  p | true => star
+  p | true => ⋆
   p | false => p
 
 and-right {a b : Bool} : isTrue (a ∧ b) → isTrue b
@@ -60,17 +60,17 @@ and-right p <= elim a
 
 or-left {a b : Bool} : isTrue a → isTrue (a ∨ b)
 or-left p <= elim a
-  p | true => star
+  p | true => ⋆
   p | false => absurd p
 
 or-right {a b : Bool} : isTrue b → isTrue (a ∨ b)
 or-right p <= elim a
-  p | true => star
+  p | true => ⋆
   p | false => p
 
 either-of {A : Type ℓ} {a b : Bool} (f : isTrue a → A) (g : isTrue b → A) : isTrue (a ∨ b) → A
 either-of p <= elim a
-  p | true => f star
+  p | true => f ⋆
   p | false => g p
 
 choose {A : Type ℓ} : Bool → A → A → A

@@ -79,32 +79,32 @@ when-missing (right nowhere-in) => (right nowhere-in , λ k _ → eq-refl (read 
 replace-meaningful : Meaningful arguments (replacing Here 0 (variable 1) (variable 2))
 replace-meaningful s given =>
   ((λ i j →
-      (((star , star) , λ low → ((star , star) , λ ordered → (star , star)))
-       , λ (low , ordered , high) → ((star , linear low ordered high) , star , linear low ordered , high)))
+      (((⋆ , ⋆) , λ low → ((⋆ , ⋆) , λ ordered → (⋆ , ⋆)))
+       , λ (low , ordered , high) → ((⋆ , linear low ordered high) , ⋆ , linear low ordered , high)))
    , λ now n t (_ , arrays , _) →
        let whole : Size (t.2.1 0) ≡ Size (s.2.1 0) = ap pos (arrays 0).1 in
-       (((((star , star) , λ low → ((star , star) , λ high → (((star , low , linear high whole) , star) , λ _ → ((star , low , high) , star))))
-          , (star , star)
-          , λ _ k → (((star , star) , λ _ → (star , star)) , λ (low , high) → ((star , low , linear high whole) , star))))
+       (((((⋆ , ⋆) , λ low → ((⋆ , ⋆) , λ high → (((⋆ , low , linear high whole) , ⋆) , λ _ → ((⋆ , low , high) , ⋆))))
+          , (⋆ , ⋆)
+          , λ _ k → (((⋆ , ⋆) , λ _ → (⋆ , ⋆)) , λ (low , high) → ((⋆ , low , linear high whole) , ⋆))))
         , λ _ k →
-            (((star , star) , λ _ → ((star , star) , λ _ → (star , star)))
-             , λ (low , high , _) → ((star , low , high) , star , low , linear high whole))))
+            (((⋆ , ⋆) , λ _ → ((⋆ , ⋆) , λ _ → (⋆ , ⋆)))
+             , λ (low , high , _) → ((⋆ , low , high) , ⋆ , low , linear high whole))))
 
 replace-correct : Correct arguments (replacing Here 0 (variable 1) (variable 2))
 replace-correct s (holding , key-fits , what-fits , _) now =>
-  ((star , star)
-   , star
-   , (holding , key-fits , star)
+  ((⋆ , ⋆)
+   , ⋆
+   , (holding , key-fits , ⋆)
    , now
    , λ at t found kept →
-       let same : t.2.1 0 ≡ s.2.1 0 = (kept.2.1 0).2 star in
-       (((linear , linear) , star)
+       let same : t.2.1 0 ≡ s.2.1 0 = (kept.2.1 0).2 ⋆ in
+       (((linear , linear) , ⋆)
         , (λ there →
-             (star , star , inside-found (t.2.1 0) (s.1 1) at there found , star
+             (⋆ , ⋆ , inside-found (t.2.1 0) (s.1 1) at there found , ⋆
               , subst (λ (was : Array) → Replaced was (stored (t.2.1 0) at (s.1 2)) (s.1 1) (s.1 2) at) same
                   (when-found (t.2.1 0) (s.1 1) (s.1 2) at there found)))
         , λ missing →
-            (star
+            (⋆
              , subst (λ (was : Array) → Replaced was (t.2.1 0) (s.1 1) (s.1 2) at) same
                  (when-missing (t.2.1 0) (s.1 1) (s.1 2) at missing found))))
 

@@ -8,20 +8,20 @@ open import Cute.Data.Discrete
 open ℕ
 
 unit-prop : isProp Unit
-unit-prop star star => refl
+unit-prop ⋆ ⋆ => refl
 
 -- each clause below proves what the lemma leaves by its name
-pointed : isProp ((x : Unit) × x ≡ star)
+pointed : isProp ((x : Unit) × x ≡ ⋆)
 pointed <= isProp-sigma
   pointed.h => unit-prop
-  pointed.k x => isProp->isSet unit-prop x star
+  pointed.k x => isProp->isSet unit-prop x ⋆
 
 -- the name of the function may be left out, and rules go on below
-twice : (n : ℕ) → isProp ((x : Unit) × x ≡ star × n ≡ n)
+twice : (n : ℕ) → isProp ((x : Unit) × x ≡ ⋆ × n ≡ n)
 twice n <= isProp-sigma
   .h n => unit-prop
   .k n x <= isProp-sigma
-    .h n x => isProp->isSet unit-prop x star
+    .h n x => isProp->isSet unit-prop x ⋆
     .k n x p => λ q r → isSet-Nat n n q r
 
 joined {A : Type 0} (a b c : A) (first : a ≡ b) (second : b ≡ c) : a ≡ c
@@ -58,7 +58,7 @@ three xs <= ◌∷◌
 
 -- without its clauses, it says what it leaves
 #refuse
-  unsaid : (n : ℕ) → isProp ((x : Unit) × x ≡ star)
+  unsaid : (n : ℕ) → isProp ((x : Unit) × x ≡ ⋆)
   unsaid n <= isProp-sigma
     .h n => unit-prop
 
@@ -85,7 +85,7 @@ no-need : Unit
 no-need <= unnamed unit-prop true
 
 #refuse
-  wrongly : (n : ℕ) → isProp ((x : Unit) × x ≡ star)
+  wrongly : (n : ℕ) → isProp ((x : Unit) × x ≡ ⋆)
   wrongly n <= isProp-sigma
-    .h n => star
-    .k n x => isProp->isSet unit-prop x star
+    .h n => ⋆
+    .k n x => isProp->isSet unit-prop x ⋆

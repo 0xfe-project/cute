@@ -111,7 +111,7 @@ Before (while◌invariant◌do◌done p i c) n F s =>
        × (isTrue (not (test t p)) → F t))
 
 isTrue-defined {t : Scalar} (s : State) : (a : Term Here t) → Defined s a → isTrue (defined s a)
-isTrue-defined (variable x) p => star
+isTrue-defined (variable x) p => ⋆
 isTrue-defined (# n) (l , h) => isTrue-and l h
 isTrue-defined (a + b) (p , q , l , h) =>
   isTrue-and (isTrue-defined s a p) (isTrue-and (isTrue-defined s b q) (isTrue-and l h))
@@ -136,15 +136,15 @@ isTrue-testable (◌==◌ t a b) (p , q) => isTrue-and (isTrue-defined s a p) (i
 isTrue-testable (◌≠◌ t a b) (p , q) => isTrue-and (isTrue-defined s a p) (isTrue-defined s b q)
 isTrue-testable (p and q) (l , r) =>
   isTrue-and (isTrue-testable s p l)
-    (by-cases isTrue (test s p) (λ yes → isTrue-testable s q (r yes)) (λ no → star))
+    (by-cases isTrue (test s p) (λ yes → isTrue-testable s q (r yes)) (λ no → ⋆))
 isTrue-testable (p or q) (l , r) =>
   isTrue-and (isTrue-testable s p l)
-    (by-cases isTrue (test s p) (λ yes → star) (λ no → isTrue-testable s q (r no)))
+    (by-cases isTrue (test s p) (λ yes → ⋆) (λ no → isTrue-testable s q (r no)))
 
 isTrue-passable : (ks : List Kind) (given : Arguments Here ks) (s : State)
   → Passable ks given s
   → isTrue (passable ks given s)
-isTrue-passable nil given s p => star
+isTrue-passable nil given s p => ⋆
 isTrue-passable (one t ∷ ks) (a , given) s (p , q) =>
   isTrue-and (isTrue-defined s a p) (isTrue-passable ks given s q)
 isTrue-passable (array t ∷ ks) (b , given) s p => isTrue-passable ks given s p
@@ -395,9 +395,9 @@ sound-call (returned a u) (gave , kept) =>
     {Kept (λ y → other n y ∧ numbers y) (λ b → leaves-given ks given spared b ∧ arrays b) s}
     (λ w rest →
        kept-trans
-         (kept-weaker (λ y _ → star) (λ b → and-left) (kept-back ks given s spared u kept))
+         (kept-weaker (λ y _ → ⋆) (λ b → and-left) (kept-back ks given s spared u kept))
          (kept-trans
-            (kept-weaker (λ y → and-left) (λ b _ → star) (kept-keep (Back ks given s u) n a))
+            (kept-weaker (λ y → and-left) (λ b _ → ⋆) (kept-keep (Back ks given s u) n a))
             (kept-weaker (λ y → and-right) (λ b → and-right) rest)))
     (next a u)
     (goes a u gave kept)
@@ -443,7 +443,7 @@ sound (var◌as◌ t a c) n F s may (fine , p) =>
     (good-and {U} {F} {R} {Keeps (c (variable n)) (suc n) (keep s n (value s a))} {Keeps (var a as c) n s}
        (λ u kept →
           kept-trans
-            (kept-weaker (λ y → and-left {other n y} {spares y (c (variable n)) (suc n)}) (λ b _ → star)
+            (kept-weaker (λ y → and-left {other n y} {spares y (c (variable n)) (suc n)}) (λ b _ → ⋆)
                (kept-keep s n (value s a)))
             (kept-weaker (λ y → and-right {other n y} {spares y (c (variable n)) (suc n)}) (λ b free → free)
                kept))
@@ -491,7 +491,7 @@ sound (while◌invariant◌decreases◌do◌done p i u v c) n F s may (now , eac
     now
     (below-magnitude (value s v))
 sound (while◌invariant◌do◌done p i c) n F s may (now , each) =>
-  sound-going-on {U} {λ a u → R a u × Keeps c n s u} (may star) p i (run fuel c n) F
+  sound-going-on {U} {λ a u → R a u × Keeps c n s u} (may ⋆) p i (run fuel c n) F
     (λ u → Keeps c n s u)
     (λ u same held →
        let (fine , go , stop) = each u same held in
@@ -500,7 +500,7 @@ sound (while◌invariant◌do◌done p i c) n F s may (now , each) =>
              good-and {U} {λ w → Holds w i} {R} {Keeps c n u} {Keeps c n s}
                (λ w → kept-trans same)
                (run fuel c n u)
-               (sound U fuel R c n (λ w → Holds w i) u (λ _ → may star) (go yes)))
+               (sound U fuel R c n (λ w → Holds w i) u (λ _ → may ⋆) (go yes)))
         , stop))
     fuel s
     (kept-refl (λ y → spares y c n) (λ b → spares-array b c n) s)

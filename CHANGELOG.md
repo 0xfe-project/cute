@@ -16,6 +16,7 @@
   it, and `cute check --kept` fails when it is not up to date.
 - `<= elim e` changes the goal and the arguments to what `e` came to, also
   when `e` is no variable, and `<= elim e in p` names the equation.
+- The element of `Unit` is `⋆`, no longer `star`.
 - `<= split` builds a pair by clauses for `.1` and `.2`, which may take more
   arguments.
 - Clauses answer with `=>`, no longer `=`. Those under a rule say all the

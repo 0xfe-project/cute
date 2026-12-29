@@ -313,19 +313,19 @@ linear-absurd => refuted env (combined ws fs) no (gap-combined env ws fs all)
 
 leNat-next : (b a : ℕ) → isTrue (not (b ℕ.≤? a)) → isTrue (suc a ℕ.≤? b)
 leNat-next zero a p => absurd p
-leNat-next (suc b) zero p => star
+leNat-next (suc b) zero p => ⋆
 leNat-next (suc b) (suc a) p => leNat-next b a p
 
 leNat-previous : (a b : ℕ) → isTrue (not (suc a ℕ.≤? b)) → isTrue (b ℕ.≤? a)
-leNat-previous a zero p => star
+leNat-previous a zero p => ⋆
 leNat-previous zero (suc b) p => absurd p
 leNat-previous (suc a) (suc b) p => leNat-previous a b p
 
 lt-next : (a b : ℤ) → a < b → a + 1 ≤ b
 lt-next (pos a) (pos b) p => subst (λ n → isTrue (n ℕ.≤? b)) (add-comm 1 a) (leNat-next b a p)
 lt-next (pos a) (negsuc b) p => absurd p
-lt-next (negsuc zero) (pos b) p => star
-lt-next (negsuc (suc a)) (pos b) p => star
+lt-next (negsuc zero) (pos b) p => ⋆
+lt-next (negsuc (suc a)) (pos b) p => ⋆
 lt-next (negsuc zero) (negsuc b) p => absurd p
 lt-next (negsuc (suc a)) (negsuc b) p => leNat-previous a b p
 
@@ -365,7 +365,7 @@ eq-ge (a b : ℤ) (p : isTrue (a ≟ b)) : b ≤ a
 eq-ge => path-ge a b (eq-path a b p)
 
 leNat-antisym : (a b : ℕ) → isTrue (a ℕ.≤? b) → isTrue (b ℕ.≤? a) → isTrue (a ℕ.≟ b)
-leNat-antisym zero zero p q => star
+leNat-antisym zero zero p q => ⋆
 leNat-antisym zero (suc b) p q => absurd q
 leNat-antisym (suc a) zero p q => absurd p
 leNat-antisym (suc a) (suc b) p q => leNat-antisym a b p q
@@ -394,9 +394,9 @@ gt-differs (a b : ℤ) (p : b < a) : isTrue (not (a ≟ b))
 gt-differs => differs a b (λ e → contradiction (a ≤? b) (eq-le a b e) p)
 
 below-next : (n : ℕ) → isTrue (not (suc n ℕ.≤? n))
-below-next zero => star
+below-next zero => ⋆
 below-next (suc n) => below-next n
 
 below-magnitude : (n : ℤ) → n < pos (suc (magnitude n))
 below-magnitude (pos n) => below-next n
-below-magnitude (negsuc n) => star
+below-magnitude (negsuc n) => ⋆

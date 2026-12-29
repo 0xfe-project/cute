@@ -22,15 +22,15 @@ loc-transp {X : Type 0} (A : X → Type 0) (S : (x : X) → ℕ → A x) {x y : 
 loc-transp =>
   let t : Path (PathP (λ j → Loc (A (p j)) (S (p j))) _ _) _ _ =
     λ k j → transp (λ i → Loc (A (p (i ∧ j))) (S (p (i ∧ j)))) (~ j) (isx f n k) in
-  star
+  ⋆
 
 loc-hc {A B : Type 0} (h : A → B) {S : ℕ → A} {x y z : Loc A S} (p : x ≡ y) (q : y ≡ z)
   (n : ℕ)
   : Unit
-loc-hc => let t : _ ≡ _ = λ i → loc-map h (isx (λ m → (p ∙ q) i) n i) in star
+loc-hc => let t : _ ≡ _ = λ i → loc-map h (isx (λ m → (p ∙ q) i) n i) in ⋆
 
 set-hc {A B : Type 0} (h : A → B) {x y : SetTrunc A} (p q r : x ≡ y) : Unit
-set-hc => star
+set-hc => ⋆
   where
     lid : PathP (λ i → x ≡ y) _ _
     lid i j <= box k
@@ -47,7 +47,7 @@ u-hit {A B : Type 0} (e : A ≃ B) (t : Trunc A) (u : Trunc A) : Unit
 u-hit =>
   let x : Path (PathP (λ j → Trunc (ua e j)) _ _) _ _ =
     λ k j → transp (λ i → Trunc (ua e (i ∧ j))) (~ j) (squash t u k) in
-  star
+  ⋆
 
 glue-two {A B : Type 0} (e : A ≃ B) (P : A ≡ A) (a : A) : Unit
 glue-two =>
@@ -56,7 +56,7 @@ glue-two =>
       unglue
         (transp (λ i → Glue B [ i = 0 ∧ k = 0 ↦ A , e | i = 1 ∧ j = 0 ↦ B , idEquiv B ]) 0
            (glue [ k = 0 ↦ a ] (e.1 a))) in
-  star
+  ⋆
 
 glue-three {X : Type 0} (A B : X → Type 0) (e : (x : X) → A x ≃ B x) {x y : X}
   (p : x ≡ y)
@@ -73,4 +73,4 @@ glue-three =>
                 [ j = 1 ∧ k = 1 ↦ A (p i) , e (p i) | j = 0 ↦ A (p i) , e (p i) ])
            0
            (glue [ j = 1 ∧ k = 1 ↦ r (j ∧ k) | j = 0 ↦ r j ] ((e x).1 (r (j ∧ k))))) in
-  star
+  ⋆

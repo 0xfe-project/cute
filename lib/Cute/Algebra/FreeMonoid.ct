@@ -17,13 +17,13 @@ SameList (a ∷ as) nil => Raise Empty
 SameList (a ∷ as) (b ∷ bs) => a ≡ b × SameList as bs
 
 isProp-SameList {A : Type ℓ} (h : isSet A) : (as bs : List A) → isProp (SameList as bs)
-isProp-SameList nil nil (raise star) (raise star) => refl
+isProp-SameList nil nil (raise ⋆) (raise ⋆) => refl
 isProp-SameList nil (b ∷ bs) (raise p) q => absurd p
 isProp-SameList (a ∷ as) nil (raise p) q => absurd p
 isProp-SameList (a ∷ as) (b ∷ bs) p q => isProp-sigma (h a b) (λ _ → isProp-SameList h as bs) p q
 
 same-as-itself {A : Type ℓ} : (as : List A) → SameList as as
-same-as-itself nil => raise star
+same-as-itself nil => raise ⋆
 same-as-itself (a ∷ as) => (refl , same-as-itself as)
 
 same-path {A : Type ℓ} : (as bs : List A) → SameList as bs → as ≡ bs

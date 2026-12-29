@@ -59,12 +59,12 @@ arguments => [ array int64 , one int64 ]
 
 fill-meaningful : Meaningful arguments (filling Here 0 (variable 1))
 fill-meaningful s given =>
-  (star
+  (⋆
    , λ now n t kept →
-       ((star , star)
+       ((⋆ , ⋆)
         , λ whole k →
-            (((star , star) , λ low → (star , star))
-             , λ (low , high) → ((star , low , linear high whole) , star))))
+            (((⋆ , ⋆) , λ low → (⋆ , ⋆))
+             , λ (low , high) → ((⋆ , low , linear high whole) , ⋆))))
 
 fill-correct : Correct arguments (filling Here 0 (variable 1))
 fill-correct s (holding , _) now =>
@@ -73,20 +73,20 @@ fill-correct s (holding , _) now =>
    , λ t (numbers , arrays , _) (start , upto , filled) →
        let whole : Size (t.2.1 0) ≡ Size (s.2.1 0) = ap pos (arrays 0).1 in
        let long = holding.1.2 in
-       ((star , linear long whole , linear long whole)
+       ((⋆ , linear long whole , linear long whole)
         , (λ more →
              (linear more
-              , (star , star , (start , more)
-                 , (star , (linear , linear) , linear start , linear more long whole)
+              , (⋆ , ⋆ , (start , more)
+                 , (⋆ , (linear , linear) , linear start , linear more long whole)
                  , (linear start
                     , linear more
                     , λ k (low , high) →
                         fills-one-more (t.2.1 0) (t.1 1) (t.1 2) (λ j a b → filled j (a , b)) k low high)
                  , linear)))
-        , λ stop → (star
+        , λ stop → (⋆
            , linear stop upto
            , λ k (low , high) →
-               subst (λ n → isTrue (read (t.2.1 0) k ≟ n)) (numbers 1 star) (filled k (low , high)))))
+               subst (λ n → isTrue (read (t.2.1 0) k ≟ n)) (numbers 1 ⋆) (filled k (low , high)))))
 
 fill : Verified arguments int64
 fill => (filling , fill-meaningful , fill-correct)

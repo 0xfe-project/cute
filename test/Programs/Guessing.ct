@@ -13,11 +13,11 @@ Holds <= elim b
 weaker {P Q : ℕ → Type 0} {b : Bool} {n : ℕ} : ((m : ℕ) → P m → Q m) → Holds P b n → Holds Q b n
 weaker f h <= elim b
   f h | true => f n h
-  f h | false => star
+  f h | false => ⋆
 
 -- the goal is used before the arguments are checked, so the pair has a type
 paired (P : ℕ → Type 0) (b : Bool) (n : ℕ) (h : Holds P b n) : Holds (λ m → P m × Unit) b n
-paired => weaker (λ m p → (p , star)) h
+paired => weaker (λ m p → (p , ⋆)) h
 
 Box : Type 1
 Box => Type 0 × Type 0

@@ -48,12 +48,12 @@ said (right (none-there , nowhere-in)) => right (linear none-there , nowhere-in)
 search-meaningful : Meaningful [ array int64 , one int64 ] (searching Here 0 (variable 1))
 search-meaningful s given =>
   ((λ i j →
-      (((star , star) , λ low → ((star , star) , λ ordered → (star , star)))
-       , λ (low , ordered , high) → ((star , linear low ordered high) , star , linear low ordered , high)))
+      (((⋆ , ⋆) , λ low → ((⋆ , ⋆) , λ ordered → (⋆ , ⋆)))
+       , λ (low , ordered , high) → ((⋆ , linear low ordered high) , ⋆ , linear low ordered , high)))
    , λ now n t kept →
-       (((star , star) , λ low → ((star , star) , λ high → ((star , low , high) , star)))
-        , (star , star)
-        , λ _ k → (((star , star) , λ low → (star , star)) , λ (low , high) → ((star , low , high) , star))))
+       (((⋆ , ⋆) , λ low → ((⋆ , ⋆) , λ high → ((⋆ , low , high) , ⋆)))
+        , (⋆ , ⋆)
+        , λ _ k → (((⋆ , ⋆) , λ low → (⋆ , ⋆)) , λ (low , high) → ((⋆ , low , high) , ⋆))))
 
 search-correct : Correct [ array int64 , one int64 ] (searching Here 0 (variable 1))
 search-correct s (holding , key-fits , _) now =>
@@ -66,8 +66,8 @@ search-correct s (holding , key-fits , _) now =>
       , (λ k (low , high) → absurd (linear low high))
       , λ k (low , high) → absurd (linear low high))
    , λ t (numbers , arrays , _) (low , ordered , high , left-of , right-of) →
-       let same = (arrays 0).2 star in
-       let same-key = numbers 1 star in
+       let same = (arrays 0).2 ⋆ in
+       let same-key = numbers 1 ⋆ in
        let long : Size (t.2.1 0) ≤ᶻ largest int64 =
          subst (λ xs → Size xs ≤ᶻ largest int64) (same ⁻¹) long in
        let sorted-now = subst Algorithm.Sorted (same ⁻¹) (sorted-means s now) in
@@ -76,28 +76,28 @@ search-correct s (holding , key-fits , _) now =>
        let answered =
          λ (r : ℤ) (a : Algorithm.Answer (t.2.1 0) (t.1 1) r) →
            said (Left s t) r (subst (λ k → Algorithm.Answer (t.2.1 0) k r) same-key a) in
-       ((star , star)
+       ((⋆ , ⋆)
         , (λ more →
              let mid = t.1 2 ℤ.+ ℤ.quot (t.1 3 ℤ.- t.1 2) 2 in
              let m : t.1 2 ≤ᶻ mid × mid <ᶻ t.1 3 = linear more in
              (linear more
-              , (star , ((star , star , linear low ordered high long) , (linear , linear) , star , linear low more high long) , linear low m high long)
-              , ((star , linear low m high) , star)
+              , (⋆ , ((⋆ , ⋆ , linear low ordered high long) , (linear , linear) , ⋆ , linear low more high long) , linear low m high long)
+              , ((⋆ , linear low m high) , ⋆)
               , (λ below →
                     let (low' , ordered' , high' , left' , right') =
                       Algorithm.go-right (t.2.1 0) (t.1 1) (t.1 2) (t.1 3) mid sorted-now narrowed m below in
-                    ((star , (linear , linear) , linear low m high long)
+                    ((⋆ , (linear , linear) , linear low m high long)
                      , (low' , ordered' , high' , (λ k (a , b) → left' k a b) , λ k (a , b) → right' k a b)
                      , linear m))
               , λ not-below →
-                  ((star , star , linear low m high)
+                  ((⋆ , ⋆ , linear low m high)
                    , (λ above →
                          let (low' , ordered' , high' , left' , right') =
                            Algorithm.go-left (t.2.1 0) (t.1 1) (t.1 2) (t.1 3) mid sorted-now narrowed m above in
-                         (star
+                         (⋆
                           , (low' , ordered' , high' , (λ k (a , b) → left' k a b) , λ k (a , b) → right' k a b)
                           , linear m))
-                   , λ not-above → (star , answered mid (left (linear low m high , linear not-below not-above))))))
+                   , λ not-above → (⋆ , answered mid (left (linear low m high , linear not-below not-above))))))
         , λ stop → ((linear , linear) , answered -1 (Algorithm.nowhere (t.2.1 0) (t.1 1) (t.1 2) (t.1 3) narrowed stop))))
 
 search : Verified [ array int64 , one int64 ] int64

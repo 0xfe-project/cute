@@ -29,7 +29,7 @@ arguments => [one int64]
 
 descending-meaningful : Meaningful arguments (descending Here (variable 0))
 descending-meaningful s given =>
-  ((star , star) , λ now n t kept → ((star , star) , star , star))
+  ((⋆ , ⋆) , λ now n t kept → ((⋆ , ⋆) , ⋆ , ⋆))
 
 half (n : ℤ) (more : 1 <ᶻ n) : 0 <ᶻ ℤ.quot n 2 × ℤ.quot n 2 ≤ᶻ n
 half => linear more
@@ -45,20 +45,20 @@ descending-correct : Correct arguments (descending Here (variable 0))
 descending-correct s (fits , _) now =>
   ((now , fits.2)
    , λ t kept (above , below) →
-       (((linear , linear) , star)
+       (((linear , linear) , ⋆)
         , (λ more →
              let h = half (t.1 0) more in
-             (((star , (linear , linear) , star , linear h , linear h below) , linear , linear)
-              , (λ even → ((star , (linear , linear) , star , linear h , linear h below) , h.1 , linear h below))
+             (((⋆ , (linear , linear) , ⋆ , linear h , linear h below) , linear , linear)
+              , (λ even → ((⋆ , (linear , linear) , ⋆ , linear h , linear h below) , h.1 , linear h below))
               , λ odd →
-                  ((star , linear , linear)
+                  ((⋆ , linear , linear)
                    , (λ small →
                         let (product-fits , sum-fits , still) = tripled (t.1 0) above small in
-                        ((((linear , linear) , star , product-fits) , (linear , linear) , sum-fits)
+                        ((((linear , linear) , ⋆ , product-fits) , (linear , linear) , sum-fits)
                          , still
                          , sum-fits.2))
-                   , λ large → ((linear , linear) , left star))))
-        , λ stop → (star , right (one-left (t.1 0) above stop))))
+                   , λ large → ((linear , linear) , left ⋆))))
+        , λ stop → (⋆ , right (one-left (t.1 0) above stop))))
 
 collatz : Verified arguments int64
 collatz => (descending , descending-meaningful , descending-correct)

@@ -24,7 +24,7 @@ body.
 - Memory is blocks of numbers of one type each. Pointers may point into
   the same block; `\separated` says that they do not overlap.
 - `/` and `%` round toward 0, as in C, and are read as `quot` and `rem`.
-- A function that returns nothing gives `star`.
+- A function that returns nothing gives `⋆`.
 
 ## heff
 
