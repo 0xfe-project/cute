@@ -65,13 +65,13 @@ remainders => (to-class , bijection flat to-class injective onto)
            (λ (u : fiber (◌* pos (suc m)) (- r.1 + s.1)) → only-remainder m r s u.1 u.2)
            (same-class-alike (multiples (pos (suc m))) r.1 s.1 p))
     onto : (x : Element (integers-modulo (pos (suc m))) .monoid) → Trunc (fiber to-class x)
-    onto =>
-      quotient-prop (λ x → squash)
-        (λ a →
-          let whole = shares m a in
-          let r = a % pos (suc m) in
-          let q = a / pos (suc m) in
-          let apart : pos (suc m) * q ≡ - r + a = linear whole.1 in
-          inc
-            ((r , whole.2)
-             , λ i → related r a (inc (q , times-comm q (pos (suc m)) ∙ apart)) i))
+    onto x <= quotient-prop x
+      .h x y => squash
+      (class a) =>
+        let whole = shares m a in
+        let r = a % pos (suc m) in
+        let q = a / pos (suc m) in
+        let apart : pos (suc m) * q ≡ - r + a = linear whole.1 in
+        inc
+          ((r , whole.2)
+           , λ i → related r a (inc (q , times-comm q (pos (suc m)) ∙ apart)) i)

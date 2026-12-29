@@ -186,10 +186,9 @@ rewrap-unwrap =>
 
 unwrap-rewrap {A : Type ℓ} {a b : A} : (s : SetTrunc (a ≡ b))
   → unwrap (point b) (rewrap (point b) s) ≡ s
-unwrap-rewrap =>
-  set-prop {a ≡ b} {λ s → unwrap (point b) (rewrap (point b) s) ≡ s}
-    (λ s → trunc (unwrap (point b) (rewrap (point b) s)) s)
-    (λ p → J {A} {a} (λ c q → unwrap (point c) (ap point q) ≡ el q) (transportRefl (el refl)) p)
+unwrap-rewrap s <= set-prop s
+  .h s t => trunc (unwrap (point b) (rewrap (point b) t)) t
+  (el p) => J {A} {a} (λ c q → unwrap (point c) (ap point q) ≡ el q) (transportRefl (el refl)) p
 
 paths-of-points {A : Type ℓ} (a b : A)
   : (point {A} a ≡ point b) ≡ SetTrunc (a ≡ b)

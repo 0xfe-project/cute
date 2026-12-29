@@ -190,16 +190,14 @@ Begins (c : Rune) (n m : ℕ) : Type 0
 Begins => (width : ℕ) × reading m ≡ begins c width n
 
 reads-back (c : Rune) (n : ℕ) : Begins c n (encoded (Rune.code c) n)
-reads-back =>
-  let r = Rune.code c in
-  by-cases (Begins c n) (r ≤? 127) (λ one → (1 , reads-one c n one))
-    (λ above-one →
-      by-cases (Begins c n) (r ≤? 2047) (λ two → (2 , reads-two c n above-one two))
-        (λ above-two →
-          by-cases (Begins c n) (r ≤? 65535)
-            (λ three →
-              (3 , reads-three c n three (opens-three-of r (scalar-of c) above-two)))
-            (λ above-three → (4 , reads-four c n above-three (scalar-below c)))))
+reads-back <= by-cases (Begins c n) (Rune.code c ≤? 127)
+  .yes one => (1 , reads-one c n one)
+  .no above-one <= by-cases (Begins c n) (Rune.code c ≤? 2047)
+    .yes above-one two => (2 , reads-two c n above-one two)
+    .no above-one above-two <= by-cases (Begins c n) (Rune.code c ≤? 65535)
+      .yes above-one above-two three =>
+        (3 , reads-three c n three (opens-three-of (Rune.code c) (scalar-of c) above-two))
+      .no above-one above-two above-three => (4 , reads-four c n above-three (scalar-below c))
 
 more-after (b n : ℕ) : pos n <ᶻ pos (after b n)
 more-after =>

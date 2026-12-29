@@ -34,20 +34,19 @@ stored (xs : Array) (i n : ℤ) : Array
 stored => (xs.1 , put xs.2 (magnitude i) n)
 
 holds-what (xs : Array) (i n : ℤ) : isTrue (read (stored xs i n) i ≟ n)
-holds-what =>
-  by-cases (λ m → isTrue (m ≟ n)) (magnitude i ℕ.≟ magnitude i) (λ _ → eq-refl n)
-    (λ apart → absurd (contradiction (magnitude i ℕ.≟ magnitude i) (eqNat-refl (magnitude i)) apart))
+holds-what <= by-cases (λ m → isTrue (m ≟ n)) (magnitude i ℕ.≟ magnitude i)
+  .yes here => eq-refl n
+  .no apart => absurd (contradiction (magnitude i ℕ.≟ magnitude i) (eqNat-refl (magnitude i)) apart)
 
 holds-others (xs : Array) (i n k : ℤ) (inside : 0 ≤ᶻ i) (from : 0 ≤ᶻ k) (elsewhere : isTrue (not (k ≟ i)))
   : isTrue (read (stored xs i n) k ≟ read xs k)
-holds-others =>
-  by-cases (λ m → isTrue (m ≟ read xs k)) (magnitude k ℕ.≟ magnitude i)
-    (λ here →
-       absurd
-         (contradiction (k ≟ i)
-            (subst (λ j → isTrue (k ≟ j)) (same-place k i from inside here) (eq-refl k))
-            elsewhere))
-    (λ _ → eq-refl (read xs k))
+holds-others <= by-cases (λ m → isTrue (m ≟ read xs k)) (magnitude k ℕ.≟ magnitude i)
+  .yes here =>
+    absurd
+      (contradiction (k ≟ i)
+         (subst (λ j → isTrue (k ≟ j)) (same-place k i from inside here) (eq-refl k))
+         elsewhere)
+  .no apart => eq-refl (read xs k)
 
 Replaced (was now : Array) (key what r : ℤ) : Type 0
 Replaced =>

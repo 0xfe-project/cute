@@ -8,10 +8,12 @@ if b then x else y <= elim b
 
 -- what holds of x when b is true and of y when it is false holds of the whole
 by-cases {A : Type ℓ} (P : A → Type ℓ') (b : Bool) {x y : A}
-  : (isTrue b → P x) → (isTrue (not b) → P y) → P (if b then x else y)
-by-cases yes no <= elim b
-  yes no | true => yes ⋆
-  yes no | false => no ⋆
+  (yes : isTrue b → P x)
+  (no : isTrue (not b) → P y)
+  : P (if b then x else y)
+by-cases <= elim b
+  | true => yes ⋆
+  | false => no ⋆
 
 if-true {A : Type ℓ} (b : Bool) {x y : A} (yes : isTrue b) : (if b then x else y) ≡ x
 if-true <= elim b

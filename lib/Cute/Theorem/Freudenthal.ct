@@ -65,16 +65,15 @@ axes =>
 
 exchange {A : Type ℓ} (n : ℕ) (c : Connected (suc n) A) (a₀ : A) (p : north {A} ≡ north) (a : A)
   : Near n a₀ p → Near n a p
-exchange =>
-  truncation-elim (height n) {λ _ → Near n a p} (λ _ → level-Truncation (height n))
-    (λ x → (axes n c a₀ p).1 a x.1 x.2)
+exchange t <= truncation-elim (height n) t
+  .h t s => level-Truncation (height n)
+  (inside x) => (axes n c a₀ p).1 a x.1 x.2
 
 exchange-self {A : Type ℓ} (n : ℕ) (c : Connected (suc n) A) (a₀ : A) (p : north {A} ≡ north)
   : (t : Near n a₀ p) → exchange n c a₀ p a₀ t ≡ t
-exchange-self =>
-  truncation-elim (height n) {λ t → exchange n c a₀ p a₀ t ≡ t}
-    (λ t → level-path (height n) (exchange n c a₀ p a₀ t) t)
-    (λ x i → (axes n c a₀ p).2.2 x.1 i x.2)
+exchange-self t <= truncation-elim (height n) t
+  .h t s => level-path (height n) (exchange n c a₀ p a₀ s) s
+  (inside x) => λ i → (axes n c a₀ p).2.2 x.1 i x.2
 
 exchange-is-equivalence {A : Type ℓ} (n : ℕ) (c : Connected (suc n) A) (a₀ : A)
   (p : north {A} ≡ north)

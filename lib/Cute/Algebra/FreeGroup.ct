@@ -91,7 +91,9 @@ words-are-free =>
   where
     only : (g : Homomorphism (free-group A) .monoid G .monoid) (x : Word A)
       → spelled G (λ a → g.1 (letter a)) x ≡ g.1 x
-    only g =>
-      word-prop (λ x → G .isSet-Element _ (g.1 x)) (λ a → refl) (g.2.1 ⁻¹)
-        (λ x y p q → (λ i → p i · q i) ∙ g.2.2 x y ⁻¹)
-        (λ x p → ap (inverse {G}) p ∙ preserves-inverse {free-group A} {G} g x ⁻¹)
+    only g x <= word-prop x
+      .h g x y => G .isSet-Element _ (g.1 y)
+      g (letter a) => refl
+      g none => g.2.1 ⁻¹
+      g (join x y) | p q => (λ i → p i · q i) ∙ g.2.2 x y ⁻¹
+      g (flipped x) | p => ap (inverse {G}) p ∙ preserves-inverse {free-group A} {G} g x ⁻¹

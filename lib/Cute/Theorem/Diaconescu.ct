@@ -75,10 +75,10 @@ isProp-FromSouth {P : Type ℓ} (h : isProp P) : (y : Susp P) → isProp (FromSo
 isProp-FromSouth => susp-prop (λ _ → isProp-isProp) h isProp-Holds
 
 isSet-Susp {P : Type ℓ} (h : isProp P) : isSet (Susp P)
-isSet-Susp =>
-  susp-prop (λ x → isProp-pi (λ y → isProp-isProp))
-    (paths-agree (FromNorth h) (isProp-FromNorth h) yes (path-from-north h))
-    (paths-agree (FromSouth h) (isProp-FromSouth h) yes (path-from-south h))
+isSet-Susp x <= susp-prop x
+  .prop x y => isProp-pi (λ z → isProp-isProp)
+  north => paths-agree (FromNorth h) (isProp-FromNorth h) yes (path-from-north h)
+  south => paths-agree (FromSouth h) (isProp-FromSouth h) yes (path-from-south h)
 
 poles-meet {P : Type ℓ} (h : isProp P) (q : north {P} ≡ south) : P
 poles-meet => subst (FromNorth h) q yes
@@ -95,8 +95,10 @@ pole b <= elim b
   true => south
 
 onto-poles {P : Type ℓ} : (x : Susp P) → Trunc (fiber (pole {P}) x)
-onto-poles =>
-  susp-prop {P} {λ x → Trunc (fiber (pole {P}) x)} (λ _ → squash) (inc (false , refl)) (inc (true , refl))
+onto-poles x <= susp-prop x
+  .prop x y => squash
+  north => inc (false , refl)
+  south => inc (true , refl)
 
 same-bool : Discrete Bool
 same-bool x y <= elim x y

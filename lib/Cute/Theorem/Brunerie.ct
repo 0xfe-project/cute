@@ -32,12 +32,11 @@ K2 => TwoGroupoidTrunc S2
 
 -- each point of the sphere translates its truncation
 moved : (x : K2) → Path (x ≡ x) refl refl
-moved =>
-  two-into-sets {S2} {λ x → Path (x ≡ x) refl refl}
-    (λ x → isTwoGroupoid-Trunc x x refl refl)
-    (sphere-into-sets {λ x → Path (dot x ≡ dot x) refl refl}
-       (λ x → isTwoGroupoid-Trunc (dot x) (dot x) refl refl)
-       (λ i j → dot (surf i j)))
+moved x <= two-into-sets x
+  .h x y => isTwoGroupoid-Trunc y y refl refl
+  (dot a) <= sphere-into-sets a
+    .h (dot a) b => isTwoGroupoid-Trunc (dot b) (dot b) refl refl
+    (dot pole) => λ i j → dot (surf i j)
 
 translate : S2 → K2 → K2
 translate y x <= elim y
@@ -45,10 +44,9 @@ translate y x <= elim y
   (surf i j) x => moved x i j
 
 translate-is-equivalence : (a : S2) → isEquiv (translate a)
-translate-is-equivalence =>
-  sphere-into-sets {λ a → isEquiv (translate a)}
-    (λ a → isProp->isSet (isProp-isEquiv (translate a)))
-    (idEquiv K2).2
+translate-is-equivalence a <= sphere-into-sets a
+  .h a b => isProp->isSet (isProp-isEquiv (translate b))
+  pole => (idEquiv K2).2
 
 Code : Susp S2 → Type 0
 Code s <= elim s

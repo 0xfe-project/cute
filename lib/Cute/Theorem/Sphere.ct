@@ -11,9 +11,11 @@ open import Cute.HITs.Groupoid
 open import Cute.Theorem.Hopf
 
 isGroupoid-S1 : isGroupoid S1
-isGroupoid-S1 =>
-  circle-prop {λ x → (y : S1) → isSet (x ≡ y)} (λ x → isProp-pi (λ y → isProp-isSet))
-    (circle-prop {λ y → isSet (base ≡ y)} (λ y → isProp-isSet) isSet-LoopS1)
+isGroupoid-S1 x y <= circle-prop x
+  .prop x y z => isProp-isSet
+  base y <= circle-prop y
+    .prop base y z => isProp-isSet
+    base base => isSet-LoopS1
 
 -- a square with one side still, read as a path between its other two sides
 folded {A : Type ℓ} {a c : A} (q r : a ≡ c) (s : PathP (q ◌ ≡ c) r refl) : q ≡ r
@@ -81,13 +83,13 @@ along-base (x : S1) : onward x (lower base) ≡ down (times x base)
 along-base => ap (onward x) lower-base ∙ (still-onward x ∙ ap down (times-base x ⁻¹))
 
 spun : (x y : S1) → onward x (lower y) ≡ down (times x y)
-spun =>
-  wedge {λ x y → onward x (lower y) ≡ down (times x y)}
-    (λ x y → isGroupoid-GroupoidTrunc (onward x (lower y)) (down (times x y)))
-    (λ y → forth-return (along Reached base) (down y))
-    along-base
-    (ap (ap (onward base) lower-base ∙ ◌) (compPath-filler (still-onward base) refl ⁻¹)
-       ∙ (arrived (along Reached base) still (still-onward base)).2)
+spun x y <= wedge x y
+  .sets x y z w => isGroupoid-GroupoidTrunc (onward z (lower w)) (down (times z w))
+  base y => forth-return (along Reached base) (down y)
+  x base => along-base x
+  .agree x y =>
+    ap (ap (onward base) lower-base ∙ ◌) (compPath-filler (still-onward base) refl ⁻¹)
+      ∙ (arrived (along Reached base) still (still-onward base)).2
 
 -- a point of the Hopf fibre over x gives a way to x
 climb : (x : Susp S1) → Hopf x → Reached x
@@ -106,10 +108,9 @@ landing : Reached north → S1
 landing => into-groupoid isGroupoid-S1 (λ p → subst Hopf p base)
 
 climb-landing : (t : Reached north) → lower (landing t) ≡ t
-climb-landing =>
-  into-sets (λ t → isGroupoid-GroupoidTrunc (lower (landing t)) t)
-    (λ p →
-       J {Susp S1} {north} (λ x q → climb x (subst Hopf q base) ≡ point q) lower-base p)
+climb-landing t <= into-sets t
+  .h t s => isGroupoid-GroupoidTrunc (lower (landing s)) s
+  (point p) => J {Susp S1} {north} (λ x q → climb x (subst Hopf q base) ≡ point q) lower-base p
 
 -- turning along p and then back along m is turning along the way p, then m backwards
 turned-back {P : Susp S1 → Type ℓ} {a b c : Susp S1} (p : a ≡ b) (m : c ≡ b) (x : P a)

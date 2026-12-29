@@ -36,24 +36,16 @@ Filled => (k : ℤ) → 0 ≤ᶻ k → k <ᶻ below → isTrue (read xs k ≟ n)
 
 fills-one-more (xs : Array) (n i : ℤ) (below : Filled xs n i)
   : Filled (xs.1 , put xs.2 (magnitude i) n) n (i ℤ.+ 1)
-fills-one-more k p q =>
-  by-cases (λ m → isTrue (m ≟ n)) (magnitude k ℕ.≟ magnitude i) (λ _ → eq-refl n)
-    (λ apart → elsewhere apart (decide (k <? i)))
-  where
-    elsewhere
-      : isTrue (not (magnitude k ℕ.≟ magnitude i))
-        → isTrue (k <? i) ⊎ isTrue (not (k <? i))
-        → isTrue (xs.2 (magnitude k) ≟ n)
-    elsewhere apart s <= elim s
-      _ (left early) => below k p early
-      apart (right late) =>
-        absurd
-          (contradiction (magnitude k ℕ.≟ magnitude i)
-             (subst (λ z → isTrue (magnitude k ℕ.≟ magnitude z)) here (eqNat-refl (magnitude k)))
-             apart)
-        where
-          here : k ≡ i
-          here => linear q late
+fills-one-more k p q <= by-cases (λ m → isTrue (m ≟ n)) (magnitude k ℕ.≟ magnitude i)
+  .yes k p q here => eq-refl n
+  .no k p q apart <= elim (decide (k <? i))
+    k p q apart | left early => below k p early
+    k p q apart | right late =>
+      let here : k ≡ i = linear q late in
+      absurd
+        (contradiction (magnitude k ℕ.≟ magnitude i)
+           (subst (λ z → isTrue (magnitude k ℕ.≟ magnitude z)) here (eqNat-refl (magnitude k)))
+           apart)
 
 arguments : List Kind
 arguments => [ array int64 , one int64 ]

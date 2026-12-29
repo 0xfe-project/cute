@@ -37,8 +37,9 @@ circle-prop x <= elim x
   (loop i) => isProp-over {S1} {Q} prop (loop ◌) b b i
 
 times-is-equivalence : (x : S1) → isEquiv (times x)
-times-is-equivalence =>
-  circle-prop {λ x → isEquiv (times x)} (λ x → isProp-isEquiv (times x)) (idEquiv S1).2
+times-is-equivalence x <= circle-prop x
+  .prop x y => isProp-isEquiv (times y)
+  base => (idEquiv S1).2
 
 -- the Hopf fibration: a circle over each point of the sphere, turned along each meridian
 Hopf : Susp S1 → Type 0
@@ -54,9 +55,9 @@ turned-is-times (y x : S1) : turned y x ≡ times x y
 turned-is-times => uaBeta (times x , times-is-equivalence x) y
 
 turned-is-equivalence : (y : S1) → isEquiv (turned y)
-turned-is-equivalence =>
-  circle-prop {λ y → isEquiv (turned y)} (λ y → isProp-isEquiv (turned y))
-    (subst isEquiv (funExt (λ x → turned-is-times base x ∙ times-base x) ⁻¹) (idEquiv S1).2)
+turned-is-equivalence y <= circle-prop y
+  .prop y z => isProp-isEquiv (turned z)
+  base => subst isEquiv (funExt (λ x → turned-is-times base x ∙ times-base x) ⁻¹) (idEquiv S1).2
 
 -- (x , y) → (y , x · y) takes the pairs of circles to themselves
 shear : S1 × S1 → S1 × S1

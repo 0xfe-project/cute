@@ -148,21 +148,26 @@ truncation-map =>
 connected-map {A : Type ℓ} {B : Type ℓ'} (n : ℕ) (f : A → B)
   (c : (b : B) → Connected n (fiber f b))
   : Truncation (suc n) A ≃ Truncation (suc n) B
-connected-map =>
-  let first : (b : B) → Truncation (suc n) (fiber f b) → Truncation (suc n) A =
-    λ b → truncation-map n (λ x → x.1) in
-  let back : Truncation (suc n) B → Truncation (suc n) A =
-    truncation-elim n {λ _ → Truncation (suc n) A} (λ _ → level-Truncation n)
-      (λ b → first b (c b).1) in
-  isoToEquiv (truncation-map n f) back
-    (truncation-elim n (λ x → level-path n (truncation-map n f (back x)) x)
-       (λ b →
-          truncation-elim n {λ z → truncation-map n f (first b z) ≡ inside b}
-            (λ z → level-path n (truncation-map n f (first b z)) (inside b))
-            (λ x → ap inside x.2)
-            (c b).1))
-    (truncation-elim n (λ x → level-path n (back (truncation-map n f x)) x)
-       (λ a → ap (first (f a)) ((c (f a)).2 (inside (a , refl)))))
+connected-map => isoToEquiv (truncation-map n f) back forth-back back-forth
+  where
+    first : (b : B) → Truncation (suc n) (fiber f b) → Truncation (suc n) A
+    first b => truncation-map n (λ x → x.1)
+    back : Truncation (suc n) B → Truncation (suc n) A
+    back x <= truncation-elim n x
+      .h x y => level-Truncation n
+      (inside b) => first b (c b).1
+    over : (b : B) (z : Truncation (suc n) (fiber f b)) → truncation-map n f (first b z) ≡ inside b
+    over b z <= truncation-elim n z
+      .h b z w => level-path n (truncation-map n f (first b w)) (inside b)
+      b (inside x) => ap inside x.2
+    forth-back : (x : Truncation (suc n) B) → truncation-map n f (back x) ≡ x
+    forth-back x <= truncation-elim n x
+      .h x y => level-path n (truncation-map n f (back y)) y
+      (inside b) => over b (c b).1
+    back-forth : (x : Truncation (suc n) A) → back (truncation-map n f x) ≡ x
+    back-forth x <= truncation-elim n x
+      .h x y => level-path n (back (truncation-map n f y)) y
+      (inside a) => ap (first (f a)) ((c (f a)).2 (inside (a , refl)))
 
 suspension-connected {A : Type ℓ} (n : ℕ) (c : Connected n A) : Connected (suc n) (Susp A)
 suspension-connected =>
