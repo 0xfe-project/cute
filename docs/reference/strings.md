@@ -15,11 +15,11 @@ greeting : String
 greeting => "héllo\n"
 
 first-two : List Rune
-first-two => 'h' ∷ 'é' ∷ nil
+first-two => [ 'h' , 'é' ]
 
 #normal runes "h\xff\u{1F600}"
 #normal rune-at 1 greeting
-#normal joined ", " ("a" ∷ "b" ∷ "c" ∷ nil)
+#normal joined ", " [ "a" , "b" , "c" ]
 ```
 
 ## What a string is

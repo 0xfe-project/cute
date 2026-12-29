@@ -16,6 +16,7 @@ import cute.syntax.presyntax
 import cute.syntax.reader
 import cute.syntax.word
 import cute.util.result
+import rune as Rune
 import string as String
 
 type Outline = List Line
@@ -185,9 +186,16 @@ blanked f ts =
     isOperatorName w
     && not (isKnown f w)
     && not (isField w)
+  apart : Position -> List String -> List Piece
+  apart p words = case words of
+    [] -> []
+    [w] -> [Leaf p w]
+    w :: rest ->
+      let next : Position = { p | column = p.column + Rune.count w } in
+      Leaf { p | until = { row = next.row, column = next.column } } w :: apart next rest
   sectioned : Piece -> List Piece
   sectioned t = case t of
-    Leaf p w -> if isSection w then List.map (Leaf p) (piecesOf w) else [t]
+    Leaf p w -> if isSection w then apart p (piecesOf w) else [t]
     _ -> [t]
   numbered : Int -> List Piece -> (List String, List Piece)
   numbered _ [] = ([], [])

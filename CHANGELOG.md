@@ -4,6 +4,9 @@
 
 - `cute check` and `cute doc` read Markdown: the examples in it are
   checked, and shown with links, types and drawings.
+- The pages of `cute doc` show the type of constructors that are operators,
+  as `∷`, of the operator and the `◌` in `(x ·◌)`, and of the names in the
+  type of an argument of a `λ`. `- a` is no longer shown as subtraction.
 - cute reads its files by a parser written and checked in cute itself, with
   the library `Cute.Parsing`. All
   lines that cannot be read are reported at once, not only the first, and a
