@@ -493,10 +493,16 @@ beginning-at (state m q es xs l d' kept counted) => state m q es xs l d kept cou
 ending-at {A : Type 0} {whole : List Token} (d : ℕ) : Outcome A whole → Outcome A whole
 ending-at (gives x s) => gives x (beginning-at d s)
 
--- a circle begins again only after a token was read since it last began
+-- Only where something is absent may a circle come to begin again with no token read since one last
+-- began, and there it does not
+may-begin {whole : List Token} : State whole → Bool
+may-begin s <= elim s
+  (state m false es xs l d kept counted) => true
+  (state m true es xs l d kept counted) => suc l ℕ.≤? d
+
 further-on {A : Type 0} (starts : List Sign) (a : Reader A) : Reader A
 further-on whole stop s =>
-  if suc (remaining s) ℕ.≤? since s then ending-at (since s) (a whole stop (beginning-at (remaining s) s))
+  if may-begin s then ending-at (since s) (a whole stop (beginning-at (remaining s) s))
   else gives none (lacking starts s)
 
 -- the last token read that stands in the text. The marks of blocks do not

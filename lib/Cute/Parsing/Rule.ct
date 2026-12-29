@@ -399,10 +399,18 @@ no-characters ts <= elim ts
   (kind n ∷ ts) => is-no-character (kind n) ∷ no-characters ts
   (range a b ∷ ts) => no-characters ts
 
+-- the circles that are not closed yet
+unclosed : List Owed → List Clash
+unclosed ds <= elim ds
+  nil => nil
+  (not-starting-with n blame ts ∷ ds) => unclosed ds
+  (not-going-on-at n ts ∷ ds) => unclosed ds
+  (not-empty n ∷ ds) => is-no-character (kind n) ∷ unclosed ds
+
 -- what is wrong with a rule for the characters of a token
 in-a-token : String → Seen → Lexis → List Clash
 in-a-token name s (lexis ss os cs ks) =>
-  when (may-end-empty s) [ may-be-empty name ] ++ no-characters (ss ++ os ++ cs)
+  when (may-end-empty s) [ may-be-empty name ] ++ no-characters (ss ++ os ++ cs) ++ unclosed (owed-of s)
 
 nowhere-sought : Seek
 nowhere-sought t => 0
@@ -481,7 +489,6 @@ unread-yet => side false no-signs no-signs false none (λ whole stop s → gives
 reading-by {A : Type 0} (r : Reader A) (c : Scan A) (k : Skim) (a : Side A) : Side A
 reading-by => side (is-single a) (starts-of a) (late-of a) (is-empty a) (idle-of a) r c k
 
--- a circle begins again only after a token was read since it last began
 guarded {A : Type 0} (known : Side A) (r : Reader A) (c : Scan A) (k : Skim) : Side A
 guarded => reading-by (further-on (signs-in (starts-of known)) r) c k known
 

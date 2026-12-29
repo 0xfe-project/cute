@@ -62,3 +62,15 @@ from-right => refl
 
 by-strength : read-as "1 + -2 * (3 + 4)!" ≡ just (add (number 1) (multiply (negate (number 2)) (factorial (add (number 3) (number 4)))))
 by-strength => refl
+
+-- a circle within another may begin with the outer one
+signed : Rule Sum
+signed =>
+  rec "a number with signs" λ s →
+    a-number ∣ key "(" *> (rec "signs" λ t → the s ∣ negate <$> key "-" *> the t) <* key ")"
+
+signs : Parser Sum
+signs => parser nearest space signed
+
+within-signs : value-of (read signs (λ ts → ts) "(-((-1)))") ≡ just (negate (negate (number 1)))
+within-signs => refl

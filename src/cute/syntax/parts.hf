@@ -1,5 +1,5 @@
 -- Written by cute 0.1.0; to change it, change what it is written from.
--- sha256 07c56085563cfda416c1a7d713817022709909dd5c3fc85e395dbb82c850c602
+-- sha256 151e8eaeb41b2f27d0345d061a0e5e030511dd1f7383468a8f6ac5fde341bb59
 
 module cute.syntax.parts
 
@@ -1295,13 +1295,33 @@ noCharacters ts =
         Range_ from to ->
           noCharacters as_
 
+unclosed : List Owed -> List Clash
+unclosed ds =
+  case ds of
+    [] ->
+      []
+    a :: as_ ->
+      case a of
+        NotStartingWith name_ blame signs ->
+          unclosed as_
+        NotGoingOnAt name_ signs ->
+          unclosed as_
+        NotEmpty name_ ->
+          (IsNoCharacter (Kind name_)) :: (unclosed as_)
+
+owedOf : Seen -> List Owed
+owedOf a =
+  case a of
+    Seen1 empty starts goesOn ends circles owed ->
+      owed
+
 inAToken : String -> Seen -> Lexis -> List Clash
 inAToken name_ s a =
   case a of
     Lexis1 alone openers closers kinds ->
       plusPlus (if mayEndEmpty s
        then (MayBeEmpty name_) :: []
-       else []) (noCharacters (plusPlus alone (plusPlus openers closers)))
+       else []) (plusPlus (noCharacters (plusPlus alone (plusPlus openers closers))) (unclosed (owedOf s)))
 
 nowhereSought : Trouble -> Int
 nowhereSought t =
@@ -1918,12 +1938,6 @@ settled name_ s ds =
              (x, x1)
            else ([], (NotEmpty name_1) :: [])) (settled name_ s as_)
 
-owedOf : Seen -> List Owed
-owedOf a =
-  case a of
-    Seen1 empty starts goesOn ends circles owed ->
-      owed
-
 owing : List Owed -> Seen -> Seen
 owing o a =
   case a of
@@ -1965,11 +1979,13 @@ readingBy : {a : Type} -> ((List Token) -> (List Group) -> State -> Outcome a) -
 readingBy r c k a1 =
   Side1 (isSingle a1) (startsOf a1) (lateOf a1) (isEmpty a1) (idleOf a1) r c k
 
-since1 : List Token -> State -> Int
-since1 whole a =
-  case a of
+mayBegin : List Token -> State -> Bool
+mayBegin whole s =
+  case s of
     State1 mistakes sought done ahead remains since ->
-      since
+      if sought
+      then (remains + 1) <= since
+      else True
 
 beginningAt : List Token -> Int -> State -> State
 beginningAt whole d a =
@@ -1983,9 +1999,15 @@ endingAt whole d a1 =
     Gives value s ->
       Gives value (beginningAt whole d s)
 
+since1 : List Token -> State -> Int
+since1 whole a =
+  case a of
+    State1 mistakes sought done ahead remains since ->
+      since
+
 furtherOn : {a : Type} -> List Sign -> ((List Token) -> (List Group) -> State -> Outcome a) -> List Token -> List Group -> State -> Outcome a
 furtherOn starts a1 whole stop s =
-  if ((remaining whole s) + 1) <= (since1 whole s)
+  if mayBegin whole s
   then endingAt whole (since1 whole s) (a1 whole stop (beginningAt whole (remaining whole s) s))
   else Gives None (lacking whole starts s)
 
@@ -2250,13 +2272,15 @@ filled n a a1 =
               has sameText n ends1 in
           Seen1 empty1 (startFilled n starts starts1) (orStart (ifStart endsIn ~goesOn) (startFilled n starts goesOn1)) (union sameText (if endsIn
             then ends
-            else []) (without sameText n ends1)) (union sameText circles1 circles) []
+            else []) (without sameText n ends1)) (union sameText (n :: circles1) circles) []
 
 inFilling : String -> Seen -> Seen -> (Seen, List Clash)
 inFilling n known s =
   let judged : (List Clash, List Owed) =
       settled n known (owedOf s) in
-  (owing (plusPlus (snd judged) (owedOf known)) (filled n known s), fst judged)
+  (owing (plusPlus (snd judged) (owedOf known)) (filled n known s), plusPlus (if has sameText n (circlesOf s)
+    then (TwoCirclesCalled n) :: []
+    else []) (fst judged))
 
 fill : {a : Type} -> {b : Type} -> String -> Part a -> ((Hole a) -> Part b) -> Part b
 fill name_ a1 f =

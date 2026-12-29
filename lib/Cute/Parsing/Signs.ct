@@ -280,9 +280,10 @@ filled : String → Seen → Seen → Seen
 filled n (seen e' s' g' ends' c' o') (seen e s g ends c o) =>
   let ends-in : Bool = has same-text n ends in
   seen e (start-filled n s' s) (or-start (if-start ends-in g') (start-filled n s' g))
-    (union same-text (when ends-in ends') (without same-text n ends)) (union same-text c c') nil
+    (union same-text (when ends-in ends') (without same-text n ends)) (union same-text (n ∷ c) c') nil
 
 in-filling : String → Seen → Seen → Seen × List Clash
 in-filling n known s =>
   let judged : Judged = settled n known (owed-of s) in
-  owing (judged.2 ++ owed-of known) (filled n known s) , judged.1
+  owing (judged.2 ++ owed-of known) (filled n known s)
+  , when (has same-text n (circles-of s)) (two-circles-called n ∷ nil) ++ judged.1

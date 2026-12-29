@@ -71,6 +71,14 @@ sum => rec "a sum" λ s → name <* maybe (key "+" ⨟ the s)
   two-circles : Rule Token
   two-circles => rec "a sum" λ s → name ∣ key "+" *> (rec "a sum" λ t → key "-" ∣ key "*" *> the t)
 
+-- nor may a hole that is filled be called like a circle around it: the `=` after `a =` may be of the
+-- inner or of the outer, and what is owed by the one would be asked of the other
+#refuse
+  filled-by-the-name-of-a-circle : Rule Token
+  filled-by-the-name-of-a-circle =>
+    fill (name <* maybe (key "=")) λ (h : Hole Token "a sum") →
+      rec "a sum" λ s → key "(" *> the h <* maybe (key "=") <* key ")"
+
 in-brackets : Rule Token
 in-brackets => inside "(" ")" name
 
@@ -109,6 +117,11 @@ two-kinds => parser nearest space (number but-not hexadecimal ∣ hexadecimal)
 #refuse
   a-token-in-a-token : Rule Token
   a-token-in-a-token => token "two numbers" (number ⨟ number)
+
+-- nor is a hole that a token would fill
+#refuse
+  a-token-within-itself : Rule Token
+  a-token-within-itself => rec "a token" λ t → token "a letter" (letter ⨟ maybe (the t))
 
 -- a token of no characters would be everywhere
 #refuse
