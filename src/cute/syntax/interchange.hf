@@ -403,12 +403,14 @@ mutual
         s
         "a clause ((PATTERNS) e) or (<= (PATTERNS) RULE CLAUSES ...) is wanted"
 
-  premise : Sexp -> Result (String, Clause)
+  premise : Sexp -> Result (Maybe String, Clause)
   premise s = case s of
     Nested _ Round [Atom _ x, c] -> do
       below <- clause c
-      pure (x, below)
-    _ -> bad s "what a lemma leaves, (NAME CLAUSE), is wanted"
+      pure (Just x, below)
+    _ -> do
+      c <- clause s
+      pure (Nothing, c)
 
   refinement : Sexp -> Result Refinement
   refinement s = case s of

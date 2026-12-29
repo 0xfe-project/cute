@@ -1,0 +1,272 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Data.Bool
+open import Cute.Data.List
+import Cute.Data.Vector as Vector
+open import Cute.HITs.Circle
+
+open ℕ
+
+two-steps {P : ℕ → Type ℓ} (at-zero : P 0) (at-one : P 1)
+  (further : (n : ℕ) → P n → P (suc (suc n)))
+  : (n : ℕ) → P n
+two-steps n <= elim n
+  zero => at-zero
+  (suc zero) => at-one
+  (suc (suc n)) => further n (two-steps at-zero at-one further n)
+
+both-ways {P : ℕ → ℕ → Type ℓ}
+  (left-zero : (n : ℕ) → P 0 n) (right-zero : (m : ℕ) → P (suc m) 0)
+  (both : (m n : ℕ) → P m n → P (suc m) (suc n))
+  : (m n : ℕ) → P m n
+both-ways m n <= elim m n
+  zero n => left-zero n
+  (suc m) zero => right-zero m
+  (suc m) (suc n) => both m n (both-ways left-zero right-zero both m n)
+
+postulate from-the-end : {A : Type ℓ} {P : (n : ℕ) → Vector.Vector A n → Type ℓ'}
+  (none : P 0 Vector.empty)
+  (more : {n : ℕ} (a : A) (v : Vector.Vector A n) → P n v → P (suc n) (Vector.◌∷◌ a v))
+  → {n : ℕ} (v : Vector.Vector A n) → P n v
+
+on-the-list {A : Type ℓ} {P : List A → Type ℓ'} (none : P nil)
+  (more : (a : A) (as : List A) → P as → P (a ∷ as)) : (as : List A) → P as
+on-the-list as <= elim as
+  nil => none
+  (a ∷ as) => more a as (on-the-list none more as)
+
+around {P : S1 → Type ℓ} (at : P base) (along : PathP (λ i → P (loop i)) at at) : (x : S1) → P x
+around x <= elim x
+  base => at
+  (loop i) => along i
+
+
+same : (n : ℕ) → n + 0 ≡ n
+same n <= two-steps n
+  zero => refl
+  (suc zero) => refl
+  (suc (suc m)) | h => ap (λ k → suc (suc k)) h
+
+same-left (n : ℕ) : n + 0 ≡ n
+same-left <= two-steps n
+  | zero => refl
+  | (suc zero) => refl
+  | (suc (suc m)) | h => ap (λ k → suc (suc k)) h
+
+mixed : (n : ℕ) → n + 0 ≡ n
+mixed n <= two-steps n
+  .at-zero n => refl
+  (suc (suc m)) | h => ap (λ k → suc (suc k)) h
+  (suc zero) => refl
+
+moved : (n : ℕ) (p : n ≡ 0) → n + n ≡ 0
+moved n p <= two-steps n
+  zero p => refl
+  (suc zero) p => ap (λ k → k + k) p
+  (suc (suc m)) p | h => ap (λ k → k + k) p
+
+computed : (f : ℕ → ℕ) (n : ℕ) → f n + 0 ≡ f n
+computed f n <= two-steps (f n)
+  f n | zero => refl
+  f n | (suc zero) => refl
+  f n | (suc (suc m)) | h => ap (λ k → suc (suc k)) h
+
+Image : (f : ℕ → ℕ) (m : ℕ) → Type 0
+Image f m => (n : ℕ) × f n ≡ m
+
+with-equation : (f : ℕ → ℕ) (n : ℕ) → (m : ℕ) × Image f m
+with-equation f n <= two-steps (f n) in p
+  f n | zero => 0 , n , p
+  f n | (suc zero) => 1 , n , p
+  f n | (suc (suc m)) | h => suc (suc m) , n , p
+
+commutes : (m n : ℕ) → m + n ≡ n + m
+commutes m n <= both-ways m n
+  zero k => add-zero k ⁻¹
+  (suc m) zero => ap suc (add-zero m)
+  (suc k) (suc l) | h =>
+    ap suc (add-suc k l) ∙ ap (λ i → suc (suc i)) h ∙ ap suc (add-suc l k) ⁻¹
+
+long {A : Type ℓ} {n : ℕ} (v : Vector.Vector A n) : (m : ℕ) × n ≡ m
+long <= from-the-end v
+  | (empty-at p) => 0 , refl
+  | (cons-at n p a v) | h => suc h.1 , ap suc h.2
+
+halved : ℕ → ℕ
+halved n <= two-steps n
+  zero => 0
+  (suc zero) => 0
+  (suc (suc m)) | h => suc (halved m)
+
+#normal halved 9
+
+appended {A : Type ℓ} : (as : List A) → as ++ nil ≡ as
+appended as <= on-the-list as
+  nil => refl
+  (b ∷ bs) | h => ap (b ∷◌) h
+
+twice : S1 → S1
+twice x <= around x
+  base => base
+  (loop i) => (loop ∙ loop) i
+
+-- rules go on below a clause
+below : (n : ℕ) (b : Bool) → ℕ
+below n b <= two-steps n
+  zero b <= elim b
+    zero true => 1
+    zero false => 2
+  (suc zero) b => 3
+  (suc (suc m)) b | h <= elim m
+    (suc (suc zero)) b | h => h
+    (suc (suc (suc k))) b | h <= elim b
+      (suc (suc (suc k))) true | h => h + k
+      (suc (suc (suc k))) false | h => k
+
+#normal below 0 false
+#normal below 2 false
+#normal below 7 true
+#normal below 5 false
+
+data Tree : Type 0 where
+  leaf : ℕ → Tree
+  node : Tree → Tree → Tree
+
+on-the-tree {P : Tree → Type ℓ} (tip : (n : ℕ) → P (leaf n))
+  (fork : (l r : Tree) → P l → P r → P (node l r)) : (t : Tree) → P t
+on-the-tree t <= elim t
+  (leaf n) => tip n
+  (node l r) => fork l r (on-the-tree tip fork l) (on-the-tree tip fork r)
+
+-- several results
+weight : Tree → ℕ
+weight t <= on-the-tree t
+  (leaf n) => n
+  (node l r) | x y => x + y
+
+leftmost : Tree → ℕ
+leftmost t <= on-the-tree t
+  (leaf n) => n
+  (node l r) | _ y <= elim y
+    (node l r) | _ zero => 0
+    (node l r) | _ (suc k) => k
+
+#normal weight (node (node (leaf 1) (leaf 2)) (leaf 3))
+#normal leftmost (node (node (leaf 1) (leaf 2)) (leaf 3))
+
+results : (n : ℕ) → ℕ
+results n <= two-steps n
+  zero => 1
+  (suc zero) => 1
+  (suc (suc m)) | h <= elim h
+    (suc (suc m)) | zero => 0
+    (suc (suc m)) | (suc k) => k + 2
+
+#normal results 6
+
+-- what is taken apart stands before an argument that is
+later : (n m : ℕ) → ℕ
+later n m <= elim m
+  n zero => n
+  n (suc k) <= two-steps n
+    zero (suc k) => k
+    (suc zero) (suc k) => 10
+    (suc (suc n)) (suc k) | h => suc h
+
+#normal later 5 3
+#normal later 4 3
+
+further-arguments : (n : ℕ) → ℕ → ℕ
+further-arguments n <= two-steps n
+  zero k => k
+  (suc zero) k => k + 1
+  (suc (suc m)) k | h => h (k + 2)
+
+#normal further-arguments 5 10
+
+given : (n : ℕ) → n + 0 ≡ n
+given n <= two-steps {λ k → k + 0 ≡ k} n
+  zero => refl
+  (suc zero) => refl
+  (suc (suc m)) | h => ap (λ k → suc (suc k)) h
+
+unnamed : {P : ℕ → Type ℓ} → P 0 → ((n : ℕ) → P n → P (suc n)) → (n : ℕ) → P n
+unnamed z s n <= elim n
+  z s zero => z
+  z s (suc n) => s n (unnamed z s n)
+
+counted : ℕ → ℕ
+counted n <= unnamed n
+  zero => 0
+  (suc n) | h => h + 2
+
+#normal counted 4
+
+compared {P : ℕ → ℕ → Type ℓ}
+  (alike : (m n : ℕ) → m ≡ n → P m n) (other : (m n : ℕ) → P m n) : (m n : ℕ) → P m n
+compared => other
+
+#refuse
+  untold : (m n : ℕ) → m + n ≡ m + n
+  untold m n <= compared m n
+    m n | p => refl
+
+#refuse
+  too-fine : (n : ℕ) → n + 0 ≡ n
+  too-fine n <= two-steps n
+    zero => refl
+    (suc zero) => refl
+    (suc (suc zero)) => refl
+
+#refuse
+  too-coarse : (n : ℕ) → n + 0 ≡ n
+  too-coarse n <= two-steps n
+    zero => refl
+    (suc n) => refl
+
+#refuse
+  missing : (n : ℕ) → n + 0 ≡ n
+  missing n <= two-steps n
+    zero => refl
+
+#refuse
+  missing-unnamed : (n : ℕ) → n + 0 ≡ n
+  missing-unnamed n <= unnamed n
+    zero => refl
+
+#refuse
+  said-twice : (n : ℕ) → n + 0 ≡ n
+  said-twice n <= two-steps n
+    zero => refl
+    (suc zero) => refl
+    zero => refl
+    (suc (suc m)) | h => ap (λ k → suc (suc k)) h
+
+#refuse
+  said-both-ways : (n : ℕ) → n + 0 ≡ n
+  said-both-ways n <= two-steps n
+    zero => refl
+    .at-zero n => refl
+
+#refuse
+  no-result : (n : ℕ) → n + 0 ≡ n
+  no-result n <= two-steps n
+    (suc (suc m)) h => ap (λ k → suc (suc k)) h
+
+#refuse
+  too-few : (n : ℕ) → n + 0 ≡ n
+  too-few n <= two-steps n
+    (suc (suc m)) => λ h → ap (λ k → suc (suc k)) h
+
+#refuse
+  of-a-lemma : (m n : ℕ) → m + n ≡ m + n
+  of-a-lemma m n <= ap
+    m n => refl
+
+#refuse
+  another-below : (n : ℕ) → ℕ
+  another-below n <= two-steps n
+    zero => 0
+    (suc zero) => 0
+    (suc (suc m)) | h <= elim m
+      zero | h => 0

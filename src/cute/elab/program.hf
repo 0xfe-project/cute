@@ -25,6 +25,7 @@ import cute.elab.print
 import cute.elab.readback
 import cute.elab.record
 import cute.elab.scope
+import cute.elab.shape
 import cute.elab.tactic as Tactic
 import cute.elab.terms
 import cute.elab.text
@@ -1077,10 +1078,12 @@ refining (MkHole h) rule = case rule of
     fixedFirst (Evaluate e)
     lemma <- lemmaOf (leaf ()) h.scope h.scope equation e h.goal
     let asking =
-      List.keepIf (\(p : Premise) -> p.binder.icit == Explicit && not p.given) lemma.premises
+      List.keepIf (\(p : Premise) -> p.binder.icit == Explicit && not (isGiven p)) lemma.premises
     case lemma.abstracted of
-      Just _ -> do
-        asked <- traverse caseOf asking
+      Just a -> do
+        now <- look
+        cases <- traverse (caseOf a.written) (List.indexed lemma.premises)
+        asked <- traverse (clauseOf now (List.mapMaybe (\c -> c) cases)) asking
         pure
             (Clauses [MkClause h.place [] (Applies e equation (List.concat asked))])
       Nothing -> do
@@ -1103,12 +1106,26 @@ refining (MkHole h) rule = case rule of
         binders
     in
     List.map Variable (freshly (List.map fst h.scope.names) explicits)
-  caseOf : Premise -> Elab (List (String, Clause))
-  caseOf p = do
+  besideEach : Int -> List Pattern -> List Pattern
+  besideEach n ps = List.map Beside (List.take n ps) ++ List.drop n ps
+  clauseOf : State -> List Case -> Premise -> Elab (List (Maybe String, Clause))
+  clauseOf now cases p = do
     known <- isFound p
     pure
         (if known then []
-         else [(p.binder.name, MkClause h.place (patterns p) (Gives (goal p)))])
+         else case List.find (\(c : Case) -> c.name == p.binder.name) cases of
+           Just c
+             | isTellable cases c ->
+               let ps = patternsOfCase (freshly (List.map fst h.scope.names)) c in
+               let text = patternsText (styleOf now) ps in
+               [ ( Nothing
+                 , MkClause
+                   h.place
+                   (besideEach (List.length c.shapes) ps)
+                   (Gives (At h.place (Goal text)))
+                 )
+               ]
+           _ -> [(Just p.binder.name, MkClause h.place (patterns p) (Gives (goal p)))])
 
 filling : Scope -> Value -> Term -> Body -> Elab (List Hole)
 filling scope goal place body = do

@@ -45,7 +45,8 @@
   below, by clauses named after its parameters, `.name x => …`.
 - `<= two-steps n` takes `n` apart by an eliminator of one's own, whose result
   is `P n`. `P` is found from the goal, as for `elim`, and `in p` names the
-  equation.
+  equation. A clause has the pattern of its case, and after `|` what the case
+  is given besides, `(suc (suc m)) | h => …`, or its name, `.further n m h`.
 - `record Monoid ℓ : Type (ℓ + 1) where` names the fields of a type.
   `M .unit` takes one, and `<= split` builds a record by a clause for each.
   `#extract` writes heff's record types for them.

@@ -1,0 +1,185 @@
+module cute.elab.shape
+  ( Case
+  , Fitting
+  , caseOf
+  , isTellable
+  , caseShown
+  , patternsOfCase
+  , fitting
+  )
+
+import cute.elab.lemma
+import cute.elab.monad
+import cute.elab.print
+import cute.elab.readback
+import cute.elab.scope
+import cute.kernel.eval as Eval
+import cute.kernel.syntax
+import cute.kernel.value
+import cute.syntax.presyntax
+import std.ordmap as OrdMap
+import string as String
+
+data Shape = Built String (List Shape) | Both Shape Shape | Atom Term
+
+type Case = { place : Int, name : String, binders : List Binder, shapes : List Shape }
+
+type Fitting = { patterns : List Pattern, others : List Term }
+
+shapeOf : Scope -> Value -> Elab Shape
+shapeOf s v = do
+  ctx <- context s
+  case Eval.expanded ctx (Eval.whnf ctx v) of
+    VCon _ _ c _ args dims -> do
+      xs <- traverse (shapeOf s) args
+      is <- traverse (\r -> readIn s (VDim r)) dims
+      pure (Built c (xs ++ List.map Atom is))
+    VTuple a b -> do
+      x <- shapeOf s a
+      y <- shapeOf s b
+      pure (Both x y)
+    _ -> do
+      t <- readIn s v
+      pure (Atom t)
+
+caseOf : List Target -> (Int, Premise) -> Elab (Maybe Case)
+caseOf targets (place, p) = case p.opened of
+  Nothing -> pure Nothing
+  Just o -> do
+    let shows = List.mapMaybe (\(t : Target) -> List.index t.place o.shows) targets
+    values <- traverse (evaluate o.scope) shows
+    shapes <- traverse (shapeOf o.scope) values
+    pure (Just { place = place, name = p.binder.name, binders = o.binders, shapes = shapes })
+
+binderAt : Case -> Term -> Maybe Int
+binderAt c t = case t of
+  Var i -> if i < List.length c.binders then Just (List.length c.binders - 1 - i) else Nothing
+  _ -> Nothing
+
+leavesOf : Shape -> List Term
+leavesOf shape = case shape of
+  Built _ ss -> List.concatMap leavesOf ss
+  Both a b -> leavesOf a ++ leavesOf b
+  Atom t -> [t]
+
+restOf : Case -> List Int
+restOf c =
+  List.dropIf
+    (\n -> List.elem n named)
+    (List.mapMaybe
+       (\(n, x) -> if (x : Binder).icit == Explicit then Just n else Nothing)
+       (List.indexed c.binders))
+  where
+  named : List Int
+  named = List.mapMaybe (binderAt c) (List.concatMap leavesOf c.shapes)
+
+patternsOfCase : (List String -> List String) -> Case -> List Pattern
+patternsOfCase naming c =
+  List.map patternOf c.shapes
+  ++ List.map
+    (\(k, n) -> if k == 0 then Beside (named n) else named n)
+    (List.indexed (restOf c))
+  where
+  names : List String
+  names = naming (List.map (\(x : Binder) -> x.name) c.binders)
+  named : Int -> Pattern
+  named n = Variable (fromMaybe "_" (List.index n names))
+  patternOf : Shape -> Pattern
+  patternOf shape = case shape of
+    Built x ss -> Constructed x (List.map patternOf ss)
+    Both a b -> Paired (patternOf a) (patternOf b)
+    Atom t -> maybe (Variable "_") named (binderAt c t)
+
+caseShown : State -> Case -> String
+caseShown s c = patternsText (styleOf s) (patternsOfCase (\xs -> xs) c)
+
+sameShape : Case -> Case -> Bool
+sameShape c d = List.all (\(a, b) -> same a b) (List.zip c.shapes d.shapes)
+  where
+  same : Shape -> Shape -> Bool
+  same a b = case (a, b) of
+    (Built x ss, Built y ts) -> x == y && List.all (\(u, v) -> same u v) (List.zip ss ts)
+    (Both x y, Both z w) -> same x z && same y w
+    (Atom _, Atom _) -> True
+    _ -> False
+
+isTellable : List Case -> Case -> Bool
+isTellable cases c =
+  not (List.null c.shapes)
+  && List.all (\(d : Case) -> d.place == c.place || not (sameShape c d)) cases
+
+matched : (String -> Bool) -> Bool -> Shape -> Pattern -> Maybe (List (Term, Pattern))
+matched isConstructor within shape p = case (shape, p) of
+  (Built c [], Variable x) -> if x == c then Just [] else Nothing
+  (Built c ss, Constructed x ps) ->
+    if x == c && List.length ss == List.length ps then allMatched ss ps else Nothing
+  (Both a b, Paired x y) -> allMatched [a, b] [x, y]
+  (Atom t, Variable x) -> if within || not (isConstructor x) then Just [(t, p)] else Nothing
+  (Atom t, Impossible) -> Just [(t, p)]
+  (Atom t, _) -> if within then Just [(t, p)] else Nothing
+  _ -> Nothing
+  where
+  allMatched : List Shape -> List Pattern -> Maybe (List (Term, Pattern))
+  allMatched ss ps =
+    List.foldr
+      (\(a, q) found -> case (matched isConstructor within a q, found) of
+       (Just xs, Just ys) -> Just (xs ++ ys)
+       _ -> Nothing)
+      (Just [])
+      (List.zip ss ps)
+
+fitting : (String -> Bool)
+        -> Bool
+        -> List Pattern
+        -> List Pattern
+        -> Case
+        -> Maybe (Maybe Fitting)
+fitting isConstructor within written rest c =
+  if List.length written /= List.length c.shapes then Nothing
+  else maybeMap arranged (matched isConstructor within (tupled c.shapes) (together written))
+  where
+  tupled : List Shape -> Shape
+  tupled ss = Built "" ss
+  together : List Pattern -> Pattern
+  together ps = Constructed "" ps
+  explicitAt : (Int, Binder) -> Maybe Int
+  explicitAt (n, x) = if x.icit == Explicit then Just n else Nothing
+  isBeside : Pattern -> Bool
+  isBeside p = case p of
+    Beside _ -> True
+    _ -> False
+  unbarred : List Pattern -> List Pattern
+  unbarred ps = case ps of
+    Beside p :: others -> p :: others
+    _ -> ps
+  arranged : List (Term, Pattern) -> Maybe Fitting
+  arranged found =
+    let owned = List.map (\(t, p) -> (binderAt c t, (t, p))) found in
+    let explicit = List.mapMaybe explicitAt (List.indexed c.binders) in
+    let first : Int -> Maybe Pattern = \n ->
+        maybeMap (\(_, (_, p)) -> p) (List.find (\(m, _) -> m == Just n) owned)
+    in
+    let isFirst : (Int, (Maybe Int, (Term, Pattern))) -> Bool = \(k, (m, _)) ->
+        maybe False (\n -> List.elem n explicit) m
+        && not (List.any (\(l, _) -> l == m) (List.take k owned))
+    in
+    let more = List.map (\(_, (_, x)) -> x) (List.dropIf isFirst (List.indexed owned)) in
+    let wanted = restOf c in
+    let (extra, barred) = List.span (\p -> not (isBeside p)) rest in
+    let given : List Pattern = if List.null wanted then [] else unbarred barred in
+    let after : List Pattern =
+      if List.null wanted then barred else List.drop (List.length wanted) given
+    in
+    if List.length given < List.length wanted then Nothing
+    else Just
+        { patterns =
+            List.mapMaybe
+              (\n -> case first n of
+               Just p -> Just p
+               Nothing -> maybe Nothing (\k -> List.index k given) (List.indexOf n wanted))
+              explicit
+            ++ List.map snd more
+            ++ after
+            ++ extra
+        , others = List.map fst more
+        }

@@ -35,7 +35,8 @@ In a request, HOLE is the number of a hole. In an answer:
 - RELIED is `(postulate "NAME" "FILE" ROW)` or `(contract "NAME" "FILE" ROW)`.
 - A hole left by `refine` stands where HOLE does, and its NAME is the
   pattern of its clause: `(refine 1 "elim n")` leaves holes named `zero`
-  and `suc n1`. What a lemma leaves has a dot before its name:
+  and `suc n1`, and `(refine 1 "two-steps n")`, by an eliminator of one's
+  own, `(suc (suc n1)) | x`. What a lemma leaves has a dot before its name:
   `(refine 1 "isProp-sigma")` leaves `.h` and `.k`.
 - SPAN is `ROW COLUMN ROW COLUMN`: where the term starts, and where the
   next one could. Both count from 1. When only the row is known, it is

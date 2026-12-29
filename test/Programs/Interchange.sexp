@@ -37,3 +37,8 @@
 
 (def least ((e : (pi {P : (-> ℕ (Type 0))} (pi (a : (P 0)) (pi (n : ℕ) (P n))))) (k : ℕ)) (sigma (m : ℕ) (path m 0)) by
   (<= () (apply (e k) in p) (a (() (pair k p)))))
+
+(def induct ({P : (-> ℕ (Type 0))} (z : (P 0)) (s : (pi (n : ℕ) (-> (P n) (P (suc n)))))) (pi (n : ℕ) (P n)) by
+  (<= (n) (elim n) ((zero) z) (((suc n)) (s n (induct z s n)))))
+(def doubled () (-> ℕ ℕ) by (<= (n) (apply (induct n)) ((zero) 0) (((suc n) (bar h)) (suc (suc h)))))
+(normal (doubled 4))

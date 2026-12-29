@@ -3,6 +3,7 @@ module cute.elab.print
   , print
   , unusedName
   , patternText
+  , patternsText
   , numbered
   , numberedTogether
   )
@@ -140,6 +141,19 @@ headed f x ws = case operatorIn f.fixities x of
 
 patternText : Style -> String -> List String -> String
 patternText f c xs = (headed f c (List.map closed xs)).text
+
+patternsText : Style -> List Pattern -> String
+patternsText f ps = String.join " " (List.map (\p -> (argument (written p))) ps)
+  where
+  written : Pattern -> Written
+  written p = case p of
+    Variable x -> closed x
+    Constructed c ps -> headed f c (List.map written ps)
+    Paired a b -> closed "(\((written a).text) , \((written b).text))"
+    Part n -> closed ".\(n)"
+    Field x -> closed ".\(x)"
+    Beside q -> closed "| \(argument (written q))"
+    Impossible -> closed "()"
 
 mutual
   write : Style -> List String -> Term -> Written

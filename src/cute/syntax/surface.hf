@@ -153,6 +153,16 @@ level row ts = case List.span (\t -> not (isLeaf "⊔" t)) ts of
 
 data Form = Defining String | Continuing String
 
+called : Form -> String
+called around = case around of
+  Defining x -> x
+  Continuing x -> x
+
+inner : Form -> Form
+inner around = case around of
+  Defining x -> Continuing x
+  Continuing x -> Continuing x
+
 data Item
   = Operand Position Expression
   | Part Position String (List Operator)
@@ -885,14 +895,6 @@ mutual
     isHelping l = case l.stated of
       Helping _ -> True
       _ -> False
-    inner : Form -> Form
-    inner around = case around of
-      Defining x -> Continuing x
-      Continuing x -> Continuing x
-    called : Form -> String
-    called around = case around of
-      Defining x -> x
-      Continuing x -> x
     partNamed : Piece -> Maybe Pattern
     partNamed t = case t of
       Leaf _ ".1" -> Just (Part 1)
@@ -913,12 +915,22 @@ mutual
         ps <- all (\t -> single [t]) args
         qs <- partsFrom more
         pure (maybe [] (\p -> [p]) (partNamed part) ++ ps ++ qs)
+    areApart : List Piece -> Bool
+    areApart ts = case ts of
+      Leaf _ w :: _ :: _ | w /= "_" -> False
+      _ :: _ :: _ ->
+        List.all
+          (\t -> case t of
+           Leaf _ w -> not (isPart f w)
+           _ -> True)
+          ts
+      _ -> False
     besideThenParts : List Piece -> Result (List Pattern)
     besideThenParts ts = do
       let (known, parts) = List.span (\t -> not (namesPart t)) ts
-      p <- single known
+      ps <- if areApart known then all (\t -> single [t]) known else all single [known]
       qs <- partsFrom parts
-      pure (Beside p :: qs)
+      pure (List.map Beside (List.take 1 ps) ++ List.drop 1 ps ++ qs)
     arguments : List Piece -> Result (List Pattern)
     arguments front = do
       let apart : Result (List Pattern) = all (\t -> single [t]) front
@@ -975,7 +987,7 @@ mutual
           _ -> pure []
         answer <- case r of
           Applying e x -> do
-            cs <- all (premise f (called form)) lines
+            cs <- all (premise f form) lines
             pure (Applies e x cs)
           Refining x -> do
             let within : Fixities = case x of
@@ -992,18 +1004,19 @@ mutual
         pure (MkClause line.position ps (Gives Unknown))
       _ -> bad row "a clause is wanted"
 
-  premise : Fixities -> String -> Line -> Result (String, Clause)
-  premise f x line = case headed line.stated of
+  premise : Fixities -> Form -> Line -> Result (Maybe String, Clause)
+  premise f form line = case headed line.stated of
     Just (w, rest)
       | String.startsWith "." (String.trimPrefix x w) -> do
         let name = String.trimPrefix x w
         c <- clause f (Continuing (x ^ name)) { line | stated = rest }
-        pure (String.trimPrefix "." name, c)
-    _ ->
-      bad
-        line.position.row
-        "a clause of what the lemma leaves is wanted: \(x).NAME or .NAME, and all the arguments"
+        pure (Just (String.trimPrefix "." name), c)
+    _ -> do
+      c <- clause f (inner form) line
+      pure (Nothing, c)
     where
+    x : String
+    x = called form
     headed : Stated -> Maybe (String, Stated)
     headed s = case s of
       Answered (Leaf _ w :: left) e -> Just (w, Answered left e)

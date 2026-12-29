@@ -124,7 +124,9 @@ mutual
           Mark "applies"
           :: pieces e
              ++ optional mentioned equation
-             ++ listed (\(premise, c) -> Mark premise :: clausePieces c) clauses)
+             ++ listed
+               (\(premise, c) -> optional (\x -> [Mark x]) premise ++ clausePieces c)
+               clauses)
 
   rulePieces : Refinement -> List Piece
   rulePieces rule = case rule of

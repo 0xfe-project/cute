@@ -299,15 +299,36 @@ two-steps n <= elim n
 
 plus-zero : (n : ℕ) → n + 0 ≡ n
 plus-zero n <= two-steps n
-  .at-zero n => refl
-  .at-one n => refl
-  .further n m h => ap (λ k → suc (suc k)) h
+  zero => refl
+  (suc zero) => refl
+  (suc (suc m)) | h => ap (λ k → suc (suc k)) h
 ```
 
-What is taken apart may be a value computed, and `in p` names the
-equation, as for `elim`. Within a clause, the argument `n` is what the case
-is about, here `suc (suc m)`, and the arguments whose types depend on it go
-along. A clause takes all the arguments of its case.
+The pattern of a case is what `P` is applied to in it. The arguments are all
+said again, as below `elim`, and after a `|` comes what else the case is
+given, in order: here `h`, that it holds for `m`. Each case has one clause,
+and its pattern is neither finer nor coarser than the case. Rules may
+follow below it.
+
+The name of a case serves as well, with all it is given in order:
+
+```cute
+halved : ℕ → ℕ
+halved n <= two-steps n
+  .at-zero n => 0
+  .at-one n => 0
+  .further n m h => suc h
+```
+
+Where the patterns of two cases are the same, or a case shows no `P` of a
+pattern, as `(x : A) → isProp (P x)`, only the name tells which is meant.
+One rule may have clauses of both kinds. In a clause by name, the argument
+`n` is what the case is about, here `suc (suc m)`.
+
+What is taken apart may be a value computed, and `in p` names the equation,
+as for `elim`. The arguments whose types depend on it go along. A function
+that calls itself below such a rule does not use `h` too: the results are
+then of a type that says more.
 
 What an answer uses may be defined after it, by `where`. Such a
 definition has a type and clauses as one at the top has, with arguments
