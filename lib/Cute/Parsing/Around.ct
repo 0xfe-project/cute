@@ -85,7 +85,7 @@ compare-longer {A : Type 0} (as bs as' bs' : List A) (t : A) (vs : List A) {us :
   (q' : as' ++ bs' ≡ us ++ (t ∷ vs))
   : Compared as (bs ++ (t ∷ vs)) as' bs'
 compare-longer =>
-  compare as (bs ++ (t ∷ vs)) as' bs' (append-assoc as bs (t ∷ vs) ⁻¹ ∙ ap (λ v → v ++ (t ∷ vs)) q ∙ q' ⁻¹)
+  compare as (bs ++ (t ∷ vs)) as' bs' (append-assoc as bs (t ∷ vs) ⁻¹ ∙ ap (◌++ (t ∷ vs)) q ∙ q' ⁻¹)
 
 -- what is told apart by its text
 
@@ -161,7 +161,7 @@ common-member xs ys m l p <= elim xs
   (z ∷ xs) ys m l p <= elim (has overlaps z ys) in q
     (z ∷ xs) ys m l p | true => no-cons p
     (z ∷ xs) ys m l p | false <= elim m
-      (z ∷ xs) ys (left r) l p | false => subst isTrue (ap (λ w → has overlaps w ys) r ∙ q) (member-has overlaps itself ys l)
+      (z ∷ xs) ys (left r) l p | false => subst isTrue (ap (has overlaps ◌ ys) r ∙ q) (member-has overlaps itself ys l)
       (z ∷ xs) ys (right m) l p | false => common-member itself xs ys m l p
 
 -- What is known of the signs of a grammar and of the circles around a part of it: the numbers of

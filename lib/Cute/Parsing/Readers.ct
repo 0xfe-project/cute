@@ -215,7 +215,7 @@ reads-made-by <= split
       → Read-as y rest st (r whole stop st) → Read-as x rest st (giving (given f) r whole stop st)
     like whole stop st y x rest e =>
       read-like (r whole stop st) (giving (given f) r whole stop st)
-        (λ v → giving-value (given f) r whole stop st ∙ ap (given f) v ∙ ap (λ z → just z) e)
+        (λ v → giving-value (given f) r whole stop st ∙ ap (given f) v ∙ ap just e)
         (giving-state (given f) r whole stop st)
     either-way : (whole : List Token) (stop : List Group) (st : State whole)
       → Read-well L st (r whole stop st) ⊎ One-more st (state-of (r whole stop st))
@@ -230,7 +230,7 @@ reads-nothing <= split
   .keeps whole stop st => no-fewer-same st st refl
   .sound whole stop st so m ro => left (nil , ahead-in st , x , refl , (refl , refl) , (refl , refl , so , refl))
   .complete whole stop st so m ro us rest y p (q , e) w t =>
-    ap (λ z → just z) e , p ∙ ap (λ us → us ++ rest) q , so , refl
+    ap just e , p ∙ ap (◌++ rest) q , so , refl
 
 token-there {whole : List Token} (seek : Seek) (g : Group) (stop : List Group) (st : State whole) (t : Token) (rest : List Token) (p : ahead-in st ≡ t ∷ rest)
   (f : isTrue (fits g st))
@@ -239,7 +239,7 @@ token-there =>
   let found : (t : Token) × (ts : List Token) × ahead-in st ≡ t ∷ ts × isTrue (answers (number-of-token t) g) × token-ahead st ≡ just t
       × ahead-in (accepting st) ≡ ts × sought-in (accepting st) ≡ false = fits-token g st f in
   subst (λ o → Read-as t rest st o) ((if-true (fits g st) f ∙ if-true (fits g st) f) ⁻¹)
-    (found.2.2.2.2.1 ∙ ap (λ z → just z) (same-head (found.2.2.1 ⁻¹ ∙ p)) , found.2.2.2.2.2.1 ∙ same-tail (found.2.2.1 ⁻¹ ∙ p)
+    (found.2.2.2.2.1 ∙ ap just (same-head (found.2.2.1 ⁻¹ ∙ p)) , found.2.2.2.2.2.1 ∙ same-tail (found.2.2.1 ⁻¹ ∙ p)
       , found.2.2.2.2.2.2 , accepting-keeps st)
 
 a-token-in : Role → List Sign → Language Token
@@ -285,7 +285,7 @@ reads-token <= split
       → ahead-in st ≡ us ++ rest → us ≡ [ t ] → isTrue (is-one-of (number-of-token t) (numbers-of ts)) → t ≡ y
       → Read-as y rest st (taking seek g whole stop st)
     complete-it whole stop st so us rest y t p q a e =>
-      let p' : ahead-in st ≡ t ∷ rest = p ∙ ap (λ us → us ++ rest) q in
+      let p' : ahead-in st ≡ t ∷ rest = p ∙ ap (◌++ rest) q in
       subst (λ y → Read-as y rest st (taking seek g whole stop st)) e
         (token-there seek g stop st t rest p' (subst isTrue (fits-at-token g t rest st p' ⁻¹) (answers-grouped _ ts a)))
 
@@ -442,7 +442,7 @@ reads-parts <= split
       → (vs ws : List Token) (y : B) (z : C) → vs ++ ws ≡ us → L vs y → N ws z → f y z ≡ x → Awaited stop rest
       → At-its-end W (in-sequence s r).1 us rest → Read-as x rest st (in-turn f next (reads-of b) (reads-of c) whole stop st)
     all-of-it whole stop st so m ro us rest x p vs ws y z q a a' e w t =>
-      let q' : ahead-in st ≡ vs ++ (ws ++ rest) = p ∙ ap (λ us → us ++ rest) (q ⁻¹) ∙ append-assoc vs ws rest in
+      let q' : ahead-in st ≡ vs ++ (ws ++ rest) = p ∙ ap (◌++ rest) (q ⁻¹) ∙ append-assoc vs ws rest in
       let ro' : Room room r (length (ws ++ rest)) =
         room-for-second vs (ws ++ rest) y a (subst (λ ts → Room room (in-sequence s r).1 (length ts)) q' ro) in
       let t' : At-its-end W (in-sequence s r).1 (vs ++ ws) rest = subst (λ us → At-its-end W (in-sequence s r).1 us rest) (q ⁻¹) t in
@@ -609,7 +609,7 @@ reads-choice <= split
               ((chosen-neither whole stop st (no-token-fits W known sb st rest p (not-first rest t)) (no-token-fits W known sc st rest p (not-second rest t))
                 ∙ if-true (at-end whole stop st) (both-true empty _ (may-be a) (stops-there stop st rest p w)))
                 ⁻¹)
-              (idle.2.1 ∙ ap (λ z → just z) ((tidy-choice W l n p' k) .one nil idle.1 x idle.2.2 a) , p , so , refl)
+              (idle.2.1 ∙ ap just ((tidy-choice W l n p' k) .one nil idle.1 x idle.2.2 a) , p , so , refl)
       whole stop st so m ro (u ∷ us) rest x p a w t <= elim a
         whole stop st so m ro (u ∷ us) rest x p (left a) w t =>
           subst (λ o → Read-as x rest st o) (chosen-first whole stop st (first-token-fits W known sb st u us rest x (λ m i → says m _ ((room-first _ ro).1 m i)) p a) ⁻¹)
@@ -863,18 +863,18 @@ reads-many <= split
       → ahead-in st ≡ us ++ rest → each-of L us ys → Awaited stop rest → Loop-end W s us rest
       → Read-as (backwards sofar ys) rest st (one-by-one seek b n (just sofar) whole stop st)
     loop-complete whole stop n sofar ys us rest st so m ro q p a w t <= elim ys n
-      whole stop zero sofar nil us rest st so m ro q p a w t => refl , p ∙ ap (λ us → us ++ rest) a , so , refl
+      whole stop zero sofar nil us rest st so m ro q p a w t => refl , p ∙ ap (◌++ rest) a , so , refl
       whole stop (suc n) sofar nil us rest st so m ro q p a w t =>
-        let p'' : ahead-in st ≡ rest = p ∙ ap (λ us → us ++ rest) a in
+        let p'' : ahead-in st ≡ rest = p ∙ ap (◌++ rest) a in
         subst (λ o → Read-as (backwards sofar nil) rest st o)
           (stops whole stop n sofar st (no-token-fits W known sb st rest p'' (to-first us rest t)) (stops-there stop st rest p'' w) ⁻¹)
           (refl , p'' , so , refl)
       whole stop zero sofar (y ∷ ys) us rest st so m ro q p (vs , ws , r , a , a') w t =>
         absurd
           (none-left vs (ws ++ rest) (not-nothing vs y a)
-            (subst (λ ts → isTrue (length ts ℕ.≤? 0)) (p ∙ ap (λ us → us ++ rest) (r ⁻¹) ∙ append-assoc vs ws rest) q))
+            (subst (λ ts → isTrue (length ts ℕ.≤? 0)) (p ∙ ap (◌++ rest) (r ⁻¹) ∙ append-assoc vs ws rest) q))
       whole stop (suc n) sofar (y ∷ ys) us rest st so m ro q p (vs , ws , r , a , a') w t =>
-        one-item vs y (not-nothing vs y a) (p ∙ ap (λ us → us ++ rest) (r ⁻¹) ∙ append-assoc vs ws rest) a
+        one-item vs y (not-nothing vs y a) (p ∙ ap (◌++ rest) (r ⁻¹) ∙ append-assoc vs ws rest) a
           (subst (λ us → Loop-end W s us rest) (r ⁻¹) t)
         where
           u : State whole
@@ -980,10 +980,10 @@ enclosed-is <= elim (up-to-closing ts 0)
       let outer : State whole =
         state m' false (es' ++ es) after (l ℕ.∸ length before) d
           (behind-both es' es after
-            ∙ ap (behind es) (behind-append es' nil after ∙ ap (λ xs → xs ++ after) whole-of-it ∙ all) ∙ kept)
-          (length-after before after ∙ ap (λ xs → length xs ℕ.∸ length before) all ∙ ap (λ n → n ℕ.∸ length before) counted) in
+            ∙ ap (behind es) (behind-append es' nil after ∙ ap (◌++ after) whole-of-it ∙ all) ∙ kept)
+          (length-after before after ∙ ap (length ◌ ℕ.∸ length before) all ∙ ap (◌ ℕ.∸ length before) counted) in
       state m q nil before (length before) d refl refl , outer , refl , refl , refl , refl , ap done-mistakes (r ⁻¹) , refl
-        , ap (λ v → if-closed v (taking seek to whole stop outer)) (ap done-value (r ⁻¹))
+        , ap (if-closed ◌ (taking seek to whole stop outer)) (ap done-value (r ⁻¹))
 
 enclosed-of {A : Type 0} {whole : List Token} (seek : Seek) (to : Group) (a : Reader A) (stop : List Group)
   : (s : State whole)
@@ -1112,7 +1112,7 @@ reads-between <= split
               vs x bv b dv same (left (us , rest , y , p , (w , q , c , i) , g)) =>
                 left
                   (vs , w , rest , x
-                    , all ⁻¹ ∙ ap (λ ts → ts ++ after) bv ∙ ap (vs ++◌) (oa ⁻¹ ∙ p ∙ ap (λ us → us ++ rest) q) , b , c
+                    , all ⁻¹ ∙ ap (◌++ after) bv ∙ ap (vs ++◌) (oa ⁻¹ ∙ p ∙ ap (◌++ rest) q) , b , c
                     , (closed-value (done-value (asks inner)) y (taking seek last whole stop outer) g.1 ∙ dv
                       , ap ahead-in (closed-state (done-value (asks inner)) (taking seek last whole stop outer)) ∙ g.2.1
                       , ap sought-in (closed-state (done-value (asks inner)) (taking seek last whole stop outer)) ∙ g.2.2.1
@@ -1192,7 +1192,7 @@ reads-between <= split
         z : State whole
         z => accepting st
         p' : ahead-in st ≡ t ∷ (vs ++ (w ∷ rest))
-        p' => p ∙ ap (λ us → us ++ rest) (q ⁻¹) ∙ ap (t ∷◌) (append-assoc vs [ w ] rest)
+        p' => p ∙ ap (◌++ rest) (q ⁻¹) ∙ ap (t ∷◌) (append-assoc vs [ w ] rest)
         m' : Every M (t ∷ (vs ++ (w ∷ rest)))
         m' => subst (Every M) p' m
         f : isTrue (fits first st)

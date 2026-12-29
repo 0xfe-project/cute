@@ -28,7 +28,7 @@ beside l => p l ∙ q l
 -- \node at (3,1.2) {$p$}; \node at (4,1.2) {$q$};
 -- ```
 p-first {A : Type ℓ} {a : A} (p q : Path (a ≡ a) refl refl)
-  : ap (λ x → x ∙ refl) p ∙ ap (λ y → refl ∙ y) q ≡ beside p q ∙ refl
+  : ap (◌∙ refl) p ∙ ap (refl ∙◌) q ≡ beside p q ∙ refl
 p-first i => (λ l → p l ∙ q (l ∧ i)) ∙ (λ l → refl ∙ q (i ∨ l))
 
 -- `q` goes first while `p` waits, and `p` catches up the same way.
@@ -42,13 +42,13 @@ p-first i => (λ l → p l ∙ q (l ∧ i)) ∙ (λ l → refl ∙ q (i ∨ l))
 -- \node at (3,1.2) {$p$}; \node at (4,1.2) {$q$};
 -- ```
 q-first {A : Type ℓ} {a : A} (p q : Path (a ≡ a) refl refl)
-  : ap (λ y → refl ∙ y) q ∙ ap (λ x → x ∙ refl) p ≡ beside p q ∙ refl
+  : ap (refl ∙◌) q ∙ ap (◌∙ refl) p ≡ beside p q ∙ refl
 q-first i => (λ l → p (l ∧ i) ∙ q l) ∙ (λ l → p (i ∨ l) ∙ refl)
 
 -- Both orders come to the same, so one slides past the other.
 slide {A : Type ℓ} {a : A} (p q : Path (a ≡ a) refl refl)
-  : ap (λ x → x ∙ refl) p ∙ ap (λ y → refl ∙ y) q
-  ≡ ap (λ y → refl ∙ y) q ∙ ap (λ x → x ∙ refl) p
+  : ap (◌∙ refl) p ∙ ap (refl ∙◌) q
+  ≡ ap (refl ∙◌) q ∙ ap (◌∙ refl) p
 slide => p-first p q ∙ q-first p q ⁻¹
 
 -- Loops of dimension two commute, $p \cdot q = q \cdot p$. With `refl` put
