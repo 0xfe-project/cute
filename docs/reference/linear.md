@@ -45,14 +45,14 @@ shown:
 ```cute
 steps (low mid high : ℤ) (p : low ≤ mid) (q : mid < high) : low + 1 ≤ high
 steps =>
-  low + 1 ≤ high ⟶⟨ use p ⟩
-  mid + 1 ≤ high ⟶⟨ use q ⟩
+  low + 1 ≤ high ▸⟨ use p ⟩
+  mid + 1 ≤ high ▸⟨ use q ⟩
   done
 ```
 
 `use p` is a step wherever `linear` finds the row above from `p` and the row
 below. Where it does not, the mistake is at that row. Any function `f : B → A`
-is a step from `A` to `B`, as `enough f`; `⟶` is in
+is a step from `A` to `B`, as `enough f`; `▸` is in
 [`Cute.Goal`](../api/Cute/Goal.md) and takes any goals, not only of numbers.
 
 ## Contradictions, messages and limits

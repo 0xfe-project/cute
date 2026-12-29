@@ -7,7 +7,7 @@
   nothing. It no longer looks for facts in scope, shows no functions, and gives
   a contradiction only as `absurd (linear p)`. It knows division without an
   import. What was in `Cute.Data.Linear` is in `Cute.Data.Linear.Checking`.
-- `Cute.Goal` writes a proof as steps from goal to goal, `A ⟶⟨ s ⟩ B`, up to
+- `Cute.Goal` writes a proof as steps from goal to goal, `A ▸⟨ s ⟩ B`, up to
   `done`. With `Cute.Data.Linear`, `use p` is such a step.
 - `tactic`, `Cute.Tactic` and `Cute.Quoted` are gone. What a tactic did, a
   lemma does that states its goal through a function.
