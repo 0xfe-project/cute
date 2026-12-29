@@ -1,0 +1,93 @@
+open import Cute.Data.Nat
+open import Cute.Data.Bool
+open import Cute.Data.List
+
+data Boxed (A : Type 0) : Type 0 where
+  boxed : (a : A) → Boxed A
+
+swap : ℕ × ℕ → ℕ × ℕ
+swap (a , b) => b , a
+
+unit-of : Unit → ℕ → ℕ
+unit-of ⋆ n => n
+
+opened : Boxed (ℕ × Unit) → ℕ
+opened (boxed (n , ⋆)) => n
+
+first-of : ℕ × ℕ → ℕ × ℕ
+first-of (a , b) .1 => a
+first-of (a , b) .2 => a
+
+nested : ℕ × ℕ → ℕ
+nested (a , b) <= elim a
+  (zero , b) => b
+  (suc a , b) => a
+
+#refuse
+  alone : ℕ → ℕ
+  alone zero => 0
+  alone (suc n) => n
+
+#refuse
+  both : ℕ → ℕ → ℕ
+  both zero n => n
+  both (suc m) zero => m
+  both (suc m) (suc n) => both m n
+
+#refuse
+  middle : ℕ → List ℕ → ℕ → ℕ
+  middle n nil k => k
+  middle n (a ∷ as) k => n
+
+#refuse
+  ◌<+>◌ : ℕ → ℕ → ℕ
+  n <+> zero => n
+  n <+> suc m => suc (n <+> m)
+
+#refuse
+  impossible : Empty → ℕ
+  impossible ()
+
+#refuse
+  within-a-pair : ℕ × ℕ → ℕ
+  within-a-pair (zero , b) => b
+  within-a-pair (suc a , b) => a
+
+#refuse
+  within-a-box : Boxed Bool → ℕ
+  within-a-box (boxed true) => 1
+  within-a-box (boxed false) => 0
+
+#refuse
+  one-named : ℕ → ℕ → ℕ
+  one-named n m <= elim n
+    zero m => m
+    (suc n) zero => n
+    (suc n) (suc m) => one-named n m
+
+#refuse
+  half-named : ℕ × ℕ → ℕ
+  half-named (a , b) <= elim a
+    (zero , b) => b
+    (suc a , zero) => a
+    (suc a , suc b) => b
+
+#refuse
+  below-intro : ℕ → ℕ → ℕ
+  below-intro n <= intro
+    n zero => n
+    n (suc m) => m
+
+#refuse
+  a-part : ℕ → ℕ × ℕ
+  a-part n .1 => n
+  a-part zero .2 => 0
+  a-part (suc n) .2 => n
+
+#refuse
+  after-where : ℕ → ℕ
+  after-where n => go n
+    where
+      go : ℕ → ℕ
+      go zero => 0
+      go (suc k) => k

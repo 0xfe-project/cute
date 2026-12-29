@@ -10,27 +10,31 @@ open import Cute.Univalence
 
 -- the circle turns itself: y → x · y
 turn : (y : S1) → y ≡ y
-turn base => (loop ◌)
-turn (loop j) i <= box k
-  i = 0 ↦ loop (j ∨ ~ k)
-  i = 1 ↦ loop (j ∧ k)
-  j = 0 ↦ loop (i ∨ ~ k)
-  j = 1 ↦ loop (i ∧ k)
-  ──────────────────────
-  base
+turn y <= elim y
+  base => (loop ◌)
+  (loop j) i <= box k
+    i = 0 ↦ loop (j ∨ ~ k)
+    i = 1 ↦ loop (j ∧ k)
+    j = 0 ↦ loop (i ∨ ~ k)
+    j = 1 ↦ loop (i ∧ k)
+    ──────────────────────
+    base
 
 times : S1 → S1 → S1
-times base y => y
-times (loop i) y => turn y i
+times x y <= elim x
+  base y => y
+  (loop i) y => turn y i
 
 times-base : (x : S1) → times x base ≡ x
-times-base base => refl
-times-base (loop i) => refl
+times-base x <= elim x
+  base => refl
+  (loop i) => refl
 
 -- what is a proposition everywhere holds on the circle once it holds at the base
 circle-prop {Q : S1 → Type ℓ} (prop : (x : S1) → isProp (Q x)) (b : Q base) : (x : S1) → Q x
-circle-prop base => b
-circle-prop (loop i) => isProp-over {S1} {Q} prop (loop ◌) b b i
+circle-prop x <= elim x
+  base => b
+  (loop i) => isProp-over {S1} {Q} prop (loop ◌) b b i
 
 times-is-equivalence : (x : S1) → isEquiv (times x)
 times-is-equivalence =>
@@ -38,9 +42,10 @@ times-is-equivalence =>
 
 -- the Hopf fibration: a circle over each point of the sphere, turned along each meridian
 Hopf : Susp S1 → Type 0
-Hopf north => S1
-Hopf south => S1
-Hopf (merid x i) => ua (times x , times-is-equivalence x) i
+Hopf s <= elim s
+  north => S1
+  south => S1
+  (merid x i) => ua (times x , times-is-equivalence x) i
 
 turned : S1 → S1 → S1
 turned y x => transport (along Hopf x) y

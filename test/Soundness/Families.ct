@@ -11,9 +11,10 @@ data Loc (A : Type 0) (S : ℕ → A) : Type 0 where
   isx : (f : ℕ → Loc A S) (n : ℕ) (i : 𝕀) → Loc A S [ i = 0 ↦ ext f | i = 1 ↦ f n ]
 
 loc-map {A B : Type 0} (h : A → B) {S : ℕ → A} : Loc A S → Loc B (λ n → h (S n))
-loc-map (ptl a) => ptl (h a)
-loc-map (ext f) => ext (λ n → loc-map h (f n))
-loc-map (isx f n i) => isx (λ n → loc-map h (f n)) n i
+loc-map l <= elim l
+  (ptl a) => ptl (h a)
+  (ext f) => ext (λ n → loc-map h (f n))
+  (isx f n i) => isx (λ n → loc-map h (f n)) n i
 
 loc-transp {X : Type 0} (A : X → Type 0) (S : (x : X) → ℕ → A x) {x y : X} (p : x ≡ y)
   (f : ℕ → Loc (A x) (S x))

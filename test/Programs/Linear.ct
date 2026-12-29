@@ -50,8 +50,9 @@ big => linear p
   wrong => linear p
 
 nothing-below-zero (a : ℤ) : (b : ℕ) → a < pos b → 0 ≤ a → isTrue (b ℕ.≟ b)
-nothing-below-zero zero below above => absurd (linear below above)
-nothing-below-zero (suc b) below above => eqNat-refl b
+nothing-below-zero b below above <= elim b
+  zero below above => absurd (linear below above)
+  (suc b) below above => eqNat-refl b
 
 doubling (a b : ℤ) (p : 2 * a ≤ 2 * b) : a ≤ b
 doubling => linear p

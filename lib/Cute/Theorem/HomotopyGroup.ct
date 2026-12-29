@@ -27,8 +27,9 @@ Loops => (X.2 ≡ X.2 , refl)
 
 -- The loops of the loops, `n` times.
 loops-of (X : Pointed ℓ) : ℕ → Pointed ℓ
-loops-of zero => X
-loops-of (suc n) => Loops (loops-of X n)
+loops-of n <= elim n
+  zero => X
+  (suc n) => Loops (loops-of X n)
 
 -- The homotopy group of dimension `n + 1`.
 homotopy-group (n : ℕ) (X : Pointed ℓ) : Group ℓ
@@ -72,8 +73,9 @@ loops-map-composite => ap (moved f.2) (ap-composite f.1 p q) ∙ moved-composite
 
 loops-of-map {X : Pointed ℓ} {Y : Pointed ℓ'} (f : X ⇒ Y)
   : (n : ℕ) → loops-of X n ⇒ loops-of Y n
-loops-of-map zero => f
-loops-of-map (suc n) => loops-map (loops-of-map f n)
+loops-of-map n <= elim n
+  zero => f
+  (suc n) => loops-map (loops-of-map f n)
 
 -- What a function does to the homotopy groups.
 homotopy-map {X : Pointed ℓ} {Y : Pointed ℓ'} (n : ℕ) (f : X ⇒ Y)
@@ -87,8 +89,9 @@ homotopy-map =>
 
 -- The loops can be taken first or last.
 loops-first (X : Pointed ℓ) : (n : ℕ) → loops-of (Loops X) n ≡ Loops (loops-of X n)
-loops-first zero => refl
-loops-first (suc n) => ap Loops (loops-first X n)
+loops-first n <= elim n
+  zero => refl
+  (suc n) => ap Loops (loops-first X n)
 
 Suspended (X : Pointed ℓ) : Pointed ℓ
 Suspended => (Susp X.1 , north)

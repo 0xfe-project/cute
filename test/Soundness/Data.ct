@@ -82,10 +82,11 @@ tree-transp =>
   ⋆
 
 tree-map {A B : Type 0} (f : A → B) : Tree A → Tree B
-tree-map (leaf a) => leaf (f a)
-tree-map (node g) => node (λ n → tree-map f (g n))
-tree-map (glued g h p i) =>
-  glued (λ n → tree-map f (g n)) (λ n → tree-map f (h n)) (λ n j → tree-map f (p n j)) i
+tree-map t <= elim t
+  (leaf a) => leaf (f a)
+  (node g) => node (λ n → tree-map f (g n))
+  (glued g h p i) =>
+    glued (λ n → tree-map f (g n)) (λ n → tree-map f (h n)) (λ n j → tree-map f (p n j)) i
 
 tree-map-hc {A B : Type 0} (f : A → B) {x y z : Tree A} (p : x ≡ y) (q : y ≡ z) : Unit
 tree-map-hc => let t : _ ≡ _ = λ i → tree-map f ((p ∙ q) i) in ⋆

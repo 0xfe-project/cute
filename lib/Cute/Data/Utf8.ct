@@ -12,8 +12,9 @@ open ℕ
 -- Bytes held in one number: 0 is none, and `after b n` is the byte `b` before
 -- those of `n`. Each number is the bytes of exactly one string.
 after (b : ℕ) : ℕ → ℕ
-after zero => suc b
-after (suc n) => suc (suc n * 256 + b)
+after n <= elim n
+  zero => suc b
+  (suc n) => suc (suc n * 256 + b)
 
 -- What begins some bytes: nothing where there are none, or a rune, how many
 -- bytes it takes, and the bytes behind it.
@@ -26,9 +27,10 @@ is-following => not (b ≤? 127) ∧ b ≤? 191
 
 -- The six bits of the byte that follows, where it is one that can follow.
 following (found : ℕ → ℕ → Reading) (otherwise : Reading) : ℕ → Reading
-following zero => otherwise
-following (suc n) =>
-  if is-following (n % 256) then found ((n % 256) ∸ 128) (n / 256) else otherwise
+following n <= elim n
+  zero => otherwise
+  (suc n) =>
+    if is-following (n % 256) then found ((n % 256) ∸ 128) (n / 256) else otherwise
 
 rune-of (n : ℕ) : Rune
 rune-of <= elim decide (is-scalar n)
@@ -83,16 +85,19 @@ started =>
 -- Where the bytes are not UTF-8, the longest start of a rune's bytes is read
 -- as one U+FFFD, or a byte that starts none.
 reading : ℕ → Reading
-reading zero => at-end
-reading (suc n) => started (n % 256) (n / 256)
+reading n <= elim n
+  zero => at-end
+  (suc n) => started (n % 256) (n / 256)
 
 runes-from (later : ℕ → List Rune) : Reading → List Rune
-runes-from at-end => nil
-runes-from (begins c width behind) => c ∷ later behind
+runes-from r <= elim r
+  at-end => nil
+  (begins c width behind) => c ∷ later behind
 
 runes-within : ℕ → ℕ → List Rune
-runes-within zero n => nil
-runes-within (suc more) n => runes-from (λ behind → runes-within more behind) (reading n)
+runes-within more n <= elim more
+  zero n => nil
+  (suc more) n => runes-from (λ behind → runes-within more behind) (reading n)
 
 runes-in (n : ℕ) : List Rune
 runes-in => runes-within n n
@@ -116,29 +121,33 @@ encoded =>
   else four-bytes r n
 
 of-runes : List Rune → ℕ
-of-runes nil => 0
-of-runes (c ∷ cs) => encoded (Rune.code c) (of-runes cs)
+of-runes cs <= elim cs
+  nil => 0
+  (c ∷ cs) => encoded (Rune.code c) (of-runes cs)
 
 before-within : ℕ → ℕ → ℕ → ℕ
-before-within zero m n => n
-before-within (suc more) zero n => n
-before-within (suc more) (suc m) n => after (m % 256) (before-within more (m / 256) n)
+before-within more m n <= elim more | m
+  zero m n => n
+  (suc more) zero n => n
+  (suc more) (suc m) n => after (m % 256) (before-within more (m / 256) n)
 
 -- The bytes of `m` and then those of `n`.
 before (m n : ℕ) : ℕ
 before => before-within m m n
 
 bytes-within : ℕ → ℕ → ℕ
-bytes-within zero n => 0
-bytes-within (suc more) zero => 0
-bytes-within (suc more) (suc n) => suc (bytes-within more (n / 256))
+bytes-within more n <= elim more | n
+  zero n => 0
+  (suc more) zero => 0
+  (suc more) (suc n) => suc (bytes-within more (n / 256))
 
 power-within : ℕ → ℕ → ℕ
-power-within zero k => 1
-power-within (suc more) zero => 1
-power-within (suc more) (suc k) =>
-  let half = power-within more (suc k / 2) in
-  half * half * (if suc k % 2 ≟ 0 then 1 else 256)
+power-within more k <= elim more | k
+  zero k => 1
+  (suc more) zero => 1
+  (suc more) (suc k) =>
+    let half = power-within more (suc k / 2) in
+    half * half * (if suc k % 2 ≟ 0 then 1 else 256)
 
 -- 256 taken `k` times, in few steps.
 power (k : ℕ) : ℕ
@@ -153,21 +162,25 @@ up-to (k n : ℕ) : ℕ
 up-to => n ∸ (power k * from-place k n)
 
 below-within : ℕ → ℕ → ℕ → Bool
-below-within zero m n => false
-below-within (suc more) m zero => false
-below-within (suc more) zero (suc n) => true
-below-within (suc more) (suc m) (suc n) =>
-  if m % 256 ≟ n % 256 then below-within more (m / 256) (n / 256)
-  else not (n % 256 ≤? m % 256)
+below-within more m n <= elim more | m | n
+  zero m n => false
+  (suc more) m zero => false
+  (suc more) zero (suc n) => true
+  (suc more) (suc m) (suc n) =>
+    if m % 256 ≟ n % 256 then below-within more (m / 256) (n / 256)
+    else not (n % 256 ≤? m % 256)
 
 first-byte : ℕ → ℤ
-first-byte zero => -1
-first-byte (suc n) => pos (n % 256)
+first-byte n <= elim n
+  zero => -1
+  (suc n) => pos (n % 256)
 
 first-rune : Reading → Rune × ℕ
-first-rune at-end => (Rune.replacement , 0)
-first-rune (begins c width behind) => (c , width)
+first-rune r <= elim r
+  at-end => (Rune.replacement , 0)
+  (begins c width behind) => (c , width)
 
 count : List Rune → ℕ
-count nil => 0
-count (c ∷ cs) => suc (count cs)
+count cs <= elim cs
+  nil => 0
+  (c ∷ cs) => suc (count cs)

@@ -41,43 +41,45 @@ word-prop {A : Type ℓ} {P : Word A → Type ℓ'} (h : (x : Word A) → isProp
 word-prop => go
   where
     go : (x : Word A) → P x
-    go (letter a) => on-letter a
-    go none => on-none
-    go (join x y) => on-join x y (go x) (go y)
-    go (flipped x) => on-flipped x (go x)
-    go (join-assoc x y z i) =>
-      isProp-over {Word A} {P} h (λ k → join-assoc x y z k)
-        (on-join (join x y) z (on-join x y (go x) (go y)) (go z))
-        (on-join x (join y z) (go x) (on-join y z (go y) (go z)))
-        i
-    go (none-join x i) =>
-      isProp-over {Word A} {P} h (λ k → none-join x k) (on-join none x on-none (go x)) (go x) i
-    go (join-none x i) =>
-      isProp-over {Word A} {P} h (λ k → join-none x k) (on-join x none (go x) on-none) (go x) i
-    go (join-flipped x i) =>
-      isProp-over {Word A} {P} h (λ k → join-flipped x k)
-        (on-join (flipped x) x (on-flipped x (go x)) (go x))
-        on-none i
-    go (words x y p q i j) =>
-      prop-line (λ m → PathP (λ n → P (words x y p q m n)) (go x) (go y))
-        (set-line (λ n → P (p n)) (isProp->isSet (h x)) (go x) (go y))
-        (λ n → go (p n))
-        (λ n → go (q n))
-        i j
+    go x <= elim x
+      (letter a) => on-letter a
+      none => on-none
+      (join x y) => on-join x y (go x) (go y)
+      (flipped x) => on-flipped x (go x)
+      (join-assoc x y z i) =>
+        isProp-over {Word A} {P} h (λ k → join-assoc x y z k)
+          (on-join (join x y) z (on-join x y (go x) (go y)) (go z))
+          (on-join x (join y z) (go x) (on-join y z (go y) (go z)))
+          i
+      (none-join x i) =>
+        isProp-over {Word A} {P} h (λ k → none-join x k) (on-join none x on-none (go x)) (go x) i
+      (join-none x i) =>
+        isProp-over {Word A} {P} h (λ k → join-none x k) (on-join x none (go x) on-none) (go x) i
+      (join-flipped x i) =>
+        isProp-over {Word A} {P} h (λ k → join-flipped x k)
+          (on-join (flipped x) x (on-flipped x (go x)) (go x))
+          on-none i
+      (words x y p q i j) =>
+        prop-line (λ m → PathP (λ n → P (words x y p q m n)) (go x) (go y))
+          (set-line (λ n → P (p n)) (isProp->isSet (h x)) (go x) (go y))
+          (λ n → go (p n))
+          (λ n → go (q n))
+          i j
 
 spelled {A : Type ℓ} (G : Group ℓ') (f : A → Element G .monoid) : Word A → Element G .monoid
-spelled (letter a) => f a
-spelled none => G .unit
-spelled (join x y) => spelled G f x · spelled G f y
-spelled (flipped x) => inverse {G} (spelled G f x)
-spelled (join-assoc x y z i) => assoc (spelled G f x) (spelled G f y) (spelled G f z) i
-spelled (none-join x i) => unit-left (spelled G f x) i
-spelled (join-none x i) => unit-right (spelled G f x) i
-spelled (join-flipped x i) => inverse-left {G} (spelled G f x) i
-spelled (words x y p q i j) =>
-  G .isSet-Element (spelled G f x) (spelled G f y) (λ k → spelled G f (p k))
-    (λ k → spelled G f (q k))
-    i j
+spelled w <= elim w
+  (letter a) => f a
+  none => G .unit
+  (join x y) => spelled G f x · spelled G f y
+  (flipped x) => inverse {G} (spelled G f x)
+  (join-assoc x y z i) => assoc (spelled G f x) (spelled G f y) (spelled G f z) i
+  (none-join x i) => unit-left (spelled G f x) i
+  (join-none x i) => unit-right (spelled G f x) i
+  (join-flipped x i) => inverse-left {G} (spelled G f x) i
+  (words x y p q i j) =>
+    G .isSet-Element (spelled G f x) (spelled G f y) (λ k → spelled G f (p k))
+      (λ k → spelled G f (q k))
+      i j
 
 -- The free group: a homomorphism from the group of words over `A` is no more
 -- than a function on `A`.

@@ -10,33 +10,40 @@ swap-swap {A B : Type 0} : (p : A × B) → swap (swap p) ≡ p
 swap-swap (a , b) => refl
 
 distribute {A B C : Type 0} : A × (B ⊎ C) → A × B ⊎ A × C
-distribute (a , left b) => left (a , b)
-distribute (a , right c) => right (a , c)
+distribute p <= elim p
+  (a , left b) => left (a , b)
+  (a , right c) => right (a , c)
 
 collect {A B C : Type 0} : A × B ⊎ A × C → A × (B ⊎ C)
-collect (left (a , b)) => (a , left b)
-collect (right (a , c)) => (a , right c)
+collect p <= elim p
+  (left (a , b)) => (a , left b)
+  (right (a , c)) => (a , right c)
 
 collect-distribute {A B C : Type 0} : (p : A × (B ⊎ C)) → collect (distribute p) ≡ p
-collect-distribute (a , left b) => refl
-collect-distribute (a , right c) => refl
+collect-distribute p <= elim p
+  (a , left b) => refl
+  (a , right c) => refl
 
 -- the second part's type depends on the first
 positive : (p : (n : ℕ) × (n ≡ 0 → Empty)) → (m : ℕ) × p.1 ≡ suc m
-positive (zero , no) => absurd (no refl)
-positive (suc m , no) => (m , refl)
+positive p <= elim p
+  (zero , no) => absurd (no refl)
+  (suc m , no) => (m , refl)
 
 weigh : ℕ × ℕ → ℕ → ℕ
-weigh (a , b) zero => a
-weigh (a , b) (suc n) => b ℕ.+ weigh (a , b) n
+weigh (a , b) n <= elim n
+  (a , b) zero => a
+  (a , b) (suc n) => b ℕ.+ weigh (a , b) n
 
 firsts {A B : Type 0} : (n : ℕ) → (ℕ → A × B) → A
-firsts zero f <= elim f 0
-  zero f | (a , _) => a
-firsts (suc n) f => firsts n f
+firsts n f <= elim n
+  zero f <= elim f 0
+    zero f | (a , _) => a
+  (suc n) f => firsts n f
 
 nothing {A : Type 0} : ℕ × Empty → A
-nothing (_ , ())
+nothing p <= elim p
+  (_ , ())
 
 turned-by-hand {A B : Type 0} (p : A × B) : B × A
 turned-by-hand => (p.2 , p.1)
@@ -51,8 +58,9 @@ seconds {A B : Type 0} : (A × B → B) × (A × B → B)
 seconds => ((◌.2) , λ p → p.2)
 
 turned : ℕ × ℕ → ℕ × ℕ
-turned (zero , b) => (b , zero)
-turned p => p
+turned p <= elim p
+  (zero , b) => (b , zero)
+  p => p
 
 weighed : weigh (2 , 3) 4 ≡ 14
 weighed => refl
@@ -63,7 +71,9 @@ wrong-pair : ℕ → ℕ
 wrong-pair (a , b) => a
 
 wrong-constructor : ℕ × ℕ → ℕ
-wrong-constructor (suc a) => a
+wrong-constructor a <= elim a
+  (suc a) => a
 
 missing : ℕ × ℕ → ℕ
-missing (zero , b) => b
+missing p <= elim p
+  (zero , b) => b

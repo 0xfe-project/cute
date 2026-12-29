@@ -7,12 +7,14 @@ data Trunc (A : Type ℓ) : Type ℓ where
   squash : (x y : Trunc A) (i : 𝕀) → Trunc A [ i = 0 ↦ x | i = 1 ↦ y ]
 
 rec {A : Type ℓ} {P : Type ℓ'} (h : isProp P) (f : A → P) : Trunc A → P
-rec (inc a) => f a
-rec (squash x y i) => h (rec h f x) (rec h f y) i
+rec t <= elim t
+  (inc a) => f a
+  (squash x y i) => h (rec h f x) (rec h f y) i
 
 map {A : Type ℓ} {B : Type ℓ'} (f : A → B) : Trunc A → Trunc B
-map (inc a) => inc (f a)
-map (squash x y i) => squash (map f x) (map f y) i
+map t <= elim t
+  (inc a) => inc (f a)
+  (squash x y i) => squash (map f x) (map f y) i
 
 -- A function onto a set that takes no two elements to the same is an equivalence.
 bijection {A : Type ℓ} {B : Type ℓ'} (h : isSet B) (f : A → B)
@@ -33,6 +35,7 @@ data SetTrunc (A : Type ℓ) : Type ℓ where
           → SetTrunc A [ i = 0 ↦ p j | i = 1 ↦ q j | j = 0 ↦ x | j = 1 ↦ y ]
 
 set-map {A : Type ℓ} {B : Type ℓ'} (f : A → B) : SetTrunc A → SetTrunc B
-set-map (el a) => el (f a)
-set-map (trunc x y p q i j) =>
-  trunc (set-map f x) (set-map f y) (λ k → set-map f (p k)) (λ k → set-map f (q k)) i j
+set-map s <= elim s
+  (el a) => el (f a)
+  (trunc x y p q i j) =>
+    trunc (set-map f x) (set-map f y) (λ k → set-map f (p k)) (λ k → set-map f (q k)) i j

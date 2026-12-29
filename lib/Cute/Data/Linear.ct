@@ -20,42 +20,48 @@ data Linear : Type 0 where
   scaled-by : (a : Linear) (c : ℤ) → Linear
 
 mean (env : List ℤ) : Linear → ℤ
-mean (atom k) => lookup env k
-mean (constant n) => n
-mean (sum a b) => mean env a + mean env b
-mean (opposite a) => - mean env a
-mean (scaled c a) => c * mean env a
-mean (scaled-by a c) => mean env a * c
+mean l <= elim l
+  (atom k) => lookup env k
+  (constant n) => n
+  (sum a b) => mean env a + mean env b
+  (opposite a) => - mean env a
+  (scaled c a) => c * mean env a
+  (scaled-by a c) => mean env a * c
 
 weigh : List ℕ → List ℤ → ℤ
-weigh nil env => 0
-weigh (c ∷ cs) nil => 0
-weigh (c ∷ cs) (v ∷ env) => many c v + weigh cs env
+weigh cs env <= elim cs | env
+  nil env => 0
+  (c ∷ cs) nil => 0
+  (c ∷ cs) (v ∷ env) => many c v + weigh cs env
 
 merge : List ℕ → List ℕ → List ℕ
-merge nil ds => ds
-merge (c ∷ cs) nil => c ∷ cs
-merge (c ∷ cs) (d ∷ ds) => c ℕ.+ d ∷ merge cs ds
+merge cs ds <= elim cs | ds
+  nil ds => ds
+  (c ∷ cs) nil => c ∷ cs
+  (c ∷ cs) (d ∷ ds) => c ℕ.+ d ∷ merge cs ds
 
 weigh-merge : (cs ds : List ℕ) (env : List ℤ)
               → weigh cs env + weigh ds env ≡ weigh (merge cs ds) env
-weigh-merge nil ds env => zero-plus (weigh ds env)
-weigh-merge (c ∷ cs) nil env => plus-zero (weigh (c ∷ cs) env)
-weigh-merge (c ∷ cs) (d ∷ ds) nil => refl
-weigh-merge (c ∷ cs) (d ∷ ds) (v ∷ env) =>
-  plus-swap (many c v) (weigh cs env) (many d v) (weigh ds env)
-    ∙ ap (◌ + (weigh cs env + weigh ds env)) (many-add c d v)
-    ∙ ap (many (c ℕ.+ d) v + ◌) (weigh-merge cs ds env)
+weigh-merge cs ds env <= elim cs | ds | env
+  nil ds env => zero-plus (weigh ds env)
+  (c ∷ cs) nil env => plus-zero (weigh (c ∷ cs) env)
+  (c ∷ cs) (d ∷ ds) nil => refl
+  (c ∷ cs) (d ∷ ds) (v ∷ env) =>
+    plus-swap (many c v) (weigh cs env) (many d v) (weigh ds env)
+      ∙ ap (◌ + (weigh cs env + weigh ds env)) (many-add c d v)
+      ∙ ap (many (c ℕ.+ d) v + ◌) (weigh-merge cs ds env)
 
 only : ℕ → List ℕ
-only zero => [ 1 ]
-only (suc k) => 0 ∷ only k
+only k <= elim k
+  zero => [ 1 ]
+  (suc k) => 0 ∷ only k
 
 weigh-only : (k : ℕ) (env : List ℤ) → weigh (only k) env ≡ lookup env k
-weigh-only zero nil => refl
-weigh-only zero (v ∷ env) => plus-zero (v + 0) ∙ plus-zero v
-weigh-only (suc k) nil => refl
-weigh-only (suc k) (v ∷ env) => zero-plus (weigh (only k) env) ∙ weigh-only k env
+weigh-only k env <= elim k | env
+  zero nil => refl
+  zero (v ∷ env) => plus-zero (v + 0) ∙ plus-zero v
+  (suc k) nil => refl
+  (suc k) (v ∷ env) => zero-plus (weigh (only k) env) ∙ weigh-only k env
 
 Weights : Type 0
 Weights => ℕ × List ℕ
@@ -73,17 +79,19 @@ total-joined =>
     ∙ ap (pos (s.1 ℕ.+ t.1) + ◌) (weigh-merge s.2 t.2 env)
 
 stretch (n : ℕ) : List ℕ → List ℕ
-stretch nil => nil
-stretch (c ∷ cs) => n ℕ.* c ∷ stretch n cs
+stretch cs <= elim cs
+  nil => nil
+  (c ∷ cs) => n ℕ.* c ∷ stretch n cs
 
 weigh-stretch (n : ℕ)
   : (cs : List ℕ) (env : List ℤ) → weigh (stretch n cs) env ≡ many n (weigh cs env)
-weigh-stretch nil env => many-nothing n ⁻¹
-weigh-stretch (c ∷ cs) nil => many-nothing n ⁻¹
-weigh-stretch (c ∷ cs) (v ∷ env) =>
-  ap (◌ + weigh (stretch n cs) env) (many-many n c v ⁻¹)
-    ∙ ap (many n (many c v) + ◌) (weigh-stretch n cs env)
-    ∙ many-plus n (many c v) (weigh cs env) ⁻¹
+weigh-stretch cs env <= elim cs | env
+  nil env => many-nothing n ⁻¹
+  (c ∷ cs) nil => many-nothing n ⁻¹
+  (c ∷ cs) (v ∷ env) =>
+    ap (◌ + weigh (stretch n cs) env) (many-many n c v ⁻¹)
+      ∙ ap (many n (many c v) + ◌) (weigh-stretch n cs env)
+      ∙ many-plus n (many c v) (weigh cs env) ⁻¹
 
 stretched (n : ℕ) (s : Weights) : Weights
 stretched => (n ℕ.* s.1 , stretch n s.2)
@@ -96,26 +104,30 @@ total-stretched =>
     ∙ many-plus n (pos s.1) (weigh s.2 env) ⁻¹
 
 scaling : ℤ → Weights × Weights → Weights × Weights
-scaling (pos n) p => (stretched n p.1 , stretched n p.2)
-scaling (negsuc n) p => (stretched (suc n) p.2 , stretched (suc n) p.1)
+scaling x p <= elim x
+  (pos n) p => (stretched n p.1 , stretched n p.2)
+  (negsuc n) p => (stretched (suc n) p.2 , stretched (suc n) p.1)
 
 signed : ℤ → Weights × Weights
-signed (pos n) => ((n , nil) , 0 , nil)
-signed (negsuc n) => ((0 , nil) , suc n , nil)
+signed x <= elim x
+  (pos n) => ((n , nil) , 0 , nil)
+  (negsuc n) => ((0 , nil) , suc n , nil)
 
 parts : Linear → Weights × Weights
-parts (atom k) => ((0 , only k) , 0 , nil)
-parts (constant n) => signed n
-parts (sum a b) =>
-  (joined (parts a).1 (parts b).1 , joined (parts a).2 (parts b).2)
-parts (opposite a) => ((parts a).2 , (parts a).1)
-parts (scaled c a) => scaling c (parts a)
-parts (scaled-by a c) => scaling c (parts a)
+parts l <= elim l
+  (atom k) => ((0 , only k) , 0 , nil)
+  (constant n) => signed n
+  (sum a b) =>
+    (joined (parts a).1 (parts b).1 , joined (parts a).2 (parts b).2)
+  (opposite a) => ((parts a).2 , (parts a).1)
+  (scaled c a) => scaling c (parts a)
+  (scaled-by a c) => scaling c (parts a)
 
 signed-balance (env : List ℤ)
   : (n : ℤ) → n + total env (signed n).2 ≡ total env (signed n).1
-signed-balance (pos n) => refl
-signed-balance (negsuc n) => ap (subNat ◌ n) (add-zero n) ∙ subNat-self n
+signed-balance n <= elim n
+  (pos n) => refl
+  (negsuc n) => ap (subNat ◌ n) (add-zero n) ∙ subNat-self n
 
 balance-opposite (m larger smaller : ℤ) (p : m + smaller ≡ larger)
   : - m + larger ≡ smaller
@@ -139,44 +151,47 @@ balance-scaling (env : List ℤ) (m : ℤ) (p : Weights × Weights)
   (q : m + total env p.2 ≡ total env p.1)
   : (c : ℤ)
     → c * m + total env (scaling c p).2 ≡ total env (scaling c p).1
-balance-scaling (pos n) =>
-  ap (◌ + total env (stretched n p.2)) (times-pos n m)
-    ∙ balance-stretched env m p.1 p.2 q n
-balance-scaling (negsuc n) =>
-  ap (◌ + total env (stretched (suc n) p.1)) (times-negsuc n m)
-    ∙ balance-opposite (many (suc n) m) (total env (stretched (suc n) p.1))
-        (total env (stretched (suc n) p.2))
-        (balance-stretched env m p.1 p.2 q (suc n))
+balance-scaling c <= elim c
+  (pos n) =>
+    ap (◌ + total env (stretched n p.2)) (times-pos n m)
+      ∙ balance-stretched env m p.1 p.2 q n
+  (negsuc n) =>
+    ap (◌ + total env (stretched (suc n) p.1)) (times-negsuc n m)
+      ∙ balance-opposite (many (suc n) m) (total env (stretched (suc n) p.1))
+          (total env (stretched (suc n) p.2))
+          (balance-stretched env m p.1 p.2 q (suc n))
 
 balance (env : List ℤ)
   : (e : Linear) → mean env e + total env (parts e).2 ≡ total env (parts e).1
-balance (atom k) =>
-  plus-zero (lookup env k) ∙ weigh-only k env ⁻¹ ∙ zero-plus (weigh (only k) env) ⁻¹
-balance (constant n) => signed-balance env n
-balance (sum a b) =>
-  ap (mean env a + mean env b + ◌)
-    (total-joined env (parts a).2 (parts b).2 ⁻¹)
-    ∙ plus-swap (mean env a) (mean env b) (total env (parts a).2)
-        (total env (parts b).2)
-    ∙ ap (◌ + (mean env b + total env (parts b).2))
-        (balance env a)
-    ∙ ap (total env (parts a).1 + ◌) (balance env b)
-    ∙ total-joined env (parts a).1 (parts b).1
-balance (opposite a) =>
-  balance-opposite (mean env a) (total env (parts a).1) (total env (parts a).2)
-    (balance env a)
-balance (scaled c a) => balance-scaling env (mean env a) (parts a) (balance env a) c
-balance (scaled-by a c) =>
-  ap (◌ + total env (scaling c (parts a)).2)
-    (times-comm (mean env a) c)
-    ∙ balance-scaling env (mean env a) (parts a) (balance env a) c
+balance e <= elim e
+  (atom k) =>
+    plus-zero (lookup env k) ∙ weigh-only k env ⁻¹ ∙ zero-plus (weigh (only k) env) ⁻¹
+  (constant n) => signed-balance env n
+  (sum a b) =>
+    ap (mean env a + mean env b + ◌)
+      (total-joined env (parts a).2 (parts b).2 ⁻¹)
+      ∙ plus-swap (mean env a) (mean env b) (total env (parts a).2)
+          (total env (parts b).2)
+      ∙ ap (◌ + (mean env b + total env (parts b).2))
+          (balance env a)
+      ∙ ap (total env (parts a).1 + ◌) (balance env b)
+      ∙ total-joined env (parts a).1 (parts b).1
+  (opposite a) =>
+    balance-opposite (mean env a) (total env (parts a).1) (total env (parts a).2)
+      (balance env a)
+  (scaled c a) => balance-scaling env (mean env a) (parts a) (balance env a) c
+  (scaled-by a c) =>
+    ap (◌ + total env (scaling c (parts a)).2)
+      (times-comm (mean env a) c)
+      ∙ balance-scaling env (mean env a) (parts a) (balance env a) c
 
 Fact : Type 0
 Fact => Linear × Linear
 
 All (env : List ℤ) : List Fact → Type 0
-All nil => Unit
-All (f ∷ fs) => mean env f.1 ≤ mean env f.2 × All env fs
+All fs <= elim fs
+  nil => Unit
+  (f ∷ fs) => mean env f.1 ≤ mean env f.2 × All env fs
 
 both-facts (f g : Fact) : Fact
 both-facts => (sum f.1 g.1 , sum f.2 g.2)
@@ -185,9 +200,10 @@ times-fact (n : ℕ) (f : Fact) : Fact
 times-fact => (scaled (pos n) f.1 , scaled (pos n) f.2)
 
 combined : List ℕ → List Fact → Fact
-combined nil fs => (constant 0 , constant 0)
-combined (w ∷ ws) nil => (constant 0 , constant 0)
-combined (w ∷ ws) (f ∷ fs) => both-facts (times-fact w f) (combined ws fs)
+combined ws fs <= elim ws | fs
+  nil fs => (constant 0 , constant 0)
+  (w ∷ ws) nil => (constant 0 , constant 0)
+  (w ∷ ws) (f ∷ fs) => both-facts (times-fact w f) (combined ws fs)
 
 Gapped (env : List ℤ) (f : Fact) : Type 0
 Gapped => Gap (mean env f.1) (mean env f.2)
@@ -211,44 +227,49 @@ gap-times =>
 
 gap-combined (env : List ℤ)
   : (ws : List ℕ) (fs : List Fact) → All env fs → Gapped env (combined ws fs)
-gap-combined nil fs all => (0 , refl)
-gap-combined (w ∷ ws) nil all => (0 , refl)
-gap-combined (w ∷ ws) (f ∷ fs) all =>
-  gap-both env (times-fact w f) (combined ws fs)
-    (gap-times env f (le-gap (mean env f.1) (mean env f.2) all.1) w)
-    (gap-combined env ws fs all.2)
+gap-combined ws fs all <= elim ws | fs
+  nil fs all => (0 , refl)
+  (w ∷ ws) nil all => (0 , refl)
+  (w ∷ ws) (f ∷ fs) all =>
+    gap-both env (times-fact w f) (combined ws fs)
+      (gap-times env f (le-gap (mean env f.1) (mean env f.2) all.1) w)
+      (gap-combined env ws fs all.2)
 
 weightless : List ℕ → Bool
-weightless nil => true
-weightless (c ∷ cs) => c ℕ.≟ 0 ∧ weightless cs
+weightless cs <= elim cs
+  nil => true
+  (c ∷ cs) => c ℕ.≟ 0 ∧ weightless cs
 
 alike : List ℕ → List ℕ → Bool
-alike nil ds => weightless ds
-alike (c ∷ cs) nil => weightless (c ∷ cs)
-alike (c ∷ cs) (d ∷ ds) => c ℕ.≟ d ∧ alike cs ds
+alike cs ds <= elim cs | ds
+  nil ds => weightless ds
+  (c ∷ cs) nil => weightless (c ∷ cs)
+  (c ∷ cs) (d ∷ ds) => c ℕ.≟ d ∧ alike cs ds
 
 weigh-weightless : (cs : List ℕ) (env : List ℤ)
                    → isTrue (weightless cs)
                    → weigh cs env ≡ 0
-weigh-weightless nil env p => refl
-weigh-weightless (c ∷ cs) nil p => refl
-weigh-weightless (c ∷ cs) (v ∷ env) p =>
-  ap (many ◌ v + weigh cs env)
-    (eqNat-path c 0 (and-left p))
-    ∙ zero-plus (weigh cs env)
-    ∙ weigh-weightless cs env (and-right p)
+weigh-weightless cs env p <= elim cs | env
+  nil env p => refl
+  (c ∷ cs) nil p => refl
+  (c ∷ cs) (v ∷ env) p =>
+    ap (many ◌ v + weigh cs env)
+      (eqNat-path c 0 (and-left p))
+      ∙ zero-plus (weigh cs env)
+      ∙ weigh-weightless cs env (and-right p)
 
 weigh-alike : (cs ds : List ℕ) (env : List ℤ)
               → isTrue (alike cs ds)
               → weigh cs env ≡ weigh ds env
-weigh-alike nil ds env p => weigh-weightless ds env p ⁻¹
-weigh-alike (c ∷ cs) nil env p => weigh-weightless (c ∷ cs) env p
-weigh-alike (c ∷ cs) (d ∷ ds) nil p => refl
-weigh-alike (c ∷ cs) (d ∷ ds) (v ∷ env) p =>
-  ap (many ◌ v + weigh cs env)
-    (eqNat-path c d (and-left p))
-    ∙ ap (many d v + ◌)
-        (weigh-alike cs ds env (and-right p))
+weigh-alike cs ds env p <= elim cs | ds | env
+  nil ds env p => weigh-weightless ds env p ⁻¹
+  (c ∷ cs) nil env p => weigh-weightless (c ∷ cs) env p
+  (c ∷ cs) (d ∷ ds) nil p => refl
+  (c ∷ cs) (d ∷ ds) (v ∷ env) p =>
+    ap (many ◌ v + weigh cs env)
+      (eqNat-path c d (and-left p))
+      ∙ ap (many d v + ◌)
+          (weigh-alike cs ds env (and-right p))
 
 larger-side (f : Fact) : Weights
 larger-side => joined (parts f.1).1 (parts f.2).2
@@ -262,8 +283,9 @@ impossible =>
   ∧ suc (smaller-side f).1 ℕ.≤? (larger-side f).1
 
 no-larger : (l k : ℕ) → ¬ isTrue (suc (l ℕ.+ k) ℕ.≤? l)
-no-larger zero k p => p
-no-larger (suc l) k p => no-larger l k p
+no-larger l k p <= elim l
+  zero k p => p
+  (suc l) k p => no-larger l k p
 
 gap-sides (env : List ℤ) (f : Fact) (g : Gapped env f)
   : total env (larger-side f) + pos g.1 ≡ total env (smaller-side f)
@@ -286,8 +308,9 @@ gap-sides =>
     ∙ total-joined env (parts f.2).1 (parts f.1).2
 
 natural-part : ℤ → ℕ
-natural-part (pos n) => n
-natural-part (negsuc n) => 0
+natural-part x <= elim x
+  (pos n) => n
+  (negsuc n) => 0
 
 refuted (env : List ℤ) (f : Fact) (no : isTrue (impossible f)) : ¬ Gapped env f
 refuted g =>
@@ -312,22 +335,25 @@ linear-absurd (env : List ℤ) (fs : List Fact) (ws : List ℕ)
 linear-absurd => refuted env (combined ws fs) no (gap-combined env ws fs all)
 
 leNat-next : (b a : ℕ) → isTrue (not (b ℕ.≤? a)) → isTrue (suc a ℕ.≤? b)
-leNat-next zero a p => absurd p
-leNat-next (suc b) zero p => ⋆
-leNat-next (suc b) (suc a) p => leNat-next b a p
+leNat-next b a p <= elim b | a
+  zero a p => absurd p
+  (suc b) zero p => ⋆
+  (suc b) (suc a) p => leNat-next b a p
 
 leNat-previous : (a b : ℕ) → isTrue (not (suc a ℕ.≤? b)) → isTrue (b ℕ.≤? a)
-leNat-previous a zero p => ⋆
-leNat-previous zero (suc b) p => absurd p
-leNat-previous (suc a) (suc b) p => leNat-previous a b p
+leNat-previous a b p <= elim a | b
+  a zero p => ⋆
+  zero (suc b) p => absurd p
+  (suc a) (suc b) p => leNat-previous a b p
 
 lt-next : (a b : ℤ) → a < b → a + 1 ≤ b
-lt-next (pos a) (pos b) p => subst (λ n → isTrue (n ℕ.≤? b)) (add-comm 1 a) (leNat-next b a p)
-lt-next (pos a) (negsuc b) p => absurd p
-lt-next (negsuc zero) (pos b) p => ⋆
-lt-next (negsuc (suc a)) (pos b) p => ⋆
-lt-next (negsuc zero) (negsuc b) p => absurd p
-lt-next (negsuc (suc a)) (negsuc b) p => leNat-previous a b p
+lt-next a b p <= elim a | b
+  (pos a) (pos b) p => subst (λ n → isTrue (n ℕ.≤? b)) (add-comm 1 a) (leNat-next b a p)
+  (pos a) (negsuc b) p => absurd p
+  (negsuc zero) (pos b) p => ⋆
+  (negsuc (suc a)) (pos b) p => ⋆
+  (negsuc zero) (negsuc b) p => absurd p
+  (negsuc (suc a)) (negsuc b) p => leNat-previous a b p
 
 by-refutation (b : Bool) (no : ¬ isTrue (not b)) : isTrue b
 by-refutation <= elim decide b
@@ -365,16 +391,18 @@ eq-ge (a b : ℤ) (p : isTrue (a ≟ b)) : b ≤ a
 eq-ge => path-ge a b (eq-path a b p)
 
 leNat-antisym : (a b : ℕ) → isTrue (a ℕ.≤? b) → isTrue (b ℕ.≤? a) → isTrue (a ℕ.≟ b)
-leNat-antisym zero zero p q => ⋆
-leNat-antisym zero (suc b) p q => absurd q
-leNat-antisym (suc a) zero p q => absurd p
-leNat-antisym (suc a) (suc b) p q => leNat-antisym a b p q
+leNat-antisym a b p q <= elim a | b
+  zero zero p q => ⋆
+  zero (suc b) p q => absurd q
+  (suc a) zero p q => absurd p
+  (suc a) (suc b) p q => leNat-antisym a b p q
 
 le-eq : (a b : ℤ) → a ≤ b → b ≤ a → isTrue (a ≟ b)
-le-eq (pos a) (pos b) p q => leNat-antisym a b p q
-le-eq (pos a) (negsuc b) p q => absurd p
-le-eq (negsuc a) (pos b) p q => absurd q
-le-eq (negsuc a) (negsuc b) p q => leNat-antisym a b q p
+le-eq a b p q <= elim a | b
+  (pos a) (pos b) p q => leNat-antisym a b p q
+  (pos a) (negsuc b) p q => absurd p
+  (negsuc a) (pos b) p q => absurd q
+  (negsuc a) (negsuc b) p q => leNat-antisym a b q p
 
 le-path (a b : ℤ) (p : a ≤ b) (q : b ≤ a) : a ≡ b
 le-path => eq-path a b (le-eq a b p q)
@@ -394,9 +422,11 @@ gt-differs (a b : ℤ) (p : b < a) : isTrue (not (a ≟ b))
 gt-differs => differs a b (λ e → contradiction (a ≤? b) (eq-le a b e) p)
 
 below-next : (n : ℕ) → isTrue (not (suc n ℕ.≤? n))
-below-next zero => ⋆
-below-next (suc n) => below-next n
+below-next n <= elim n
+  zero => ⋆
+  (suc n) => below-next n
 
 below-magnitude : (n : ℤ) → n < pos (suc (magnitude n))
-below-magnitude (pos n) => below-next n
-below-magnitude (negsuc n) => ⋆
+below-magnitude n <= elim n
+  (pos n) => below-next n
+  (negsuc n) => ⋆

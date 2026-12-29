@@ -18,9 +18,10 @@ repeating p <= split
 
 with-arguments : ℕ × (ℕ → ℕ × Bool)
 with-arguments .1 => 1
-with-arguments .2 n .1 => suc n
-with-arguments .2 zero .2 => true
-with-arguments .2 (suc n) .2 => false
+with-arguments .2 n <= elim n
+  .2 n .1 => suc n
+  .2 zero .2 => true
+  .2 (suc n) .2 => false
 
 #normal with-arguments
 
@@ -50,9 +51,10 @@ after-a-computed-value n <= elim f n
   n | false => n , n
 
 halves : ℕ → ℕ × ℕ
-halves zero => 0 , 0
-halves (suc n) .1 => suc (halves n).2
-halves (suc n) .2 => (halves n).1
+halves n <= elim n
+  zero => 0 , 0
+  (suc n) .1 => suc (halves n).2
+  (suc n) .2 => (halves n).1
 
 #normal halves 7
 

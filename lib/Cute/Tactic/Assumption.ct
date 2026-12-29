@@ -7,9 +7,10 @@ open import Cute.Tactic
 
 -- The first of these givens whose type is the goal.
 found-among : List Given → Quoted → Tactic
-found-among [ ] a => failed [ words "nothing in scope is of type\n  " , term a ]
-found-among ((t , b) ∷ others) a =>
-  ask (same a b) (λ found → choose found (done t) (found-among others a))
+found-among others a <= elim others
+  [ ] a => failed [ words "nothing in scope is of type\n  " , term a ]
+  ((t , b) ∷ others) a =>
+    ask (same a b) (λ found → choose found (done t) (found-among others a))
 
 -- Proves what one of the terms given, or else a hypothesis in scope, says.
 tactic assumption : List Given → Tactic

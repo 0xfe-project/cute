@@ -25,23 +25,27 @@ placed : Span × Expression → Expression
 placed (where-read , e) => at where-read e
 
 in-a-row : List Expression → Expression
-in-a-row nil => nothing
-in-a-row (e ∷ es) => row e (in-a-row es)
+in-a-row es <= elim es
+  nil => nothing
+  (e ∷ es) => row e (in-a-row es)
 
 one-and-more : Expression × List Expression → List Expression
 one-and-more (e , es) => e ∷ es
 
 or-nothing : Maybe Expression → Expression
-or-nothing none => nothing
-or-nothing (just e) => e
+or-nothing m <= elim m
+  none => nothing
+  (just e) => e
 
 with-type : Expression × Maybe Expression → Expression
-with-type (e , none) => e
-with-type (e , just type) => typed e type
+with-type p <= elim p
+  (e , none) => e
+  (e , just type) => typed e type
 
 with-face : Expression × Maybe Expression → Expression
-with-face (e , none) => e
-with-face (face , just e) => wall face e
+with-face p <= elim p
+  (e , none) => e
+  (face , just e) => wall face e
 
 change-of : Token × List Expression → Expression
 change-of (field , es) => wall (one field) (in-a-row es)
@@ -56,15 +60,17 @@ function-of : List Expression × Expression → Expression
 function-of (xs , e) => function (in-a-row xs) e
 
 let-in-of : List Expression × Maybe (List Expression) × Expression × Expression → Expression
-let-in-of (left , none , value , e) => let-in (in-a-row left) nothing value e
-let-in-of (left , just type , value , e) => let-in (in-a-row left) (in-a-row type) value e
+let-in-of p <= elim p
+  (left , none , value , e) => let-in (in-a-row left) nothing value e
+  (left , just type , value , e) => let-in (in-a-row left) (in-a-row type) value e
 
 framed-of : Token × List Token × Expression → Expression
 framed-of (how , names , e) => framed how (in-a-row (each one names)) e
 
 ending-with : List Expression × Maybe Expression → Expression
-ending-with (es , none) => in-a-row es
-ending-with (es , just e) => in-a-row (es ++ [ e ])
+ending-with p <= elim p
+  (es , none) => in-a-row es
+  (es , just e) => in-a-row (es ++ [ e ])
 
 data Statement : Type 0 where
   no-statement : Statement
@@ -87,12 +93,14 @@ said-at : Span × Statement → Statement
 said-at (where-read , s) => stated where-read s
 
 in-lines : List Statement → Statement
-in-lines nil => no-statement
-in-lines (s ∷ ss) => and-then s (in-lines ss)
+in-lines ss <= elim ss
+  nil => no-statement
+  (s ∷ ss) => and-then s (in-lines ss)
 
 or-no-statement : Maybe Statement → Statement
-or-no-statement none => no-statement
-or-no-statement (just s) => s
+or-no-statement m <= elim m
+  none => no-statement
+  (just s) => s
 
 defining : (e left : Expression) → Statement
 defining e left => clause left e
@@ -105,12 +113,14 @@ typing : (type left : Expression) → Statement
 typing type left => signature left type
 
 statement-of : List Expression × Maybe (Expression → Statement) → Statement
-statement-of (left , none) => only-left (in-a-row left)
-statement-of (left , just f) => f (in-a-row left)
+statement-of f <= elim f
+  (left , none) => only-left (in-a-row left)
+  (left , just f) => f (in-a-row left)
 
 helped-by : (Expression → Statement) × Maybe Statement → (left : Expression) → Statement
-helped-by (f , none) left => f left
-helped-by (f , just helpers) left => with-where (f left) helpers
+helped-by f left <= elim f
+  (f , none) left => f left
+  (f , just helpers) left => with-where (f left) helpers
 
 boxing : List Expression × Expression × Maybe Statement → (left : Expression) → Statement
 boxing (directions , storeys , below) =>

@@ -14,9 +14,10 @@ open import Cute.Quoted
 open import Cute.Tactic
 
 found-among : List Given → Quoted → Tactic
-found-among [ ] a => failed [ words "nothing in scope is of type\n  " , term a ]
-found-among ((t , b) ∷ others) a =>
-  ask (same a b) (λ found → choose found (done t) (found-among others a))
+found-among others a <= elim others
+  [ ] a => failed [ words "nothing in scope is of type\n  " , term a ]
+  ((t , b) ∷ others) a =>
+    ask (same a b) (λ found → choose found (done t) (found-among others a))
 
 tactic assumption : List Given → Tactic
 assumption given => ask goal (λ a → ask hypotheses (λ around → found-among around a))

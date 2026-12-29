@@ -206,24 +206,27 @@ many1-by =>
         (side-many seek (side-in-turn (λ x y → y) seek (made-of mark seek) (made-of a seek))))
 
 any-seen {A : Type 0} : List (Rule A) → Seen × List Clash
-any-seen nil => read-one nil , nil
-any-seen (a ∷ as) =>
-  let others : Seen × List Clash = any-seen as in
-  let all : Seen × List Clash = in-choice (seen-of a) others.1 in
-  all.1 , all.2 ++ others.2
+any-seen as <= elim as
+  nil => read-one nil , nil
+  (a ∷ as) =>
+    let others : Seen × List Clash = any-seen as in
+    let all : Seen × List Clash = in-choice (seen-of a) others.1 in
+    all.1 , all.2 ++ others.2
 
 any-lexis {A : Type 0} : List (Rule A) → Lexis
-any-lexis nil => no-lexis
-any-lexis (a ∷ as) => of-both (lexis-of a) (any-lexis as)
+any-lexis as <= elim as
+  nil => no-lexis
+  (a ∷ as) => of-both (lexis-of a) (any-lexis as)
 
 side-nowhere {A : Type 0} (seek : Seek) : Side A
 side-nowhere =>
   side true no-signs no-signs false none (λ whole stop s → gives none s) nothing-scanned nothing-skimmed
 
 any-side {A : Type 0} (seek : Seek) : List (Rule A) → Side A
-any-side nil => side-nowhere seek
-any-side (a ∷ nil) => made-of a seek
-any-side (a ∷ b ∷ as) => side-one-or-other seek (made-of a seek) (any-side seek (b ∷ as))
+any-side as <= elim as
+  nil => side-nowhere seek
+  (a ∷ nil) => made-of a seek
+  (a ∷ b ∷ as) => side-one-or-other seek (made-of a seek) (any-side seek (b ∷ as))
 
 -- one of these
 any-of {A : Type 0} (as : List (Rule A)) : Part A (any-seen as).2
@@ -235,12 +238,14 @@ between-operands =>
   rest.1 , (any-seen ops).2 ++ rest.2
 
 from-the-left {A : Type 0} : A → List ((A → A → A) × A) → A
-from-the-left x nil => x
-from-the-left x ((f , y) ∷ rest) => from-the-left (f x y) rest
+from-the-left x f <= elim f
+  x nil => x
+  x ((f , y) ∷ rest) => from-the-left (f x y) rest
 
 from-the-right {A : Type 0} : A → List ((A → A → A) × A) → A
-from-the-right x nil => x
-from-the-right x ((f , y) ∷ rest) => f x (from-the-right y rest)
+from-the-right x f <= elim f
+  x nil => x
+  x ((f , y) ∷ rest) => f x (from-the-right y rest)
 
 operated {A : Type 0} (put : A → List ((A → A → A) × A) → A) (ops : List (Rule (A → A → A))) (tm : Rule A)
   : Part A (between-operands ops tm).2
@@ -272,12 +277,14 @@ many-after =>
   whole.1 , ops.2 ++ whole.2
 
 nearest-first {A : Type 0} : List (A → A) → A → A
-nearest-first nil x => x
-nearest-first (f ∷ fs) x => f (nearest-first fs x)
+nearest-first fs x <= elim fs
+  nil x => x
+  (f ∷ fs) x => f (nearest-first fs x)
 
 one-after-another {A : Type 0} (x : A) : List (A → A) → A
-one-after-another nil => x
-one-after-another (f ∷ fs) => one-after-another (f x) fs
+one-after-another fs <= elim fs
+  nil => x
+  (f ∷ fs) => one-after-another (f x) fs
 
 -- `tm` with any number of these before it
 prefix {A : Type 0} (ops : List (Rule (A → A))) (tm : Rule A)
@@ -302,17 +309,19 @@ one-rune =>
         (skimming-one (grouped ts)))
 
 without-rune (c : ℕ) : List Sign → List Sign
-without-rune nil => nil
-without-rune (word t ∷ ts) => word t ∷ without-rune c ts
-without-rune (kind n ∷ ts) => kind n ∷ without-rune c ts
-without-rune (range a b ∷ ts) =>
-  if both (a ℕ.≤? c) (c ℕ.≤? b)
-  then when (suc a ℕ.≤? c) [ range a (c ℕ.∸ 1) ] ++ when (suc c ℕ.≤? b) [ range (suc c) b ] ++ ts
-  else (range a b ∷ without-rune c ts)
+without-rune ts <= elim ts
+  nil => nil
+  (word t ∷ ts) => word t ∷ without-rune c ts
+  (kind n ∷ ts) => kind n ∷ without-rune c ts
+  (range a b ∷ ts) =>
+    if both (a ℕ.≤? c) (c ℕ.≤? b)
+    then when (suc a ℕ.≤? c) [ range a (c ℕ.∸ 1) ] ++ when (suc c ℕ.≤? b) [ range (suc c) b ] ++ ts
+    else (range a b ∷ without-rune c ts)
 
 without-runes : List Rune → List Sign → List Sign
-without-runes nil ts => ts
-without-runes (c ∷ cs) ts => without-runes cs (without-rune (Rune.code c) ts)
+without-runes cs ts <= elim cs
+  nil ts => ts
+  (c ∷ cs) ts => without-runes cs (without-rune (Rune.code c) ts)
 
 -- a character with a code from `from` to `to`, but none of those in `but`
 coded (from to : ℕ) (but : String) : Rule Rune
@@ -337,21 +346,25 @@ letter : Rule Rune
 letter => between 'a' 'z' ∣ between 'A' 'Z'
 
 seen-as : List Rune → Seen
-seen-as nil => read-none
-seen-as (c ∷ cs) => read-one [ range (Rune.code c) (Rune.code c) ]
+seen-as cs <= elim cs
+  nil => read-none
+  (c ∷ cs) => read-one [ range (Rune.code c) (Rune.code c) ]
 
 range-of : List Rune → List Sign
-range-of nil => nil
-range-of (c ∷ cs) => [ range (Rune.code c) (Rune.code c) ]
+range-of cs <= elim cs
+  nil => nil
+  (c ∷ cs) => [ range (Rune.code c) (Rune.code c) ]
 
 skimming-all : List Rune → Skim
-skimming-all nil c => goes-to c
-skimming-all (r ∷ rs) c =>
-  if fits-at (grouped (range-of [ r ])) c then skimming-all rs (next c) else stuck (range-of [ r ]) c none
+skimming-all rs c <= elim rs
+  nil c => goes-to c
+  (r ∷ rs) c =>
+    if fits-at (grouped (range-of [ r ])) c then skimming-all rs (next c) else stuck (range-of [ r ]) c none
 
 as-scanned {A : Type 0} (x : A) : Skimmed → Scanned A
-as-scanned (goes-to c) => scanned (just x) nil c
-as-scanned (stuck wanted c before) => scanned none wanted c
+as-scanned s <= elim s
+  (goes-to c) => scanned (just x) nil c
+  (stuck wanted c before) => scanned none wanted c
 
 -- these very characters, one after the other
 text (t : String) : Rule String
@@ -380,10 +393,11 @@ mark (name : String) : Rule Token
 mark => one-of [ kind name ] nil
 
 no-characters : List Sign → List Clash
-no-characters nil => nil
-no-characters (word t ∷ ts) => is-no-character (word t) ∷ no-characters ts
-no-characters (kind n ∷ ts) => is-no-character (kind n) ∷ no-characters ts
-no-characters (range a b ∷ ts) => no-characters ts
+no-characters ts <= elim ts
+  nil => nil
+  (word t ∷ ts) => is-no-character (word t) ∷ no-characters ts
+  (kind n ∷ ts) => is-no-character (kind n) ∷ no-characters ts
+  (range a b ∷ ts) => no-characters ts
 
 -- what is wrong with a rule for the characters of a token
 in-a-token : String → Seen → Lexis → List Clash
@@ -408,8 +422,9 @@ text-in : Token → String
 text-in (lexed n r text name skipped at first) => text
 
 read-in {A : Type 0} (scan : Scan A) : Maybe Token → Maybe A
-read-in none => none
-read-in (just t) => value-scanned (scan (at-byte (text-in t) 0))
+read-in m <= elim m
+  none => none
+  (just t) => value-scanned (scan (at-byte (text-in t) 0))
 
 -- a kind of token, by its name and the rule for its characters. A token is read as long as its rule
 -- goes on, and where several kinds may begin, the longest is the one. If it is just as long as a
@@ -424,8 +439,9 @@ literal =>
     (token-of name a)
 
 yielding : List String → List Lexeme → List Lexeme
-yielding others nil => nil
-yielding others (lexeme n s g c but ∷ ks) => lexeme n s g c (others ++ but) ∷ yielding others ks
+yielding others ks <= elim ks
+  others nil => nil
+  others (lexeme n s g c but ∷ ks) => lexeme n s g c (others ++ but) ∷ yielding others ks
 
 yielding-to : Lexis → Lexis → Lexis
 yielding-to (lexis ss os cs ks) (lexis ss' os' cs' ks') =>
@@ -471,21 +487,23 @@ guarded => reading-by (further-on (signs-in (starts-of known)) r) c k known
 
 -- each turn of a circle made when it is read. `most` is what remains to be read
 turning {A : Type 0} (turn : Side A → Side A) (known : Side A) : (most : ℕ) → Side A
-turning zero => unread-yet
-turning (suc n) =>
-  guarded known (λ whole stop s → reads-of (turn (turning turn known n)) whole stop s)
-    (λ c → scans-of (turn (turning turn known n)) c) (λ c → skims-of (turn (turning turn known n)) c)
+turning most <= elim most
+  zero => unread-yet
+  (suc n) =>
+    guarded known (λ whole stop s → reads-of (turn (turning turn known n)) whole stop s)
+      (λ c → scans-of (turn (turning turn known n)) c) (λ c → skims-of (turn (turning turn known n)) c)
 
 -- the first turns, each made where it is first read and then kept
 turns-ahead {A : Type 0} (turn : Side A → Side A) (known : Side A) : (ahead : ℕ) → Side A
-turns-ahead zero =>
-  guarded known (λ whole stop s → reads-of (turning turn known (remaining s)) whole stop s)
-    (λ c → scans-of (turning turn known (remains-at c)) c)
-    (λ c → skims-of (turning turn known (remains-at c)) c)
-turns-ahead (suc n) =>
-  let next : Side A = turn (turns-ahead turn known n) in
-  guarded known (λ whole stop s → reads-of next whole stop s) (λ c → scans-of next c)
-    (λ c → skims-of next c)
+turns-ahead ahead <= elim ahead
+  zero =>
+    guarded known (λ whole stop s → reads-of (turning turn known (remaining s)) whole stop s)
+      (λ c → scans-of (turning turn known (remains-at c)) c)
+      (λ c → skims-of (turning turn known (remains-at c)) c)
+  (suc n) =>
+    let next : Side A = turn (turns-ahead turn known n) in
+    guarded known (λ whole stop s → reads-of next whole stop s) (λ c → scans-of next c)
+      (λ c → skims-of next c)
 
 side-turned {A : Type 0} (turn : Side A → Side A) : Side A
 side-turned =>

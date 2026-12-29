@@ -12,15 +12,17 @@ flipped : transport notPath true ≡ false
 flipped => refl
 
 max : ℕ → ℕ → ℕ
-max zero n => n
-max (suc m) zero => suc m
-max (suc m) (suc n) => suc (max m n)
+max m n <= elim m | n
+  zero n => n
+  (suc m) zero => suc m
+  (suc m) (suc n) => suc (max m n)
 
 #normal max 3 5
 
 even : ℕ → Bool
-even zero => true
-even (suc n) => not (even n)
+even n <= elim n
+  zero => true
+  (suc n) => not (even n)
 
 #normal even 7
 
@@ -34,21 +36,25 @@ even (suc n) => not (even n)
 
 #refuse
   grows : ℕ → ℕ
-  grows zero => 0
-  grows (suc n) => grows (suc n)
+  grows n <= elim n
+    zero => 0
+    (suc n) => grows (suc n)
 
 #refuse
   partly : Bool → Bool
-  partly true => false
+  partly b <= elim b
+    true => false
 
 #refuse
   unreachable : Bool → Bool
-  unreachable _ => false
-  unreachable true => true
+  unreachable b <= elim b
+    _ => false
+    true => true
 
 #refuse
   strange : Bool → Bool
-  strange zero => false
+  strange b <= elim b
+    zero => false
 
 #refuse
   hole : ℕ
@@ -64,11 +70,13 @@ even (suc n) => not (even n)
 
 #refuse
   twice-bound : ℕ → ℕ → ℕ
-  twice-bound n zero => n
-  twice-bound n (suc n) => n
+  twice-bound n m <= elim m
+    n zero => n
+    n (suc n) => n
 
 below : ℕ → (%below : ℕ) → ℕ
-below zero m => m
-below (suc n) m => n
+below n m <= elim n
+  zero m => m
+  (suc n) m => n
 
 #normal below 4 0

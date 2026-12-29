@@ -33,50 +33,52 @@ isTwoGroupoid-pi f g p q r s t u i j k l x =>
     i j k l
 
 into-two {A : Type ℓ} {B : Type ℓ'} (h : isTwoGroupoid B) (f : A → B) : TwoGroupoidTrunc A → B
-into-two (dot a) => f a
-into-two (tesseract x y p q r s t u i j k l) =>
-  h (into-two h f x) (into-two h f y) (λ o → into-two h f (p o)) (λ o → into-two h f (q o))
-    (λ n o → into-two h f (r n o))
-    (λ n o → into-two h f (s n o))
-    (λ m n o → into-two h f (t m n o))
-    (λ m n o → into-two h f (u m n o))
-    i j k l
+into-two t <= elim t
+  (dot a) => f a
+  (tesseract x y p q r s t u i j k l) =>
+    h (into-two h f x) (into-two h f y) (λ o → into-two h f (p o)) (λ o → into-two h f (q o))
+      (λ n o → into-two h f (r n o))
+      (λ n o → into-two h f (s n o))
+      (λ m n o → into-two h f (t m n o))
+      (λ m n o → into-two h f (u m n o))
+      i j k l
 
 two-into-sets {A : Type ℓ} {Q : TwoGroupoidTrunc A → Type ℓ'}
   (h : (x : TwoGroupoidTrunc A) → isSet (Q x))
   (f : (a : A) → Q (dot a))
   : (x : TwoGroupoidTrunc A) → Q x
-two-into-sets (dot a) => f a
-two-into-sets (tesseract x y p q r s t u i j k l) =>
-  prop-line
-    (λ m →
-      PathP
-        (λ n →
-          PathP
-            (λ o →
-              PathP (λ v → Q (tesseract x y p q r s t u m n o v)) (two-into-sets h f x)
-                (two-into-sets h f y))
-            (λ v → two-into-sets h f (p v))
-            (λ v → two-into-sets h f (q v)))
-        (λ o v → two-into-sets h f (r o v))
-        (λ o v → two-into-sets h f (s o v)))
-    (set-line
-       (λ n →
-         PathP (λ o → PathP (λ v → Q (t n o v)) (two-into-sets h f x) (two-into-sets h f y))
-           (λ v → two-into-sets h f (p v))
-           (λ v → two-into-sets h f (q v)))
-       (isProp->isSet
-          (set-line
-             (λ o → PathP (λ v → Q (r o v)) (two-into-sets h f x) (two-into-sets h f y))
-             (isProp->isSet
-                (set-line (λ v → Q (p v)) (h x) (two-into-sets h f x) (two-into-sets h f y)))
+two-into-sets x <= elim x
+  (dot a) => f a
+  (tesseract x y p q r s t u i j k l) =>
+    prop-line
+      (λ m →
+        PathP
+          (λ n →
+            PathP
+              (λ o →
+                PathP (λ v → Q (tesseract x y p q r s t u m n o v)) (two-into-sets h f x)
+                  (two-into-sets h f y))
+              (λ v → two-into-sets h f (p v))
+              (λ v → two-into-sets h f (q v)))
+          (λ o v → two-into-sets h f (r o v))
+          (λ o v → two-into-sets h f (s o v)))
+      (set-line
+         (λ n →
+           PathP (λ o → PathP (λ v → Q (t n o v)) (two-into-sets h f x) (two-into-sets h f y))
              (λ v → two-into-sets h f (p v))
-             (λ v → two-into-sets h f (q v))))
-       (λ o v → two-into-sets h f (r o v))
-       (λ o v → two-into-sets h f (s o v)))
-    (λ n o v → two-into-sets h f (t n o v))
-    (λ n o v → two-into-sets h f (u n o v))
-    i j k l
+             (λ v → two-into-sets h f (q v)))
+         (isProp->isSet
+            (set-line
+               (λ o → PathP (λ v → Q (r o v)) (two-into-sets h f x) (two-into-sets h f y))
+               (isProp->isSet
+                  (set-line (λ v → Q (p v)) (h x) (two-into-sets h f x) (two-into-sets h f y)))
+               (λ v → two-into-sets h f (p v))
+               (λ v → two-into-sets h f (q v))))
+         (λ o v → two-into-sets h f (r o v))
+         (λ o v → two-into-sets h f (s o v)))
+      (λ n o v → two-into-sets h f (t n o v))
+      (λ n o v → two-into-sets h f (u n o v))
+      i j k l
 
 isProp-isGroupoid {A : Type ℓ} : isProp (isGroupoid A)
 isProp-isGroupoid => isProp-pi (λ x → isProp-pi (λ y → isProp-isSet))

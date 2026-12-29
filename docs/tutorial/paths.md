@@ -122,8 +122,9 @@ data Circle : Type 0 where
   loop : (i : 𝕀) → Circle [ i = 0 ↦ base | i = 1 ↦ base ]
 
 around : Circle → Circle
-around base => base
-around (loop i) => loop (~ i)
+around c <= elim c
+  base => base
+  (loop i) => loop (~ i)
 ```
 
 A function out of the circle says where the point goes and where the

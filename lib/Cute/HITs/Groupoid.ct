@@ -53,32 +53,34 @@ set-line u v p q m k <= box n
 
 into-groupoid {A : Type ℓ} {B : Type ℓ'} (h : isGroupoid B) (f : A → B)
   : GroupoidTrunc A → B
-into-groupoid (point a) => f a
-into-groupoid (cube x y p q r s i j k) =>
-  h (into-groupoid h f x) (into-groupoid h f y) (λ m → into-groupoid h f (p m))
-    (λ m → into-groupoid h f (q m))
-    (λ m n → into-groupoid h f (r m n))
-    (λ m n → into-groupoid h f (s m n))
-    i j k
+into-groupoid g <= elim g
+  (point a) => f a
+  (cube x y p q r s i j k) =>
+    h (into-groupoid h f x) (into-groupoid h f y) (λ m → into-groupoid h f (p m))
+      (λ m → into-groupoid h f (q m))
+      (λ m n → into-groupoid h f (r m n))
+      (λ m n → into-groupoid h f (s m n))
+      i j k
 
 into-sets {A : Type ℓ} {Q : GroupoidTrunc A → Type ℓ'} (h : (x : GroupoidTrunc A) → isSet (Q x))
   (f : (a : A) → Q (point a))
   : (x : GroupoidTrunc A) → Q x
-into-sets (point a) => f a
-into-sets (cube x y p q r s i j k) =>
-  prop-line
-    (λ m →
-      PathP (λ n → PathP (λ o → Q (cube x y p q r s m n o)) (into-sets h f x) (into-sets h f y))
-        (λ o → into-sets h f (p o))
-        (λ o → into-sets h f (q o)))
-    (set-line
-       (λ n → PathP (λ o → Q (r n o)) (into-sets h f x) (into-sets h f y))
-       (isProp->isSet (set-line (λ o → Q (p o)) (h x) (into-sets h f x) (into-sets h f y)))
-       (λ o → into-sets h f (p o))
-       (λ o → into-sets h f (q o)))
-    (λ n o → into-sets h f (r n o))
-    (λ n o → into-sets h f (s n o))
-    i j k
+into-sets x <= elim x
+  (point a) => f a
+  (cube x y p q r s i j k) =>
+    prop-line
+      (λ m →
+        PathP (λ n → PathP (λ o → Q (cube x y p q r s m n o)) (into-sets h f x) (into-sets h f y))
+          (λ o → into-sets h f (p o))
+          (λ o → into-sets h f (q o)))
+      (set-line
+         (λ n → PathP (λ o → Q (r n o)) (into-sets h f x) (into-sets h f y))
+         (isProp->isSet (set-line (λ o → Q (p o)) (h x) (into-sets h f x) (into-sets h f y)))
+         (λ o → into-sets h f (p o))
+         (λ o → into-sets h f (q o)))
+      (λ n o → into-sets h f (r n o))
+      (λ n o → into-sets h f (s n o))
+      i j k
 
 isProp-isSet {A : Type ℓ} : isProp (isSet A)
 isProp-isSet => isProp-pi (λ x → isProp-pi (λ y → isProp-isProp))
@@ -145,21 +147,23 @@ isGroupoid-SetType x y p q r s =>
          i j k)
 
 set-rec {A : Type ℓ} {B : Type ℓ'} (h : isSet B) (f : A → B) : SetTrunc A → B
-set-rec (el a) => f a
-set-rec (trunc x y p q i j) =>
-  h (set-rec h f x) (set-rec h f y) (λ m → set-rec h f (p m)) (λ m → set-rec h f (q m)) i j
+set-rec s <= elim s
+  (el a) => f a
+  (trunc x y p q i j) =>
+    h (set-rec h f x) (set-rec h f y) (λ m → set-rec h f (p m)) (λ m → set-rec h f (q m)) i j
 
 set-prop {A : Type ℓ} {Q : SetTrunc A → Type ℓ'} (h : (x : SetTrunc A) → isProp (Q x))
   (f : (a : A) → Q (el a))
   : (x : SetTrunc A) → Q x
-set-prop (el a) => f a
-set-prop (trunc x y p q i j) =>
-  prop-line
-    (λ m → PathP (λ n → Q (trunc x y p q m n)) (set-prop h f x) (set-prop h f y))
-    (set-line (λ n → Q (p n)) (isProp->isSet (h x)) (set-prop h f x) (set-prop h f y))
-    (λ n → set-prop h f (p n))
-    (λ n → set-prop h f (q n))
-    i j
+set-prop x <= elim x
+  (el a) => f a
+  (trunc x y p q i j) =>
+    prop-line
+      (λ m → PathP (λ n → Q (trunc x y p q m n)) (set-prop h f x) (set-prop h f y))
+      (set-line (λ n → Q (p n)) (isProp->isSet (h x)) (set-prop h f x) (set-prop h f y))
+      (λ n → set-prop h f (p n))
+      (λ n → set-prop h f (q n))
+      i j
 
 -- a path between points of the truncation is a truncated path
 Joined {A : Type ℓ} (a : A) : GroupoidTrunc A → SetType ℓ

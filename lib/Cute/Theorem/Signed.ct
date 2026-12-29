@@ -12,23 +12,27 @@ data Signed : Type 0 where
   zeros : (i : 𝕀) → Signed [ i = 0 ↦ positive 0 | i = 1 ↦ negative 0 ]
 
 counted : Signed → ℤ
-counted (positive n) => pos n
-counted (negative n) => negNat n
-counted (zeros i) => 0
+counted s <= elim s
+  (positive n) => pos n
+  (negative n) => negNat n
+  (zeros i) => 0
 
 signed : ℤ → Signed
-signed (pos n) => positive n
-signed (negsuc n) => negative (suc n)
+signed x <= elim x
+  (pos n) => positive n
+  (negsuc n) => negative (suc n)
 
 counted-signed : (x : ℤ) → counted (signed x) ≡ x
-counted-signed (pos n) => refl
-counted-signed (negsuc n) => refl
+counted-signed x <= elim x
+  (pos n) => refl
+  (negsuc n) => refl
 
 signed-counted : (x : Signed) → signed (counted x) ≡ x
-signed-counted (positive n) => refl
-signed-counted (negative zero) => (zeros ◌)
-signed-counted (negative (suc n)) => refl
-signed-counted (zeros i) => λ j → zeros (i ∧ j)
+signed-counted x <= elim x
+  (positive n) => refl
+  (negative zero) => (zeros ◌)
+  (negative (suc n)) => refl
+  (zeros i) => λ j → zeros (i ∧ j)
 
 ℤ-is-Signed : ℤ ≡ Signed
 ℤ-is-Signed => isoToPath signed counted signed-counted counted-signed

@@ -93,14 +93,15 @@ Midway i p =>
 
 Code {A : Type ℓ} (n : ℕ) (c : Connected (suc n) A) (a₀ : A)
   : (y : Susp A) → north {A} ≡ y → Type ℓ
-Code north p => Near n a₀ p
-Code south p => Truncation (suc (height n)) (fiber meridian p)
-Code (merid a i) p =>
-  Glue (Midway n a i p)
-    [ i = 0 ↦ Near n a₀ p , (exchange n c a₀ p a , exchange-is-equivalence n c a₀ p a)
-    | i = 1 ↦
-        Truncation (suc (height n)) (fiber meridian p)
-        , idEquiv (Truncation (suc (height n)) (fiber meridian p)) ]
+Code y p <= elim y
+  north p => Near n a₀ p
+  south p => Truncation (suc (height n)) (fiber meridian p)
+  (merid a i) p =>
+    Glue (Midway n a i p)
+      [ i = 0 ↦ Near n a₀ p , (exchange n c a₀ p a , exchange-is-equivalence n c a₀ p a)
+      | i = 1 ↦
+          Truncation (suc (height n)) (fiber meridian p)
+          , idEquiv (Truncation (suc (height n)) (fiber meridian p)) ]
 
 coded {A : Type ℓ} (n : ℕ) (c : Connected (suc n) A) (a₀ : A) (y : Susp A) (p : north ≡ y)
   : Code n c a₀ y p

@@ -9,6 +9,7 @@ import cute.elab.readback
 import cute.elab.record
 import cute.elab.scope
 import cute.elab.terms
+import cute.elab.told
 import cute.elab.unify
 import cute.kernel.check as Kernel
 import cute.kernel.conversion
@@ -22,12 +23,15 @@ import cute.syntax.presyntax
 import std.ordmap as OrdMap
 import string as String
 
+type Column = { pattern : Pattern, released : Bool }
+
 type Row =
   { id : Int
   , above : List Int
   , premise : Maybe String
   , position : Position
-  , patterns : List Pattern
+  , columns : List Column
+  , siblings : Siblings
   , names : List (String, Held)
   , bound : List String
   , answer : Answer
@@ -62,11 +66,18 @@ inOrderOf order ps =
   else before ++ List.dropIf (\(at, _) -> List.elem at order) written
 
 rowsOf : Scope -> List Clause -> Elab (List Row)
-rowsOf s clauses = under [] [] (List.map (\c -> (Nothing, c)) clauses)
+rowsOf s clauses = under [] [] [] whole whole
   where
-  under : List Slot -> List Int -> List (Maybe String, Clause) -> Elab (List Row)
-  under _ _ [] = pure []
-  under order above ((premise, MkClause position ps answer) :: rest) = do
+  whole : List (Maybe String, Clause)
+  whole = List.map (\c -> (Nothing, c)) clauses
+  under : List (List Pattern, Rule)
+        -> List Slot
+        -> List Int
+        -> List (Maybe String, Clause)
+        -> List (Maybe String, Clause)
+        -> Elab (List Row)
+  under _ _ _ _ [] = pure []
+  under rules order above all ((premise, MkClause position ps answer) :: rest) = do
     let taken = inOrderOf order ps
     t <- look
     modify (\u -> { u | count = u.count + 1 })
@@ -75,17 +86,19 @@ rowsOf s clauses = under [] [] (List.map (\c -> (Nothing, c)) clauses)
       , above = above
       , premise = premise
       , position = position
-      , patterns = List.map snd taken
+      , columns = List.map (\(_, q) -> { pattern = q, released = False }) taken
+      , siblings = siblingsOf rules all premise ps
       , names = s.names
       , bound = []
       , answer = answer
       }
-    let onward = under (List.map fst taken) (above ++ [t.count])
+    let onward : Rule -> List (Maybe String, Clause) -> Elab (List Row) = \r cs ->
+        under ((ps, r) :: rules) (List.map fst taken) (above ++ [t.count]) cs cs
     below <- case answer of
-      Refines _ clauses -> onward (List.map (\c -> (Nothing, c)) clauses)
-      Applies _ _ clauses -> onward (List.map (\(x, c) -> (Just x, c)) clauses)
+      Refines x cs -> onward (Refining x) (List.map (\c -> (Nothing, c)) cs)
+      Applies e x cs -> onward (Applying e x) (List.map (\(y, c) -> (Just y, c)) cs)
       Gives _ -> pure []
-    others <- under order above rest
+    others <- under rules order above all rest
     pure (row :: below ++ others)
 
 allReached : List Row -> Elab Unit
@@ -122,13 +135,16 @@ splits p = case p of
   Beside _ -> False
   _ -> True
 
+patternsOf : Row -> List Pattern
+patternsOf r = List.map (\c -> c.pattern) r.columns
+
 partAt : Int -> Row -> Maybe Int
-partAt n r = case List.index n r.patterns of
+partAt n r = case List.index n (patternsOf r) of
   Just (Part k) -> Just k
   _ -> Nothing
 
 fieldAt : Int -> Row -> Maybe String
-fieldAt n r = case List.index n r.patterns of
+fieldAt n r = case List.index n (patternsOf r) of
   Just (Field x) -> Just x
   _ -> Nothing
 
@@ -139,9 +155,24 @@ isPartAt : Int -> Row -> Bool
 isPartAt n r = isSome (partAt n r) || isSome (fieldAt n r)
 
 firstPattern : Row -> Pattern
-firstPattern r = case r.patterns of
-  p :: _ -> p
-  [] -> Variable "_"
+firstPattern r = maybe (Variable "_") (\c -> c.pattern) (List.head r.columns)
+
+opened : List Pattern -> Row -> Row
+opened ps r = case r.columns of
+  c :: rest -> { r | columns = List.map (\p -> { c | pattern = p }) ps ++ rest }
+  [] -> r
+
+readAs : Maybe (Inductive, List Level, List Value) -> Row -> Row
+readAs family r = opened [constructed family (firstPattern r)] r
+
+releasing : Int -> Row -> Row
+releasing n r =
+  { r
+  | columns =
+      List.map
+        (\(k, c) -> if k == n then { c | released = True } else c)
+        (List.indexed r.columns)
+  }
 
 notConstructor : Row -> Elab Unit
 notConstructor r = do
@@ -156,6 +187,30 @@ notConstructor r = do
              (\y -> "\(x) is a constructor of \(y), which is not what is matched here"))
       _ -> pure ()
     _ -> pure ()
+
+toldByRule : Scope -> Maybe (Inductive, List Level, List Value) -> List Row -> Elab Unit
+toldByRule s family rows = case family of
+  Just (d, _, _)
+    | hasCases d ->
+      each
+        (\(r : Row) -> do
+         now <- look
+         located r.position
+           $ require
+             (not (List.null r.above && isCaseOf d (firstPattern r)) || isReleased r)
+             "only a rule tells cases apart: \(ruleWanted now function r.siblings)")
+        rows
+  _ -> pure ()
+  where
+  function : Maybe String
+  function = maybeMap (\(r : Recursing) -> r.name) (List.head s.recursive)
+  isCaseOf : Inductive -> Pattern -> Bool
+  isCaseOf d p = case p of
+    Constructed x _ -> isSome (constructorOf x d)
+    Impossible -> List.null d.constructors
+    _ -> False
+  isReleased : Row -> Bool
+  isReleased r = maybe False (\c -> c.released) (List.head r.columns)
 
 binds : String -> Held -> Row -> Elab Row
 binds x h r = do
@@ -174,7 +229,7 @@ takesAnything s r =
     (\p -> case p of
      Variable x -> not (OrdMap.member x s.owners)
      _ -> False)
-    r.patterns
+    (patternsOf r)
 
 ruleOf : Row -> Maybe Rule
 ruleOf r = case r.answer of
@@ -213,7 +268,7 @@ atLeast n r =
   located
     r.position
     (require
-       (List.length r.patterns >= n)
+       (List.length r.columns >= n)
        "a clause with fewer patterns than the refinement above it leaves")
 
 reaching : Row -> Elab Unit
@@ -226,7 +281,7 @@ placeOf x r =
        (\(n, p) -> case p of
         Variable y -> if x == y && x /= "_" then Just n else Nothing
         _ -> Nothing)
-       (List.indexed r.patterns))
+       (List.indexed (patternsOf r)))
 
 inFront : {a : Type} -> Int -> List a -> List a
 inFront n xs = List.take 1 (List.drop n xs) ++ List.take n xs ++ List.drop (n + 1) xs
@@ -240,7 +295,7 @@ scrutineeOf s u = case u of
   _ -> Whole u
 
 dropPattern : Row -> Row
-dropPattern r = { r | patterns = List.drop 1 r.patterns }
+dropPattern = opened []
 
 remapHeld : Scope -> Scope -> (Int -> Term) -> Held -> Held
 remapHeld old new f h =
@@ -381,7 +436,7 @@ introduce s n goal = do
 calledIn : List Row -> Int -> String -> String
 calledIn rows place x = case rows of
   r :: _
-    | x == "_" -> case List.index place r.patterns of
+    | x == "_" -> case List.index place (patternsOf r) of
       Just (Variable y) -> y
       _ -> x
   _ -> x
@@ -397,13 +452,10 @@ besideNothing = "| stands only below elim of what is no argument"
 
 pairedRow : Held -> Row -> Elab Row
 pairedRow whole r = located r.position $ case firstPattern r of
-  Paired p q -> pure { r | patterns = p :: q :: List.drop 1 r.patterns }
+  Paired p q -> pure (opened [p, q] r)
   Variable x -> do
     named <- binds x whole r
-    pure
-        { named
-        | patterns = Variable "_" :: Variable "_" :: List.drop 1 named.patterns
-        }
+    pure (opened [Variable "_", Variable "_"] named)
   Constructed x _ -> fail "the constructor \(x) where a pair is matched"
   Impossible -> fail "a pair is matched, which is not impossible by itself"
   Part _ -> fail partForArgument
@@ -426,15 +478,14 @@ matchedRow old new f c whole count r = located r.position $ case firstPattern
       require
           (List.length ps == count)
           "\(x) takes \(count) arguments, not \(List.length ps)"
-      pure [kept (ps ++ List.drop 1 r.patterns)]
+      pure [kept ps]
     else pure []
   Variable x -> do
     named <-
       binds
         x
         whole
-        (kept
-           (List.replicate count (Variable "_") ++ List.drop 1 r.patterns))
+        (kept (List.replicate count (Variable "_")))
     pure [named]
   Impossible -> pure []
   Paired _ _ -> pure []
@@ -443,7 +494,7 @@ matchedRow old new f c whole count r = located r.position $ case firstPattern
   Beside _ -> fail besideNothing
   where
   kept : List Pattern -> Row
-  kept ps = { remapRow old new f r | patterns = ps }
+  kept ps = opened ps (remapRow old new f r)
 
 remapRecursion : Scope
                -> Scope
@@ -567,10 +618,10 @@ mutual
     Refining x -> refineBy leaf s r x whole goal
     Applying e equation -> do
       ty <- settled s goal
-      if List.length whole.targets < List.length r.patterns || takesHidden ty
+      if List.length whole.targets < List.length r.columns || takesHidden ty
       then argument leaf s whole goal
       else do
-        known <- withNames (List.zip r.patterns whole.targets) r
+        known <- withNames (List.zip (patternsOf r) whole.targets) r
         reaching r
         applying leaf s known.names e equation (enclosed r whole) goal
 
@@ -732,7 +783,7 @@ mutual
   refineBy : Leaf -> Scope -> Row -> Refinement -> Problem -> Value -> Elab Term
   refineBy leaf s r x whole goal = do
     let p = enclosed r whole
-    let count = List.length r.patterns
+    let count = List.length r.columns
     case x of
       Showing frame -> do
         each (atLeast count) p.rows
@@ -742,7 +793,7 @@ mutual
         ty <- settled s goal
         if List.length p.targets < count || awaitsBelow ty then argument leaf s whole goal
         else do
-          known <- withNames (List.zip r.patterns p.targets) r
+          known <- withNames (List.zip (patternsOf r) p.targets) r
           reaching r
           (inner, make) <- leaf.defines { s | names = known.names } d
           let itself = List.take 1 inner.names
@@ -775,7 +826,7 @@ mutual
           Just t -> do
             each (atLeast count) p.rows
             reaching r
-            takenApart leaf s equation n t p goal
+            takenApart leaf s equation n t { p | rows = List.map (releasing n) p.rows } goal
         Nothing ->
           if List.length p.targets < count then argument leaf s whole goal
           else if maybe False (\y -> List.elem y r.bound) (nameOf e)
@@ -784,7 +835,7 @@ mutual
             reaching r
             step leaf s p goal
           else do
-            known <- withNames (List.zip r.patterns p.targets) r
+            known <- withNames (List.zip (patternsOf r) p.targets) r
             (u, a) <- leaf.infers { s | names = known.names } Nothing e
             rows <- traverse (besides count) p.rows
             reaching r
@@ -810,11 +861,12 @@ mutual
         else do
           each (atLeast count) p.rows
           reaching r
-          named_ <- withNames (List.zip r.patterns p.targets) r
+          named_ <- withNames (List.zip (patternsOf r) p.targets) r
           others <- traverse (valued named_.names) (List.dropIf (\e -> placed e /= Nothing) left)
           rows <- traverse (besideAll count (List.length others)) p.rows
           let targets = List.take count p.targets ++ others ++ List.drop count p.targets
-          let q : Problem = { p | targets = targets, rows = rows }
+          let released = List.map (\q -> List.foldl (\o n -> releasing n o) q order) rows
+          let q : Problem = { p | targets = targets, rows = released }
           case (order, inTurn) of
             ([], _) -> step leaf s p goal
             (n :: _, True) -> leading n q
@@ -830,10 +882,15 @@ mutual
     besides : Int -> Row -> Elab Row
     besides n q =
       located
-        q.position (case List.index n q.patterns of
+        q.position (case List.index n (patternsOf q) of
           Just (Beside c) ->
             pure
-              { q | patterns = List.take n q.patterns ++ [c] ++ List.drop (n + 1) q.patterns }
+              { q
+              | columns =
+                  List.take n q.columns
+                  ++ [{ pattern = c, released = True }]
+                  ++ List.drop (n + 1) q.columns
+              }
           _ -> fail "all the arguments, and | with what was taken apart, are wanted here")
     isBound : Expression -> Bool
     isBound e = maybe False (\y -> List.elem y r.bound) (nameOf e)
@@ -866,7 +923,7 @@ mutual
       in
       { q
       | targets = before q.targets
-      , rows = List.map (\(o : Row) -> { o | patterns = before o.patterns }) q.rows
+      , rows = List.map (\(o : Row) -> { o | columns = before o.columns }) q.rows
       }
 
   takenApart : Leaf
@@ -878,7 +935,7 @@ mutual
              -> Value
              -> Elab Term
   takenApart leaf s equation n t p goal = do
-    let rows = List.map (\(q : Row) -> { q | patterns = inFront n q.patterns }) p.rows
+    let rows = List.map (\(q : Row) -> { q | columns = inFront n q.columns }) p.rows
     let u = here s t
     split
         leaf
@@ -898,20 +955,19 @@ mutual
       family <- familyOf s t
       let rows =
         List.map
-          (\(r : Row) ->
-             { r
-             | patterns = constructed family (firstPattern r) :: List.drop 1 r.patterns
-             })
+          (readAs family)
           p.rows
       each notConstructor rows
       if List.any (\r -> splits (firstPattern r)) rows
-      then split
-          leaf
-          s
-          (scrutineeOf s (here s t))
-          t
-          { p | targets = rest, rows = rows }
-          goal
+      then do
+        toldByRule s family rows
+        split
+            leaf
+            s
+            (scrutineeOf s (here s t))
+            t
+            { p | targets = rest, rows = rows }
+            goal
       else do
         others <- traverse (named t) rows
         step leaf s { p | targets = rest, rows = others } goal
@@ -923,7 +979,7 @@ mutual
           _ -> fail "no clause for this case"
       r :: _ -> do
         ty <- settled s goal
-        if List.null r.patterns && not (awaitsBelow ty)
+        if List.null r.columns && not (awaitsBelow ty)
         then case r.answer of
           Refines x _ -> located r.position (refine leaf s r (Refining x) p goal)
           Applies e equation _ -> located r.position (refine leaf s r (Applying e equation) p goal)
@@ -999,7 +1055,7 @@ mutual
         List.map
           (\(r : Row) ->
              { r
-             | patterns = List.take place r.patterns ++ List.drop (place + 1) r.patterns
+             | columns = List.take place r.columns ++ List.drop (place + 1) r.columns
              })
           (List.keepIf chosen p.rows)
       require (not (List.null rows)) "no clause for \(name)"
@@ -1151,10 +1207,7 @@ mutual
           ++ ["x"]
         let rows =
           List.map
-            (\(r : Row) ->
-               { r
-               | patterns = constructed family (firstPattern r) :: List.drop 1 r.patterns
-               })
+            (readAs family)
             p.rows
         let e : Eliminator =
           { family = d.name

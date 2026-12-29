@@ -11,38 +11,44 @@ open import Cute.Algebra.Homomorphism
 
 -- What `as ≡ bs` amounts to: as long, and the same at each place.
 SameList {A : Type ℓ} : List A → List A → Type ℓ
-SameList nil nil => Raise Unit
-SameList nil (b ∷ bs) => Raise Empty
-SameList (a ∷ as) nil => Raise Empty
-SameList (a ∷ as) (b ∷ bs) => a ≡ b × SameList as bs
+SameList as bs <= elim as | bs
+  nil nil => Raise Unit
+  nil (b ∷ bs) => Raise Empty
+  (a ∷ as) nil => Raise Empty
+  (a ∷ as) (b ∷ bs) => a ≡ b × SameList as bs
 
 isProp-SameList {A : Type ℓ} (h : isSet A) : (as bs : List A) → isProp (SameList as bs)
-isProp-SameList nil nil (raise ⋆) (raise ⋆) => refl
-isProp-SameList nil (b ∷ bs) (raise p) q => absurd p
-isProp-SameList (a ∷ as) nil (raise p) q => absurd p
-isProp-SameList (a ∷ as) (b ∷ bs) p q => isProp-sigma (h a b) (λ _ → isProp-SameList h as bs) p q
+isProp-SameList as bs p q <= elim as | bs
+  nil nil (raise ⋆) (raise ⋆) => refl
+  nil (b ∷ bs) (raise p) q => absurd p
+  (a ∷ as) nil (raise p) q => absurd p
+  (a ∷ as) (b ∷ bs) p q => isProp-sigma (h a b) (λ _ → isProp-SameList h as bs) p q
 
 same-as-itself {A : Type ℓ} : (as : List A) → SameList as as
-same-as-itself nil => raise ⋆
-same-as-itself (a ∷ as) => (refl , same-as-itself as)
+same-as-itself as <= elim as
+  nil => raise ⋆
+  (a ∷ as) => (refl , same-as-itself as)
 
 same-path {A : Type ℓ} : (as bs : List A) → SameList as bs → as ≡ bs
-same-path nil nil p => refl
-same-path nil (b ∷ bs) (raise p) => absurd p
-same-path (a ∷ as) nil (raise p) => absurd p
-same-path (a ∷ as) (b ∷ bs) p => λ i → p.1 i ∷ same-path as bs p.2 i
+same-path as bs p <= elim as | bs
+  nil nil p => refl
+  nil (b ∷ bs) (raise p) => absurd p
+  (a ∷ as) nil (raise p) => absurd p
+  (a ∷ as) (b ∷ bs) p => λ i → p.1 i ∷ same-path as bs p.2 i
 
 isSet-List {A : Type ℓ} (h : isSet A) : isSet (List A)
 isSet-List as =>
   paths-agree (SameList as) (isProp-SameList h as) (same-as-itself as) (same-path as)
 
 append-assoc {A : Type ℓ} : (as bs cs : List A) → (as ++ bs) ++ cs ≡ as ++ (bs ++ cs)
-append-assoc nil bs cs => refl
-append-assoc (a ∷ as) bs cs => ap (a ∷◌) (append-assoc as bs cs)
+append-assoc as bs cs <= elim as
+  nil bs cs => refl
+  (a ∷ as) bs cs => ap (a ∷◌) (append-assoc as bs cs)
 
 append-nil {A : Type ℓ} : (as : List A) → as ++ nil ≡ as
-append-nil nil => refl
-append-nil (a ∷ as) => ap (a ∷◌) (append-nil as)
+append-nil as <= elim as
+  nil => refl
+  (a ∷ as) => ap (a ∷◌) (append-nil as)
 
 -- The lists over a set, one after another.
 lists (A : Type ℓ) (h : isSet A) : Monoid ℓ
@@ -56,14 +62,16 @@ lists <= split
   .unit-right => append-nil
 
 product {A : Type ℓ} (M : Monoid ℓ') (f : A → Element M) : List A → Element M
-product nil => unit M
-product (a ∷ as) => f a · product M f as
+product as <= elim as
+  nil => unit M
+  (a ∷ as) => f a · product M f as
 
 product-append {A : Type ℓ} (M : Monoid ℓ') (f : A → Element M)
   : (as bs : List A) → product M f (as ++ bs) ≡ product M f as · product M f bs
-product-append nil bs => unit-left (product M f bs) ⁻¹
-product-append (a ∷ as) bs =>
-  ap (f a ·◌) (product-append M f as bs) ∙ assoc (f a) (product M f as) (product M f bs) ⁻¹
+product-append as bs <= elim as
+  nil bs => unit-left (product M f bs) ⁻¹
+  (a ∷ as) bs =>
+    ap (f a ·◌) (product-append M f as bs) ∙ assoc (f a) (product M f as) (product M f bs) ⁻¹
 
 extended {A : Type ℓ} (h : isSet A) (M : Monoid ℓ') (f : A → Element M)
   : Homomorphism (lists A h) M
@@ -71,9 +79,10 @@ extended => (product M f , refl , product-append M f)
 
 only-extension {A : Type ℓ} (h : isSet A) (M : Monoid ℓ') (g : Homomorphism (lists A h) M)
   : (as : List A) → product M (λ a → g.1 [ a ]) as ≡ g.1 as
-only-extension nil => g.2.1 ⁻¹
-only-extension (a ∷ as) =>
-  ap (g.1 [ a ] ·◌) (only-extension h M g as) ∙ g.2.2 [ a ] as ⁻¹
+only-extension as <= elim as
+  nil => g.2.1 ⁻¹
+  (a ∷ as) =>
+    ap (g.1 [ a ] ·◌) (only-extension h M g as) ∙ g.2.2 [ a ] as ⁻¹
 
 -- Lists are the free monoid: a homomorphism from the lists over `A` is no more
 -- than a function on `A`.

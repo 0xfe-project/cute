@@ -18,13 +18,14 @@ data S2 : Type 0 where
   surf : (i j : 𝕀) → S2 [ i = 0 ↦ pole | i = 1 ↦ pole | j = 0 ↦ pole | j = 1 ↦ pole ]
 
 sphere-into-sets {Q : S2 → Type ℓ} (h : (x : S2) → isSet (Q x)) (b : Q pole) : (x : S2) → Q x
-sphere-into-sets pole => b
-sphere-into-sets (surf i j) =>
-  prop-line (λ m → PathP (λ n → Q (surf m n)) b b)
-    (set-line (λ _ → Q pole) (h pole) b b)
-    (λ _ → b)
-    (λ _ → b)
-    i j
+sphere-into-sets x <= elim x
+  pole => b
+  (surf i j) =>
+    prop-line (λ m → PathP (λ n → Q (surf m n)) b b)
+      (set-line (λ _ → Q pole) (h pole) b b)
+      (λ _ → b)
+      (λ _ → b)
+      i j
 
 K2 : Type 0
 K2 => TwoGroupoidTrunc S2
@@ -39,8 +40,9 @@ moved =>
        (λ i j → dot (surf i j)))
 
 translate : S2 → K2 → K2
-translate pole x => x
-translate (surf i j) x => moved x i j
+translate y x <= elim y
+  pole x => x
+  (surf i j) x => moved x i j
 
 translate-is-equivalence : (a : S2) → isEquiv (translate a)
 translate-is-equivalence =>
@@ -49,22 +51,24 @@ translate-is-equivalence =>
     (idEquiv K2).2
 
 Code : Susp S2 → Type 0
-Code north => K2
-Code south => K2
-Code (merid a i) => ua (translate a , translate-is-equivalence a) i
+Code s <= elim s
+  north => K2
+  south => K2
+  (merid a i) => ua (translate a , translate-is-equivalence a) i
 
 down-one : (north {S2} ≡ north) → K2
 down-one p => transp (λ i → Code (p i)) 0 (dot pole)
 
 -- the Hopf fibration over the sphere with one cell of dimension two
 Hopf2 : S2 → Type 0
-Hopf2 pole => S1
-Hopf2 (surf i j) =>
-  Glue S1
-    [ i = 0 ↦ S1 , idEquiv S1
-    | i = 1 ↦ S1 , idEquiv S1
-    | j = 0 ↦ S1 , idEquiv S1
-    | j = 1 ↦ S1 , (times (loop i) , times-is-equivalence (loop i)) ]
+Hopf2 x <= elim x
+  pole => S1
+  (surf i j) =>
+    Glue S1
+      [ i = 0 ↦ S1 , idEquiv S1
+      | i = 1 ↦ S1 , idEquiv S1
+      | j = 0 ↦ S1 , idEquiv S1
+      | j = 1 ↦ S1 , (times (loop i) , times-is-equivalence (loop i)) ]
 
 Fibres2 : K2 → GroupoidType 0
 Fibres2 =>
@@ -81,12 +85,14 @@ down-three : (point base ≡ point base) → SetTrunc ℤ
 down-three p => transp (λ i → (Fibres1 (p i)).1) 0 (el 0)
 
 around : S1 → pole ≡ pole
-around base => refl
-around (loop j) => λ i → surf i j
+around x <= elim x
+  base => refl
+  (loop j) => λ i → surf i j
 
 circles : S1 → S1 → S2
-circles base y => pole
-circles (loop i) y => around y i
+circles x y <= elim x
+  base y => pole
+  (loop i) y => around y i
 
 over (a : S2) : north {S2} ≡ north
 over => (merid a ◌) ∙ (merid pole ◌) ⁻¹

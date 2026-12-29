@@ -31,9 +31,10 @@ within => (3 , assumption)
   unknown => let n = assumption in n
 
 introducing : Quoted → Tactic
-introducing (application _ (application _ (former function-type) a) (abstraction x b)) =>
-  under x a (ask hypotheses (λ around → found-among around b)) done
-introducing a => failed [ words "no function: " , term a ]
+introducing a <= elim a
+  (application _ (application _ (former function-type) a) (abstraction x b)) =>
+    under x a (ask hypotheses (λ around → found-among around b)) done
+  a => failed [ words "no function: " , term a ]
 
 tactic introduced : List Given → Tactic
 introduced given => ask goal introducing
@@ -70,8 +71,9 @@ lost given => ask (unfolded (variable 7)) (λ found → failed [ ])
   out-of-scope => lost
 
 asking : ℕ → Tactic
-asking zero => failed [ words "done asking" ]
-asking (suc n) => ask goal (λ a → asking n)
+asking n <= elim n
+  zero => failed [ words "done asking" ]
+  (suc n) => ask goal (λ a → asking n)
 
 tactic patient : List Given → Tactic
 patient given => asking 10000

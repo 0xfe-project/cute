@@ -51,8 +51,9 @@ sixty-fourth-below => linear p
 -- what is written is read again
 
 after-is (b : ℕ) : (n : ℕ) → after b n ≡ suc (n * 256 + b)
-after-is zero => refl
-after-is (suc n) => refl
+after-is n <= elim n
+  zero => refl
+  (suc n) => refl
 
 reading-after (b n : ℕ) (small : isTrue (b ≤? 255)) : reading (after b n) ≡ started b n
 reading-after =>
@@ -226,18 +227,19 @@ more-encoded =>
 
 runes-back : (cs : List Rune) (more : ℕ)
   → pos (of-runes cs) ≤ᶻ pos more → runes-within more (of-runes cs) ≡ cs
-runes-back nil zero p => refl
-runes-back nil (suc more) p => refl
-runes-back (c ∷ cs) zero p =>
-  let q = more-encoded (Rune.code c) (of-runes cs) in
-  let low : 0 ≤ᶻ pos (of-runes cs) = ⋆ in
-  absurd (linear p q low)
-runes-back (c ∷ cs) (suc more) p =>
-  let n = of-runes cs in
-  let q = more-encoded (Rune.code c) n in
-  let enough : pos n ≤ᶻ pos more = linear p q in
-  ap (runes-from (runes-within more)) (reads-back c n).2
-    ∙ ap (c ∷ ◌) (runes-back cs more enough)
+runes-back cs more p <= elim cs | more
+  nil zero p => refl
+  nil (suc more) p => refl
+  (c ∷ cs) zero p =>
+    let q = more-encoded (Rune.code c) (of-runes cs) in
+    let low : 0 ≤ᶻ pos (of-runes cs) = ⋆ in
+    absurd (linear p q low)
+  (c ∷ cs) (suc more) p =>
+    let n = of-runes cs in
+    let q = more-encoded (Rune.code c) n in
+    let enough : pos n ≤ᶻ pos more = linear p q in
+    ap (runes-from (runes-within more)) (reads-back c n).2
+      ∙ ap (c ∷ ◌) (runes-back cs more enough)
 
 -- Runes written as UTF-8 are read again as they were.
 runes-of-runes (cs : List Rune) : runes-in (of-runes cs) ≡ cs
@@ -259,15 +261,16 @@ after-again => after-is (n % 256) (n / 256) ∙ ap suc (natural (bytes-again (po
 
 before-enough : (more k m n : ℕ) → pos m ≤ᶻ pos more → pos m ≤ᶻ pos k
   → before-within more m n ≡ before-within k m n
-before-enough zero zero m n p q => refl
-before-enough zero (suc k) zero n p q => refl
-before-enough zero (suc k) (suc m) n p q => absurd p
-before-enough (suc more) zero zero n p q => refl
-before-enough (suc more) zero (suc m) n p q => absurd q
-before-enough (suc more) (suc k) zero n p q => refl
-before-enough (suc more) (suc k) (suc m) n p q =>
-  ap (after (m % 256))
-    (before-enough more k (m / 256) n (fewer (pos m) (pos more) ⋆ p) (fewer (pos m) (pos k) ⋆ q))
+before-enough more k m n p q <= elim more | k | m
+  zero zero m n p q => refl
+  zero (suc k) zero n p q => refl
+  zero (suc k) (suc m) n p q => absurd p
+  (suc more) zero zero n p q => refl
+  (suc more) zero (suc m) n p q => absurd q
+  (suc more) (suc k) zero n p q => refl
+  (suc more) (suc k) (suc m) n p q =>
+    ap (after (m % 256))
+      (before-enough more k (m / 256) n (fewer (pos m) (pos more) ⋆ p) (fewer (pos m) (pos k) ⋆ q))
 
 before-after (b m n : ℕ) (small : isTrue (b ≤? 255)) : before (after b m) n ≡ after b (before m n)
 before-after =>
@@ -282,21 +285,23 @@ before-nothing (m : ℕ) : before m 0 ≡ m
 before-nothing => within m m (le-refl (pos m))
   where
   within : (more k : ℕ) → pos k ≤ᶻ pos more → before-within more k 0 ≡ k
-  within zero zero p => refl
-  within zero (suc k) p => absurd p
-  within (suc more) zero p => refl
-  within (suc more) (suc k) p =>
-    ap (after (k % 256)) (within more (k / 256) (fewer (pos k) (pos more) ⋆ p)) ∙ after-again k
+  within more k p <= elim more | k
+    zero zero p => refl
+    zero (suc k) p => absurd p
+    (suc more) zero p => refl
+    (suc more) (suc k) p =>
+      ap (after (k % 256)) (within more (k / 256) (fewer (pos k) (pos more) ⋆ p)) ∙ after-again k
 
 before-assoc (a b c : ℕ) : before (before a b) c ≡ before a (before b c)
 before-assoc => within a a
   where
   within : (more k : ℕ) → before (before-within more k b) c ≡ before-within more k (before b c)
-  within zero k => refl
-  within (suc more) zero => refl
-  within (suc more) (suc k) =>
-    before-after (k % 256) (before-within more (k / 256) b) c (byte-of (pos k))
-      ∙ ap (after (k % 256)) (within more (k / 256))
+  within more k <= elim more | k
+    zero k => refl
+    (suc more) zero => refl
+    (suc more) (suc k) =>
+      before-after (k % 256) (before-within more (k / 256) b) c (byte-of (pos k))
+        ∙ ap (after (k % 256)) (within more (k / 256))
 
 if-along (f : ℕ → ℕ) (b : Bool) {x y z w : ℕ}
   : (isTrue b → f x ≡ z) → (isTrue (not b) → f y ≡ w) → f (if b then x else y) ≡ (if b then z else w)
@@ -377,7 +382,8 @@ encoded-before =>
 
 -- The bytes of runes after one another are those of all of them.
 of-runes-append : (cs ds : List Rune) → of-runes (cs ++ ds) ≡ before (of-runes cs) (of-runes ds)
-of-runes-append nil ds => refl
-of-runes-append (c ∷ cs) ds =>
-  ap (encoded (Rune.code c)) (of-runes-append cs ds)
-    ∙ encoded-before (Rune.code c) (of-runes cs) (of-runes ds) (scalar-below c) ⁻¹
+of-runes-append cs ds <= elim cs
+  nil ds => refl
+  (c ∷ cs) ds =>
+    ap (encoded (Rune.code c)) (of-runes-append cs ds)
+      ∙ encoded-before (Rune.code c) (of-runes cs) (of-runes ds) (scalar-below c) ⁻¹

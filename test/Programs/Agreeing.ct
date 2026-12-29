@@ -39,12 +39,14 @@ texts =>
   ]
 
 mapped {A B : Type 0} (f : A → B) : List A → List B
-mapped nil => nil
-mapped (a ∷ as) => f a ∷ mapped f as
+mapped as <= elim as
+  nil => nil
+  (a ∷ as) => f a ∷ mapped f as
 
 below : ℕ → List ℕ → List ℕ
-below zero done => done
-below (suc n) done => below n (n ∷ done)
+below n done <= elim n
+  zero done => done
+  (suc n) done => below n (n ∷ done)
 
 truth (b : Bool) : String
 truth => if b then "T" else "F"
@@ -68,10 +70,11 @@ against (s t : String) : String
 against => truth (s ≟ t) ++ truth (s <? t) ++ truth (s ≤? t)
 
 along : ℕ → ℕ → String → List Rune → List Rune
-along zero i s done => done
-along (suc fuel) i s done =>
-  let (c , width) = rune-at i s in
-  if width ℕ.≟ 0 then done else along fuel (i ℕ.+ width) s (c ∷ done)
+along fuel i s done <= elim fuel
+  zero i s done => done
+  (suc fuel) i s done =>
+    let (c , width) = rune-at i s in
+    if width ℕ.≟ 0 then done else along fuel (i ℕ.+ width) s (c ∷ done)
 
 told (s : String) : String
 told =>
@@ -107,8 +110,9 @@ made =>
   ]
 
 both : List String → List String → List String
-both nil ts => ts
-both (s ∷ ss) ts => s ∷ both ss ts
+both ss ts <= elim ss
+  nil ts => ts
+  (s ∷ ss) ts => s ∷ both ss ts
 
 report : String
 report => joined "\n" (both (mapped told texts) made)

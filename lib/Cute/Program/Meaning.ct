@@ -35,86 +35,93 @@ State : Type 0
 State => (ℕ → ℤ) × (ℕ → Array) × (ℕ → Array)
 
 value {t : Scalar} (s : State) : Term Here t → ℤ
-value (variable x) => s.1 x
-value (# n) => n
-value (a + b) => value s a ℤ.+ value s b
-value (a - b) => value s a ℤ.- value s b
-value (a * b) => value s a ℤ.* value s b
-value (a / b) => ℤ.quot (value s a) (value s b)
-value (a % b) => ℤ.rem (value s a) (value s b)
-value (size◌ u xs) => Size (s.2.1 xs)
-value (◌!◌ u xs i) => read (s.2.1 xs) (value s i)
-value (◌!old◌ u xs i) => read (s.2.2 xs) (value s i)
+value x <= elim x
+  (variable x) => s.1 x
+  (# n) => n
+  (a + b) => value s a ℤ.+ value s b
+  (a - b) => value s a ℤ.- value s b
+  (a * b) => value s a ℤ.* value s b
+  (a / b) => ℤ.quot (value s a) (value s b)
+  (a % b) => ℤ.rem (value s a) (value s b)
+  (size◌ u xs) => Size (s.2.1 xs)
+  (◌!◌ u xs i) => read (s.2.1 xs) (value s i)
+  (◌!old◌ u xs i) => read (s.2.2 xs) (value s i)
 
 test (s : State) : Test Here → Bool
-test (◌<◌ t a b) => value s a <? value s b
-test (◌≤◌ t a b) => value s a ≤? value s b
-test (◌==◌ t a b) => value s a ≟ value s b
-test (◌≠◌ t a b) => not (value s a ≟ value s b)
-test (p and q) => test s p ∧ test s q
-test (p or q) => test s p ∨ test s q
+test t <= elim t
+  (◌<◌ t a b) => value s a <? value s b
+  (◌≤◌ t a b) => value s a ≤? value s b
+  (◌==◌ t a b) => value s a ≟ value s b
+  (◌≠◌ t a b) => not (value s a ≟ value s b)
+  (p and q) => test s p ∧ test s q
+  (p or q) => test s p ∨ test s q
 
 Divides (n : ℤ) : Type 0
 Divides => isTrue (not (n ≟ 0))
 
 -- a term reads only what is there
 Readable {t : Scalar} (s : State) : Term Here t → Type 0
-Readable (variable x) => Unit
-Readable (# n) => Unit
-Readable (a + b) => Readable s a × Readable s b
-Readable (a - b) => Readable s a × Readable s b
-Readable (a * b) => Readable s a × Readable s b
-Readable (a / b) => Readable s a × Readable s b × Divides (value s b)
-Readable (a % b) => Readable s a × Readable s b × Divides (value s b)
-Readable (size◌ u xs) => Unit
-Readable (◌!◌ u xs i) => Readable s i × Inside (s.2.1 xs) (value s i)
-Readable (◌!old◌ u xs i) => Readable s i × Inside (s.2.2 xs) (value s i)
+Readable x <= elim x
+  (variable x) => Unit
+  (# n) => Unit
+  (a + b) => Readable s a × Readable s b
+  (a - b) => Readable s a × Readable s b
+  (a * b) => Readable s a × Readable s b
+  (a / b) => Readable s a × Readable s b × Divides (value s b)
+  (a % b) => Readable s a × Readable s b × Divides (value s b)
+  (size◌ u xs) => Unit
+  (◌!◌ u xs i) => Readable s i × Inside (s.2.1 xs) (value s i)
+  (◌!old◌ u xs i) => Readable s i × Inside (s.2.2 xs) (value s i)
 
 -- and besides, a program has no old elements to read, and each result fits its type; C has a remainder only where the quotient fits
 Defined {t : Scalar} (s : State) : Term Here t → Type 0
-Defined (variable x) => Unit
-Defined (# n) => Fits t n
-Defined (a + b) => Defined s a × Defined s b × Fits t (value s a ℤ.+ value s b)
-Defined (a - b) => Defined s a × Defined s b × Fits t (value s a ℤ.- value s b)
-Defined (a * b) => Defined s a × Defined s b × Fits t (value s a ℤ.* value s b)
-Defined (a / b) =>
-  Defined s a × Defined s b × Divides (value s b) × Fits t (ℤ.quot (value s a) (value s b))
-Defined (a % b) =>
-  Defined s a × Defined s b × Divides (value s b) × Fits t (ℤ.quot (value s a) (value s b))
-Defined (size◌ u xs) => Fits t (Size (s.2.1 xs))
-Defined (◌!◌ u xs i) => Defined s i × Inside (s.2.1 xs) (value s i)
-Defined (◌!old◌ u xs i) => Empty
+Defined x <= elim x
+  (variable x) => Unit
+  (# n) => Fits t n
+  (a + b) => Defined s a × Defined s b × Fits t (value s a ℤ.+ value s b)
+  (a - b) => Defined s a × Defined s b × Fits t (value s a ℤ.- value s b)
+  (a * b) => Defined s a × Defined s b × Fits t (value s a ℤ.* value s b)
+  (a / b) =>
+    Defined s a × Defined s b × Divides (value s b) × Fits t (ℤ.quot (value s a) (value s b))
+  (a % b) =>
+    Defined s a × Defined s b × Divides (value s b) × Fits t (ℤ.quot (value s a) (value s b))
+  (size◌ u xs) => Fits t (Size (s.2.1 xs))
+  (◌!◌ u xs i) => Defined s i × Inside (s.2.1 xs) (value s i)
+  (◌!old◌ u xs i) => Empty
 
 Testable (s : State) : Test Here → Type 0
-Testable (◌<◌ t a b) => Defined s a × Defined s b
-Testable (◌≤◌ t a b) => Defined s a × Defined s b
-Testable (◌==◌ t a b) => Defined s a × Defined s b
-Testable (◌≠◌ t a b) => Defined s a × Defined s b
-Testable (p and q) => Testable s p × (isTrue (test s p) → Testable s q)
-Testable (p or q) => Testable s p × (isTrue (not (test s p)) → Testable s q)
+Testable t <= elim t
+  (◌<◌ t a b) => Defined s a × Defined s b
+  (◌≤◌ t a b) => Defined s a × Defined s b
+  (◌==◌ t a b) => Defined s a × Defined s b
+  (◌≠◌ t a b) => Defined s a × Defined s b
+  (p and q) => Testable s p × (isTrue (test s p) → Testable s q)
+  (p or q) => Testable s p × (isTrue (not (test s p)) → Testable s q)
 
 Holds (s : State) : Claim Here → Type 0
-Holds (◌<◌ t a b) => value s a <ᶻ value s b
-Holds (◌≤◌ t a b) => value s a ≤ᶻ value s b
-Holds (◌==◌ t a b) => isTrue (value s a ≟ value s b)
-Holds (◌≠◌ t a b) => isTrue (not (value s a ≟ value s b))
-Holds (p and q) => Holds s p × Holds s q
-Holds (p or q) => Holds s p ⊎ Holds s q
-Holds (p ⇒ q) => Holds s p → Holds s q
-Holds always => Unit
-Holds (every p) => (k : ℤ) → Holds s (p (# k))
+Holds c <= elim c
+  (◌<◌ t a b) => value s a <ᶻ value s b
+  (◌≤◌ t a b) => value s a ≤ᶻ value s b
+  (◌==◌ t a b) => isTrue (value s a ≟ value s b)
+  (◌≠◌ t a b) => isTrue (not (value s a ≟ value s b))
+  (p and q) => Holds s p × Holds s q
+  (p or q) => Holds s p ⊎ Holds s q
+  (p ⇒ q) => Holds s p → Holds s q
+  always => Unit
+  (every p) => (k : ℤ) → Holds s (p (# k))
 
 -- a claim that a checker of C can read
 Meant (s : State) : Claim Here → Type 0
-Meant (◌<◌ t a b) => Readable s a × Readable s b
-Meant (◌≤◌ t a b) => Readable s a × Readable s b
-Meant (◌==◌ t a b) => Readable s a × Readable s b
-Meant (◌≠◌ t a b) => Readable s a × Readable s b
-Meant (p and q) => Meant s p × (Holds s p → Meant s q)
-Meant (p or q) => Meant s p × Meant s q
-Meant (p ⇒ q) => Meant s p × (Holds s p → Meant s q)
-Meant always => Unit
-Meant (every p) => (k : ℤ) → Meant s (p (# k))
+Meant c <= elim c
+  (◌<◌ t a b) => Readable s a × Readable s b
+  (◌≤◌ t a b) => Readable s a × Readable s b
+  (◌==◌ t a b) => Readable s a × Readable s b
+  (◌≠◌ t a b) => Readable s a × Readable s b
+  (p and q) => Meant s p × (Holds s p → Meant s q)
+  (p or q) => Meant s p × Meant s q
+  (p ⇒ q) => Meant s p × (Holds s p → Meant s q)
+  always => Unit
+  (every p) => (k : ℤ) → Meant s (p (# k))
 
 fits (t : Scalar) (n : ℤ) : Bool
 fits => smallest t ≤? n ∧ n ≤? largest t
@@ -123,26 +130,28 @@ inside (xs : Array) (i : ℤ) : Bool
 inside => 0 ≤? i ∧ i <? Size xs
 
 defined {t : Scalar} (s : State) : Term Here t → Bool
-defined (variable x) => true
-defined (# n) => fits t n
-defined (a + b) => defined s a ∧ defined s b ∧ fits t (value s a ℤ.+ value s b)
-defined (a - b) => defined s a ∧ defined s b ∧ fits t (value s a ℤ.- value s b)
-defined (a * b) => defined s a ∧ defined s b ∧ fits t (value s a ℤ.* value s b)
-defined (a / b) =>
-  defined s a ∧ defined s b ∧ not (value s b ≟ 0) ∧ fits t (ℤ.quot (value s a) (value s b))
-defined (a % b) =>
-  defined s a ∧ defined s b ∧ not (value s b ≟ 0) ∧ fits t (ℤ.quot (value s a) (value s b))
-defined (size◌ u xs) => fits t (Size (s.2.1 xs))
-defined (◌!◌ u xs i) => defined s i ∧ inside (s.2.1 xs) (value s i)
-defined (◌!old◌ u xs i) => false
+defined x <= elim x
+  (variable x) => true
+  (# n) => fits t n
+  (a + b) => defined s a ∧ defined s b ∧ fits t (value s a ℤ.+ value s b)
+  (a - b) => defined s a ∧ defined s b ∧ fits t (value s a ℤ.- value s b)
+  (a * b) => defined s a ∧ defined s b ∧ fits t (value s a ℤ.* value s b)
+  (a / b) =>
+    defined s a ∧ defined s b ∧ not (value s b ≟ 0) ∧ fits t (ℤ.quot (value s a) (value s b))
+  (a % b) =>
+    defined s a ∧ defined s b ∧ not (value s b ≟ 0) ∧ fits t (ℤ.quot (value s a) (value s b))
+  (size◌ u xs) => fits t (Size (s.2.1 xs))
+  (◌!◌ u xs i) => defined s i ∧ inside (s.2.1 xs) (value s i)
+  (◌!old◌ u xs i) => false
 
 testable (s : State) : Test Here → Bool
-testable (◌<◌ t a b) => defined s a ∧ defined s b
-testable (◌≤◌ t a b) => defined s a ∧ defined s b
-testable (◌==◌ t a b) => defined s a ∧ defined s b
-testable (◌≠◌ t a b) => defined s a ∧ defined s b
-testable (p and q) => testable s p ∧ (if test s p then testable s q else true)
-testable (p or q) => testable s p ∧ (if test s p then true else testable s q)
+testable t <= elim t
+  (◌<◌ t a b) => defined s a ∧ defined s b
+  (◌≤◌ t a b) => defined s a ∧ defined s b
+  (◌==◌ t a b) => defined s a ∧ defined s b
+  (◌≠◌ t a b) => defined s a ∧ defined s b
+  (p and q) => testable s p ∧ (if test s p then testable s q else true)
+  (p or q) => testable s p ∧ (if test s p then true else testable s q)
 
 put {A : Type 0} (f : ℕ → A) (x : ℕ) (a : A) (y : ℕ) : A
 put => if y ℕ.≟ x then a else f y
@@ -161,26 +170,29 @@ data Outcome : Type 0 where
   fault exhausted running : Outcome
 
 continue : Outcome → (State → Outcome) → Outcome
-continue (finished s) k => k s
-continue (returned n s) k => returned n s
-continue fault k => fault
-continue exhausted k => exhausted
-continue running k => running
+continue o k <= elim o
+  (finished s) k => k s
+  (returned n s) k => returned n s
+  fault k => fault
+  exhausted k => exhausted
+  running k => running
 
 checked (b : Bool) (o : Outcome) : Outcome
 checked => if b then o else fault
 
 assign {t : Scalar} (s : State) (n : ℤ) : Term Here t → Outcome
-assign (variable x) => finished (keep s x n)
-assign (◌!◌ u xs i) =>
-  checked (defined s i ∧ inside (s.2.1 xs) (value s i)) (finished (store s xs (value s i) n))
-assign _ => fault
+assign x <= elim x
+  (variable x) => finished (keep s x n)
+  (◌!◌ u xs i) =>
+    checked (defined s i ∧ inside (s.2.1 xs) (value s i)) (finished (store s xs (value s i) n))
+  _ => fault
 
 -- looks at the test at most as often as the first number says, and is then cut off
 loop (cut : Outcome) (ok go : State → Bool) (step : State → Outcome) : ℕ → State → Outcome
-loop zero s => cut
-loop (suc k) s =>
-  checked (ok s) (if go s then continue (step s) (loop cut ok go step k) else finished s)
+loop k s <= elim k
+  zero s => cut
+  (suc k) s =>
+    checked (ok s) (if go s then continue (step s) (loop cut ok go step k) else finished s)
 
 Kept (numbers arrays : ℕ → Bool) (s t : State) : Type 0
 Kept =>
@@ -191,17 +203,19 @@ Kept =>
 
 -- F of where it ends, R of what it returns, and U if it is still running
 Good (U : Type 0) (F : State → Type 0) (R : ℤ → State → Type 0) : Outcome → Type 0
-Good (finished t) => F t
-Good (returned a t) => R a t
-Good fault => Empty
-Good exhausted => Empty
-Good running => U
+Good o <= elim o
+  (finished t) => F t
+  (returned a t) => R a t
+  fault => Empty
+  exhausted => Empty
+  running => U
 
 -- a state whose arguments are of the types a method names
 Given : List Kind → ℕ → State → Type 0
-Given nil n s => Unit
-Given (one t ∷ ks) n s => Fits t (s.1 n) × Given ks (suc n) s
-Given (array t ∷ ks) n s => Holding t (s.2.1 n) × Given ks (suc n) s
+Given ks n s <= elim ks
+  nil n s => Unit
+  (one t ∷ ks) n s => Fits t (s.1 n) × Given ks (suc n) s
+  (array t ∷ ks) n s => Holding t (s.2.1 n) × Given ks (suc n) s
 
 Started (s : State) : State
 Started => (s.1 , s.2.1 , s.2.1)
@@ -213,63 +227,71 @@ Left => (s.1 , t.2.1 , s.2.1)
 
 -- what a call makes of its arguments: the numbers and the arrays of what is called
 numbers-given : (ks : List Kind) → Arguments Here ks → State → ℕ → ℤ
-numbers-given nil given s i => 0
-numbers-given (one t ∷ ks) (a , given) s zero => value s a
-numbers-given (one t ∷ ks) (a , given) s (suc i) => numbers-given ks given s i
-numbers-given (array t ∷ ks) (b , given) s zero => 0
-numbers-given (array t ∷ ks) (b , given) s (suc i) => numbers-given ks given s i
+numbers-given ks given s i <= elim ks | i
+  nil given s i => 0
+  (one t ∷ ks) (a , given) s zero => value s a
+  (one t ∷ ks) (a , given) s (suc i) => numbers-given ks given s i
+  (array t ∷ ks) (b , given) s zero => 0
+  (array t ∷ ks) (b , given) s (suc i) => numbers-given ks given s i
 
 arrays-given : (ks : List Kind) → Arguments Here ks → State → ℕ → Array
-arrays-given nil given s i => (0 , λ _ → 0)
-arrays-given (one t ∷ ks) (a , given) s zero => (0 , λ _ → 0)
-arrays-given (one t ∷ ks) (a , given) s (suc i) => arrays-given ks given s i
-arrays-given (array t ∷ ks) (b , given) s zero => s.2.1 b
-arrays-given (array t ∷ ks) (b , given) s (suc i) => arrays-given ks given s i
+arrays-given ks given s i <= elim ks | i
+  nil given s i => (0 , λ _ → 0)
+  (one t ∷ ks) (a , given) s zero => (0 , λ _ → 0)
+  (one t ∷ ks) (a , given) s (suc i) => arrays-given ks given s i
+  (array t ∷ ks) (b , given) s zero => s.2.1 b
+  (array t ∷ ks) (b , given) s (suc i) => arrays-given ks given s i
 
 Passed (ks : List Kind) (given : Arguments Here ks) (s : State) : State
 Passed => (numbers-given ks given s , arrays-given ks given s , arrays-given ks given s)
 
 written-back : (ks : List Kind) → Arguments Here ks → (ℕ → Array) → (ℕ → Array) → ℕ → Array
-written-back nil given arrays after => arrays
-written-back (one t ∷ ks) (a , given) arrays after =>
-  written-back ks given arrays (λ i → after (suc i))
-written-back (array t ∷ ks) (b , given) arrays after =>
-  put (written-back ks given arrays (λ i → after (suc i))) b (after 0)
+written-back ks given arrays after <= elim ks
+  nil given arrays after => arrays
+  (one t ∷ ks) (a , given) arrays after =>
+    written-back ks given arrays (λ i → after (suc i))
+  (array t ∷ ks) (b , given) arrays after =>
+    put (written-back ks given arrays (λ i → after (suc i))) b (after 0)
 
 -- the state of the caller after a call that left t
 Back (ks : List Kind) (given : Arguments Here ks) (s t : State) : State
 Back => (s.1 , written-back ks given s.2.1 t.2.1 , s.2.2)
 
 Passable : (ks : List Kind) → Arguments Here ks → State → Type 0
-Passable nil given s => Unit
-Passable (one t ∷ ks) (a , given) s => Defined s a × Passable ks given s
-Passable (array t ∷ ks) (b , given) s => Passable ks given s
+Passable ks given s <= elim ks
+  nil given s => Unit
+  (one t ∷ ks) (a , given) s => Defined s a × Passable ks given s
+  (array t ∷ ks) (b , given) s => Passable ks given s
 
 passable : (ks : List Kind) → Arguments Here ks → State → Bool
-passable nil given s => true
-passable (one t ∷ ks) (a , given) s => defined s a ∧ passable ks given s
-passable (array t ∷ ks) (b , given) s => passable ks given s
+passable ks given s <= elim ks
+  nil given s => true
+  (one t ∷ ks) (a , given) s => defined s a ∧ passable ks given s
+  (array t ∷ ks) (b , given) s => passable ks given s
 
 other (x y : ℕ) : Bool
 other => not (y ℕ.≟ x)
 
 absent (b : ℕ) : (ks : List Kind) → Arguments Here ks → Bool
-absent nil given => true
-absent (one t ∷ ks) (a , given) => absent b ks given
-absent (array t ∷ ks) (c , given) => other b c ∧ absent b ks given
+absent ks given <= elim ks
+  nil given => true
+  (one t ∷ ks) (a , given) => absent b ks given
+  (array t ∷ ks) (c , given) => other b c ∧ absent b ks given
 
 -- whether no array is given twice
 apart : (ks : List Kind) → Arguments Here ks → Bool
-apart nil given => true
-apart (one t ∷ ks) (a , given) => apart ks given
-apart (array t ∷ ks) (b , given) => absent b ks given ∧ apart ks given
+apart ks given <= elim ks
+  nil given => true
+  (one t ∷ ks) (a , given) => apart ks given
+  (array t ∷ ks) (b , given) => absent b ks given ∧ apart ks given
 
 -- whether a call that spares the arrays it is given so leaves b alone
 leaves-given : (ks : List Kind) → Arguments Here ks → (ℕ → Bool) → ℕ → Bool
-leaves-given nil given spared b => true
-leaves-given (one t ∷ ks) (a , given) spared b => leaves-given ks given (λ i → spared (suc i)) b
-leaves-given (array t ∷ ks) (c , given) spared b =>
-  (other c b ∨ spared 0) ∧ leaves-given ks given (λ i → spared (suc i)) b
+leaves-given ks given spared b <= elim ks
+  nil given spared b => true
+  (one t ∷ ks) (a , given) spared b => leaves-given ks given (λ i → spared (suc i)) b
+  (array t ∷ ks) (c , given) spared b =>
+    (other c b ∨ spared 0) ∧ leaves-given ks given (λ i → spared (suc i)) b
 
 -- what is known of a verified method that is called: what running it does
 Promised {r : Scalar} (ks : List Kind) (asks : Claim Here) (gives : Term Here r → Claim Here)
@@ -286,8 +308,9 @@ Promised =>
       (go fuel s)
 
 received : Outcome → (ℤ → State → Outcome) → Outcome
-received (finished s) k => fault
-received (returned n s) k => k n s
-received fault k => fault
-received exhausted k => exhausted
-received running k => running
+received o k <= elim o
+  (finished s) k => fault
+  (returned n s) k => k n s
+  fault k => fault
+  exhausted k => exhausted
+  running k => running

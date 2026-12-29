@@ -1,5 +1,5 @@
 -- Written by cute 0.1.0; to change it, change what it is written from.
--- sha256 b55093588a396f423d0fa40b38675fb1789cfc26134297e1be4e2969d00f1eee
+-- sha256 a686b193cc468db3acc7f0580f823fd0cde082b967e883d4b5a1242ae79a79e1
 
 module test.agreed
 
@@ -7,20 +7,20 @@ import rune as Rune
 import string as String
 
 both : List String -> List String -> List String
-both xs xs1 =
-  case xs of
+both ss xs =
+  case ss of
     [] ->
-      xs1
+      xs
     a :: as_ ->
-      a :: (both as_ xs1)
+      a :: (both as_ xs)
 
 mapped : {a : Type} -> {b : Type} -> ~(a -> b) -> List a -> List b
-mapped f xs =
-  case xs of
+mapped f as_ =
+  case as_ of
     [] ->
       []
-    a1 :: as_ ->
-      ((force f) a1) :: (mapped f as_)
+    a1 :: as_1 ->
+      ((force f) a1) :: (mapped f as_1)
 
 truth : Bool -> String
 truth b =
@@ -33,16 +33,16 @@ numberOf c =
   show (runeToInt c)
 
 along : Int -> Int -> String -> List Rune -> List Rune
-along n n1 s xs =
-  if n == 0
+along fuel n s xs =
+  if fuel == 0
   then xs
   else let thePairTakenApart : Rune =
-        strRuneAt s n1 in
+        strRuneAt s n in
     let thePairTakenApart1 : Int =
-        strRuneWidth s n1 in
+        strRuneWidth s n in
     if thePairTakenApart1 == 0
     then xs
-    else along (n - 1) (n1 + thePairTakenApart1) s (thePairTakenApart :: xs)
+    else along (fuel - 1) (n + thePairTakenApart1) s (thePairTakenApart :: xs)
 
 placeIn : String -> Int -> String
 placeIn s i =

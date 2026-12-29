@@ -51,7 +51,8 @@ is-broken => both (c Rune.≟ Rune.replacement) (is-not (same-text (bytes-from w
 
 -- where the characters end that `fits` holds of, from the byte `at` on. They need no cursor each
 end-of-run (fits : ℕ → Bool) (whole : String) : (most at : ℕ) → ℕ
-end-of-run zero at => at
-end-of-run (suc n) at =>
-  let (c , width) = String.rune-at at whole in
-  if width ℕ.≟ 0 then at else if fits (Rune.code c) then end-of-run fits whole n (at ℕ.+ width) else at
+end-of-run most at <= elim most
+  zero at => at
+  (suc n) at =>
+    let (c , width) = String.rune-at at whole in
+    if width ℕ.≟ 0 then at else if fits (Rune.code c) then end-of-run fits whole n (at ℕ.+ width) else at

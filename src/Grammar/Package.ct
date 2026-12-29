@@ -19,13 +19,15 @@ data Value : Type 0 where
   field-value : (name : Token) (is : Value) → Value
 
 those : List (Maybe Value) → List Value
-those nil => nil
-those (none ∷ vs) => those vs
-those (just v ∷ vs) => v ∷ those vs
+those vs <= elim vs
+  nil => nil
+  (none ∷ vs) => those vs
+  (just v ∷ vs) => v ∷ those vs
 
 all-beside : List Value → Value
-all-beside nil => no-value
-all-beside (v ∷ vs) => beside v (all-beside vs)
+all-beside vs <= elim vs
+  nil => no-value
+  (v ∷ vs) => beside v (all-beside vs)
 
 field-of : Token × Value → Value
 field-of (name , v) => field-value name v

@@ -23,17 +23,20 @@ twice : Bool ≡ Bool
 twice => notPath ∙ notPath
 
 cover : S1 → Type 0
-cover base => Bool
-cover (loop i) => notPath i
+cover x <= elim x
+  base => Bool
+  (loop i) => notPath i
 
 slow : ℕ → ℕ → ℕ
-slow zero n => n
-slow (suc m) n => suc (slow m n)
+slow m n <= elim m
+  zero n => n
+  (suc m) n => suc (slow m n)
 
 leq : ℕ → ℕ → Bool
-leq zero n => true
-leq (suc m) zero => false
-leq (suc m) (suc n) => leq m n
+leq m n <= elim m | n
+  zero n => true
+  (suc m) zero => false
+  (suc m) (suc n) => leq m n
 
 accelerate leq order
 
@@ -54,15 +57,18 @@ data Full (A : Type 0) : Type 0 where
   node : (both : Full (A × A)) → Full A
 
 sum : (A : Type 0) → (A → ℕ) → Full A → ℕ
-sum A f (leaf a) => f a
-sum A f (node t) => sum (A × A) (λ p → f p.1 + f p.2) t
+sum A f x <= elim x
+  A f (leaf a) => f a
+  A f (node t) => sum (A × A) (λ p → f p.1 + f p.2) t
 
 fullmap : (A B : Type 0) → (A → B) → Full A → Full B
-fullmap A B f (leaf a) => leaf (f a)
-fullmap A B f (node t) => node (fullmap (A × A) (B × B) (λ p → (f p.1 , f p.2)) t)
+fullmap A B f x <= elim x
+  A B f (leaf a) => leaf (f a)
+  A B f (node t) => node (fullmap (A × A) (B × B) (λ p → (f p.1 , f p.2)) t)
 
 tsize : (b : Bool) → Tee b → ℕ
-tsize b (tip n) => n
-tsize b (node l r) => tsize true l + tsize false r
-tsize b (both f) => tsize true (f true)
-tsize b (seam c d q p i) => tsize (q i) (p i)
+tsize b t <= elim t
+  b (tip n) => n
+  b (node l r) => tsize true l + tsize false r
+  b (both f) => tsize true (f true)
+  b (seam c d q p i) => tsize (q i) (p i)

@@ -54,22 +54,25 @@ through-types => composed (λ A → A → Type 0) constantly
 
 -- recursion whose result is in any universe
 repeat {A : Type ℓ} (f : A → A) : ℕ → A → A
-repeat zero a => a
-repeat (suc n) a => f (repeat f n a)
+repeat n a <= elim n
+  zero a => a
+  (suc n) a => f (repeat f n a)
 
 #normal repeat (λ A → A → ℕ) 2 ℕ
 #normal identity {ℕ}
 #normal Type 0 → Box ℕ
 
 even : ℕ → Bool
-even zero => true
-even (suc zero) => false
-even (suc (suc n)) => even n
+even n <= elim n
+  zero => true
+  (suc zero) => false
+  (suc (suc n)) => even n
 
 Family {A : Type ℓ} {B : Type ℓ'} (step : Type (ℓ ⊔ ℓ') → Type (ℓ ⊔ ℓ')) : ℕ → Type (ℓ ⊔ ℓ')
-Family zero => A × B
-Family (suc zero) => A → B
-Family (suc (suc n)) => step (Family {A} {B} step n)
+Family n <= elim n
+  zero => A × B
+  (suc zero) => A → B
+  (suc (suc n)) => step (Family {A} {B} step n)
 
 glued (A : Type ℓ) : Path (Type ℓ) A A
 glued => λ i → Glue A [ i = 0 ↦ A , idEquiv A | i = 1 ↦ A , idEquiv A ]
@@ -145,9 +148,10 @@ either-raised => first-of (Raise A) (Raise B)
 -- what is wrong is told, not that the first way of recursion fails
 #refuse
   climbing : ℕ → Type (ℓ ⊔ ℓ' + 1)
-  climbing zero => Raise ℕ
-  climbing (suc zero) => Raise (Type ℓ)
-  climbing (suc (suc n)) => climbing n → climbing (suc n)
+  climbing n <= elim n
+    zero => Raise ℕ
+    (suc zero) => Raise (Type ℓ)
+    (suc (suc n)) => climbing n → climbing (suc n)
 
 -- a level left open is settled by the type it stands in, or asked for
 #refuse

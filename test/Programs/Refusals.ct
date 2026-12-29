@@ -7,28 +7,32 @@ open import Cute.HITs.Truncation
 
 #refuse
   bad-set-map {A B : Type 0} (f : A → B) : SetTrunc A → SetTrunc B
-  bad-set-map (el a) => el (f a)
-  bad-set-map (trunc x y p q i j) =>
-    trunc (bad-set-map f x) (bad-set-map f y) (λ k → bad-set-map f (q k))
-      (λ k → bad-set-map f (p k))
-      i
-      j
+  bad-set-map s <= elim s
+    (el a) => el (f a)
+    (trunc x y p q i j) =>
+      trunc (bad-set-map f x) (bad-set-map f y) (λ k → bad-set-map f (q k))
+        (λ k → bad-set-map f (p k))
+        i
+        j
 
 #refuse
   bad-map {A B : Type 0} (f : A → B) : Trunc A → Trunc B
-  bad-map (inc a) => inc (f a)
-  bad-map (squash x y i) => squash (bad-map f y) (bad-map f x) i
+  bad-map t <= elim t
+    (inc a) => inc (f a)
+    (squash x y i) => squash (bad-map f y) (bad-map f x) i
 
 #refuse
   untrunc {A : Type 0} : Trunc A → A
-  untrunc (inc a) => a
-  untrunc (squash x y i) => untrunc x
+  untrunc t <= elim t
+    (inc a) => a
+    (squash x y i) => untrunc x
 
 #refuse
   swap-bad {A B C : Type 0} {f : A → B} {g : A → C} : Pushout f g → Pushout g f
-  swap-bad (inl b) => inr b
-  swap-bad (inr c) => inl c
-  swap-bad (push-path a i) => push-path a i
+  swap-bad p <= elim p
+    (inl b) => inr b
+    (inr c) => inl c
+    (push-path a i) => push-path a i
 
 #refuse
   p1 : loop ∙ loop ⁻¹ ≡ refl

@@ -6,8 +6,9 @@ open import Cute.Data.List
 open ℕ
 
 sum : List ℕ → ℕ
-sum [ ] => 0
-sum (n ∷ ns) => n + sum ns
+sum ns <= elim ns
+  [ ] => 0
+  (n ∷ ns) => n + sum ns
 
 counted : sum [ 1 , 2 , 3 ] ≡ 6
 counted => refl
@@ -16,8 +17,9 @@ the-same : Path (List ℕ) [1, 2 + 3] (1 ∷ 5 ∷ nil)
 the-same => refl
 
 last-of-three : List ℕ → ℕ
-last-of-three [ a , b , c ] => c
-last-of-three other => 0
+last-of-three other <= elim other
+  [ a , b , c ] => c
+  other => 0
 
 #normal last-of-three [ 7 , 8 , 9 ]
 
@@ -51,8 +53,9 @@ data Stack : Type 0 where
   ◌∷◌ : (top : Bool) (below : Stack) → Stack
 
 under-top : Stack → Bool
-under-top [ a , b ] => b
-under-top other => false
+under-top other <= elim other
+  [ a , b ] => b
+  other => false
 
 #normal under-top [ false , true ]
 
@@ -66,8 +69,9 @@ under-top other => false
 
 #refuse
   no-pattern : ℕ → ℕ
-  no-pattern [ a ] => a
-  no-pattern n => n
+  no-pattern n <= elim n
+    [ a ] => a
+    n => n
 
 #refuse
   unknown : ℕ

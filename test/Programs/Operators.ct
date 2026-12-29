@@ -16,14 +16,16 @@ data List (A : Type 0) : Type 0 where
 right ◌∷◌ ◌++◌ weaker than addition
 
 ◌++◌ {A : Type 0} : List A → List A → List A
-nil ++ ys => ys
-(x ∷ xs) ++ ys => x ∷ xs ++ ys
+xs ++ ys <= elim xs
+  nil ++ ys => ys
+  (x ∷ xs) ++ ys => x ∷ xs ++ ys
 
 #normal zero + suc zero ∷ zero ∷ nil ++ nil
 
 map {A B : Type 0} (f : A → B) : List A → List B
-map nil => nil
-map (x ∷ xs) => f x ∷ map f xs
+map xs <= elim xs
+  nil => nil
+  (x ∷ xs) => f x ∷ map f xs
 
 -- a place left open makes a function
 #normal map {ℕ} {ℕ} (◌+ suc zero) (zero ∷ suc zero ∷ nil)
@@ -49,7 +51,8 @@ divided : (a b c : ℕ) → a * b / c ≡ (a * b) / c
 divided a b c => refl
 
 if◌then◌else◌ {A : Type 0} : ℕ → A → A → A
-if zero then a else b => b
-if suc n then a else b => a
+if n then a else b <= elim n
+  if zero then a else b => b
+  if suc n then a else b => a
 
 #normal if suc zero then suc zero else zero

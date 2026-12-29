@@ -10,9 +10,10 @@ namespace ℕ where
   none ◌≤?◌ ◌≟◌ stronger than ◌∧◌ ◌∨◌, weaker than ◌+◌ ◌*◌ ◌∸◌
 
   without : ℕ → ℕ → ℕ
-  without zero m => m
-  without (suc n) zero => 0
-  without (suc n) (suc m) => without n m
+  without n m <= elim n | m
+    zero m => m
+    (suc n) zero => 0
+    (suc n) (suc m) => without n m
 
   ◌∸◌ (m n : ℕ) : ℕ
   ◌∸◌ => without n m
@@ -20,48 +21,55 @@ namespace ℕ where
   accelerate ◌∸◌ subtraction
 
   ◌*◌ : ℕ → ℕ → ℕ
-  zero * n => 0
-  suc m * n => n + m * n
+  m * n <= elim m
+    zero * n => 0
+    suc m * n => n + m * n
 
   accelerate ◌*◌ multiplication
 
   ◌≤?◌ : ℕ → ℕ → Bool
-  zero ≤? n => true
-  suc m ≤? zero => false
-  suc m ≤? suc n => m ≤? n
+  m ≤? n <= elim m | n
+    zero ≤? n => true
+    suc m ≤? zero => false
+    suc m ≤? suc n => m ≤? n
 
   accelerate ◌≤?◌ order
 
   ◌≟◌ : ℕ → ℕ → Bool
-  zero ≟ zero => true
-  zero ≟ suc n => false
-  suc m ≟ zero => false
-  suc m ≟ suc n => m ≟ n
+  m ≟ n <= elim m | n
+    zero ≟ zero => true
+    zero ≟ suc n => false
+    suc m ≟ zero => false
+    suc m ≟ suc n => m ≟ n
 
   accelerate ◌≟◌ sameness
 
   -- division counts up: k is the quotient so far, j how far the next multiple is
   divideFrom : ℕ → ℕ → ℕ → ℕ → ℕ
-  divideFrom k m zero j => k
-  divideFrom k m (suc n) zero => divideFrom (suc k) m n m
-  divideFrom k m (suc n) (suc j) => divideFrom k m n j
+  divideFrom k m n j <= elim n | j
+    k m zero j => k
+    k m (suc n) zero => divideFrom (suc k) m n m
+    k m (suc n) (suc j) => divideFrom k m n j
 
   accelerate divideFrom quotient
 
   remainderFrom : ℕ → ℕ → ℕ → ℕ → ℕ
-  remainderFrom k m zero j => k
-  remainderFrom k m (suc n) zero => remainderFrom 0 m n m
-  remainderFrom k m (suc n) (suc j) => remainderFrom (suc k) m n j
+  remainderFrom k m n j <= elim n | j
+    k m zero j => k
+    k m (suc n) zero => remainderFrom 0 m n m
+    k m (suc n) (suc j) => remainderFrom (suc k) m n j
 
   accelerate remainderFrom remainder
 
   ◌/◌ : ℕ → ℕ → ℕ
-  m / zero => 0
-  m / suc n => divideFrom 0 n m n
+  m / n <= elim n
+    m / zero => 0
+    m / suc n => divideFrom 0 n m n
 
   ◌%◌ : ℕ → ℕ → ℕ
-  m % zero => m
-  m % suc n => remainderFrom 0 n m n
+  m % n <= elim n
+    m % zero => m
+    m % suc n => remainderFrom 0 n m n
 
 subNat : ℕ → ℕ → ℤ
 subNat m n <= elim n ℕ.≤? m
@@ -69,64 +77,75 @@ subNat m n <= elim n ℕ.≤? m
   m n | false => negsuc (n ℕ.∸ suc m)
 
 negNat : ℕ → ℤ
-negNat zero => 0
-negNat (suc n) => negsuc n
+negNat n <= elim n
+  zero => 0
+  (suc n) => negsuc n
 
 magnitude : ℤ → ℕ
-magnitude (pos n) => n
-magnitude (negsuc n) => suc n
+magnitude x <= elim x
+  (pos n) => n
+  (negsuc n) => suc n
 
 namespace ℤ where
   ◌+◌ : ℤ → ℤ → ℤ
-  pos m + pos n => pos (m ℕ.+ n)
-  pos m + negsuc n => subNat m (suc n)
-  negsuc m + pos n => subNat n (suc m)
-  negsuc m + negsuc n => negsuc (suc (m ℕ.+ n))
+  x + y <= elim x | y
+    pos m + pos n => pos (m ℕ.+ n)
+    pos m + negsuc n => subNat m (suc n)
+    negsuc m + pos n => subNat n (suc m)
+    negsuc m + negsuc n => negsuc (suc (m ℕ.+ n))
 
   -◌ : ℤ → ℤ
-  - pos n => negNat n
-  - negsuc n => pos (suc n)
+  - x <= elim x
+    - pos n => negNat n
+    - negsuc n => pos (suc n)
 
   ◌-◌ : ℤ → ℤ → ℤ
   a - b => a + - b
 
   ◌*◌ : ℤ → ℤ → ℤ
-  pos m * pos n => pos (m ℕ.* n)
-  pos m * negsuc n => negNat (m ℕ.* suc n)
-  negsuc m * pos n => negNat (suc m ℕ.* n)
-  negsuc m * negsuc n => pos (suc m ℕ.* suc n)
+  x * y <= elim x | y
+    pos m * pos n => pos (m ℕ.* n)
+    pos m * negsuc n => negNat (m ℕ.* suc n)
+    negsuc m * pos n => negNat (suc m ℕ.* n)
+    negsuc m * negsuc n => pos (suc m ℕ.* suc n)
 
   minus-ceiling : (m n : ℕ) → ℤ
-  minus-ceiling zero n => 0
-  minus-ceiling (suc m) n => negsuc (m ℕ./ suc n)
+  minus-ceiling m n <= elim m
+    zero n => 0
+    (suc m) n => negsuc (m ℕ./ suc n)
 
   to-next-multiple : (m n : ℕ) → ℤ
-  to-next-multiple zero n => 0
-  to-next-multiple (suc m) n => pos n - pos (m ℕ.% suc n)
+  to-next-multiple m n <= elim m
+    zero n => 0
+    (suc m) n => pos n - pos (m ℕ.% suc n)
 
   ◌/◌ : ℤ → ℤ → ℤ
-  pos m / pos n => pos (m ℕ./ n)
-  pos m / negsuc n => minus-ceiling m n
-  negsuc m / pos zero => 0
-  negsuc m / pos (suc n) => minus-ceiling (suc m) n
-  negsuc m / negsuc n => pos (suc m ℕ./ suc n)
+  x / n <= elim x | n
+    pos m / pos n => pos (m ℕ./ n)
+    pos m / negsuc n => minus-ceiling m n
+    negsuc m / pos zero => 0
+    negsuc m / pos (suc n) => minus-ceiling (suc m) n
+    negsuc m / negsuc n => pos (suc m ℕ./ suc n)
 
   ◌%◌ : ℤ → ℤ → ℤ
-  pos m % pos n => pos (m ℕ.% n)
-  pos m % negsuc n => - to-next-multiple m n
-  negsuc m % pos zero => negsuc m
-  negsuc m % pos (suc n) => to-next-multiple (suc m) n
-  negsuc m % negsuc n => negNat (suc m ℕ.% suc n)
+  x % n <= elim x | n
+    pos m % pos n => pos (m ℕ.% n)
+    pos m % negsuc n => - to-next-multiple m n
+    negsuc m % pos zero => negsuc m
+    negsuc m % pos (suc n) => to-next-multiple (suc m) n
+    negsuc m % negsuc n => negNat (suc m ℕ.% suc n)
 
   quot : ℤ → ℤ → ℤ
-  quot (pos m) (pos n) => pos (m ℕ./ n)
-  quot (pos m) (negsuc n) => negNat (m ℕ./ suc n)
-  quot (negsuc m) (pos n) => negNat (suc m ℕ./ n)
-  quot (negsuc m) (negsuc n) => pos (suc m ℕ./ suc n)
+  quot x y <= elim x | y
+    (pos m) (pos n) => pos (m ℕ./ n)
+    (pos m) (negsuc n) => negNat (m ℕ./ suc n)
+    (negsuc m) (pos n) => negNat (suc m ℕ./ n)
+    (negsuc m) (negsuc n) => pos (suc m ℕ./ suc n)
 
   rem : ℤ → ℤ → ℤ
-  rem (pos m) n => pos (m ℕ.% magnitude n)
-  rem (negsuc m) n => negNat (suc m ℕ.% magnitude n)
+  rem x n <= elim x
+    (pos m) n => pos (m ℕ.% magnitude n)
+    (negsuc m) n => negNat (suc m ℕ.% magnitude n)
 
   left ◌+◌ ◌-◌ stronger than ◌∷◌
   left ◌*◌ ◌/◌ ◌%◌ stronger than ◌+◌ ◌∷◌
@@ -135,16 +154,18 @@ namespace ℤ where
 none ◌≤?◌ ◌<?◌ ◌≟◌ stronger than ◌∧◌ ◌∨◌, weaker than ℤ.-◌ ℤ.◌+◌ ℤ.◌*◌ ℕ.◌+◌ ℕ.◌*◌
 
 ◌≤?◌ : ℤ → ℤ → Bool
-pos m ≤? pos n => m ℕ.≤? n
-pos m ≤? negsuc n => false
-negsuc m ≤? pos n => true
-negsuc m ≤? negsuc n => n ℕ.≤? m
+x ≤? y <= elim x | y
+  pos m ≤? pos n => m ℕ.≤? n
+  pos m ≤? negsuc n => false
+  negsuc m ≤? pos n => true
+  negsuc m ≤? negsuc n => n ℕ.≤? m
 
 ◌≟◌ : ℤ → ℤ → Bool
-pos m ≟ pos n => m ℕ.≟ n
-pos m ≟ negsuc n => false
-negsuc m ≟ pos n => false
-negsuc m ≟ negsuc n => m ℕ.≟ n
+x ≟ y <= elim x | y
+  pos m ≟ pos n => m ℕ.≟ n
+  pos m ≟ negsuc n => false
+  negsuc m ≟ pos n => false
+  negsuc m ≟ negsuc n => m ℕ.≟ n
 
 ◌<?◌ (a b : ℤ) : Bool
 ◌<?◌ => not (b ≤? a)
@@ -158,6 +179,7 @@ none ◌≤◌ ◌<◌ stronger than ◌⊎◌, weaker than ℤ.-◌ ℤ.◌+◌
 ◌<◌ => isTrue (a <? b)
 
 lookup : List ℤ → ℕ → ℤ
-lookup nil k => 0
-lookup (n ∷ ns) zero => n
-lookup (n ∷ ns) (suc k) => lookup ns k
+lookup ns k <= elim ns | k
+  nil k => 0
+  (n ∷ ns) zero => n
+  (n ∷ ns) (suc k) => lookup ns k

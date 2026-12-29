@@ -26,21 +26,25 @@ data Claim (V : Kind → Type 0) : Type 0 where
 
 -- what a method takes: a term for a number, a name for an array
 Argument (V : Kind → Type 0) : Kind → Type 0
-Argument (one t) => Term V t
-Argument (array t) => V (array t)
+Argument k <= elim k
+  (one t) => Term V t
+  (array t) => V (array t)
 
 Taking (V : Kind → Type 0) (R : Type 0) : List Kind → Type 0
-Taking nil => R
-Taking (k ∷ ks) => Argument V k → Taking V R ks
+Taking ks <= elim ks
+  nil => R
+  (k ∷ ks) => Argument V k → Taking V R ks
 
 -- the same all at once
 Arguments (V : Kind → Type 0) : List Kind → Type 0
-Arguments nil => Unit
-Arguments (k ∷ ks) => Argument V k × Arguments V ks
+Arguments ks <= elim ks
+  nil => Unit
+  (k ∷ ks) => Argument V k × Arguments V ks
 
 taking {V : Kind → Type 0} {R : Type 0} : (ks : List Kind) → (Arguments V ks → R) → Taking V R ks
-taking nil f => f ⋆
-taking (k ∷ ks) f => λ a → taking ks (λ as → f (a , as))
+taking ks f <= elim ks
+  nil f => f ⋆
+  (k ∷ ks) f => λ a → taking ks (λ as → f (a , as))
 
 order methods
 order codes stronger than methods

@@ -7,7 +7,7 @@
 (def before ((n : ℕ)) ℕ by (<= () (elim n) (((bar zero)) zero) (((bar (suc m))) m)))
 (normal (before 3))
 
-(def counted ((n : ℕ)) ℕ (where (def up () (-> ℕ ℕ) by ((zero) zero) (((suc m)) (suc (suc (up m))))) (up n)))
+(def counted ((n : ℕ)) ℕ (where (def up () (-> ℕ ℕ) by (<= (m) (elim m) ((zero) zero) (((suc m)) (suc (suc (up m)))))) (up n)))
 (normal (counted 3))
 
 (def pairing ((left : ℕ) (right : ℕ)) (sigma (_ : ℕ) ℕ) (pair left right))
@@ -31,7 +31,6 @@
 (def marked () (Marked 0) by (<= () split ((.E) ℕ) ((.one) 1) ((.mark) 2)))
 (def fixed () (with (Carrier 0) (E ℕ)) (field whole marked))
 (normal (field unit fixed))
-
 
 (def smaller () (-> ℕ ℕ ℕ) by (<= (m n) (elim m n) ((zero n) zero) (((suc k) zero) zero) (((suc k) (suc l)) (suc (smaller k l)))))
 (normal (smaller 3 5))

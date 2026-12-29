@@ -15,33 +15,38 @@ data Unit : Type 0 where
   ⋆ : Unit
 
 not : Bool → Bool
-not false => true
-not true => false
+not b <= elim b
+  false => true
+  true => false
 
 notnot : (b : Bool) → not (not b) ≡ b
-notnot false => refl
-notnot true => refl
+notnot b <= elim b
+  false => refl
+  true => refl
 
 notPath : Bool ≡ Bool
 notPath => isoToPath not not notnot notnot
 
 absurd {A : Type ℓ} : Empty → A
-absurd ()
+absurd e <= elim e
 
 isTrue : Bool → Type 0
-isTrue false => Empty
-isTrue true => Unit
+isTrue b <= elim b
+  false => Empty
+  true => Unit
 
 true-is-not-false : ¬ true ≡ false
 true-is-not-false p => transp (λ i → isTrue (p i)) 0 ⋆
 
 ◌∧◌ : Bool → Bool → Bool
-false ∧ _ => false
-true ∧ b => b
+c ∧ b <= elim c
+  false ∧ _ => false
+  true ∧ b => b
 
 ◌∨◌ : Bool → Bool → Bool
-false ∨ b => b
-true ∨ _ => true
+c ∨ b <= elim c
+  false ∨ b => b
+  true ∨ _ => true
 
 isTrue-and {a b : Bool} : isTrue a → isTrue b → isTrue (a ∧ b)
 isTrue-and p q <= elim a
@@ -74,8 +79,9 @@ either-of p <= elim a
   p | false => g p
 
 choose {A : Type ℓ} : Bool → A → A → A
-choose true a _ => a
-choose false _ b => b
+choose c a b <= elim c
+  true a _ => a
+  false _ b => b
 
 choose-other {A : Type ℓ} {b : Bool} {x y : A} : isTrue (not b) → choose b x y ≡ y
 choose-other p <= elim b

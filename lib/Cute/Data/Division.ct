@@ -14,15 +14,16 @@ divided-from : (k m n j c : ℕ)
                  ≡ pos (ℕ.divideFrom k m n j ℕ.* suc m) +
                      pos (ℕ.remainderFrom c m n j)
                  × pos (ℕ.remainderFrom c m n j) ≤ pos m
-divided-from k m zero j c p =>
-  let q : pos (c ℕ.+ j) ≡ pos m = ap pos p in (linear , linear q)
-divided-from k m (suc n) zero c p =>
-  let q : pos (c ℕ.+ 0) ≡ pos m = ap pos p in
-  let z : pos (c ℕ.+ 0) ≡ pos c = ap pos (add-zero c) in
-  let rest = divided-from (suc k) m n m 0 refl in (linear q z rest.1 , rest.2)
-divided-from k m (suc n) (suc j) c p =>
-  let rest = divided-from k m n j (suc c) (add-suc c j ⁻¹ ∙ p) in
-  (linear rest.1 , rest.2)
+divided-from k m n j c p <= elim n | j
+  k m zero j c p =>
+    let q : pos (c ℕ.+ j) ≡ pos m = ap pos p in (linear , linear q)
+  k m (suc n) zero c p =>
+    let q : pos (c ℕ.+ 0) ≡ pos m = ap pos p in
+    let z : pos (c ℕ.+ 0) ≡ pos c = ap pos (add-zero c) in
+    let rest = divided-from (suc k) m n m 0 refl in (linear q z rest.1 , rest.2)
+  k m (suc n) (suc j) c p =>
+    let rest = divided-from k m n j (suc c) (add-suc c j ⁻¹ ∙ p) in
+    (linear rest.1 , rest.2)
 
 Shares (m : ℕ) (a q r low high : ℤ) : Type 0
 Shares => a ≡ pos (suc m) * q + r × low ≤ r × r ≤ high
@@ -35,22 +36,24 @@ shares-pos =>
   (linear whole.1 turned , ⋆ , whole.2)
 
 shares (m : ℕ) : (a : ℤ) → Shares m a (a / pos (suc m)) (a % pos (suc m)) 0 (pos m)
-shares (pos n) => shares-pos m n
-shares (negsuc n) =>
-  let (whole , _ , top) = shares-pos m n in
-  let d = n ℕ./ suc m in
-  let more : pos (suc m ℕ.* suc d) ≡ pos (suc m) + pos (suc m ℕ.* d) =
-    ap pos (mul-suc (suc m) d) in
-  let below : pos (suc m) * negsuc d ≡ - pos (suc m ℕ.* suc d) = refl in
-  let equation : - pos (suc n) ≡ pos (suc m) * negsuc d + (pos m - pos (n ℕ.% suc m)) =
-    linear whole more below in
-  let low : 0 ≤ pos m - pos (n ℕ.% suc m) = linear top in
-  let high : pos m - pos (n ℕ.% suc m) ≤ pos m = linear in
-  (equation , low , high)
+shares a <= elim a
+  (pos n) => shares-pos m n
+  (negsuc n) =>
+    let (whole , _ , top) = shares-pos m n in
+    let d = n ℕ./ suc m in
+    let more : pos (suc m ℕ.* suc d) ≡ pos (suc m) + pos (suc m ℕ.* d) =
+      ap pos (mul-suc (suc m) d) in
+    let below : pos (suc m) * negsuc d ≡ - pos (suc m ℕ.* suc d) = refl in
+    let equation : - pos (suc n) ≡ pos (suc m) * negsuc d + (pos m - pos (n ℕ.% suc m)) =
+      linear whole more below in
+    let low : 0 ≤ pos m - pos (n ℕ.% suc m) = linear top in
+    let high : pos m - pos (n ℕ.% suc m) ≤ pos m = linear in
+    (equation , low , high)
 
 times-negNat (m : ℕ) : (n : ℕ) → pos m * negNat n ≡ - (pos m * pos n)
-times-negNat zero => ap pos (mul-zero m) ∙ ap negNat (mul-zero m ⁻¹)
-times-negNat (suc n) => refl
+times-negNat n <= elim n
+  zero => ap pos (mul-zero m) ∙ ap negNat (mul-zero m ⁻¹)
+  (suc n) => refl
 
 Cut (m : ℕ) (a low high : ℤ) : Type 0
 Cut => Shares m a (quot a (pos (suc m))) (rem a (pos (suc m))) low high
@@ -68,14 +71,17 @@ cut-neg =>
   (equation , bounds)
 
 cut-upward (m : ℕ) : (a : ℤ) → 0 ≤ a → Cut m a 0 (pos m)
-cut-upward (pos n) p => shares-pos m n
-cut-upward (negsuc n) p => absurd p
+cut-upward a p <= elim a
+  (pos n) p => shares-pos m n
+  (negsuc n) p => absurd p
 
 cut-downward (m : ℕ) : (a : ℤ) → a ≤ 0 → Cut m a (- pos m) 0
-cut-downward (pos zero) p => let whole = shares-pos m 0 in (whole.1 , linear)
-cut-downward (pos (suc n)) p => absurd p
-cut-downward (negsuc n) p => cut-neg m n
+cut-downward a p <= elim a
+  (pos zero) p => let whole = shares-pos m 0 in (whole.1 , linear)
+  (pos (suc n)) p => absurd p
+  (negsuc n) p => cut-neg m n
 
 cut (m : ℕ) : (a : ℤ) → Cut m a (- pos m) (pos m)
-cut (pos n) => let whole = shares-pos m n in (whole.1 , linear whole.2)
-cut (negsuc n) => let whole = cut-neg m n in (whole.1 , linear whole.2)
+cut a <= elim a
+  (pos n) => let whole = shares-pos m n in (whole.1 , linear whole.2)
+  (negsuc n) => let whole = cut-neg m n in (whole.1 , linear whole.2)

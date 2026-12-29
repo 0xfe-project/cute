@@ -32,8 +32,9 @@ successors : (n : ℕ) → 3 + n ≡ suc (suc (suc n))
 successors => λ n → refl
 
 slowly : ℕ → ℕ → ℕ
-slowly zero n => n
-slowly (suc m) n => suc (suc (slowly m n))
+slowly m n <= elim m
+  zero n => n
+  (suc m) n => suc (suc (slowly m n))
 
 #refuse
   accelerate slowly addition

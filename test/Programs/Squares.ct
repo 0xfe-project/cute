@@ -6,8 +6,9 @@ data L : Type 0 where
   c : (q : Path L (p 1) (p 0)) (i j : 𝕀) → L [ i = 0 ↦ q j | i = 1 ↦ p 0 | j = 1 ↦ p 0 ]
 
 m : L → L
-m (p a) => p a
-m (c q i j) => c (λ k → m (q k)) i j
+m x <= elim x
+  (p a) => p a
+  (c q i j) => c (λ k → m (q k)) i j
 
 side : (q : Path L (p 1) (p 0)) → m (c q 1 0) ≡ p 0
 side => λ q → refl
@@ -16,5 +17,6 @@ side => λ q → refl
 
 #refuse
   crooked : L → L
-  crooked (p a) => p (suc a)
-  crooked (c q i j) => c (λ k → m (q k)) i j
+  crooked x <= elim x
+    (p a) => p (suc a)
+    (c q i j) => c (λ k → m (q k)) i j

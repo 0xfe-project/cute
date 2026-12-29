@@ -43,19 +43,20 @@ right ◌≔◌ return◌ in assignments
 -- names from n on are free; a loop that need not end goes round at most fuel times,
 -- and is then still running
 run {r : Scalar} (fuel : ℕ) : Code Here r → ℕ → State → Outcome
-run skip n s => finished s
-run (c ⨟ d) n s => continue (run fuel c n s) (run fuel d n)
-run (return a) n s => checked (defined s a) (returned (value s a) s)
-run (◌≔◌ t x a) n s => checked (defined s a) (assign s (value s a) x)
-run (var◌as◌ t a c) n s =>
-  checked (defined s a) (run fuel (c (variable n)) (suc n) (keep s n (value s a)))
-run (call◌as◌ t (calling ks name asks gives spared may-go-on go promised given) c) n s =>
-  checked (passable ks given s ∧ apart ks given)
-    (received (go fuel (Passed ks given s))
-       (λ a u → run fuel (c (variable n)) (suc n) (keep (Back ks given s u) n a)))
-run (if p then c else d end) n s =>
-  checked (testable s p) (Cute.Data.If.if◌then◌else◌ (test s p) (run fuel c n s) (run fuel d n s))
-run (while◌invariant◌decreases◌do◌done p i u v c) n s =>
-  loop exhausted (λ t → testable t p) (λ t → test t p) (run fuel c n) (suc (suc (magnitude (value s v)))) s
-run (while◌invariant◌do◌done p i c) n s =>
-  loop running (λ t → testable t p) (λ t → test t p) (run fuel c n) fuel s
+run c n s <= elim c
+  skip n s => finished s
+  (c ⨟ d) n s => continue (run fuel c n s) (run fuel d n)
+  (return a) n s => checked (defined s a) (returned (value s a) s)
+  (◌≔◌ t x a) n s => checked (defined s a) (assign s (value s a) x)
+  (var◌as◌ t a c) n s =>
+    checked (defined s a) (run fuel (c (variable n)) (suc n) (keep s n (value s a)))
+  (call◌as◌ t (calling ks name asks gives spared may-go-on go promised given) c) n s =>
+    checked (passable ks given s ∧ apart ks given)
+      (received (go fuel (Passed ks given s))
+         (λ a u → run fuel (c (variable n)) (suc n) (keep (Back ks given s u) n a)))
+  (if p then c else d end) n s =>
+    checked (testable s p) (Cute.Data.If.if◌then◌else◌ (test s p) (run fuel c n s) (run fuel d n s))
+  (while◌invariant◌decreases◌do◌done p i u v c) n s =>
+    loop exhausted (λ t → testable t p) (λ t → test t p) (run fuel c n) (suc (suc (magnitude (value s v)))) s
+  (while◌invariant◌do◌done p i c) n s =>
+    loop running (λ t → testable t p) (λ t → test t p) (run fuel c n) fuel s

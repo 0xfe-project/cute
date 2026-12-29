@@ -36,8 +36,9 @@ two-steps m n p <= joined
 -- a clause may take an argument apart
 unfolded : (n : ℕ) → n + 0 ≡ n
 unfolded n <= joined (n + 0) n
-  .first zero => refl
-  .first (suc k) => ap suc (unfolded k)
+  .first k <= elim k
+    zero => refl
+    (suc k) => ap suc (unfolded k)
   .second n => refl
 
 -- a constructor and a definition after where serve as well

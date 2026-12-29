@@ -6,54 +6,62 @@ open import Cute.Data.List
 open ℕ
 
 half : ℕ → ℕ
-half zero => 0
-half (suc zero) => 0
-half (suc (suc n)) => suc (half n)
+half n <= elim n
+  zero => 0
+  (suc zero) => 0
+  (suc (suc n)) => suc (half n)
 
 half-unfolds (n : ℕ) : half (suc (suc n)) ≡ suc (half n)
 half-unfolds => refl
 
 fibonacci : ℕ → ℕ
-fibonacci zero => 0
-fibonacci (suc zero) => 1
-fibonacci (suc (suc n)) => fibonacci n + fibonacci (suc n)
+fibonacci n <= elim n
+  zero => 0
+  (suc zero) => 1
+  (suc (suc n)) => fibonacci n + fibonacci (suc n)
 
 halved : (n : ℕ) → half (n + n) ≡ n
-halved zero => refl
-halved (suc zero) => refl
-halved (suc (suc n)) =>
-  ap half
-    (ap (λ x → suc (suc x))
-       (add-suc n (suc n) ∙ ap (λ x → suc x) (add-suc n n)))
-    ∙ ap (λ x → suc (suc x)) (halved n)
+halved n <= elim n
+  zero => refl
+  (suc zero) => refl
+  (suc (suc n)) =>
+    ap half
+      (ap (λ x → suc (suc x))
+         (add-suc n (suc n) ∙ ap (λ x → suc x) (add-suc n n)))
+      ∙ ap (λ x → suc (suc x)) (halved n)
 
 ackermann : ℕ → ℕ → ℕ
-ackermann zero n => suc n
-ackermann (suc zero) n => suc (suc n)
-ackermann (suc (suc m)) zero => ackermann (suc m) 1
-ackermann (suc (suc m)) (suc n) => ackermann (suc m) (ackermann (suc (suc m)) n)
+ackermann m n <= elim m | n
+  zero n => suc n
+  (suc zero) n => suc (suc n)
+  (suc (suc m)) zero => ackermann (suc m) 1
+  (suc (suc m)) (suc n) => ackermann (suc m) (ackermann (suc (suc m)) n)
 
 Vector (A : Type 0) : ℕ → Type 0
-Vector zero => Bool
-Vector (suc zero) => A
-Vector (suc (suc n)) => A × Vector A n
+Vector n <= elim n
+  zero => Bool
+  (suc zero) => A
+  (suc (suc n)) => A × Vector A n
 
 data Tree : Type 0 where
   leaf : Tree
   node : (l : Tree) (n : ℕ) (r : Tree) → Tree
 
 rightward : Tree → ℕ
-rightward leaf => 0
-rightward (node l n leaf) => n
-rightward (node l n (node a m b)) => m + rightward b
+rightward t <= elim t
+  leaf => 0
+  (node l n leaf) => n
+  (node l n (node a m b)) => m + rightward b
 
 last {A : Type 0} (d : A) : List A → ℕ → A
-last nil n => d
-last [ a ] n => a
-last (a ∷ b ∷ as) n => last d as (suc n)
+last as n <= elim as
+  nil n => d
+  [ a ] n => a
+  (a ∷ b ∷ as) n => last d as (suc n)
 
 inside : ℕ → ℕ
-inside zero => 0
-inside (suc n) <= elim n
-  (suc zero) => 0
-  (suc (suc m)) => suc (inside m)
+inside n <= elim n
+  zero => 0
+  (suc n) <= elim n
+    (suc zero) => 0
+    (suc (suc m)) => suc (inside m)

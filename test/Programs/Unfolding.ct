@@ -76,26 +76,30 @@ within-branch n <= elim n
 
 #refuse
   earlier-branch : (n : ℕ) → double (suc n) ≡ suc (n + suc n)
-  earlier-branch zero => refl
-  earlier-branch n <= unfolding double
-    (suc n) => refl
+  earlier-branch n <= elim n
+    zero => refl
+    n <= unfolding double
+      (suc n) => refl
 
 #refuse
   after-the-branch : (n : ℕ) → double (suc n) ≡ suc (n + suc n)
-  after-the-branch zero <= unfolding double
-    zero => refl
-  after-the-branch (suc n) => refl
+  after-the-branch n <= elim n
+    zero <= unfolding double
+      zero => refl
+    (suc n) => refl
 
-without-elim : (n : ℕ) → double (suc n) ≡ suc (n + suc n)
-without-elim zero <= unfolding double
-  zero => refl
-without-elim (suc n) <= unfolding double
-  (suc n) => refl
+either-branch : (n : ℕ) → double (suc n) ≡ suc (n + suc n)
+either-branch n <= elim n
+  zero <= unfolding double
+    zero => refl
+  (suc n) <= unfolding double
+    (suc n) => refl
 
 later-clauses : (n : ℕ) → double n ≡ n + n
-later-clauses zero => unfold double in refl
-later-clauses n <= unfolding double
-  (suc n) => refl
+later-clauses n <= elim n
+  zero => unfold double in refl
+  n <= unfolding double
+    (suc n) => refl
 
 under-elim (n : ℕ) : double n ≡ n + n
 under-elim <= elim n

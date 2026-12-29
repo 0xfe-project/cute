@@ -42,8 +42,9 @@ isProp-isProp {A : Type ℓ} : isProp (isProp A)
 isProp-isProp f g i x y => isProp->isSet f x y (f x y) (g x y) i
 
 isProp-isTrue : (b : Bool) → isProp (isTrue b)
-isProp-isTrue true ⋆ ⋆ => refl
-isProp-isTrue false p q => absurd p
+isProp-isTrue b p q <= elim b
+  true ⋆ ⋆ => refl
+  false p q => absurd p
 
 isProp-isEquiv {A : Type ℓ} {B : Type ℓ'} (f : A → B) : isProp (isEquiv f)
 isProp-isEquiv u v i y => isProp-isContr (u y) (v y) i
@@ -70,12 +71,14 @@ Discrete (A : Type ℓ) : Type ℓ
 Discrete => (x y : A) → x ≡ y ⊎ ¬ x ≡ y
 
 settle {P : Type ℓ} : P ⊎ ¬ P → P → P
-settle (left p) _ => p
-settle (right no) q => absurd (no q)
+settle s q <= elim s
+  (left p) _ => p
+  (right no) q => absurd (no q)
 
 settle-constant {P : Type ℓ} : (d : P ⊎ ¬ P) (p q : P) → settle d p ≡ settle d q
-settle-constant (left p) _ _ => refl
-settle-constant (right no) p _ => absurd (no p)
+settle-constant d p _ <= elim d
+  (left p) _ _ => refl
+  (right no) p _ => absurd (no p)
 
 hedberg {A : Type ℓ} (d : Discrete A) : isSet A
 hedberg x y p q =>

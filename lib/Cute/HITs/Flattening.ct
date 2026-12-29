@@ -59,45 +59,49 @@ Glued {A : Type ℓ} (P : Susp A → Type ℓ') : Type (ℓ ⊔ ℓ')
 Glued => Pushout {A × P north} {P north} {P south} (◌.2) (carried P)
 
 glue-pairs {A : Type ℓ} (P : Susp A → Type ℓ') : (x : Susp A) → P x → Glued P
-glue-pairs north => λ x → inl x
-glue-pairs south => λ y → inr y
-glue-pairs (merid a i) u <= box k
-  i = 0 ↦ inl u
-  i = 1 ↦ inr (forth-return (along P a) u k)
-  ──────────────────────────────────────────
-  push-path (a , back (along P a) i u) i
+glue-pairs x <= elim x
+  north => λ x → inl x
+  south => λ y → inr y
+  (merid a i) u <= box k
+    i = 0 ↦ inl u
+    i = 1 ↦ inr (forth-return (along P a) u k)
+    ──────────────────────────────────────────
+    push-path (a , back (along P a) i u) i
 
 pairs {A : Type ℓ} (P : Susp A → Type ℓ') : Glued P → (x : Susp A) × P x
-pairs (inl x) => (north , x)
-pairs (inr y) => (south , y)
-pairs (push-path s i) => (merid s.1 i , forth (along P s.1) s.2 i)
+pairs g <= elim g
+  (inl x) => (north , x)
+  (inr y) => (south , y)
+  (push-path s i) => (merid s.1 i , forth (along P s.1) s.2 i)
 
 glue-of-pairs {A : Type ℓ} (P : Susp A → Type ℓ')
   : (g : Glued P) → glue-pairs P (pairs P g).1 (pairs P g).2 ≡ g
-glue-of-pairs (inl x) => refl
-glue-of-pairs (inr y) => refl
-glue-of-pairs (push-path s i) m <= box k
-  i = 0 ↦ inl s.2
-  i = 1 ↦ inr (triangle (along P s.1) s.2 m k)
-  m = 1 ↦ push-path s i
-  ────────────────────────────────────────────────────
-  push-path (s.1 , back-forth (along P s.1) s.2 i m) i
+glue-of-pairs g <= elim g
+  (inl x) => refl
+  (inr y) => refl
+  (push-path s i) m <= box k
+    i = 0 ↦ inl s.2
+    i = 1 ↦ inr (triangle (along P s.1) s.2 m k)
+    m = 1 ↦ push-path s i
+    ────────────────────────────────────────────────────
+    push-path (s.1 , back-forth (along P s.1) s.2 i m) i
 
 pairs-of-glue {A : Type ℓ} (P : Susp A → Type ℓ')
   : (x : Susp A) (u : P x) → pairs P (glue-pairs P x u) ≡ (x , u)
-pairs-of-glue north => λ u → refl
-pairs-of-glue south => λ u → refl
-pairs-of-glue (merid a i) u m <= box k
-  i = 0 ↦ (north , u)
-  i = 1 ↦ (south , forth-return (along P a) u (k ∨ m))
-  m = 0 ↦
-    pairs P
-      (hfill (λ k → [ i = 0 ↦ inl u | i = 1 ↦ inr (forth-return (along P a) u k) ])
-         (push-path (a , back (along P a) i u) i)
-         k)
-  m = 1 ↦ (merid a i , u)
-  ────────────────────────────────────────────────────────────
-  (merid a i , forth-back (along P a) i u m)
+pairs-of-glue x <= elim x
+  north => λ u → refl
+  south => λ u → refl
+  (merid a i) u m <= box k
+    i = 0 ↦ (north , u)
+    i = 1 ↦ (south , forth-return (along P a) u (k ∨ m))
+    m = 0 ↦
+      pairs P
+        (hfill (λ k → [ i = 0 ↦ inl u | i = 1 ↦ inr (forth-return (along P a) u k) ])
+           (push-path (a , back (along P a) i u) i)
+           k)
+    m = 1 ↦ (merid a i , u)
+    ────────────────────────────────────────────────────────────
+    (merid a i , forth-back (along P a) i u m)
 
 flattening {A : Type ℓ} (P : Susp A → Type ℓ') : Glued P ≡ ((x : Susp A) × P x)
 flattening =>

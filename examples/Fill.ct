@@ -44,15 +44,16 @@ fills-one-more k p q =>
       : isTrue (not (magnitude k ℕ.≟ magnitude i))
         → isTrue (k <? i) ⊎ isTrue (not (k <? i))
         → isTrue (xs.2 (magnitude k) ≟ n)
-    elsewhere _ (left early) => below k p early
-    elsewhere apart (right late) =>
-      absurd
-        (contradiction (magnitude k ℕ.≟ magnitude i)
-           (subst (λ z → isTrue (magnitude k ℕ.≟ magnitude z)) here (eqNat-refl (magnitude k)))
-           apart)
-      where
-        here : k ≡ i
-        here => linear q late
+    elsewhere apart s <= elim s
+      _ (left early) => below k p early
+      apart (right late) =>
+        absurd
+          (contradiction (magnitude k ℕ.≟ magnitude i)
+             (subst (λ z → isTrue (magnitude k ℕ.≟ magnitude z)) here (eqNat-refl (magnitude k)))
+             apart)
+        where
+          here : k ≡ i
+          here => linear q late
 
 arguments : List Kind
 arguments => [ array int64 , one int64 ]

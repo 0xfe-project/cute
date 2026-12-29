@@ -1,5 +1,5 @@
 -- Written by cute 0.1.0; to change it, change what it is written from.
--- sha256 6a9993de677fb4fcbc91178a23afc9919a30c503c9f0cfd8ad56b6c2ee80552c
+-- sha256 4f4ced71660e70306e4427b3a64da8f152a01c114acd7d86b78804470bd39523
 
 module cute.syntax.parts
 
@@ -238,16 +238,16 @@ allTokens readAlready a =
           Tokens1 (backwards readAlready []) (strSlice (wholeOf c) since (strLength (wholeOf c))) mistakes
 
 andMaybe : Maybe_ Token -> List Token -> List Token
-andMaybe a xs =
-  case a of
+andMaybe m xs =
+  case m of
     None ->
       xs
-    Just1 a1 ->
-      a1 :: xs
+    Just1 a ->
+      a :: xs
 
 onward : ((List Token) -> Going -> Tokens) -> List Token -> Going -> Step -> Tokens
-onward more readAlready g a =
-  case a of
+onward more readAlready g s =
+  case s of
     AtTheEnd ->
       allTokens readAlready g
     GoesOn t g1 ->
@@ -302,12 +302,12 @@ walk whole upto most at row column xs =
         else walk whole upto (most - 1) (at + thePairTakenApart1) row (column + 1) xs
 
 unfinishedIf : Maybe_ (List Sign) -> String -> Place -> List Mistake -> List Mistake
-unfinishedIf a name_ at xs =
-  case a of
+unfinishedIf m name_ at xs =
+  case m of
     None ->
       xs
-    Just1 a1 ->
-      (Unfinished a1 name_ at) :: xs
+    Just1 a ->
+      (Unfinished a name_ at) :: xs
 
 atByte : String -> Int -> Cursor
 atByte whole read =
@@ -352,10 +352,10 @@ widthAt a =
       width
 
 theKind : Best -> Cursor -> Chosen
-theKind a a1 =
-  case a of
+theKind b a =
+  case b of
     NoToken ->
-      Chosen1 ((readBefore a1) + (widthAt a1)) 0 Stands "" False None
+      Chosen1 ((readBefore a) + (widthAt a)) 0 Stands "" False None
     Best1 k upto lacks ->
       case k of
         AKind name_ number role skips first skims but ->
@@ -368,53 +368,53 @@ nameOfKind a =
       name_
 
 wordOrKind : Found -> Best -> Cursor -> Chosen
-wordOrKind a a1 a2 =
-  case a of
+wordOrKind f a a1 =
+  case f of
     NoWord ->
-      theKind a1 a2
+      theKind a a1
     AWord upto number role ->
-      case a1 of
+      case a of
         NoToken ->
           Chosen1 upto number role "" False None
         Best1 k upto1 lacks ->
           if upto1 <= upto
           then Chosen1 upto number role (nameOfKind k) False None
-          else theKind (Best1 k upto1 lacks) a2
+          else theKind (Best1 k upto1 lacks) a1
 
 orLonger : Maybe_ (Int, Role) -> Int -> Found -> Found
-orLonger a upto a1 =
-  case a of
+orLonger p upto a =
+  case p of
     None ->
-      a1
-    Just1 a2 ->
+      a
+    Just1 a1 ->
       ((\x x1 upto1 before ->
-         AWord upto1 x x1) : Int -> Role -> Int -> Found -> Found) (fst a2) (snd a2) upto a1
+         AWord upto1 x x1) : Int -> Role -> Int -> Found -> Found) (fst a1) (snd a1) upto a
 
 atMost : Rune -> Rune -> Bool
 atMost c d =
   (runeToInt c) <= (runeToInt d)
 
 longestWord : String -> Words -> Int -> Found -> Found
-longestWord whole a at a1 =
-  case a of
+longestWord whole w at a =
+  case w of
     NoWords ->
-      a1
+      a
     Branch letter here before inside after ->
       let thePairTakenApart : Rune =
           strRuneAt whole at in
       let thePairTakenApart1 : Int =
           strRuneWidth whole at in
       if thePairTakenApart1 == 0
-      then a1
+      then a
       else if thePairTakenApart == letter
-        then longestWord whole inside (at + thePairTakenApart1) (orLonger here (at + thePairTakenApart1) a1)
+        then longestWord whole inside (at + thePairTakenApart1) (orLonger here (at + thePairTakenApart1) a)
         else if atMost thePairTakenApart letter
-          then longestWord whole before at a1
-          else longestWord whole after at a1
+          then longestWord whole before at a
+          else longestWord whole after at a
 
 isInOneOf : Int -> List (Int, Int) -> Bool
-isInOneOf n xs =
-  case xs of
+isInOneOf n rs =
+  case rs of
     [] ->
       False
     a :: as_ ->
@@ -450,8 +450,8 @@ firstOf a =
       first
 
 has : {a : Type} -> (a -> a -> Bool) -> a -> List a -> Bool
-has same x xs =
-  case xs of
+has same x ys =
+  case ys of
     [] ->
       False
     a1 :: as_ ->
@@ -478,30 +478,30 @@ isSecond first second lacks lacks' =
       True
 
 betterEnding : Best -> ReadyKind -> Int -> Maybe_ (List Sign) -> Best
-betterEnding a a1 upto lacks =
-  case a of
+betterEnding b a upto lacks =
+  case b of
     NoToken ->
-      Best1 a1 upto lacks
+      Best1 a upto lacks
     Best1 k upto1 lacks1 ->
       if (upto1 + 1) <= upto
-      then Best1 a1 upto lacks
+      then Best1 a upto lacks
       else if (upto + 1) <= upto1
         then Best1 k upto1 lacks1
-        else if isSecond k a1 lacks1 lacks
-          then Best1 a1 upto lacks
+        else if isSecond k a lacks1 lacks
+          then Best1 a upto lacks
           else Best1 k upto1 lacks1
 
 better : Best -> ReadyKind -> Skimmed -> Best
-better b k a =
-  case a of
+better b k s =
+  case s of
     GoesTo end ->
       betterEnding b k (readBefore end) None
     Stuck wanted at before ->
       case before of
         None ->
           betterEnding b k (readBefore at) (Just1 wanted)
-        Just1 a1 ->
-          betterEnding b k (readBefore a1) None
+        Just1 a ->
+          betterEnding b k (readBefore a) None
 
 skimsIn : ReadyKind -> Cursor -> Skimmed
 skimsIn a a1 =
@@ -510,8 +510,8 @@ skimsIn a a1 =
       skims a1
 
 longestKind : List ReadyKind -> Cursor -> Best -> Best
-longestKind xs a a1 =
-  case xs of
+longestKind ks a a1 =
+  case ks of
     [] ->
       a1
     a2 :: as_ ->
@@ -565,8 +565,8 @@ madeOf a1 f =
       made f
 
 lettersTo : (Int, Role) -> List Rune -> Words
-lettersTo here xs =
-  case xs of
+lettersTo here cs =
+  case cs of
     [] ->
       NoWords
     a :: as_ ->
@@ -615,8 +615,8 @@ modulo m n =
     else ((m - (n - 1)) - 1) % n
 
 hashed : List Rune -> Int -> Int
-hashed xs n =
-  case xs of
+hashed cs n =
+  case cs of
     [] ->
       n
     a :: as_ ->
@@ -627,10 +627,10 @@ wordNumber t =
   hashed (strRunes t) 1
 
 sameSign : Sign -> Sign -> Bool
-sameSign a a1 =
-  case a of
+sameSign s a =
+  case s of
     Word_ t ->
-      case a1 of
+      case a of
         Word_ t1 ->
           sameText t t1
         Kind name_ ->
@@ -638,7 +638,7 @@ sameSign a a1 =
         Range_ from to ->
           False
     Kind name_ ->
-      case a1 of
+      case a of
         Word_ t ->
           False
         Kind name_1 ->
@@ -646,7 +646,7 @@ sameSign a a1 =
         Range_ from to ->
           False
     Range_ from to ->
-      case a1 of
+      case a of
         Word_ t ->
           False
         Kind name_ ->
@@ -667,8 +667,8 @@ roleIn a a1 =
         else Stands
 
 wordsOf : Lexis -> List Sign -> Words -> Words
-wordsOf l xs a =
-  case xs of
+wordsOf l ts a =
+  case ts of
     [] ->
       a
     a1 :: as_ ->
@@ -699,8 +699,8 @@ kindNumber t =
   hashed (strRunes t) 2
 
 kindsOf : Lexis -> Bool -> List Lexeme -> List ReadyKind
-kindsOf l skips xs =
-  case xs of
+kindsOf l skips ks =
+  case ks of
     [] ->
       []
     a :: as_ ->
@@ -719,14 +719,14 @@ sameKind a b =
   sameText (nameOf a) (nameOf b)
 
 lackingKinds : List Lexeme -> List Lexeme -> List Lexeme
-lackingKinds xs xs1 =
-  case xs of
+lackingKinds ks xs =
+  case ks of
     [] ->
       []
     a :: as_ ->
-      if has sameKind a xs1
-      then lackingKinds as_ xs1
-      else a :: (lackingKinds as_ xs1)
+      if has sameKind a xs
+      then lackingKinds as_ xs
+      else a :: (lackingKinds as_ xs)
 
 parser : {a : Type} -> {b : Type} -> (Trouble -> Int) -> Part b -> Part a -> Grammar a
 parser seek skipped a1 =
@@ -737,8 +737,8 @@ parser seek skipped a1 =
   Grammar1 (readsOf (madeOf a1 seek)) (wordsOf l (signsUsed l) NoWords) (plusPlus (kindsOf l True nothings) (kindsOf l False (lackingKinds (kindsIn l) nothings))) seek
 
 isOneOf : Int -> List Int -> Bool
-isOneOf n xs =
-  case xs of
+isOneOf n ms =
+  case ms of
     [] ->
       False
     a :: as_ ->
@@ -759,8 +759,8 @@ oneLess n =
   else n - 1
 
 deeper : Role -> Int -> Int
-deeper a n =
-  case a of
+deeper r n =
+  case r of
     Opens ->
       n + 1
     Closes ->
@@ -775,8 +775,8 @@ roleOf a =
       role
 
 waitedForAt : ~(List Int) -> List Token -> Int -> Int
-waitedForAt numbers xs depth =
-  case xs of
+waitedForAt numbers ts depth =
+  case ts of
     [] ->
       0
     a :: as_ ->
@@ -801,14 +801,14 @@ each f xs =
       (f a1) :: (each f as_)
 
 overlaps : Sign -> Sign -> Bool
-overlaps a a1 =
-  case a of
+overlaps x a =
+  case x of
     Word_ t ->
-      sameSign (Word_ t) a1
+      sameSign (Word_ t) a
     Kind name_ ->
-      sameSign (Kind name_) a1
+      sameSign (Kind name_) a
     Range_ from to ->
-      case a1 of
+      case a of
         Word_ t ->
           False
         Kind name_ ->
@@ -829,24 +829,24 @@ common xs xs1 =
       else common as_ xs1
 
 bothUnknown : List String -> List String -> List Clash
-bothUnknown xs xs1 =
-  case xs of
+bothUnknown ns xs =
+  case ns of
     [] ->
       []
     a :: as_ ->
-      case xs1 of
+      case xs of
         [] ->
           []
         a1 :: as_1 ->
           (BothStartWithWhatIsNotReadYet a a1) :: []
 
 apartFrom : (Sign -> Clash) -> List String -> List Sign -> List Owed
-apartFrom blame xs xs1 =
-  case xs of
+apartFrom blame ns xs =
+  case ns of
     [] ->
       []
     a :: as_ ->
-      case xs1 of
+      case xs of
         [] ->
           []
         a1 :: as_1 ->
@@ -950,20 +950,20 @@ answers n a =
       else isInOneOf n ranges
 
 fits1 : List Token -> Group -> State -> Bool
-fits1 whole g a =
-  case a of
+fits1 whole g s =
+  case s of
     State1 mistakes sought done ahead remains since ->
       case ahead of
         [] ->
           False
-        a1 :: as_ ->
-          case a1 of
+        a :: as_ ->
+          case a of
             Lexed number role text name_ skipped at beginsALine ->
               answers number g
 
 fitsAny : List Token -> List Group -> State -> Bool
-fitsAny whole xs a =
-  case xs of
+fitsAny whole gs a =
+  case gs of
     [] ->
       False
     a1 :: as_ ->
@@ -972,13 +972,13 @@ fitsAny whole xs a =
       else fitsAny whole as_ a
 
 ended : List Token -> State -> Bool
-ended whole a =
-  case a of
+ended whole s =
+  case s of
     State1 mistakes sought done ahead remains since ->
       case ahead of
         [] ->
           True
-        a1 :: as_ ->
+        a :: as_ ->
           False
 
 times : {s : Type} -> ~(s -> s) -> Int -> s -> s
@@ -988,14 +988,14 @@ times step n a =
   else times step (n - 1) ((force step) a)
 
 passing : List Token -> State -> State
-passing whole a =
-  case a of
+passing whole s =
+  case s of
     State1 mistakes sought done ahead remains since ->
       case ahead of
         [] ->
           State1 mistakes sought done [] remains since
-        a1 :: as_ ->
-          State1 mistakes sought ((PassedOver a1) :: done) as_ (oneLess remains) since
+        a :: as_ ->
+          State1 mistakes sought ((PassedOver a) :: done) as_ (oneLess remains) since
 
 isOpening : List Token -> Bool
 isOpening xs =
@@ -1072,8 +1072,8 @@ passingOne whole s =
   times ~(passing whole) (extentAhead whole s) s
 
 allNumbers : List Group -> List Int
-allNumbers xs =
-  case xs of
+allNumbers gs =
+  case gs of
     [] ->
       []
     a :: as_ ->
@@ -1082,8 +1082,8 @@ allNumbers xs =
           plusPlus numbers (allNumbers as_)
 
 without : {a : Type} -> (a -> a -> Bool) -> a -> List a -> List a
-without same x xs =
-  case xs of
+without same x ys =
+  case ys of
     [] ->
       []
     a1 :: as_ ->
@@ -1092,8 +1092,8 @@ without same x xs =
       else a1 :: (without same x as_)
 
 eachOnce : List Sign -> List Sign
-eachOnce xs =
-  case xs of
+eachOnce ts =
+  case ts of
     [] ->
       []
     a :: as_ ->
@@ -1106,8 +1106,8 @@ signsIn a =
       said
 
 allSaid : List Group -> List Sign
-allSaid xs =
-  case xs of
+allSaid gs =
+  case gs of
     [] ->
       []
     a :: as_ ->
@@ -1122,8 +1122,8 @@ nextToken xs =
       Just1 a
 
 asked : List Token -> (Trouble -> Int) -> ~(List Group) -> List Group -> State -> State
-asked whole seek wanted stop a =
-  case a of
+asked whole seek wanted stop s =
+  case s of
     State1 mistakes sought done ahead remains since ->
       if sought
       then State1 mistakes True done ahead remains since
@@ -1202,16 +1202,16 @@ scanningOneOrOther a1 b c =
         else Scanned1 None (wantedBy a1 b) c
 
 orEndingAt : Cursor -> Skimmed -> Skimmed
-orEndingAt c a =
-  case a of
+orEndingAt c s =
+  case s of
     GoesTo end ->
       GoesTo end
     Stuck wanted at before ->
       case before of
         None ->
           Stuck wanted at (Just1 c)
-        Just1 a1 ->
-          Stuck wanted at (Just1 a1)
+        Just1 a ->
+          Stuck wanted at (Just1 a)
 
 skimsOf : {a : Type} -> Side a -> Cursor -> Skimmed
 skimsOf a1 a2 =
@@ -1282,8 +1282,8 @@ mayEndEmpty a =
       empty
 
 noCharacters : List Sign -> List Clash
-noCharacters xs =
-  case xs of
+noCharacters ts =
+  case ts of
     [] ->
       []
     a :: as_ ->
@@ -1316,8 +1316,8 @@ readOne ts =
   Seen1 False (Start1 ts []) noStart [] [] []
 
 numbersOf : List Sign -> List Int
-numbersOf xs =
-  case xs of
+numbersOf ts =
+  case ts of
     [] ->
       []
     a :: as_ ->
@@ -1330,8 +1330,8 @@ numbersOf xs =
           numbersOf as_
 
 putByWidth : (Int, Int) -> List (Int, Int) -> List (Int, Int)
-putByWidth r xs =
-  case xs of
+putByWidth r rs =
+  case rs of
     [] ->
       r :: []
     a :: as_ ->
@@ -1340,16 +1340,16 @@ putByWidth r xs =
       else a :: (putByWidth r as_)
 
 byWidth : List (Int, Int) -> List (Int, Int)
-byWidth xs =
-  case xs of
+byWidth rs =
+  case rs of
     [] ->
       []
     a :: as_ ->
       putByWidth a (byWidth as_)
 
 rangesOf : List Sign -> List (Int, Int)
-rangesOf xs =
-  case xs of
+rangesOf ts =
+  case ts of
     [] ->
       []
     a :: as_ ->
@@ -1376,14 +1376,14 @@ tokenAhead whole a =
       nextToken ahead
 
 accepting : List Token -> State -> State
-accepting whole a =
-  case a of
+accepting whole s =
+  case s of
     State1 mistakes sought done ahead remains since ->
       case ahead of
         [] ->
           State1 mistakes sought done [] remains since
-        a1 :: as_ ->
-          State1 mistakes False ((Got a1) :: done) as_ (oneLess remains) since
+        a :: as_ ->
+          State1 mistakes False ((Got a) :: done) as_ (oneLess remains) since
 
 taken : List Token -> Group -> State -> Outcome Token
 taken whole g s =
@@ -1428,18 +1428,18 @@ token name_ a1 =
      t) ~(inAToken name_ (seenOf a1) (lexisOf a1)) (tokenOf name_ a1)
 
 ifStart : Bool -> ~Start -> Start
-ifStart a a1 =
-  if a
-  then force a1
+ifStart b a =
+  if b
+  then force a
   else noStart
 
 endingBefore : List String -> List Sign -> List Owed
-endingBefore xs xs1 =
-  case xs of
+endingBefore ns xs =
+  case ns of
     [] ->
       []
     a :: as_ ->
-      case xs1 of
+      case xs of
         [] ->
           []
         a1 :: as_1 ->
@@ -1492,16 +1492,16 @@ unsaid a =
       Group1 [] numbers ranges
 
 givenBoth : {a : Type} -> {b : Type} -> {c : Type} -> (a -> b -> c) -> Maybe_ a -> Maybe_ b -> Maybe_ c
-givenBoth f a1 a2 =
-  case a1 of
+givenBoth f m a1 =
+  case m of
     None ->
       None
-    Just1 a3 ->
-      case a2 of
+    Just1 a2 ->
+      case a1 of
         None ->
           None
-        Just1 a4 ->
-          Just1 (f a3 a4)
+        Just1 a3 ->
+          Just1 (f a2 a3)
 
 inTurn : {a : Type} -> {b : Type} -> {c : Type} -> (a -> b -> c) -> Group -> ((List Token) -> (List Group) -> State -> Outcome a) -> ((List Token) -> (List Group) -> State -> Outcome b) -> List Token -> List Group -> State -> Outcome c
 inTurn f next a1 b1 whole stop s =
@@ -1512,12 +1512,12 @@ inTurn f next a1 b1 whole stop s =
           Gives (givenBoth f value value1) s2
 
 given : {a : Type} -> {b : Type} -> ~(a -> b) -> Maybe_ a -> Maybe_ b
-given f a1 =
-  case a1 of
+given f m =
+  case m of
     None ->
       None
-    Just1 a2 ->
-      Just1 ((force f) a2)
+    Just1 a1 ->
+      Just1 ((force f) a1)
 
 scanningInTurn : {a : Type} -> {b : Type} -> {c : Type} -> (a -> b -> c) -> (Cursor -> Scanned a) -> ~(Cursor -> Scanned b) -> Cursor -> Scanned c
 scanningInTurn f a1 b1 c1 =
@@ -1607,8 +1607,8 @@ scanningMore starts a1 most xs a2 =
   if most == 0
   then Scanned1 (Just1 (backwards xs [])) [] a2
   else if fitsAt ~starts a2
-    then ((\x ->
-         case x of
+    then ((\s ->
+         case s of
            Scanned1 value wanted end ->
              case value of
                None ->
@@ -1651,8 +1651,8 @@ skimmingMore starts a most a1 =
   if most == 0
   then GoesTo a1
   else if fitsAt ~starts a1
-    then ((\x ->
-         case x of
+    then ((\s ->
+         case s of
            GoesTo end ->
              skimmingMore starts a (most - 1) end
            Stuck wanted at before ->
@@ -1703,8 +1703,8 @@ oneRune ts =
         Gives None s) (scanningOne ~(grouped ts)) (skimmingOne ~(grouped ts)))
 
 withoutRune : Int -> List Sign -> List Sign
-withoutRune c xs =
-  case xs of
+withoutRune c ts =
+  case ts of
     [] ->
       []
     a :: as_ ->
@@ -1725,12 +1725,12 @@ withoutRune c xs =
           else (Range_ from to) :: (withoutRune c as_)
 
 withoutRunes : List Rune -> List Sign -> List Sign
-withoutRunes xs xs1 =
-  case xs of
+withoutRunes cs xs =
+  case cs of
     [] ->
-      xs1
+      xs
     a :: as_ ->
-      withoutRunes as_ (withoutRune (runeToInt a) xs1)
+      withoutRunes as_ (withoutRune (runeToInt a) xs)
 
 coded : Int -> Int -> String -> Part Rune
 coded from to but =
@@ -1759,32 +1759,32 @@ readNone =
   Seen1 True noStart noStart [] [] []
 
 seenAs : List Rune -> Seen
-seenAs xs =
-  case xs of
+seenAs cs =
+  case cs of
     [] ->
       readNone
     a :: as_ ->
       readOne ((Range_ (runeToInt a) (runeToInt a)) :: [])
 
 rangeOf : List Rune -> List Sign
-rangeOf xs =
-  case xs of
+rangeOf cs =
+  case cs of
     [] ->
       []
     a :: as_ ->
       (Range_ (runeToInt a) (runeToInt a)) :: []
 
 asScanned : {a : Type} -> a -> Skimmed -> Scanned a
-asScanned x a1 =
-  case a1 of
+asScanned x s =
+  case s of
     GoesTo end ->
       Scanned1 (Just1 x) [] end
     Stuck wanted at before ->
       Scanned1 None wanted at
 
 skimmingAll : List Rune -> Cursor -> Skimmed
-skimmingAll xs a =
-  case xs of
+skimmingAll rs a =
+  case rs of
     [] ->
       GoesTo a
     a1 :: as_ ->
@@ -1892,8 +1892,8 @@ endsOf a =
       ends
 
 settled : String -> Seen -> List Owed -> (List Clash, List Owed)
-settled name_ s xs =
-  case xs of
+settled name_ s ds =
+  case ds of
     [] ->
       ([], [])
     a :: as_ ->
@@ -2052,20 +2052,20 @@ saidAt a =
      Stated x x1) : Span -> Statement -> Statement) (fst a) (snd a)
 
 spanOf : Maybe_ Token -> ~(Maybe_ Token) -> Span
-spanOf a a1 =
-  case a of
+spanOf m a =
+  case m of
     None ->
       NowhereRead
-    Just1 a2 ->
-      case force a1 of
+    Just1 a1 ->
+      case force a of
         None ->
           NowhereRead
-        Just1 a3 ->
-          FromTo a2 a3
+        Just1 a2 ->
+          FromTo a1 a2
 
 lastGot : List Event -> Maybe_ Token
-lastGot xs =
-  case xs of
+lastGot es =
+  case es of
     [] ->
       None
     a :: as_ ->
@@ -2110,32 +2110,32 @@ spanned a1 =
      sideSpanned (madeOf a1 seek))
 
 givenOr : {a : Type} -> a -> Maybe_ a -> Maybe_ a
-givenOr otherwise a1 =
-  case a1 of
+givenOr otherwise m =
+  case m of
     None ->
       Just1 otherwise
-    Just1 a2 ->
-      Just1 a2
+    Just1 a1 ->
+      Just1 a1
 
 instead : {a : Type} -> a -> Part a -> Part a
 instead x a1 =
   changed (givenOr x) a1
 
 inARow : List Expression -> Expression
-inARow xs =
-  case xs of
+inARow es =
+  case es of
     [] ->
       Nothing1
     a :: as_ ->
       Row a (inARow as_)
 
 orNoStatement : Maybe_ Statement -> Statement
-orNoStatement a =
-  case a of
+orNoStatement m =
+  case m of
     None ->
       NoStatement
-    Just1 a1 ->
-      a1
+    Just1 a ->
+      a
 
 dataTypeOf : (Token, (Token, (List Expression, (Expression, Maybe_ Statement)))) -> Statement
 dataTypeOf a =
@@ -2182,8 +2182,8 @@ named_ name_ a1 =
      sideNamed name_ seek (madeOf a1 seek))
 
 yielding : ~(List String) -> List Lexeme -> List Lexeme
-yielding others xs =
-  case xs of
+yielding others ks =
+  case ks of
     [] ->
       []
     a :: as_ ->
@@ -2273,13 +2273,13 @@ located a =
   belowX24x3e placed (spanned a)
 
 endingWith : (List Expression, Maybe_ Expression) -> Expression
-endingWith a =
+endingWith p =
   ((\x x1 ->
      case x1 of
        None ->
          inARow x
-       Just1 a1 ->
-         inARow (plusPlus x (a1 :: []))) : (List Expression) -> (Maybe_ Expression) -> Expression) (fst a) (snd a)
+       Just1 a ->
+         inARow (plusPlus x (a :: []))) : (List Expression) -> (Maybe_ Expression) -> Expression) (fst p) (snd p)
 
 bracketed : Sign -> Seen -> Seen
 bracketed from a =
@@ -2312,13 +2312,13 @@ completed whole seek a1 =
         else asked whole seek ~[] [] s))
 
 ifClosed : {a : Type} -> List Token -> Maybe_ a -> Outcome Token -> Outcome a
-ifClosed whole x a1 =
-  case a1 of
+ifClosed whole x o =
+  case o of
     Gives value s ->
       case value of
         None ->
           Gives None s
-        Just1 a2 ->
+        Just1 a1 ->
           Gives x s
 
 closing : List Token -> (Trouble -> Int) -> Group -> List Group -> State -> Outcome Token
@@ -2355,21 +2355,21 @@ inside1 from to a1 =
   enclosing (Word_ from) (Word_ to) a1
 
 orNothing : Maybe_ Expression -> Expression
-orNothing a =
-  case a of
+orNothing m =
+  case m of
     None ->
       Nothing1
-    Just1 a1 ->
-      a1
+    Just1 a ->
+      a
 
 withType : (Expression, Maybe_ Expression) -> Expression
-withType a =
+withType p =
   ((\x x1 ->
      case x1 of
        None ->
          x
-       Just1 a1 ->
-         Typed x a1) : Expression -> (Maybe_ Expression) -> Expression) (fst a) (snd a)
+       Just1 a ->
+         Typed x a) : Expression -> (Maybe_ Expression) -> Expression) (fst p) (snd p)
 
 atCircle : String -> Seen
 atCircle n =
@@ -2400,13 +2400,13 @@ someOf a =
      Row (orNothing x) (inARow (each orNothing x1))) : (Maybe_ Expression) -> (List (Maybe_ Expression)) -> Expression) (fst a) (snd a)
 
 withFace : (Expression, Maybe_ Expression) -> Expression
-withFace a =
+withFace p =
   ((\x x1 ->
      case x1 of
        None ->
          x
-       Just1 a1 ->
-         Wall x a1) : Expression -> (Maybe_ Expression) -> Expression) (fst a) (snd a)
+       Just1 a ->
+         Wall x a) : Expression -> (Maybe_ Expression) -> Expression) (fst p) (snd p)
 
 aWall : Hole Expression -> Part Expression
 aWall e =
@@ -2492,16 +2492,16 @@ function e =
   belowX24x3e functionOf (timesX3e (key "λ") (then_ (many1 (bound e)) (timesX3e (key "→") (the "an expression" e))))
 
 letInOf : (List Expression, (Maybe_ (List Expression), (Expression, Expression))) -> Expression
-letInOf a =
+letInOf p =
   ((\x x1 ->
      ((\x2 x3 ->
         case x2 of
           None ->
             ((\x4 x5 ->
                LetIn (inARow x) Nothing1 x4 x5) : Expression -> Expression -> Expression) (fst x3) (snd x3)
-          Just1 a1 ->
+          Just1 a ->
             ((\x4 x5 ->
-               LetIn (inARow x) (inARow a1) x4 x5) : Expression -> Expression -> Expression) (fst x3) (snd x3)) : (Maybe_ (List Expression)) -> (Expression, Expression) -> Expression) (fst x1) (snd x1)) : (List Expression) -> (Maybe_ (List Expression), (Expression, Expression)) -> Expression) (fst a) (snd a)
+               LetIn (inARow x) (inARow a) x4 x5) : Expression -> Expression -> Expression) (fst x3) (snd x3)) : (Maybe_ (List Expression)) -> (Expression, Expression) -> Expression) (fst x1) (snd x1)) : (List Expression) -> (Maybe_ (List Expression), (Expression, Expression)) -> Expression) (fst p) (snd p)
 
 letIn : Hole Expression -> Part Expression
 letIn e =
@@ -2541,8 +2541,8 @@ piece =
   fill "an expression" expression atom
 
 inLines : List Statement -> Statement
-inLines xs =
-  case xs of
+inLines ss =
+  case ss of
     [] ->
       NoStatement
     a :: as_ ->
@@ -2591,13 +2591,13 @@ commandWith a =
      Command x x1) : Token -> Expression -> Statement) (fst a) (snd a)
 
 statementOf : (List Expression, Maybe_ (Expression -> Statement)) -> Statement
-statementOf a =
+statementOf f =
   ((\x x1 ->
      case x1 of
        None ->
          OnlyLeft (inARow x)
-       Just1 a1 ->
-         a1 (inARow x)) : (List Expression) -> (Maybe_ (Expression -> Statement)) -> Statement) (fst a) (snd a)
+       Just1 a ->
+         a (inARow x)) : (List Expression) -> (Maybe_ (Expression -> Statement)) -> Statement) (fst f) (snd f)
 
 oneAndMore : (Expression, List Expression) -> List Expression
 oneAndMore a =
@@ -2617,15 +2617,15 @@ unanswered left =
   Clause left Nothing1
 
 helpedBy : (Expression -> Statement, Maybe_ Statement) -> Expression -> Statement
-helpedBy a left =
+helpedBy f left =
   ((\x x1 ->
      case x1 of
        None ->
          \left1 ->
            x left1
-       Just1 a1 ->
+       Just1 a ->
          \left1 ->
-           WithWhere (x left1) a1) : (Expression -> Statement) -> (Maybe_ Statement) -> Expression -> Statement) (fst a) (snd a) left
+           WithWhere (x left1) a) : (Expression -> Statement) -> (Maybe_ Statement) -> Expression -> Statement) (fst f) (snd f) left
 
 defining : Expression -> Expression -> Statement
 defining e left =
@@ -2727,8 +2727,8 @@ madeUp number role name_ a =
       Lexed number role "" name_ "" at False
 
 numberOf : Sign -> Int
-numberOf a =
-  case a of
+numberOf s =
+  case s of
     Word_ t ->
       wordNumber t
     Kind name_ ->
@@ -2769,16 +2769,16 @@ anEndOfLines t =
   madeUp endOfLinesNumber Closes "the end of the lines" t
 
 endsBefore : Token -> List Ended -> List Token -> List Token
-endsBefore t xs xs1 =
-  case xs of
+endsBefore t es xs =
+  case es of
     [] ->
-      xs1
+      xs
     a :: as_ ->
       case a of
         ABlock ->
-          (anEnd t) :: (endsBefore t as_ xs1)
+          (anEnd t) :: (endsBefore t as_ xs)
         ABracket ->
-          (anEndOfLines t) :: (endsBefore t as_ xs1)
+          (anEndOfLines t) :: (endsBefore t as_ xs)
 
 stillOpen : List Awaited -> List Ended
 stillOpen xs =
@@ -2847,8 +2847,8 @@ isTold xs =
           False
 
 tellsFrom : Effect_ -> ~(Int -> Bool) -> Int -> Bool
-tellsFrom a after depth =
-  case a of
+tellsFrom e after depth =
+  case e of
     OpensBracket ->
       (force after) (depth + 1)
     ClosesBracket ->
@@ -2904,8 +2904,8 @@ effect_ a =
       effectOf text
 
 tellsMore : List Token -> Int -> Bool
-tellsMore xs depth =
-  case xs of
+tellsMore ts depth =
+  case ts of
     [] ->
       False
     a :: as_ ->
@@ -2927,8 +2927,8 @@ beginsUnannounced t ts waiting =
   else False
 
 isClosing : Effect_ -> Bool
-isClosing a =
-  case a of
+isClosing e =
+  case e of
     OpensBracket ->
       False
     ClosesBracket ->
@@ -2985,8 +2985,8 @@ oneMoreEnd e a =
       Laid1 waiting (e :: ends) new begun
 
 saysNothing : Laid -> Bool
-saysNothing a =
-  case a of
+saysNothing l =
+  case l of
     Laid1 waiting ends new begun ->
       case ends of
         [] ->
@@ -2995,7 +2995,7 @@ saysNothing a =
           else if begun
             then False
             else True
-        a1 :: as_ ->
+        a :: as_ ->
           False
 
 atALine : Int -> List Awaited -> Laid
@@ -3081,8 +3081,8 @@ pastIn xs =
           pastIn as_
 
 beforeIt : Effect_ -> List Awaited -> Laid
-beforeIt a xs =
-  case a of
+beforeIt e xs =
+  case e of
     OpensBracket ->
       asItWas xs
     ClosesBracket ->
@@ -3149,8 +3149,8 @@ toldIn xs =
           Below :: as_
 
 afterIt : Effect_ -> List Awaited -> List Awaited
-afterIt a xs =
-  case a of
+afterIt e xs =
+  case e of
     OpensBracket ->
       Closing :: xs
     ClosesBracket ->
@@ -3171,8 +3171,8 @@ afterIt a xs =
       xs
 
 beginsABlock : Effect_ -> Bool
-beginsABlock a =
-  case a of
+beginsABlock e =
+  case e of
     OpensBracket ->
       False
     ClosesBracket ->
@@ -3193,27 +3193,27 @@ beginsABlock a =
       False
 
 inBlocks : List Token -> List Awaited -> Bool -> List Token
-inBlocks xs xs1 due =
-  case xs of
+inBlocks ts xs due =
+  case ts of
     [] ->
       plusPlus (if due
        then emptyBlock nowhere []
-       else []) (endsBefore nowhere (stillOpen xs1) [])
+       else []) (endsBefore nowhere (stillOpen xs) [])
     a :: as_ ->
       let begins : Bool =
           if due
           then if isFirst a
-            then isFurtherIn (columnOf a) xs1
+            then isFurtherIn (columnOf a) xs
             else True
-          else beginsUnannounced a as_ xs1 in
+          else beginsUnannounced a as_ xs in
       let e : Effect_ =
           effect_ a in
       let line : Laid =
           if begins
-          then Laid1 ((Margin (columnOf a) False) :: xs1) [] False True
-          else if isAtALine a xs1
-            then atALine (columnOf a) xs1
-            else asItWas xs1 in
+          then Laid1 ((Margin (columnOf a) False) :: xs) [] False True
+          else if isAtALine a xs
+            then atALine (columnOf a) xs
+            else asItWas xs in
       let before : Laid =
           beforeIt e (waitingOf line) in
       let rest : (List Token) =
@@ -3225,8 +3225,8 @@ inBlocks xs xs1 due =
         else rest
 
 lined : List Token -> List Token
-lined xs =
-  case xs of
+lined ts =
+  case ts of
     [] ->
       []
     a :: as_ ->
@@ -3261,16 +3261,16 @@ readRule input =
   read1 aRule lined input
 
 allBeside : List Value -> Value
-allBeside xs =
-  case xs of
+allBeside vs =
+  case vs of
     [] ->
       NoValue
     a :: as_ ->
       Beside a (allBeside as_)
 
 those1 : List (Maybe_ Value) -> List Value
-those1 xs =
-  case xs of
+those1 vs =
+  case vs of
     [] ->
       []
     a :: as_ ->

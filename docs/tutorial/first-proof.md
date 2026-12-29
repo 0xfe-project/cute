@@ -29,11 +29,13 @@ open import Cute.Data.Nat
 open ℕ
 
 double : ℕ → ℕ
-double zero => zero
-double (suc n) => suc (suc (double n))
+double n <= elim n
+  zero => zero
+  (suc n) => suc (suc (double n))
 ```
 
-A definition is its type, then its clauses. `open ℕ` brings in the
+A definition is its type, then its clauses. `<= elim n` takes `n` apart:
+below it stands a clause for each way to make a number. `open ℕ` brings in the
 operators of [`ℕ`](../api/Cute/Data/Nat.md), such as `+`.
 
 `#normal` prints what a term computes to:
@@ -57,9 +59,10 @@ A proposition is a type, and a proof of it is a term of that type.
 
 ```cute
 double-is-sum : (n : ℕ) → double n ≡ n + n
-double-is-sum zero => refl
-double-is-sum (suc n) =>
-  ap suc (ap suc (double-is-sum n) ∙ add-suc n n ⁻¹)
+double-is-sum n <= elim n
+  zero => refl
+  (suc n) =>
+    ap suc (ap suc (double-is-sum n) ∙ add-suc n n ⁻¹)
 ```
 
 - `refl` proves that a thing is equal to itself. Both sides compute to

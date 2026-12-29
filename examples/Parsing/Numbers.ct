@@ -20,8 +20,9 @@ data Decimal : Type 0 where
   a-decimal : (all-digits after-the-point : ℕ) → Decimal
 
 in-base (base : ℕ) (value : Rune → ℕ) : List Rune → ℕ → ℕ
-in-base nil n => n
-in-base (c ∷ cs) n => in-base base value cs (n ℕ.* base ℕ.+ value c)
+in-base cs n <= elim cs
+  nil n => n
+  (c ∷ cs) n => in-base base value cs (n ℕ.* base ℕ.+ value c)
 
 digit-value : Rune → ℕ
 digit-value c => Rune.code c ℕ.∸ 48
@@ -30,8 +31,9 @@ hexadecimal-value : Rune → ℕ
 hexadecimal-value c => if c Rune.≤? '9' then (Rune.code c ℕ.∸ 48) else (Rune.code c ℕ.∸ 55)
 
 with-point : List Rune × Maybe (List Rune) → Decimal
-with-point (whole , none) => a-decimal (in-base 10 digit-value whole 0) 0
-with-point (whole , just rest) => a-decimal (in-base 10 digit-value (whole ++ rest) 0) (length rest)
+with-point p <= elim p
+  (whole , none) => a-decimal (in-base 10 digit-value whole 0) 0
+  (whole , just rest) => a-decimal (in-base 10 digit-value (whole ++ rest) 0) (length rest)
 
 -- digits, and more of them after a point
 english : Rule Decimal

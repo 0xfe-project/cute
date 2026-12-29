@@ -61,20 +61,23 @@ Found =>
   ⊎ isTrue (r ≟ -1) × ((k : ℤ) → 0 ≤ᶻ k × k <ᶻ Size xs → isTrue (not (read xs k ≟ key)))
 
 inside-found (xs : Array) (key r : ℤ) (there : 0 ≤ᶻ r) : Found xs key r → Inside xs r
-inside-found (left (low , high , _)) => (low , high)
-inside-found (right (nowhere-in , _)) => absurd (linear there nowhere-in)
+inside-found f <= elim f
+  (left (low , high , _)) => (low , high)
+  (right (nowhere-in , _)) => absurd (linear there nowhere-in)
 
 when-found (xs : Array) (key what r : ℤ) (there : 0 ≤ᶻ r)
   : Found xs key r → Replaced xs (stored xs r what) key what r
-when-found (left (low , high , hit)) =>
-  (left (low , high , hit , holds-what xs r what)
-   , λ k (from , _ , elsewhere) → holds-others xs r what k low from elsewhere)
-when-found (right (nowhere-in , _)) => absurd (linear there nowhere-in)
+when-found f <= elim f
+  (left (low , high , hit)) =>
+    (left (low , high , hit , holds-what xs r what)
+     , λ k (from , _ , elsewhere) → holds-others xs r what k low from elsewhere)
+  (right (nowhere-in , _)) => absurd (linear there nowhere-in)
 
 when-missing (xs : Array) (key what r : ℤ) (missing : isTrue (not (0 ≤? r)))
   : Found xs key r → Replaced xs xs key what r
-when-missing (left (low , _)) => absurd (contradiction (0 ≤? r) low missing)
-when-missing (right nowhere-in) => (right nowhere-in , λ k _ → eq-refl (read xs k))
+when-missing f <= elim f
+  (left (low , _)) => absurd (contradiction (0 ≤? r) low missing)
+  (right nowhere-in) => (right nowhere-in , λ k _ → eq-refl (read xs k))
 
 replace-meaningful : Meaningful arguments (replacing Here 0 (variable 1) (variable 2))
 replace-meaningful s given =>

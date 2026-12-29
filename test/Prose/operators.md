@@ -16,8 +16,9 @@ same-two : List Rune
 same-two => [ 'h' , 'é' ]
 
 swapped-two : List Rune → List Rune
-swapped-two (x ∷ y ∷ rest) => y ∷ x ∷ rest
-swapped-two others => others
+swapped-two others <= elim others
+  (x ∷ y ∷ rest) => y ∷ x ∷ rest
+  others => others
 
 put-before (x : ℕ) {xs ys : List ℕ} (p : xs ≡ ys) : x ∷ xs ≡ x ∷ ys
 put-before => ap (x ∷◌) p
@@ -37,9 +38,10 @@ data Code : Type 0 where
   given◌do◌ : (n : ℕ) (body : Code) → Code
 
 swept : Code → Code
-swept (while n do c done) => given n do while n do ⟨ n ⟩ done
-swept (given n do c) => c
-swept others => others
+swept others <= elim others
+  (while n do c done) => given n do while n do ⟨ n ⟩ done
+  (given n do c) => c
+  others => others
 
 data Left : Type 0 where
   ◌&◌ : (a b : ℕ) → Left

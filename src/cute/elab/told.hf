@@ -1,0 +1,179 @@
+module cute.elab.told (Siblings, hasCases, siblingsOf, ruleWanted)
+
+import cute.elab.monad
+import cute.elab.print
+import cute.kernel.syntax
+import cute.kernel.value
+import cute.syntax.presyntax
+import std.ordmap as OrdMap
+import string as String
+
+type Siblings =
+  { clauses : List (List Pattern)
+  , premise : Maybe String
+  , rules : List (List Pattern, Rule)
+  }
+
+hasCases : Inductive -> Bool
+hasCases d = List.length d.constructors /= 1
+
+partName : Pattern -> Maybe String
+partName p = case p of
+  Part n -> Just ".\(n)"
+  Field x -> Just ".\(x)"
+  _ -> Nothing
+
+siblingsOf : List (List Pattern, Rule)
+           -> List (Maybe String, Clause)
+           -> Maybe String
+           -> List Pattern
+           -> Siblings
+siblingsOf rules clauses premise ps =
+  { clauses =
+      List.mapMaybe
+        (\(x, MkClause _ qs _) ->
+           if x == premise && List.mapMaybe partName qs == List.mapMaybe partName ps then Just qs
+           else Nothing)
+        clauses
+  , premise = premise
+  , rules = rules
+  }
+
+isConstructor : State -> String -> Bool
+isConstructor s x = OrdMap.member x s.owners
+
+variablesIn : State -> Pattern -> List String
+variablesIn s p = case p of
+  Variable x -> if x == "_" || isConstructor s x then [] else [x]
+  Constructed _ ps -> List.concatMap (variablesIn s) ps
+  Paired a b -> variablesIn s a ++ variablesIn s b
+  Beside a -> variablesIn s a
+  _ -> []
+
+tellsCases : State -> Pattern -> Bool
+tellsCases s p = case p of
+  Variable x -> isTold x
+  Constructed x ps -> isTold x || List.any (tellsCases s) ps
+  Paired a b -> tellsCases s a || tellsCases s b
+  Impossible -> True
+  _ -> False
+  where
+  isTold : String -> Bool
+  isTold x =
+    List.any
+      (\d -> case OrdMap.lookup d s.globals of
+       Just (Family i) -> hasCases i
+       _ -> False)
+      (fromMaybe [] (OrdMap.lookup x s.owners))
+
+nameOf : Expression -> Maybe String
+nameOf e = case e of
+  At _ u -> nameOf u
+  Name x -> Just x
+  _ -> Nothing
+
+variableAt : State -> List Pattern -> Int -> Maybe String
+variableAt s ps n = case List.index n ps of
+  Just (Variable x) -> List.head (variablesIn s (Variable x))
+  _ -> Nothing
+
+splitBelow : State -> List String -> Pattern -> Pattern -> List (Maybe String)
+splitBelow s released above below = case (above, below) of
+  (Paired a b, Paired c d) -> splitBelow s released a c ++ splitBelow s released b d
+  (Constructed _ ps, Constructed _ qs) ->
+    List.concatMap (\(p, q) -> splitBelow s released p q) (List.zip ps qs)
+  (Variable x, _)
+    | tellsCases s below && not (isConstructor s x || List.elem x released) ->
+      [if x == "_" then Nothing else Just x]
+  _ -> []
+
+namesFor : State -> List (List Pattern) -> Int -> List String
+namesFor s clauses width = go (List.generate width (\n -> n)) []
+  where
+  columnAt : Int -> List Pattern
+  columnAt n = List.mapMaybe (List.index n) clauses
+  argumentsOf : Pattern -> List String
+  argumentsOf p = case p of
+    Constructed _ _ -> variablesIn s p
+    _ -> []
+  spare : List String
+  spare = ["x", "y", "z"] ++ List.map (\n -> "x\(n)") (List.generate width (\n -> n + 1))
+  chosen : List String -> Int -> String
+  chosen taken n =
+    let elsewhere =
+      List.concatMap
+        (\k -> if k == n then [] else List.concatMap (variablesIn s) (columnAt k))
+        (List.generate width (\k -> k))
+    in
+    let alone = List.mapMaybe (\ps -> variableAt s ps n) clauses in
+    let within = List.reverse (List.concatMap argumentsOf (columnAt n)) in
+    fromMaybe
+      "x"
+      (List.head
+         (List.dropIf (\x -> List.elem x taken) alone
+          ++ List.dropIf
+            (\x -> List.elem x taken || List.elem x elsewhere)
+            (within ++ spare)))
+  go : List Int -> List String -> List String
+  go [] done = List.reverse done
+  go (n :: rest) done =
+    let x : String = case List.head (columnAt n) of
+      Just (Beside _) -> "| \(chosen done n)"
+      Just p -> fromMaybe (chosen done n) (partName p)
+      Nothing -> chosen done n
+    in
+    go rest (x :: done)
+
+ruleWanted : State -> Maybe String -> Siblings -> String
+ruleWanted s function g = case g.rules of
+  (ps, Refining (Eliminating es Nothing)) :: _
+    | all (\qs -> List.length ps == List.length qs) g.clauses
+      && all isSome (split ps es)
+      && all isSome (List.map nameOf es) ->
+      "write elim \(String.join " | " (List.mapMaybe nameOf es ++ List.mapMaybe id (split ps es))) in the rule above"
+  _ ->
+    "write\n  \(line) <= elim \(String.join " | " (List.mapMaybe (\n -> List.index n names) told))\nwith the clauses below it"
+  where
+  all : {a : Type} -> (a -> Bool) -> List a -> Bool
+  all = List.all
+  isSome : {a : Type} -> Maybe a -> Bool
+  isSome = maybe False (\_ -> True)
+  split : List Pattern -> List Expression -> List (Maybe String)
+  split ps es =
+    List.unique
+      (List.concatMap
+         (\qs ->
+            List.concatMap
+              (\(p, q) -> splitBelow s (List.mapMaybe nameOf es) p q)
+              (List.zip ps qs))
+         g.clauses)
+  width : Int
+  width = case List.map List.length g.clauses of
+    [] -> 0
+    n :: rest -> List.foldl min n rest
+  releasedBy : (List Pattern, Rule) -> Int -> Bool
+  releasedBy (ps, rule) n = maybe False (tellsCases s) (List.index n ps) || case ( rule
+                                                                                 , variableAt s ps n
+                                                                                 ) of
+    (Refining (Eliminating es _), Just x) -> List.elem x (List.mapMaybe nameOf es)
+    _ -> False
+  told : List Int
+  told =
+    List.keepIf
+      (\n ->
+         List.any (\ps -> maybe False (tellsCases s) (List.index n ps)) g.clauses
+         && not (List.any (\r -> releasedBy r n) g.rules))
+      (List.generate width (\n -> n))
+  names : List String
+  names = namesFor s g.clauses width
+  line : String
+  line = case (g.rules, function) of
+    ([], Just f) ->
+      print
+        (styleOf s)
+        names
+        (List.foldl
+           (\t n -> App Explicit t (Var n))
+           (Const f [])
+           (List.generate width (\n -> n)))
+    _ -> String.join " " (maybe [] (\x -> [".\(x)"]) g.premise ++ names)

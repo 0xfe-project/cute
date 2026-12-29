@@ -6,16 +6,19 @@ open import Cute.Data.List
 open import Cute.Data.String
 
 both : Bool → Bool → Bool
-both true b => b
-both false b => false
+both c b <= elim c
+  true b => b
+  false b => false
 
 either : Bool → Bool → Bool
-either true b => true
-either false b => b
+either c b <= elim c
+  true b => true
+  false b => b
 
 is-not : Bool → Bool
-is-not true => false
-is-not false => true
+is-not b <= elim b
+  true => false
+  false => true
 
 data Maybe (A : Type 0) : Type 0 where
   none : Maybe A
@@ -25,16 +28,19 @@ same-text (s t : String) : Bool
 same-text => s String.≟ t
 
 each {A B : Type 0} (f : A → B) : List A → List B
-each nil => nil
-each (x ∷ xs) => f x ∷ each f xs
+each xs <= elim xs
+  nil => nil
+  (x ∷ xs) => f x ∷ each f xs
 
 when {A : Type 0} : Bool → List A → List A
-when true xs => xs
-when false xs => nil
+when b xs <= elim b
+  true xs => xs
+  false xs => nil
 
 is-nil {A : Type 0} : List A → Bool
-is-nil nil => true
-is-nil (x ∷ xs) => false
+is-nil xs <= elim xs
+  nil => true
+  (x ∷ xs) => false
 
 -- what a rule asks of the next token: to be this very word, or of this kind.
 -- A rule over characters asks for one between two
@@ -44,44 +50,51 @@ data Sign : Type 0 where
   range : (from to : ℕ) → Sign
 
 same-sign : Sign → Sign → Bool
-same-sign (word t) (word u) => same-text t u
-same-sign (word t) (kind u) => false
-same-sign (word t) (range c d) => false
-same-sign (kind t) (word u) => false
-same-sign (kind t) (kind u) => same-text t u
-same-sign (kind t) (range c d) => false
-same-sign (range a b) (word u) => false
-same-sign (range a b) (kind u) => false
-same-sign (range a b) (range c d) => both (a ℕ.≟ c) (b ℕ.≟ d)
+same-sign s x <= elim s | x
+  (word t) (word u) => same-text t u
+  (word t) (kind u) => false
+  (word t) (range c d) => false
+  (kind t) (word u) => false
+  (kind t) (kind u) => same-text t u
+  (kind t) (range c d) => false
+  (range a b) (word u) => false
+  (range a b) (kind u) => false
+  (range a b) (range c d) => both (a ℕ.≟ c) (b ℕ.≟ d)
 
 -- whether the same thing may answer to both
 overlaps : Sign → Sign → Bool
-overlaps (word t) s => same-sign (word t) s
-overlaps (kind t) s => same-sign (kind t) s
-overlaps (range a b) (word u) => false
-overlaps (range a b) (kind u) => false
-overlaps (range a b) (range c d) => both (a ℕ.≤? d) (c ℕ.≤? b)
+overlaps x s <= elim x | s
+  (word t) s => same-sign (word t) s
+  (kind t) s => same-sign (kind t) s
+  (range a b) (word u) => false
+  (range a b) (kind u) => false
+  (range a b) (range c d) => both (a ℕ.≤? d) (c ℕ.≤? b)
 
 has {A : Type 0} (same : A → A → Bool) (x : A) : List A → Bool
-has nil => false
-has (y ∷ ys) => if same x y then true else has same x ys
+has ys <= elim ys
+  nil => false
+  (y ∷ ys) => if same x y then true else has same x ys
 
 without {A : Type 0} (same : A → A → Bool) (x : A) : List A → List A
-without nil => nil
-without (y ∷ ys) => if same x y then without same x ys else (y ∷ without same x ys)
+without ys <= elim ys
+  nil => nil
+  (y ∷ ys) => if same x y then without same x ys else (y ∷ without same x ys)
 
 -- those of both, each once
 union {A : Type 0} (same : A → A → Bool) : List A → List A → List A
-union nil ys => ys
-union (x ∷ xs) ys => if has same x ys then union same xs ys else (x ∷ union same xs ys)
+union xs ys <= elim xs
+  nil ys => ys
+  (x ∷ xs) ys => if has same x ys then union same xs ys else (x ∷ union same xs ys)
 
 each-once : List Sign → List Sign
-each-once nil => nil
-each-once (t ∷ ts) => t ∷ without same-sign t (each-once ts)
+each-once ts <= elim ts
+  nil => nil
+  (t ∷ ts) => t ∷ without same-sign t (each-once ts)
 
 common : List Sign → List Sign → List Sign
-common nil ys => nil
-common (x ∷ xs) ys => if has overlaps x ys then (x ∷ common xs ys) else common xs ys
+common xs ys <= elim xs
+  nil ys => nil
+  (x ∷ xs) ys => if has overlaps x ys then (x ∷ common xs ys) else common xs ys
 
 -- why two parts cannot be put together, or a rule not be used
 data Clash : Type 0 where
@@ -109,8 +122,9 @@ or-start : Start → Start → Start
 or-start (start xs ns) (start ys ms) => start (union same-sign xs ys) (union same-text ns ms)
 
 if-start : Bool → Start → Start
-if-start true s => s
-if-start false s => no-start
+if-start b s <= elim b
+  true s => s
+  false s => no-start
 
 -- what a circle must keep to, from before all of it was known
 data Owed : Type 0 where
@@ -133,19 +147,22 @@ Judged : Type 0
 Judged => List Clash × List Owed
 
 apart-from : (Sign → Clash) → List String → List Sign → List Owed
-apart-from blame nil signs => nil
-apart-from blame (n ∷ ns) nil => nil
-apart-from blame (n ∷ ns) (t ∷ ts) => not-starting-with n blame (t ∷ ts) ∷ apart-from blame ns (t ∷ ts)
+apart-from blame ns signs <= elim ns | signs
+  blame nil signs => nil
+  blame (n ∷ ns) nil => nil
+  blame (n ∷ ns) (t ∷ ts) => not-starting-with n blame (t ∷ ts) ∷ apart-from blame ns (t ∷ ts)
 
 ending-before : List String → List Sign → List Owed
-ending-before nil signs => nil
-ending-before (n ∷ ns) nil => nil
-ending-before (n ∷ ns) (t ∷ ts) => not-going-on-at n (t ∷ ts) ∷ ending-before ns (t ∷ ts)
+ending-before ns signs <= elim ns | signs
+  nil signs => nil
+  (n ∷ ns) nil => nil
+  (n ∷ ns) (t ∷ ts) => not-going-on-at n (t ∷ ts) ∷ ending-before ns (t ∷ ts)
 
 both-unknown : List String → List String → List Clash
-both-unknown nil ms => nil
-both-unknown (n ∷ ns) nil => nil
-both-unknown (n ∷ ns) (m ∷ ms) => both-start-with-what-is-not-read-yet n m ∷ nil
+both-unknown ns ms <= elim ns | ms
+  nil ms => nil
+  (n ∷ ns) nil => nil
+  (n ∷ ns) (m ∷ ms) => both-start-with-what-is-not-read-yet n m ∷ nil
 
 -- the two may not start alike
 meeting : (Sign → Clash) → Start → Start → Judged
@@ -213,21 +230,22 @@ judged-too (cs , os) (cs' , os') => cs ++ cs' , os ++ os'
 
 -- what is owed by the circle of this name, now that all of it is known
 settled (name : String) (s : Seen) : List Owed → Judged
-settled nil => nil , nil
-settled (not-starting-with m blame ts ∷ ds) =>
-  judged-too
-    (if same-text name m then apart blame ts (starts-seen s) else (nil , (not-starting-with m blame ts ∷ nil)))
-    (settled name s ds)
-settled (not-going-on-at m ts ∷ ds) =>
-  judged-too
-    (if same-text name m
-      then judged-too (apart (λ t → unclear-whether-to-go-on-at t) ts (goes-on-seen s)) (nil , ending-before (ends-of s) ts)
-      else (nil , (not-going-on-at m ts ∷ nil)))
-    (settled name s ds)
-settled (not-empty m ∷ ds) =>
-  judged-too
-    (if same-text name m then (when (may-end-empty s) (may-be-empty name ∷ nil) , nil) else (nil , (not-empty m ∷ nil)))
-    (settled name s ds)
+settled ds <= elim ds
+  nil => nil , nil
+  (not-starting-with m blame ts ∷ ds) =>
+    judged-too
+      (if same-text name m then apart blame ts (starts-seen s) else (nil , (not-starting-with m blame ts ∷ nil)))
+      (settled name s ds)
+  (not-going-on-at m ts ∷ ds) =>
+    judged-too
+      (if same-text name m
+        then judged-too (apart (λ t → unclear-whether-to-go-on-at t) ts (goes-on-seen s)) (nil , ending-before (ends-of s) ts)
+        else (nil , (not-going-on-at m ts ∷ nil)))
+      (settled name s ds)
+  (not-empty m ∷ ds) =>
+    judged-too
+      (if same-text name m then (when (may-end-empty s) (may-be-empty name ∷ nil) , nil) else (nil , (not-empty m ∷ nil)))
+      (settled name s ds)
 
 owing : List Owed → Seen → Seen
 owing o (seen e s g n c nothing-yet) => seen e s g n c o

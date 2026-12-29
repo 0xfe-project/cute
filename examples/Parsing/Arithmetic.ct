@@ -20,8 +20,9 @@ data Sum : Type 0 where
   negate factorial : (a : Sum) → Sum
 
 digits-value : List Rune → ℕ → ℕ
-digits-value nil n => n
-digits-value (c ∷ cs) n => digits-value cs (n ℕ.* 10 ℕ.+ (Rune.code c ℕ.∸ 48))
+digits-value cs n <= elim cs
+  nil n => n
+  (c ∷ cs) n => digits-value cs (n ℕ.* 10 ℕ.+ (Rune.code c ℕ.∸ 48))
 
 a-number : Rule Sum
 a-number => literal "a number" ((λ cs → number (digits-value cs 0)) <$> many1 digit)

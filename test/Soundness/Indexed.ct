@@ -37,8 +37,9 @@ vector-hcomp i <= box l
   cons-at k o (p i) v
 
 map {A B : Type 0} (f : A → B) : (n : ℕ) → Vector A n → Vector B n
-map n (empty-at p) => empty-at p
-map n (cons-at m p a t) => cons-at m p (f a) (map f m t)
+map n xs <= elim xs
+  n (empty-at p) => empty-at p
+  n (cons-at m p a t) => cons-at m p (f a) (map f m t)
 
 map-along {A B : Type 0} (f : A → B) {n m : ℕ} (q : n ≡ m) (v : Vector A n)
   : PathP (λ i → Vector B (q i)) (map f n v) (map f m (transp (λ j → Vector A (q j)) 0 v))
@@ -58,9 +59,10 @@ map-hcomp => ⋆
     t i => map f n (lid i)
 
 walks : (b : Bool) → Walk b → Walk b → Walk b
-walks b start v => v
-walks b (flip c w) v => v
-walks b (undo c w i) v => v
+walks b w v <= elim w
+  b start v => v
+  b (flip c w) v => v
+  b (undo c w i) v => v
 
 walk-hcomp {b c : Bool} (r : b ≡ c) (w : Walk b) (v : Walk c) : Unit
 walk-hcomp => ⋆
@@ -81,9 +83,10 @@ walk-transp =>
   ⋆
 
 turned {A : Type 0} : (n : ℕ) → Fan A n → Fan A n
-turned n (tip a) => tip a
-turned n (fan m f) => fan (λ b → m (not b)) (λ b → turned (m (not b)) (f (not b)))
-turned n (along a k m q p) => along a k m q (λ i → turned (q i) (p i))
+turned n f <= elim f
+  n (tip a) => tip a
+  n (fan m f) => fan (λ b → m (not b)) (λ b → turned (m (not b)) (f (not b)))
+  n (along a k m q p) => along a k m q (λ i → turned (q i) (p i))
 
 turned-transp {X : Type 0} (A : X → Type 0) {x y : X} (p : x ≡ y) {n : ℕ} (m : Bool → ℕ)
   (f : (b : Bool) → Fan (A x) (m b))

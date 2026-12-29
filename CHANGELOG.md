@@ -16,6 +16,10 @@
   it, and `cute check --kept` fails when it is not up to date.
 - `<= elim e` changes the goal and the arguments to what `e` came to, also
   when `e` is no variable, and `<= elim e in p` names the equation.
+- Only a rule tells cases apart. Clauses such as `f zero => …` need
+  `f n <= elim n` above them, and the message says what to write. A pair,
+  `⋆` and a type with a single constructor are still taken apart anywhere.
+- `<= elim m | n` takes several apart in turn, with one row of clauses.
 - The element of `Unit` is `⋆`, no longer `star`.
 - `<= split` builds a pair by clauses for `.1` and `.2`, which may take more
   arguments.
@@ -109,7 +113,6 @@
 - `Pointed ℓ`, `Pointed (ℓ + 1)` and `Pointed 0` give a definition its
   levels, in place of `(Pointed : Type (ℓ + 1))`. Messages show the levels
   where two types look the same without them.
-- `<= elim m | n` takes several apart in turn, with one row of clauses.
 
 ## 0.1.0
 

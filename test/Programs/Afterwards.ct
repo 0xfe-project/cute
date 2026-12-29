@@ -11,13 +11,14 @@ twice => both + both
     both => n
 
 steps : (n m : ℕ) → ℕ × ℕ
-steps zero m => (m , m)
-steps (suc n) m => (last , before.1)
-  where
-    before : ℕ × ℕ
-    before => steps n m
-    last : ℕ
-    last => suc before.2
+steps n m <= elim n
+  zero m => (m , m)
+  (suc n) m => (last , before.1)
+    where
+      before : ℕ × ℕ
+      before => steps n m
+      last : ℕ
+      last => suc before.2
 
 counted : steps 2 5 ≡ (6 , 6)
 counted => refl
@@ -26,8 +27,9 @@ reversed {A : Type 0} (xs : List A) : List A
 reversed => onto xs nil
   where
     onto : List A → List A → List A
-    onto nil done => done
-    onto (x ∷ rest) done => onto rest (x ∷ done)
+    onto xs done <= elim xs
+      nil done => done
+      (x ∷ rest) done => onto rest (x ∷ done)
 
 turned : reversed {ℕ} [ 1 , 2 , 3 ] ≡ [ 3 , 2 , 1 ]
 turned => refl
@@ -37,21 +39,24 @@ halved (n : ℕ) : ℕ
 halved => half n
   where
     half : ℕ → ℕ
-    half zero => 0
-    half (suc zero) => 0
-    half (suc (suc n)) => suc (half n)
+    half n <= elim n
+      zero => 0
+      (suc zero) => 0
+      (suc (suc n)) => suc (half n)
 
 halves : halved 9 ≡ 4
 halves => refl
 
 -- the outer function may be called inside too, on what is smaller
 sums : ℕ → ℕ → ℕ
-sums zero m => m
-sums (suc n) m => around m
-  where
-    around : ℕ → ℕ
-    around zero => sums n 1
-    around (suc k) => around k + sums n k
+sums n m <= elim n
+  zero m => m
+  (suc n) m => around m
+    where
+      around : ℕ → ℕ
+      around k <= elim k
+        zero => sums n 1
+        (suc k) => around k + sums n k
 
 -- a rule, its own parameters, and one inside another
 apart (n : ℕ) : n ≡ 0 → ℕ

@@ -74,27 +74,31 @@ namespace String where
   -- All of them in one string, with `between` between each two. As heff it
   -- takes time linear in what comes out.
   joined (between : String) : List String → String
-  joined nil => ""
-  joined (s ∷ ss) <= elim ss
-    (s ∷ nil) => s
-    (s ∷ t ∷ ts) => s ++ between ++ joined between (t ∷ ts)
+  joined ss <= elim ss
+    nil => ""
+    (s ∷ ss) <= elim ss
+      (s ∷ nil) => s
+      (s ∷ t ∷ ts) => s ++ between ++ joined between (t ∷ ts)
 
   repeated : ℕ → String → String
-  repeated zero s => ""
-  repeated (suc n) s => s ++ repeated n s
+  repeated n s <= elim n
+    zero s => ""
+    (suc n) s => s ++ repeated n s
 
   digit (n : ℕ) : String
   digit => of-rune (rune-of (48 ℕ.+ n ℕ.% 10))
 
   digits : ℕ → ℕ → String → String
-  digits zero n done => done
-  digits (suc more) n done <= elim n ℕ./ 10
-    (suc more) n done | zero => digit n ++ done
-    (suc more) n done | suc rest => digits more (suc rest) (digit n ++ done)
+  digits more n done <= elim more
+    zero n done => done
+    (suc more) n done <= elim n ℕ./ 10
+      (suc more) n done | zero => digit n ++ done
+      (suc more) n done | suc rest => digits more (suc rest) (digit n ++ done)
 
   decimal (n : ℕ) : String
   decimal => digits (suc n) n ""
 
   signed : ℤ → String
-  signed (pos n) => decimal n
-  signed (negsuc n) => "-" ++ decimal (suc n)
+  signed x <= elim x
+    (pos n) => decimal n
+    (negsuc n) => "-" ++ decimal (suc n)

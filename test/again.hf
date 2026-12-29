@@ -41,8 +41,9 @@ text =
     , "data Flag : Type 0 where"
     , "  up down : Flag"
     , "turned : Flag → Flag"
-    , "turned up => down"
-    , "turned down => up"
+    , "turned f <= elim f"
+    , "  up => down"
+    , "  down => up"
     , "namespace Near where"
     , "  far : ℕ"
     , "  far => 3"
@@ -96,7 +97,7 @@ edits =
   , within
     "an acceleration"
     "alone : ℕ"
-    "plus : ℕ → ℕ → ℕ\nplus zero n => n\nplus (suc m) n => suc (plus m n)\naccelerate plus addition\nalone : ℕ"
+    "plus : ℕ → ℕ → ℕ\nplus m n <= elim m\n  zero n => n\n  (suc m) n => suc (plus m n)\naccelerate plus addition\nalone : ℕ"
   , within "a hole in a place before" "two => suc one" "two => suc ?before"
   , within "another space opened" "open ℕ\n" "open ℕ\nopen ℤ\n"
   , { name = "a module above", old = "", new = "", base = "2" }

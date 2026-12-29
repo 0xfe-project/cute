@@ -152,6 +152,36 @@ smaller m n <= elim m
     (suc k) (suc l) => suc (smaller k l)
 ```
 
+Only a rule tells cases apart. A clause without one still names the parts
+of what has one shape: a pair, `⋆`, or a type with a single constructor.
+What has several constructors, or none, needs `elim`, also inside a pair:
+
+```cute
+swap : ℕ × ℕ → ℕ × ℕ
+swap (a , b) => b , a
+
+first-or-second : ℕ × ℕ → ℕ
+first-or-second p <= elim p
+  (zero , b) => b
+  (suc a , b) => a
+```
+
+```cute
+#refuse
+  before : ℕ → ℕ
+  before zero => 0
+  before (suc n) => n
+```
+
+```
+only a rule tells cases apart: write
+  before n <= elim n
+with the clauses below it
+```
+
+Where the type has no constructors, `absurd e <= elim e` is all, with no
+clauses below it.
+
 An argument is taken apart where it stands. What is no argument, a value
 computed or a parameter left of the colon, comes after them and a `|`.
 What `e` came to takes its place in the goal and in the types of the
@@ -207,9 +237,10 @@ right away, and more arguments may follow:
 
 ```cute
 halves : ℕ → ℕ × ℕ
-halves zero => 0 , 0
-halves (suc n) .1 => suc (halves n).2
-halves (suc n) .2 => (halves n).1
+halves n <= elim n
+  zero => 0 , 0
+  (suc n) .1 => suc (halves n).2
+  (suc n) .2 => (halves n).1
 
 counted (n : ℕ) : ℕ × (ℕ → ℕ)
 counted <= split
@@ -257,9 +288,10 @@ of `P` is a case, and has a clause:
 two-steps {P : ℕ → Type ℓ} (at-zero : P 0) (at-one : P 1)
   (further : (n : ℕ) → P n → P (suc (suc n)))
   : (n : ℕ) → P n
-two-steps zero => at-zero
-two-steps (suc zero) => at-one
-two-steps (suc (suc n)) => further n (two-steps at-zero at-one further n)
+two-steps n <= elim n
+  zero => at-zero
+  (suc zero) => at-one
+  (suc (suc n)) => further n (two-steps at-zero at-one further n)
 
 plus-zero : (n : ℕ) → n + 0 ≡ n
 plus-zero n <= two-steps n
@@ -285,8 +317,9 @@ reverse {A : Type ℓ} (xs : List A) : List A
 reverse => onto xs nil
   where
     onto : List A → List A → List A
-    onto nil done => done
-    onto (x ∷ rest) done => onto rest (x ∷ done)
+    onto xs done <= elim xs
+      nil done => done
+      (x ∷ rest) done => onto rest (x ∷ done)
 ```
 
 It begins on the line below `where`. Under a rule, `where` stands at the

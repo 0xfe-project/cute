@@ -43,13 +43,14 @@ remainder-path i =>
        p r.2 s.2 i)
 
 only-remainder (m : ℕ) (r s : Remainder m) : (k : ℤ) → k * pos (suc m) ≡ - r.1 + s.1 → r.1 ≡ s.1
-only-remainder (pos zero) p => linear p
-only-remainder (pos (suc k)) p =>
-  let more : pos (suc k ℕ.* suc m) ≡ pos (suc m) + pos (k ℕ.* suc m) = refl in
-  linear p more r.2 s.2
-only-remainder (negsuc k) p =>
-  let more : negsuc k * pos (suc m) ≡ - (pos (suc m) + pos (k ℕ.* suc m)) = refl in
-  linear p more r.2 s.2
+only-remainder k p <= elim k
+  (pos zero) p => linear p
+  (pos (suc k)) p =>
+    let more : pos (suc k ℕ.* suc m) ≡ pos (suc m) + pos (k ℕ.* suc m) = refl in
+    linear p more r.2 s.2
+  (negsuc k) p =>
+    let more : negsuc k * pos (suc m) ≡ - (pos (suc m) + pos (k ℕ.* suc m)) = refl in
+    linear p more r.2 s.2
 
 -- There are $m + 1$ integers modulo $m + 1$: the remainders from $0$ to $m$.
 remainders (m : ℕ) : Remainder m ≃ Element (integers-modulo (pos (suc m))) .monoid
