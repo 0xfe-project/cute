@@ -26,6 +26,25 @@ by-any-step =>
   A ▸⟨ enough f ⟩
   b
 
+rewritten (x y z : ℤ) (p : x ≡ y) (q : y < z) : x + 1 ≤ z
+rewritten =>
+  x + 1 ≤ z ▸⟨ rw (◌ + 1 ≤ z) p ⟩
+  y + 1 ≤ z ▸⟨ use q ⟩
+  done
+
+rewritten-twice (x y z : ℤ) (p : x ≡ y) (q : y ≤ z) : x + x ≤ z + z
+rewritten-twice =>
+  x + x ≤ z + z ▸⟨ rw (λ n → n + n ≤ z + z) p ⟩
+  y + y ≤ z + z ▸⟨ use q ⟩
+  done
+
+#refuse
+  rewritten-elsewhere (x y z : ℤ) (p : x ≡ y) (q : y < z) : x + 1 ≤ z
+  rewritten-elsewhere =>
+    x + 1 ≤ z ▸⟨ rw (x + 1 ≤ ◌) p ⟩
+    y + 1 ≤ z ▸⟨ use q ⟩
+    done
+
 #refuse
   first-wrong (low mid high : ℤ) (p : low ≤ mid) (q : mid < high) : low + 1 ≤ high
   first-wrong =>

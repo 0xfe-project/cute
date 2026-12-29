@@ -6,7 +6,7 @@
   statement ([more](docs/reference/reasoning.md)): chains `a ≡⟨ p ⟩ b ∎` in
   `Path`, `A ≃⟨ e ⟩ B ≃∎` in `Equivalence`, `a ≤⟨ p ⟩ b <⟨ q ⟩ c ≤∎` in
   `Order`, runs `a ⟶⟨ s ⟩ b ⟶∎` of any relation in `Steps`, and steps from goal
-  to goal, `A ▸⟨ s ⟩ B`, in `Goal`.
+  to goal, `A ▸⟨ s ⟩ B`, in `Goal`, with `rw (◌ + 1 ≤ z) p` to rewrite by `p`.
 - `linear` is an ordinary function, in `Cute.Reasoning.Linear`. It takes what it
   is to use as one argument: `linear p`, `linear (p , q)`, or `linear ⋆` for
   nothing. It no longer looks for facts in scope, shows no functions, and gives

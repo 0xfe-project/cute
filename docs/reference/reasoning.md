@@ -50,8 +50,26 @@ steps =>
 
 The rows are not equal, so this is no chain of `≡`: the second is enough for
 the first, but does not follow from it. `use p` is a step wherever `linear`
-finds the row above from `p` and the row below. Any function `f : B → A` is a
-step from `A` to `B`, as `enough f`.
+finds the row above from `p` and the row below. The others are for any goal:
+
+| Step | From | Goes |
+| --- | --- | --- |
+| `rw P p` | `p : a ≡ b` | from `P a` to `P b` |
+| `equal-goals p` | `p : A ≡ B` | from `A` to `B` |
+| `enough f` | `f : B → A` | from `A` to `B` |
+
+`rw` puts one side of an equation for the other, and `◌` says where:
+
+```cute
+rewritten (x y z : ℤ) (p : x ≡ y) (q : y < z) : x + 1 ≤ z
+rewritten =>
+  x + 1 ≤ z ▸⟨ rw (◌ + 1 ≤ z) p ⟩
+  y + 1 ≤ z ▸⟨ use q ⟩
+  done
+```
+
+It is `equal-goals (ap P p)`. For more than one place, write
+`rw (λ n → n + n ≤ z) p`.
 
 ## Linear arithmetic
 
