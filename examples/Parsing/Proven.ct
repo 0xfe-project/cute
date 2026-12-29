@@ -1,5 +1,6 @@
 open import Cute.Path
 open import Cute.Data.Nat
+open import Cute.Data.Bool
 open import Cute.Data.List
 open import Cute.Data.String
 open import Cute.Data.Sum
@@ -11,6 +12,8 @@ open import Cute.Parsing.Parser
 open import Cute.Parsing.Described
 open import Cute.Parsing.Checked
 open import Cute.Parsing.Unambiguous
+open import Cute.Parsing.Readers
+open import Cute.Parsing.Accepted
 
 -- A grammar written as data. What it describes is a type, and that no text is read in two ways follows
 -- from the check alone
@@ -40,6 +43,20 @@ only-one-way => unambiguous sum no-lexis refl refl ts a b p q
 -- the same as a rule of the library
 sum-rule : Rule Sum
 sum-rule => written sum
+
+sums : Parser Sum
+sums => parser nearest (nothing-but ⋆) sum-rule
+
+-- the parser reads what the grammar describes, as the value it describes
+sums-are-read (ts : List Token) (told : Every (Role-told (lexis-in sum)) ts) (a : Sum) (p : describes sum no-languages ts a)
+  : Reads-as sums nil ts a
+sums-are-read => accepts-what-is-described sum no-lexis refl refl sums (_ , _ , _ , refl) nil ts told a p
+
+-- and where it tells no mistake, the grammar describes what was read
+nothing-else-is-read (ts : List Token) (told : Every (Role-told (lexis-in sum)) ts)
+  (clean : done-mistakes (read-tokens sums nil ts) ≡ nil)
+  : (a : Sum) × describes sum no-languages ts a × Reads-as sums nil ts a
+nothing-else-is-read => describes-what-is-accepted sum no-lexis refl refl sums (_ , _ , _ , refl) nil ts told clean
 
 -- names one after another with nothing between them, and a name behind: here the check finds fault
 names : Shape no-holes (List Token × Token)

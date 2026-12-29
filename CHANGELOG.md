@@ -8,6 +8,11 @@
   for the `fields-of` a record.
 - Where a lemma after `<=` leaves only one thing to show, its clauses may go
   without the name.
+- `Cute.Parsing.Accepted` proves, for every grammar written as data in which
+  the check finds no fault, that its parser reads what the grammar describes,
+  as the value it describes, and nothing else, and that a mistake is told
+  exactly where the grammar does not describe the tokens.
+- A character as a bracket is refused, as one outside a token already was.
 
 ## 0.2.0
 

@@ -132,6 +132,11 @@ two-kinds => parser nearest space (number but-not hexadecimal ∣ hexadecimal)
   a-digit : Parser Rune
   a-digit => parser nearest space digit
 
+-- nor is it a bracket
+#refuse
+  a-character-as-a-bracket : Parser Token
+  a-character-as-a-bracket => parser nearest space (enclosing (range 'a' 'a') (word ")") name)
+
 -- and a token is part of none
 #refuse
   a-token-in-a-token : Rule Token

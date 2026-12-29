@@ -264,6 +264,16 @@ choice-empty (seen e s g n c o) (seen e' s' g' n' c' o') p a b =>
       true p q => no-cons q
       false p q => p
 
+choice-goes-first (W : Around) {n : ℕ} : (s r : Seen) → Going-on W s n → Going-on W (in-choice s r).1 n
+choice-goes-first s r a <= elim a
+  (seen e s g n c o) (seen e' s' g' n' c' o') (left a) => left (starting-left W g g' a)
+  (seen e s g n c o) (seen e' s' g' n' c' o') (right (m , l , h)) => right (m , union-left same-text string-≟-path n n' l , h)
+
+choice-goes-second (W : Around) {n : ℕ} : (s r : Seen) → Going-on W r n → Going-on W (in-choice s r).1 n
+choice-goes-second s r a <= elim a
+  (seen e s g n c o) (seen e' s' g' n' c' o') (left a) => left (starting-right W g g' a)
+  (seen e s g n c o) (seen e' s' g' n' c' o') (right (m , l , h)) => right (m , union-right same-text n n' l , h)
+
 tidy-choice (W : Around) {A : Type 0} {L M : Language A} {s r : Seen} (l : Tidy W L s) (m : Tidy W M r)
   (p : (in-choice s r).2 ≡ nil) (k : All-kept W (owed-of (in-choice s r).1))
   : Tidy W (λ us x → L us x ⊎ M us x) (in-choice s r).1
@@ -288,20 +298,12 @@ tidy-choice <= split
     begins-left (seen e s g n c o) (seen e' s' g' n' c' o') a => starting-left W s s' a
     begins-right : {n : ℕ} (s r : Seen) → Starting W (starts-seen r) n → Starting W (starts-seen (in-choice s r).1) n
     begins-right (seen e s g n c o) (seen e' s' g' n' c' o') a => starting-right W s s' a
-    goes-left : {n : ℕ} (s r : Seen) → Going-on W s n → Going-on W (in-choice s r).1 n
-    goes-left s r a <= elim a
-      (seen e s g n c o) (seen e' s' g' n' c' o') (left a) => left (starting-left W g g' a)
-      (seen e s g n c o) (seen e' s' g' n' c' o') (right (m , l , h)) => right (m , union-left same-text string-≟-path n n' l , h)
-    goes-right : {n : ℕ} (s r : Seen) → Going-on W r n → Going-on W (in-choice s r).1 n
-    goes-right s r a <= elim a
-      (seen e s g n c o) (seen e' s' g' n' c' o') (left a) => left (starting-right W g g' a)
-      (seen e s g n c o) (seen e' s' g' n' c' o') (right (m , l , h)) => right (m , union-right same-text n n' l , h)
     onwards : (us : List Token) (t : Token) (vs : List Token) (x y : A) → is-cons us → L us x ⊎ M us x
       → L (us ++ (t ∷ vs)) y ⊎ M (us ++ (t ∷ vs)) y → Going-on W (in-choice s r).1 (number-of-token t)
     onwards us t vs x y c a b <= elim us a b
       nil t vs x y c a b => absurd c
-      (u ∷ us) t vs x y c (left a) (left b) => goes-left s r (l .goes (u ∷ us) t vs x y ⋆ a b)
-      (u ∷ us) t vs x y c (right a) (right b) => goes-right s r (m .goes (u ∷ us) t vs x y ⋆ a b)
+      (u ∷ us) t vs x y c (left a) (left b) => choice-goes-first W s r (l .goes (u ∷ us) t vs x y ⋆ a b)
+      (u ∷ us) t vs x y c (right a) (right b) => choice-goes-second W s r (m .goes (u ∷ us) t vs x y ⋆ a b)
       (u ∷ us) t vs x y c (left a) (right b) =>
         absurd (choice-starts W s r p k (l .begins u us x a) (m .begins u (us ++ (t ∷ vs)) y b))
       (u ∷ us) t vs x y c (right a) (left b) =>
@@ -334,6 +336,14 @@ again-goes s p k a b <= elim a
     does-not-follow W n s
       (kept-left W _ _ (kept-right W (meeting (λ t → unclear-whether-to-go-on-at t) g s).2 _ k)) l h b
 
+again-goes-within (W : Around) {n : ℕ} : (s : Seen) → Going-on W s n → Going-on W (again-and-again s).1 n
+again-goes-within s a <= elim a
+  (seen e s g n c o) (left a) => left (starting-left W g s a)
+  (seen e s g n c o) (right a) => right a
+
+again-goes-between (W : Around) {n : ℕ} : (s : Seen) → Starting W (starts-seen s) n → Going-on W (again-and-again s).1 n
+again-goes-between (seen e s g n c o) a => left (starting-right W g s a)
+
 tidy-many (W : Around) {A : Type 0} {L : Language A} {s : Seen} (l : Tidy W L s) (p' : (again-and-again s).2 ≡ nil)
   (k : All-kept W (owed-of (again-and-again s).1))
   : Tidy W (each-of L) (again-and-again s).1
@@ -348,12 +358,6 @@ tidy-many <= split
     may-be-empty (seen e s g n c o) => ⋆
     first-of-all : {n : ℕ} (s : Seen) → Starting W (starts-seen s) n → Starting W (starts-seen (again-and-again s).1) n
     first-of-all (seen e s g n c o) a => a
-    goes-within : {n : ℕ} (s : Seen) → Going-on W s n → Going-on W (again-and-again s).1 n
-    goes-within s a <= elim a
-      (seen e s g n c o) (left a) => left (starting-left W g s a)
-      (seen e s g n c o) (right a) => right a
-    goes-between : {n : ℕ} (s : Seen) → Starting W (starts-seen s) n → Going-on W (again-and-again s).1 n
-    goes-between (seen e s g n c o) a => left (starting-right W g s a)
     begins-each : (t : Token) (ts : List Token) (xs : List A) → each-of L (t ∷ ts) xs → Starting W (starts-seen s) (number-of-token t)
     begins-each t ts xs a <= elim xs
       t ts nil a => absurd (no-cons a)
@@ -375,12 +379,12 @@ tidy-many <= split
       us t vs (x ∷ xs) (y ∷ ys) c (as , bs , q , a , a') (as' , bs' , q' , b , b') <= elim (compare-longer as bs as' bs' t vs q q')
         us t vs (x ∷ xs) (y ∷ ys) c (as , bs , q , a , a') (as' , bs' , q' , b , b') | at-one-place r r' <= elim bs
           us t vs (x ∷ xs) (y ∷ ys) c (as , nil , q , a , a') (as' , bs' , q' , b , b') | at-one-place r r' =>
-            goes-between s (begins-each t vs ys (subst (λ v → each-of L v ys) (r' ⁻¹) b'))
+            again-goes-between W s (begins-each t vs ys (subst (λ v → each-of L v ys) (r' ⁻¹) b'))
           us t vs (x ∷ xs) (y ∷ ys) c (as , v ∷ bs , q , a , a') (as' , bs' , q' , b , b') | at-one-place r r' =>
             onwards (v ∷ bs) t vs xs ys ⋆ a' (subst (λ v → each-of L v ys) (r' ⁻¹) b')
         us t vs (x ∷ xs) (y ∷ ys) c (as , bs , q , a , a') (as' , bs' , q' , b , b') | sooner z zs r r' <= elim bs
           us t vs (x ∷ xs) (y ∷ ys) c (as , nil , q , a , a') (as' , bs' , q' , b , b') | sooner z zs r r' =>
-            goes-within s
+            again-goes-within W s
               (subst (λ v → Going-on W s (number-of-token v)) (same-head r' ⁻¹)
                 (l .goes as z zs x y (subst is-cons (q ⁻¹ ∙ append-nothing as) c) a (subst (λ v → L v y) (r ⁻¹) b)))
           us t vs (x ∷ xs) (y ∷ ys) c (as , v ∷ bs , q , a , a') (as' , bs' , q' , b , b') | sooner z zs r r' =>
