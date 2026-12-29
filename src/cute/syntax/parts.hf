@@ -1,5 +1,5 @@
 -- Written by cute 0.2.0; to change it, change what it is written from.
--- sha256 8cb11de28eab987182e1e543dd9daa922c4581d46232cc79e4e54b975f028656
+-- sha256 ce97560e87744378ca3dd8a05d975d7176bcf780c3e92af77d5678d26af3d5c3
 
 module cute.syntax.parts
 
@@ -69,6 +69,10 @@ data Words
   = NoWords
   | Branch Rune (Maybe_ (Int, Role)) Words Words Words
 
+data Kinds
+  = These (List ReadyKind)
+  | Below Int Kinds Kinds
+
 data Event
   = Got Token
   | PassedOver Token
@@ -84,7 +88,7 @@ data Trouble
   = Trouble1 (List Int) (List Int) (List Token)
 
 data Grammar a
-  = Grammar1 ((List Token) -> (List Group) -> State -> Outcome a) Words (List ReadyKind) (Trouble -> Int)
+  = Grammar1 ((List Token) -> (List Group) -> State -> Outcome a) Words Kinds (Trouble -> Int)
 
 data Lexeme
   = Lexeme1 String Group (Cursor -> Skimmed) (List String)
@@ -93,7 +97,7 @@ data Lexis
   = Lexis1 (List Sign) (List Sign) (List Sign) (List Lexeme)
 
 data Side a
-  = Side1 Bool Group Group Bool (Maybe_ a) ((List Token) -> (List Group) -> State -> Outcome a) (Cursor -> Skimmed)
+  = Side1 Bool Group Group (Unit -> Group) Bool (Unit -> Maybe_ a) ((List Token) -> (List Group) -> State -> Outcome a) (Cursor -> Skimmed)
 
 data Part a
   = Part1 (Unit -> Lexis) ((Trouble -> Int) -> Side a)
@@ -162,7 +166,7 @@ data Awaited
   = Margin Int Said
   | Closing
   | In_
-  | Below
+  | Below1
 
 data Effect_
   = OpensBracket
@@ -498,15 +502,25 @@ longestKind ks a a1 =
        then better a1 a2 (skimsIn a2 a)
        else a1)
 
-step1 : Words -> List ReadyKind -> Going -> Step
+kindsAt : Int -> Kinds -> List ReadyKind
+kindsAt code ks =
+  case ks of
+    These ks1 ->
+      ks1
+    Below code1 before after ->
+      if (code + 1) <= code1
+      then kindsAt code before
+      else kindsAt code after
+
+step1 : Words -> Kinds -> Going -> Step
 step1 words kinds a =
   case a of
     Going1 since line w c ->
       if isAtEnd c
       then AtTheEnd
-      else stepOf (wordOrKind (longestWord (wholeOf c) words (readBefore c) NoWord) (longestKind kinds c NoToken) c) (Going1 since line w c)
+      else stepOf (wordOrKind (longestWord (wholeOf c) words (readBefore c) NoWord) (longestKind (kindsAt (runeToInt (runeAt c)) kinds) c NoToken) c) (Going1 since line w c)
 
-tokensFrom : Words -> List ReadyKind -> Int -> List Token -> Going -> Tokens
+tokensFrom : Words -> Kinds -> Int -> List Token -> Going -> Tokens
 tokensFrom words kinds most readAlready a =
   if most == 0
   then allTokens readAlready a
@@ -538,7 +552,7 @@ kindsIn a =
 readsOf : {a : Type} -> Side a -> List Token -> List Group -> State -> Outcome a
 readsOf a1 whole stop a2 =
   case a1 of
-    Side1 single starts late empty idle reads skims ->
+    Side1 single starts alone late empty idle reads skims ->
       reads whole stop a2
 
 madeOf : {a : Type} -> Part a -> (Trouble -> Int) -> Side a
@@ -677,6 +691,34 @@ signsUsed a =
     Lexis1 alone openers closers kinds ->
       plusPlus alone (plusPlus openers closers)
 
+kindsFrom : Int -> List ReadyKind -> List ReadyKind
+kindsFrom code ks =
+  case ks of
+    [] ->
+      []
+    a :: as_ ->
+      if inGroup code (firstOf a)
+      then a :: (kindsFrom code as_)
+      else kindsFrom code as_
+
+powerOfTwo : Int -> Int
+powerOfTwo n =
+  if n == 0
+  then 1
+  else 2 * (powerOfTwo (n - 1))
+
+byCode : List ReadyKind -> Int -> Int -> Kinds
+byCode ks n from =
+  if n == 0
+  then These (kindsFrom from ks)
+  else let half : Int =
+        from + (powerOfTwo (n - 1)) in
+    Below half (byCode ks (n - 1) from) (byCode ks (n - 1) half)
+
+arrangedByCode : List ReadyKind -> Kinds
+arrangedByCode ks =
+  Below 128 (byCode ks 7 0) (These ks)
+
 kindNumber : String -> Int
 kindNumber t =
   (hashed (strRunes t) 2) + 1
@@ -721,7 +763,7 @@ parser seek skipped a1 =
       lexisOf a1 in
   let nothings : (List Lexeme) =
       kindsIn (lexisOf skipped) in
-  Grammar1 (readsOf (madeOf a1 seek)) (wordsOf l (signsUsed l) NoWords) (plusPlus (kindsOf l True nothings) (kindsOf l False (lackingKinds (kindsIn l) nothings))) seek
+  Grammar1 (readsOf (madeOf a1 seek)) (wordsOf l (signsUsed l) NoWords) (arrangedByCode (plusPlus (kindsOf l True nothings) (kindsOf l False (lackingKinds (kindsIn l) nothings)))) seek
 
 isOneOf : Int -> List Int -> Bool
 isOneOf n ms =
@@ -813,29 +855,41 @@ bothGroups a a1 =
         Group1 said1 numbers1 ranges1 ->
           Group1 (plusPlus said said1) (plusPlus numbers numbers1) (plusPlus ranges ranges1)
 
-startsOf : {a : Type} -> Side a -> Group
-startsOf a1 =
-  case a1 of
-    Side1 single starts late empty idle reads skims ->
-      starts
-
 lateOf : {a : Type} -> Side a -> Group
 lateOf a1 =
   case a1 of
-    Side1 single starts late empty idle reads skims ->
-      late
+    Side1 single starts alone late empty idle reads skims ->
+      late ()
 
 isEmpty : {a : Type} -> Side a -> Bool
 isEmpty a1 =
   case a1 of
-    Side1 single starts late empty idle reads skims ->
+    Side1 single starts alone late empty idle reads skims ->
       empty
 
 idleOf : {a : Type} -> Side a -> Maybe_ a
 idleOf a1 =
   case a1 of
-    Side1 single starts late empty idle reads skims ->
-      idle
+    Side1 single starts alone late empty idle reads skims ->
+      idle ()
+
+isSingle : {a : Type} -> Side a -> Bool
+isSingle a1 =
+  case a1 of
+    Side1 single starts alone late empty idle reads skims ->
+      single
+
+startsOf : {a : Type} -> Side a -> Group
+startsOf a1 =
+  case a1 of
+    Side1 single starts alone late empty idle reads skims ->
+      starts
+
+aloneOf : {a : Type} -> Side a -> Group
+aloneOf a1 =
+  case a1 of
+    Side1 single starts alone late empty idle reads skims ->
+      alone
 
 answers : Int -> Group -> Bool
 answers n a =
@@ -845,7 +899,7 @@ answers n a =
       then True
       else isInOneOf n ranges
 
-fits1 : Group -> State -> Bool
+fits1 : ~Group -> State -> Bool
 fits1 g s =
   case s of
     State1 mistakes sought done ahead remains since ->
@@ -855,7 +909,7 @@ fits1 g s =
         a :: as_ ->
           case a of
             Lexed number role text name_ skipped at beginsALine ->
-              answers number g
+              answers number (force g)
 
 fitsAny : List Group -> State -> Bool
 fitsAny gs a =
@@ -863,7 +917,7 @@ fitsAny gs a =
     [] ->
       False
     a1 :: as_ ->
-      if fits1 a1 a
+      if fits1 ~a1 a
       then True
       else fitsAny as_ a
 
@@ -1041,41 +1095,41 @@ undecided seek a1 b whole stop s =
       if isEmpty a1
       then True
       else isEmpty b in
-  let idle : (Maybe_ a) =
-      if isEmpty a1
-      then idleOf a1
-      else idleOf b in
+  let idle : ~(Maybe_ a) =
+      ~((if isEmpty a1
+         then idleOf a1
+         else idleOf b) : Maybe_ a) in
   if ((if empty
    then if fitsAny stop s
      then True
      else ended s
    else False) : Bool)
-  then Gives idle s
+  then Gives (force idle) s
   else let u : State =
         asked whole seek ~(plusPlus ((startsOf a1) :: ((startsOf b) :: ((lateOf a1) :: ((lateOf b) :: [])))) (if empty
           then stop
           else [])) stop s in
     let otherwise : ~(Outcome a) =
         ~((if empty
-           then Gives idle u
+           then Gives (force idle) u
            else Gives None (lacking (wantedBy a1 b) u)) : Outcome a) in
-    if fits1 (startsOf a1) u
+    if fits1 ~(startsOf a1) u
     then readsOf a1 whole stop u
-    else if fits1 (startsOf b) u
+    else if fits1 ~(startsOf b) u
       then readsOf b whole stop u
       else if fitsAny stop u
         then force otherwise
-        else if fits1 (lateOf a1) u
+        else if fits1 ~(lateOf a1) u
           then readsOf a1 whole stop u
-          else if fits1 (lateOf b) u
+          else if fits1 ~(lateOf b) u
             then readsOf b whole stop u
             else force otherwise
 
 oneOrOther : {a : Type} -> (Trouble -> Int) -> Side a -> Side a -> List Token -> List Group -> State -> Outcome a
 oneOrOther seek a1 b whole stop s =
-  if fits1 (startsOf a1) s
+  if fits1 ~(startsOf a1) s
   then readsOf a1 whole stop s
-  else if fits1 (startsOf b) s
+  else if fits1 ~(startsOf b) s
     then readsOf b whole stop s
     else undecided seek a1 b whole stop s
 
@@ -1094,7 +1148,7 @@ orEndingAt c s =
 skimsOf : {a : Type} -> Side a -> Cursor -> Skimmed
 skimsOf a1 a2 =
   case a1 of
-    Side1 single starts late empty idle reads skims ->
+    Side1 single starts alone late empty idle reads skims ->
       skims a2
 
 skimmingOneOrOther : {a : Type} -> Side a -> Side a -> Cursor -> Skimmed
@@ -1115,11 +1169,19 @@ skimmingOneOrOther a1 b c =
 
 sideOneOrOther : {a : Type} -> (Trouble -> Int) -> Side a -> Side a -> Side a
 sideOneOrOther seek a1 b =
-  Side1 False (bothGroups (startsOf a1) (startsOf b)) (bothGroups (lateOf a1) (lateOf b)) (if isEmpty a1
+  let late : ~Group =
+      ~(bothGroups (lateOf a1) (lateOf b)) in
+  let idle : ~(Maybe_ a) =
+      ~((if isEmpty a1
+         then idleOf a1
+         else idleOf b) : Maybe_ a) in
+  Side1 (if isSingle a1
+   then isSingle b
+   else False) (bothGroups (startsOf a1) (startsOf b)) (bothGroups (aloneOf a1) (aloneOf b)) (\u ->
+     force late) (if isEmpty a1
    then True
-   else isEmpty b) (if isEmpty a1
-   then idleOf a1
-   else idleOf b) (oneOrOther seek a1 b) (skimmingOneOrOther a1 b)
+   else isEmpty b) (\u ->
+     force idle) (oneOrOther seek a1 b) (skimmingOneOrOther a1 b)
 
 or_ : {a : Type} -> ~(Part a) -> ~(Part a) -> Part a
 or_ a1 b =
@@ -1129,12 +1191,6 @@ or_ a1 b =
      force l) (\seek ->
      sideOneOrOther seek (madeOf (force a1) seek) (madeOf (force b) seek))
 
-isSingle : {a : Type} -> Side a -> Bool
-isSingle a1 =
-  case a1 of
-    Side1 single starts late empty idle reads skims ->
-      single
-
 giving : {a : Type} -> {b : Type} -> ((Maybe_ a) -> Maybe_ b) -> ((List Token) -> (List Group) -> State -> Outcome a) -> List Token -> List Group -> State -> Outcome b
 giving f a1 whole stop s =
   case a1 whole stop s of
@@ -1143,7 +1199,11 @@ giving f a1 whole stop s =
 
 sideGiving : {a : Type} -> {b : Type} -> ((Maybe_ a) -> Maybe_ b) -> Side a -> Side b
 sideGiving f a1 =
-  Side1 (isSingle a1) (startsOf a1) (lateOf a1) (isEmpty a1) (f (idleOf a1)) (giving f (readsOf a1)) (skimsOf a1)
+  let idle : ~(Maybe_ b) =
+      ~(f (idleOf a1)) in
+  Side1 (isSingle a1) (startsOf a1) (aloneOf a1) (\u ->
+     lateOf a1) (isEmpty a1) (\u ->
+     force idle) (giving f (readsOf a1)) (skimsOf a1)
 
 givenFrom : {a : Type} -> {b : Type} -> ((Maybe_ a) -> Maybe_ b) -> ~(Part a) -> Part b
 givenFrom f a1 =
@@ -1227,13 +1287,13 @@ accepting s =
 
 taken : Group -> State -> Outcome Token
 taken g s =
-  if fits1 g s
+  if fits1 ~g s
   then Gives (tokenAhead s) (accepting s)
   else Gives None (lacking (signsIn g) s)
 
 taking : (Trouble -> Int) -> Group -> List Token -> List Group -> State -> Outcome Token
 taking seek g whole stop s =
-  if fits1 g s
+  if fits1 ~g s
   then taken g s
   else taken g (asked whole seek ~(g :: []) stop s)
 
@@ -1245,7 +1305,9 @@ oneOf : ~(List Sign) -> ~(List Lexeme) -> Part Token
 oneOf ts ks =
   Part1 (\u ->
      Lexis1 (force ts) [] [] (force ks)) (\seek ->
-     Side1 True (grouped (force ts)) noSigns False None (taking seek (grouped (force ts))) nothingSkimmed)
+     Side1 True (grouped (force ts)) noSigns (\u ->
+        noSigns) False (\u ->
+        None) (taking seek (grouped (force ts))) nothingSkimmed)
 
 tokenOf : {a : Type} -> String -> Part a -> Part Token
 tokenOf name_ a1 =
@@ -1264,13 +1326,13 @@ unsaid a =
     Group1 said numbers ranges ->
       Group1 [] numbers ranges
 
-givenBoth : {a : Type} -> {b : Type} -> {c : Type} -> (a -> b -> c) -> Maybe_ a -> Maybe_ b -> Maybe_ c
+givenBoth : {a : Type} -> {b : Type} -> {c : Type} -> (a -> b -> c) -> Maybe_ a -> ~(Maybe_ b) -> Maybe_ c
 givenBoth f m a1 =
   case m of
     None ->
       None
     Just1 a2 ->
-      case a1 of
+      case force a1 of
         None ->
           None
         Just1 a3 ->
@@ -1282,7 +1344,7 @@ inTurn f next a1 b1 whole stop s =
     Gives value s1 ->
       case b1 whole stop s1 of
         Gives value1 s2 ->
-          Gives (givenBoth f value value1) s2
+          Gives (givenBoth f value ~value1) s2
 
 given : {a : Type} -> {b : Type} -> (a -> b) -> Maybe_ a -> Maybe_ b
 given f m =
@@ -1302,17 +1364,27 @@ skimmingInTurn a1 b1 c =
        then before
        else None)
 
-sideInTurn : {a : Type} -> {b : Type} -> {c : Type} -> (a -> b -> c) -> Side a -> Side b -> Side c
+sideInTurn : {a : Type} -> {b : Type} -> {c : Type} -> (a -> b -> c) -> Side a -> ~(Side b) -> Side c
 sideInTurn f a1 b1 =
+  let next : ~Group =
+      ~(bothGroups (startsOf (force b1)) (unsaid (lateOf (force b1)))) in
+  let late : ~Group =
+      ~((if isSingle a1
+         then bothGroups (lateOf a1) (unsaid (startsOf (force b1)))
+         else if isEmpty a1
+           then bothGroups (lateOf a1) (lateOf (force b1))
+           else lateOf a1) : Group) in
+  let idle : ~(Maybe_ c) =
+      ~(givenBoth f (idleOf a1) ~(idleOf (force b1))) in
   Side1 False (if isEmpty a1
-   then bothGroups (startsOf a1) (startsOf b1)
-   else startsOf a1) (if isSingle a1
-   then bothGroups (lateOf a1) (unsaid (startsOf b1))
-   else if isEmpty a1
-     then bothGroups (lateOf a1) (lateOf b1)
-     else lateOf a1) (if isEmpty a1
-   then isEmpty b1
-   else False) (givenBoth f (idleOf a1) (idleOf b1)) (inTurn f (bothGroups (startsOf b1) (unsaid (lateOf b1))) (readsOf a1) (readsOf b1)) (skimmingInTurn a1 b1)
+   then bothGroups (startsOf a1) (startsOf (force b1))
+   else startsOf a1) noSigns (\u ->
+     force late) (if isEmpty a1
+   then isEmpty (force b1)
+   else False) (\u ->
+     force idle) (\whole stop s ->
+     inTurn f (force next) (readsOf a1) (readsOf (force b1)) whole stop s) (\c1 ->
+     skimmingInTurn a1 (force b1) c1)
 
 inOrder : {a : Type} -> Maybe_ (List a) -> Maybe_ (List a)
 inOrder xs =
@@ -1321,7 +1393,7 @@ inOrder xs =
 
 nextOf : {a : Type} -> List Token -> (Trouble -> Int) -> Side a -> List Group -> State -> Next
 nextOf whole seek a1 stop s =
-  if fits1 (startsOf a1) s
+  if fits1 ~(startsOf a1) s
   then OneMore s
   else if ((if fitsAny stop s
      then True
@@ -1329,11 +1401,11 @@ nextOf whole seek a1 stop s =
     then NoMore s
     else let u : State =
           asked whole seek ~((startsOf a1) :: ((lateOf a1) :: stop)) stop s in
-      if fits1 (startsOf a1) u
+      if fits1 ~(startsOf a1) u
       then OneMore u
       else if fitsAny stop u
         then NoMore u
-        else if fits1 (lateOf a1) u
+        else if fits1 ~(lateOf a1) u
           then OneMore u
           else NoMore u
 
@@ -1343,25 +1415,25 @@ remaining a =
     State1 mistakes sought done ahead remains since ->
       remains
 
-oneByOne : {a : Type} -> (Trouble -> Int) -> Side a -> Int -> Maybe_ (List a) -> List Token -> List Group -> State -> Outcome (List a)
+oneByOne : {a : Type} -> (Trouble -> Int) -> Side a -> Int -> ~(Maybe_ (List a)) -> List Token -> List Group -> State -> Outcome (List a)
 oneByOne seek a1 most a2 whole stop a3 =
   if most == 0
-  then Gives (inOrder a2) a3
+  then Gives (inOrder (force a2)) a3
   else case nextOf whole seek a1 stop a3 of
       OneMore s ->
         case readsOf a1 whole ((startsOf a1) :: stop) s of
           Gives value s1 ->
             if ((remaining s1) + 1) <= (remaining s)
-            then oneByOne seek a1 (most - 1) (givenBoth (\a4 as_ ->
+            then oneByOne seek a1 (most - 1) ~(givenBoth (\a4 as_ ->
                   a4 :: as_) value a2) whole stop s1
             else Gives (inOrder (givenBoth (\a4 as_ ->
                    a4 :: as_) value a2)) s1
       NoMore s ->
-        Gives (inOrder a2) s
+        Gives (inOrder (force a2)) s
 
 asMany : {a : Type} -> (Trouble -> Int) -> Side a -> List Token -> List Group -> State -> Outcome (List a)
 asMany seek a1 whole stop s =
-  oneByOne seek a1 (remaining s) (Just1 []) whole stop s
+  oneByOne seek a1 (remaining s) ~(Just1 []) whole stop s
 
 remainsAt : Cursor -> Int
 remainsAt a =
@@ -1383,43 +1455,50 @@ endOfRun fits whole most at =
       then endOfRun fits whole (most - 1) (at + thePairTakenApart1)
       else at
 
-skimmingRun : Group -> Cursor -> Skimmed
-skimmingRun g c =
-  GoesTo (atByte (wholeOf c) (endOfRun (\n ->
-       inGroup n g) (wholeOf c) (remainsAt c) (readBefore c)))
+pastAllOf : Group -> Cursor -> Cursor
+pastAllOf g c =
+  atByte (wholeOf c) (endOfRun (\n ->
+      inGroup n g) (wholeOf c) (remainsAt c) (readBefore c))
 
-skimmingMore : Group -> ~(Cursor -> Skimmed) -> Int -> Cursor -> Skimmed
-skimmingMore starts a most a1 =
+skimmingMore : Group -> Group -> ~(Cursor -> Skimmed) -> Int -> Cursor -> Skimmed
+skimmingMore starts alone a most a1 =
   if most == 0
   then GoesTo a1
-  else if fitsAt ~starts a1
+  else let end : Cursor =
+        pastAllOf alone a1 in
+    if fitsAt ~starts end
     then ((\s ->
          case s of
            GoesTo end ->
-             skimmingMore starts a (most - 1) end
+             skimmingMore starts alone a (most - 1) end
            Stuck wanted at before ->
-             Stuck wanted at before) : Skimmed -> Skimmed) (orEndingAt a1 ((force a) a1))
-    else GoesTo a1
+             Stuck wanted at before) : Skimmed -> Skimmed) (orEndingAt end ((force a) end))
+    else GoesTo end
 
 skimmingMany : {a : Type} -> Side a -> Cursor -> Skimmed
 skimmingMany a1 a2 =
   if isSingle a1
   then let x : (Cursor -> Skimmed) =
-        skimmingRun (startsOf a1) in
+        \c ->
+          GoesTo (pastAllOf (startsOf a1) c) in
     x a2
   else ((\c ->
-       skimmingMore (startsOf a1) ~(skimsOf a1) (remainsAt c) c) : Cursor -> Skimmed) a2
+       skimmingMore (startsOf a1) (aloneOf a1) ~(skimsOf a1) (remainsAt c) c) : Cursor -> Skimmed) a2
 
 sideMany : {a : Type} -> (Trouble -> Int) -> Side a -> Side (List a)
 sideMany seek a1 =
-  Side1 False (startsOf a1) (lateOf a1) True (Just1 []) (asMany seek a1) (skimmingMany a1)
+  Side1 False (startsOf a1) noSigns (\u ->
+     lateOf a1) True (\u ->
+     Just1 []) (asMany seek a1) (skimmingMany a1)
 
 many1 : {a : Type} -> ~(Part a) -> Part (List a)
 many1 a1 =
   Part1 (\u ->
      lexisOf (force a1)) (\seek ->
+     let one : (Side a) =
+         madeOf (force a1) seek in
      sideInTurn (\a2 as_ ->
-        a2 :: as_) (madeOf (force a1) seek) (sideMany seek (madeOf (force a1) seek)))
+        a2 :: as_) one ~(sideMany seek one))
 
 next1 : Cursor -> Cursor
 next1 a =
@@ -1437,7 +1516,9 @@ oneRune : ~(List Sign) -> Part Rune
 oneRune ts =
   Part1 (\u ->
      Lexis1 (force ts) [] [] []) (\seek ->
-     Side1 True (grouped (force ts)) noSigns False None (\whole stop s ->
+     Side1 True (grouped (force ts)) (grouped (force ts)) (\u ->
+        noSigns) False (\u ->
+        None) (\whole stop s ->
         Gives None s) (skimmingOne ~(grouped (force ts))))
 
 withoutRune : Int -> List Sign -> List Sign
@@ -1488,7 +1569,7 @@ together f a1 b1 =
       ~(ofBoth (lexisOf a1) (lexisOf b1)) in
   Part1 (\u ->
      force l) (\seek ->
-     sideInTurn f (madeOf a1 seek) (madeOf b1 seek))
+     sideInTurn f (madeOf a1 seek) ~(madeOf b1 seek))
 
 then_ : {a : Type} -> {b : Type} -> Part a -> Part b -> Part (a, b)
 then_ a1 b1 =
@@ -1517,9 +1598,11 @@ text1 : String -> Part String
 text1 t =
   Part1 (\u ->
      Lexis1 (rangeOf (strRunes t)) [] [] []) (\seek ->
-     Side1 False (grouped (rangeOf (strRunes t))) noSigns (sameText t "") (if sameText t ""
-      then Just1 t
-      else None) (\whole stop s ->
+     Side1 False (grouped (rangeOf (strRunes t))) noSigns (\u ->
+        noSigns) (sameText t "") (\u ->
+        if sameText t ""
+        then Just1 t
+        else None) (\whole stop s ->
         Gives None s) (skimmingAll (strRunes t)))
 
 noLexis : Lexis
@@ -1530,7 +1613,9 @@ nothingBut : {a : Type} -> a -> Part a
 nothingBut x =
   Part1 (\u ->
      noLexis) (\seek ->
-     Side1 False noSigns noSigns True (Just1 x) (\whole stop s ->
+     Side1 False noSigns noSigns (\u ->
+        noSigns) True (\u ->
+        Just1 x) (\whole stop s ->
         Gives (Just1 x) s) (\c ->
         GoesTo c))
 
@@ -1582,16 +1667,24 @@ newLine =
 
 unreadYet : {a : Type} -> Side a
 unreadYet =
-  Side1 False noSigns noSigns False None (\whole stop s ->
+  Side1 False noSigns noSigns (\u ->
+     noSigns) False (\u ->
+     None) (\whole stop s ->
      Gives None s) nothingSkimmed
 
 goingRound : {a : Type} -> Side a -> Side a
 goingRound a1 =
-  Side1 (isSingle a1) (startsOf a1) (bothGroups (lateOf a1) (unsaid (startsOf a1))) (isEmpty a1) (idleOf a1) (readsOf a1) (skimsOf a1)
+  let late : ~Group =
+      ~(bothGroups (lateOf a1) (unsaid (startsOf a1))) in
+  Side1 (isSingle a1) (startsOf a1) (aloneOf a1) (\u ->
+     force late) (isEmpty a1) (\u ->
+     idleOf a1) (readsOf a1) (skimsOf a1)
 
 readingBy : {a : Type} -> ((List Token) -> (List Group) -> State -> Outcome a) -> (Cursor -> Skimmed) -> Side a -> Side a
 readingBy r k a1 =
-  Side1 (isSingle a1) (startsOf a1) (lateOf a1) (isEmpty a1) (idleOf a1) r k
+  Side1 (isSingle a1) (startsOf a1) (aloneOf a1) (\u ->
+     lateOf a1) (isEmpty a1) (\u ->
+     idleOf a1) r k
 
 mayBegin : State -> Bool
 mayBegin s =
@@ -1734,8 +1827,10 @@ spanning a1 whole stop s =
 
 sideSpanned : {a : Type} -> Side a -> Side (Span, a)
 sideSpanned a1 =
-  Side1 (isSingle a1) (startsOf a1) (lateOf a1) (isEmpty a1) (given (\x ->
-      (NowhereRead, x)) (idleOf a1)) (spanning (readsOf a1)) (skimsOf a1)
+  Side1 (isSingle a1) (startsOf a1) (aloneOf a1) (\u ->
+     lateOf a1) (isEmpty a1) (\u ->
+     given (\x ->
+        (NowhereRead, x)) (idleOf a1)) (spanning (readsOf a1)) (skimsOf a1)
 
 spanned : {a : Type} -> ~(Part a) -> Part (Span, a)
 spanned a1 =
@@ -1792,7 +1887,7 @@ called name_ a =
 
 askingFirst : {a : Type} -> (Trouble -> Int) -> Group -> Side a -> List Token -> List Group -> State -> Outcome a
 askingFirst seek starts a1 whole stop s =
-  if ((if fits1 starts s
+  if ((if fits1 ~starts s
    then True
    else if isEmpty a1
      then if fitsAny stop s
@@ -1808,7 +1903,9 @@ sideNamed : {a : Type} -> String -> (Trouble -> Int) -> Side a -> Side a
 sideNamed name_ seek a1 =
   let starts : Group =
       called name_ (startsOf a1) in
-  Side1 (isSingle a1) starts (lateOf a1) (isEmpty a1) (idleOf a1) (askingFirst seek starts a1) (skimsOf a1)
+  Side1 (isSingle a1) starts (aloneOf a1) (\u ->
+     lateOf a1) (isEmpty a1) (\u ->
+     idleOf a1) (askingFirst seek starts a1) (skimsOf a1)
 
 named_ : {a : Type} -> String -> ~(Part a) -> Part a
 named_ name_ a1 =
@@ -1944,15 +2041,15 @@ enclosed whole seek to a1 stop a2 =
             Done1 value mistakes1 es ->
               ifClosed value (closing whole seek to stop (State1 mistakes1 False (plusPlus es done) after (max 0 (remains - (length before))) since))
 
-betweenBrackets : {a : Type} -> (Trouble -> Int) -> Group -> ~Group -> ~((List Token) -> (List Group) -> State -> Outcome a) -> List Token -> List Group -> State -> Outcome a
+betweenBrackets : {a : Type} -> (Trouble -> Int) -> ~Group -> ~Group -> ~((List Token) -> (List Group) -> State -> Outcome a) -> List Token -> List Group -> State -> Outcome a
 betweenBrackets seek from to a1 whole stop s =
   let u : State =
       if fits1 from s
       then s
-      else asked whole seek ~(from :: []) stop s in
+      else asked whole seek ~((force from) :: []) stop s in
   if fits1 from u
   then enclosed whole seek (force to) (force a1) stop (accepting u)
-  else Gives None (lacking (signsIn from) u)
+  else Gives None (lacking (signsIn (force from)) u)
 
 enclosing : {a : Type} -> Sign -> Sign -> Part a -> Part a
 enclosing from to a1 =
@@ -1960,7 +2057,9 @@ enclosing from to a1 =
       ~(ofBoth (Lexis1 [] (from :: []) (to :: []) []) (lexisOf a1)) in
   Part1 (\u ->
      force l) (\seek ->
-     Side1 False (grouped (from :: [])) noSigns False None (betweenBrackets seek (grouped (from :: [])) ~(grouped (to :: [])) ~(readsOf (madeOf a1 seek))) nothingSkimmed)
+     Side1 False (grouped (from :: [])) noSigns (\u ->
+        noSigns) False (\u ->
+        None) (betweenBrackets seek ~(grouped (from :: [])) ~(grouped (to :: [])) ~(readsOf (madeOf a1 seek))) nothingSkimmed)
 
 inside1 : {a : Type} -> String -> String -> Part a -> Part a
 inside1 from to a1 =
@@ -2063,9 +2162,11 @@ many1By mark a1 =
       ~(ofBoth (lexisOf mark) (lexisOf (force a1))) in
   Part1 (\u ->
      force l) (\seek ->
+     let one : (Side a) =
+         madeOf (force a1) seek in
      sideInTurn (\a2 as_ ->
-        a2 :: as_) (madeOf (force a1) seek) (sideMany seek (sideInTurn (\x y ->
-          y) (madeOf mark seek) (madeOf (force a1) seek))))
+        a2 :: as_) one ~(sideMany seek (sideInTurn (\x y ->
+          y) (madeOf mark seek) ~one)))
 
 changeOf : (Token, List Expression) -> Expression
 changeOf a =
@@ -2414,7 +2515,7 @@ stillOpen xs =
           ABracket :: (stillOpen as_)
         In_ ->
           stillOpen as_
-        Below ->
+        Below1 ->
           stillOpen as_
 
 isThere : Maybe_ Token -> Bool
@@ -2450,7 +2551,7 @@ saidIn xs =
           NothingYet
         In_ ->
           NothingYet
-        Below ->
+        Below1 ->
           NothingYet
 
 isFurtherIn : Int -> List Awaited -> Bool
@@ -2466,7 +2567,7 @@ isFurtherIn column xs =
           True
         In_ ->
           isFurtherIn column as_
-        Below ->
+        Below1 ->
           isFurtherIn column as_
 
 columnOf : Token -> Int
@@ -2600,7 +2701,7 @@ isBetween column xs =
           isBetween column as_
         In_ ->
           isBetween column as_
-        Below ->
+        Below1 ->
           isBetween column as_
 
 isAstrayBetween : Token -> List Token -> List Awaited -> Bool
@@ -2642,7 +2743,7 @@ atTheNearest column xs =
           oneMoreEnd ABracket (atTheNearest column as_)
         In_ ->
           atTheNearest column as_
-        Below ->
+        Below1 ->
           atTheNearest column as_
 
 isClosing : Effect_ -> Bool
@@ -2682,7 +2783,7 @@ awaitsBracket xs =
           True
         In_ ->
           awaitsBracket as_
-        Below ->
+        Below1 ->
           awaitsBracket as_
 
 isAtALine : Token -> List Awaited -> Bool
@@ -2734,7 +2835,7 @@ atALine column xs =
           if saysNothing past
           then asItWas (In_ :: as_)
           else past
-        Below ->
+        Below1 ->
           if isFurtherIn column as_
           then Laid1 ((Margin column NothingYet) :: as_) [] False True
           else atALine column as_
@@ -2754,7 +2855,7 @@ upToBracket withIt xs =
            else Closing :: as_)
         In_ ->
           upToBracket withIt as_
-        Below ->
+        Below1 ->
           upToBracket withIt as_
 
 awaitsIn : List Awaited -> Bool
@@ -2770,7 +2871,7 @@ awaitsIn xs =
           False
         In_ ->
           True
-        Below ->
+        Below1 ->
           awaitsIn as_
 
 pastIn : List Awaited -> Laid
@@ -2786,7 +2887,7 @@ pastIn xs =
           asItWas (Closing :: as_)
         In_ ->
           asItWas as_
-        Below ->
+        Below1 ->
           pastIn as_
 
 beforeIt : Effect_ -> List Awaited -> Laid
@@ -2866,8 +2967,8 @@ toldIn xs =
           Closing :: as_
         In_ ->
           In_ :: as_
-        Below ->
-          Below :: as_
+        Below1 ->
+          Below1 :: as_
 
 headed : List Awaited -> List Awaited
 headed xs =
@@ -2884,8 +2985,8 @@ headed xs =
           Closing :: as_
         In_ ->
           In_ :: as_
-        Below ->
-          Below :: as_
+        Below1 ->
+          Below1 :: as_
 
 afterIt : Effect_ -> List Awaited -> List Awaited
 afterIt e xs =
@@ -2903,7 +3004,7 @@ afterIt e xs =
     Tells ->
       toldIn xs
     BeginsBelow ->
-      Below :: (toldIn xs)
+      Below1 :: (toldIn xs)
     BeginsAtOnce ->
       xs
     Heads ->

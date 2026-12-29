@@ -63,17 +63,21 @@ right ◌<$◌ in gifts
 right ◌∣◌ in choices
 none ◌but-not◌ in parts
 
+no-signs : Group
+no-signs => grouped nil
+
 side-in-turn {A B C : Type 0} (f : A → B → C) (seek : Seek) (a : Side A) (b : Side B) : Side C
 side-in-turn =>
-  side false
-    (if is-empty a then both-groups (starts-of a) (starts-of b) else starts-of a)
-    (if is-single a then both-groups (late-of a) (unsaid (starts-of b))
-      else if is-empty a then both-groups (late-of a) (late-of b)
-      else late-of a)
-    (both (is-empty a) (is-empty b))
-    (given-both f (idle-of a) (idle-of b))
-    (in-turn f (both-groups (starts-of b) (unsaid (late-of b))) (reads-of a) (reads-of b))
-    (scanning-in-turn f (scans-of a) (scans-of b)) (skimming-in-turn a b)
+  let next : Group = both-groups (starts-of b) (unsaid (late-of b)) in
+  let late : Group =
+    if is-single a then both-groups (late-of a) (unsaid (starts-of b))
+    else if is-empty a then both-groups (late-of a) (late-of b)
+    else late-of a in
+  let idle : Maybe C = given-both f (idle-of a) (idle-of b) in
+  side false (if is-empty a then both-groups (starts-of a) (starts-of b) else starts-of a) no-signs (λ u → late)
+    (both (is-empty a) (is-empty b)) (λ u → idle)
+    (λ whole stop s → in-turn f next (reads-of a) (reads-of b) whole stop s)
+    (λ c → scanning-in-turn f (scans-of a) (scans-of b) c) (λ c → skimming-in-turn a b c)
 
 -- `f a b`, of what `a` gives and what `b`, read after it, gives
 together {A B C : Type 0} (f : A → B → C) (a : Rule A) (b : Rule B) : Part C (in-sequence (seen-of a) (seen-of b)).2
@@ -95,7 +99,9 @@ together =>
 ◌<*◌ => together (λ x y → x) a b
 
 side-giving {A B : Type 0} (f : Maybe A → Maybe B) (a : Side A) : Side B
-side-giving => side (is-single a) (starts-of a) (late-of a) (is-empty a) (f (idle-of a))
+side-giving =>
+  let idle : Maybe B = f (idle-of a) in
+  side (is-single a) (starts-of a) (alone-of a) (λ u → late-of a) (is-empty a) (λ u → idle)
     (giving f (reads-of a)) (scanning-giving f (scans-of a)) (skims-of a)
 
 given-from {A B : Type 0} (f : Maybe A → Maybe B) (clashes : List Clash) (a : Rule A) : Part B clashes
@@ -114,7 +120,7 @@ changed => given-from f nil a
 
 side-spanned {A : Type 0} (a : Side A) : Side (Span × A)
 side-spanned =>
-  side (is-single a) (starts-of a) (late-of a) (is-empty a) (given (λ x → (nowhere-read , x)) (idle-of a))
+  side (is-single a) (starts-of a) (alone-of a) (λ u → late-of a) (is-empty a) (λ u → given (λ x → (nowhere-read , x)) (idle-of a))
     (spanning (reads-of a)) (scanning-giving (given (λ x → (nowhere-read , x))) (scans-of a)) (skims-of a)
 
 -- what `a` gives, and from where to where it was read
@@ -135,7 +141,7 @@ asking-first whole stop s =>
 side-named {A : Type 0} (name : String) (seek : Seek) (a : Side A) : Side A
 side-named =>
   let starts : Group = called name (starts-of a) in
-  side (is-single a) starts (late-of a) (is-empty a) (idle-of a) (asking-first seek starts a) (scans-of a)
+  side (is-single a) starts (alone-of a) (λ u → late-of a) (is-empty a) (λ u → idle-of a) (asking-first seek starts a) (scans-of a)
     (skims-of a)
 
 -- `a`, but a mistake says this name where it would tell all that `a` may start with
@@ -144,10 +150,10 @@ named => part (seen-of a) (λ u → lexis-of a) (λ seek → side-named name see
 
 side-one-or-other {A : Type 0} (seek : Seek) (a b : Side A) : Side A
 side-one-or-other =>
-  side false (both-groups (starts-of a) (starts-of b))
-    (both-groups (late-of a) (late-of b))
-    (either (is-empty a) (is-empty b))
-    (if is-empty a then idle-of a else idle-of b)
+  let late : Group = both-groups (late-of a) (late-of b) in
+  let idle : Maybe A = if is-empty a then idle-of a else idle-of b in
+  side (both (is-single a) (is-single b)) (both-groups (starts-of a) (starts-of b))
+    (both-groups (alone-of a) (alone-of b)) (λ u → late) (either (is-empty a) (is-empty b)) (λ u → idle)
     (one-or-other seek a b) (scanning-one-or-other a b) (skimming-one-or-other a b)
 
 -- `a` or `b`
@@ -157,14 +163,11 @@ side-one-or-other =>
   part (in-choice (seen-of a) (seen-of b)).1 (λ u → l)
     (λ seek → side-one-or-other seek (made-of a seek) (made-of b seek))
 
-no-signs : Group
-no-signs => grouped nil
-
 -- nothing at all, and `x` for it
 nothing-but {A : Type 0} (x : A) : Rule A
 nothing-but =>
   part read-none (λ u → no-lexis) (λ seek →
-      side false no-signs no-signs true (just x) (λ whole stop s → gives (just x) s)
+      side false no-signs no-signs (λ u → no-signs) true (λ u → just x) (λ whole stop s → gives (just x) s)
         (λ c → scanned (just x) nil c) (λ c → goes-to c))
 
 -- none or one
@@ -176,7 +179,7 @@ maybe =>
         (side-giving (given (λ x → just x)) (made-of a seek)))
 
 side-many {A : Type 0} (seek : Seek) (a : Side A) : Side (List A)
-side-many => side false (starts-of a) (late-of a) true (just nil) (as-many seek a) (scanning-many a) (skimming-many a)
+side-many => side false (starts-of a) no-signs (λ u → late-of a) true (λ u → just nil) (as-many seek a) (scanning-many a) (skimming-many a)
 
 -- none or more
 many {A : Type 0} (a : Rule A) : Part (List A) (again-and-again (seen-of a)).2
@@ -190,7 +193,7 @@ one-or-more s => ((in-sequence s (again-and-again s).1).1 , (again-and-again s).
 many1 {A : Type 0} (a : Rule A) : Part (List A) (one-or-more (seen-of a)).2
 many1 =>
   part (one-or-more (seen-of a)).1 (λ u → lexis-of a)
-    (λ seek → side-in-turn ◌∷◌ seek (made-of a seek) (side-many seek (made-of a seek)))
+    (λ seek → let one : Side A = made-of a seek in side-in-turn ◌∷◌ seek one (side-many seek one))
 
 one-or-more-by : (mark a : Seen) → Seen × List Clash
 one-or-more-by mark a =>
@@ -205,8 +208,9 @@ many1-by =>
   let l : Lexis = of-both (lexis-of mark) (lexis-of a) in
   part (one-or-more-by (seen-of mark) (seen-of a)).1 (λ u → l)
     (λ seek →
-      side-in-turn ◌∷◌ seek (made-of a seek)
-        (side-many seek (side-in-turn (λ x y → y) seek (made-of mark seek) (made-of a seek))))
+      let one : Side A = made-of a seek in
+      side-in-turn ◌∷◌ seek one
+        (side-many seek (side-in-turn (λ x y → y) seek (made-of mark seek) one)))
 
 any-seen {A : Type 0} : List (Rule A) → Seen × List Clash
 any-seen as <= elim as
@@ -223,7 +227,7 @@ any-lexis as <= elim as
 
 side-nowhere {A : Type 0} (seek : Seek) : Side A
 side-nowhere =>
-  side true no-signs no-signs false none (λ whole stop s → gives none s) nothing-scanned nothing-skimmed
+  side true no-signs no-signs (λ u → no-signs) false (λ u → none) (λ whole stop s → gives none s) nothing-scanned nothing-skimmed
 
 any-side {A : Type 0} (seek : Seek) : List (Rule A) → Side A
 any-side as <= elim as
@@ -256,8 +260,9 @@ operated =>
   let l : Lexis = of-both (any-lexis ops) (lexis-of tm) in
   part (between-operands ops tm).1 (λ u → l)
     (λ seek →
-      side-in-turn put seek (made-of tm seek)
-        (side-many seek (side-in-turn (λ f y → f , y) seek (any-side seek ops) (made-of tm seek))))
+      let one : Side A = made-of tm seek in
+      side-in-turn put seek one
+        (side-many seek (side-in-turn (λ f y → f , y) seek (any-side seek ops) one)))
 
 -- `tm` with these operators between, that are as strong as each other. `a - b - c` is `(a - b) - c`.
 -- What binds more strongly is in `tm`
@@ -311,7 +316,7 @@ one-rune (ts : List Sign) : Rule Rune
 one-rune =>
   part (read-one ts) (λ u → lexis ts nil nil nil)
     (λ seek →
-      side true (grouped ts) no-signs false none (λ whole stop s → gives none s) (scanning-one (grouped ts))
+      side true (grouped ts) (grouped ts) (λ u → no-signs) false (λ u → none) (λ whole stop s → gives none s) (scanning-one (grouped ts))
         (skimming-one (grouped ts)))
 
 without-rune (c : ℕ) : List Sign → List Sign
@@ -377,14 +382,14 @@ text (t : String) : Rule String
 text =>
   part (seen-as (String.runes t)) (λ u → lexis (range-of (String.runes t)) nil nil nil)
     (λ seek →
-      side false (grouped (range-of (String.runes t))) no-signs (same-text t "") (if same-text t "" then just t else none)
+      side false (grouped (range-of (String.runes t))) no-signs (λ u → no-signs) (same-text t "") (λ u → if same-text t "" then just t else none)
         (λ whole stop s → gives none s)
         (λ c → as-scanned t (skimming-all (String.runes t) c)) (skimming-all (String.runes t)))
 
 one-of (ts : List Sign) (ks : List Lexeme) : Rule Token
 one-of =>
   part (read-one ts) (λ u → lexis ts nil nil ks)
-    (λ seek → side true (grouped ts) no-signs false none (taking seek (grouped ts)) nothing-scanned nothing-skimmed)
+    (λ seek → side true (grouped ts) no-signs (λ u → no-signs) false (λ u → none) (taking seek (grouped ts)) nothing-scanned nothing-skimmed)
 
 -- a token whose text is this very word, whatever its kind
 key (t : String) : Rule Token
@@ -474,7 +479,7 @@ enclosing =>
   part (bracketed from (seen-of a))
     (λ u → l)
     (λ seek →
-      side false (grouped [ from ]) no-signs false none
+      side false (grouped [ from ]) no-signs (λ u → no-signs) false (λ u → none)
         (between-brackets seek (grouped [ from ]) (grouped [ to ]) (reads-of (made-of a seek)))
         nothing-scanned nothing-skimmed)
 
@@ -494,10 +499,10 @@ the {A : Type 0} {name : String} (h : Hole A name) : Rule A
 the => part (at-circle name) (λ u → no-lexis) (λ seek → side-of-hole h)
 
 unread-yet {A : Type 0} : Side A
-unread-yet => side false no-signs no-signs false none (λ whole stop s → gives none s) nothing-scanned nothing-skimmed
+unread-yet => side false no-signs no-signs (λ u → no-signs) false (λ u → none) (λ whole stop s → gives none s) nothing-scanned nothing-skimmed
 
 reading-by {A : Type 0} (r : Reader A) (c : Scan A) (k : Skim) (a : Side A) : Side A
-reading-by => side (is-single a) (starts-of a) (late-of a) (is-empty a) (idle-of a) r c k
+reading-by => side (is-single a) (starts-of a) (alone-of a) (λ u → late-of a) (is-empty a) (λ u → idle-of a) r c k
 
 guarded {A : Type 0} (known : Side A) (r : Reader A) (c : Scan A) (k : Skim) : Side A
 guarded => reading-by (further-on (signs-in (starts-of known)) r) c k known
@@ -526,7 +531,8 @@ turns-ahead ahead <= elim ahead
 -- what is known of a circle by its first turn alone. It may stand behind its own first token
 going-round {A : Type 0} (a : Side A) : Side A
 going-round =>
-  side (is-single a) (starts-of a) (both-groups (late-of a) (unsaid (starts-of a))) (is-empty a) (idle-of a) (reads-of a) (scans-of a)
+  let late : Group = both-groups (late-of a) (unsaid (starts-of a)) in
+  side (is-single a) (starts-of a) (alone-of a) (λ u → late) (is-empty a) (λ u → idle-of a) (reads-of a) (scans-of a)
     (skims-of a)
 
 side-turned {A : Type 0} (turn : Side A → Side A) : Side A

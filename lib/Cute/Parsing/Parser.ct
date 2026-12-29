@@ -70,6 +70,40 @@ data Ready-kind : Type 0 where
     (name : String) (number : ℕ) (role : Role) (skips : Bool) (first : Group) (skims : Skim)
     (but : List String) → Ready-kind
 
+first-of : Ready-kind → Group
+first-of (a-kind name number role skips first skims but) => first
+
+-- the kinds of tokens by the code of the character they begin with, so that few are tried at a place
+data Kinds : Type 0 where
+  these : (ks : List Ready-kind) → Kinds
+  below : (code : ℕ) (before after : Kinds) → Kinds
+
+kinds-from (code : ℕ) : List Ready-kind → List Ready-kind
+kinds-from ks <= elim ks
+  nil => nil
+  (k ∷ ks) => if in-group code (first-of k) then (k ∷ kinds-from code ks) else kinds-from code ks
+
+power-of-two : ℕ → ℕ
+power-of-two n <= elim n
+  zero => 1
+  (suc n) => 2 ℕ.* power-of-two n
+
+-- those for each of the 2ⁿ codes from `from` on
+by-code (ks : List Ready-kind) : (n from : ℕ) → Kinds
+by-code n from <= elim n
+  zero from => these (kinds-from from ks)
+  (suc n) from =>
+    let half : ℕ = from ℕ.+ power-of-two n in below half (by-code ks n from) (by-code ks n half)
+
+-- the characters of ASCII have a list each, and all others share one
+arranged-by-code (ks : List Ready-kind) : Kinds
+arranged-by-code => below 128 (by-code ks 7 0) (these ks)
+
+kinds-at (code : ℕ) : Kinds → List Ready-kind
+kinds-at ks <= elim ks
+  (these ks) => ks
+  (below c before after) => if suc code ℕ.≤? c then kinds-at code before else kinds-at code after
+
 signs-used : Lexis → List Sign
 signs-used (lexis ss os cs ks) => ss ++ os ++ cs
 
@@ -129,7 +163,7 @@ faults (lexis ss' os' cs' ks') (lexis ss os cs ks) =>
 
 -- a whole grammar with what is wrong with it. It is looked at once, here, and serves for many texts
 data Grammar (A : Type 0) (wrong : List Clash) : Type 0 where
-  grammar : (reads : Reader A) (words : Words) (kinds : List Ready-kind) (seek : Seek) → Grammar A wrong
+  grammar : (reads : Reader A) (words : Words) (kinds : Kinds) (seek : Seek) → Grammar A wrong
 
 Parser : Type 0 → Type 0
 Parser A => Grammar A nil
@@ -151,7 +185,7 @@ parser =>
   let l : Lexis = lexis-of a in
   let nothings : List Lexeme = kinds-in (lexis-of skipped) in
   grammar (reads-of (made-of a seek)) (words-of l (signs-used l) no-words)
-    (kinds-of l true nothings ++ kinds-of l false (lacking-kinds (kinds-in l) nothings)) seek
+    (arranged-by-code (kinds-of l true nothings ++ kinds-of l false (lacking-kinds (kinds-in l) nothings))) seek
 
 -- the longest token that begins at a place, so far
 data Best : Type 0 where
@@ -187,9 +221,6 @@ better b k s <= elim s
   b k (goes-to end) => better-ending b k (read-before end) none
   b k (stuck wanted at none) => better-ending b k (read-before at) (just wanted)
   b k (stuck wanted at (just end)) => better-ending b k (read-before end) none
-
-first-of : Ready-kind → Group
-first-of (a-kind name number role skips first skims but) => first
 
 skims-in : Ready-kind → Skim
 skims-in (a-kind name number role skips first skims but) => skims
@@ -272,11 +303,11 @@ step-of (chosen upto number role name skips lacks) (going since line (walked row
           (is-not (line ℕ.≟ suc row))))
       (going upto (suc (row-of w)) w (at-byte whole upto))
 
-step (words : Words) (kinds : List Ready-kind) : Going → Step
+step (words : Words) (kinds : Kinds) : Going → Step
 step (going since line w c) =>
   if is-at-end c then at-the-end
   else
-    step-of (word-or-kind (longest-word (whole-of c) words (read-before c) no-word) (longest-kind kinds c no-token) c)
+    step-of (word-or-kind (longest-word (whole-of c) words (read-before c) no-word) (longest-kind (kinds-at (Rune.code (rune-at c)) kinds) c no-token) c)
       (going since line w c)
 
 and-maybe : Maybe Token → List Token → List Token
@@ -293,7 +324,7 @@ onward s <= elim s
   at-the-end => all-tokens read-already g
   (goes-on t g') => more (and-maybe t read-already) g'
 
-tokens-from (words : Words) (kinds : List Ready-kind) : (most : ℕ) → (read-already : List Token) → Going → Tokens
+tokens-from (words : Words) (kinds : Kinds) : (most : ℕ) → (read-already : List Token) → Going → Tokens
 tokens-from most read-already g <= elim most
   zero read-already g => all-tokens read-already g
   (suc n) read-already g => onward (tokens-from words kinds n) read-already g (step words kinds g)

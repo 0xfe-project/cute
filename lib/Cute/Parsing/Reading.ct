@@ -353,33 +353,36 @@ Skim => Cursor → Skimmed
 
 -- a part as those around it see it: whether it is one token, what it starts with, what it goes on
 -- with when the token it starts with is left out, and what it gives when nothing of it is there, if
--- it may be empty
+-- it may be empty. `alone` are the characters that are by themselves all of it
 data Side (A : Type 0) : Type 0 where
-  side : (single : Bool) (starts late : Group) (empty : Bool) (idle : Maybe A) (reads : Reader A) (scans : Scan A) (skims : Skim) → Side A
+  side : (single : Bool) (starts alone : Group) (late : Unit → Group) (empty : Bool) (idle : Unit → Maybe A) (reads : Reader A) (scans : Scan A) (skims : Skim) → Side A
 
 is-single {A : Type 0} : Side A → Bool
-is-single (side o f m e i r c k) => o
+is-single (side o f l m e i r c k) => o
 
 starts-of {A : Type 0} : Side A → Group
-starts-of (side o f m e i r c k) => f
+starts-of (side o f l m e i r c k) => f
+
+alone-of {A : Type 0} : Side A → Group
+alone-of (side o f l m e i r c k) => l
 
 late-of {A : Type 0} : Side A → Group
-late-of (side o f m e i r c k) => m
+late-of (side o f l m e i r c k) => m ⋆
 
 is-empty {A : Type 0} : Side A → Bool
-is-empty (side o f m e i r c k) => e
+is-empty (side o f l m e i r c k) => e
 
 idle-of {A : Type 0} : Side A → Maybe A
-idle-of (side o f m e i r c k) => i
+idle-of (side o f l m e i r c k) => i ⋆
 
 reads-of {A : Type 0} : Side A → Reader A
-reads-of (side o f m e i r c k) => r
+reads-of (side o f l m e i r c k) => r
 
 scans-of {A : Type 0} : Side A → Scan A
-scans-of (side o f m e i r c k) => c
+scans-of (side o f l m e i r c k) => c
 
 skims-of {A : Type 0} : Side A → Skim
-skims-of (side o f m e i r c k) => k
+skims-of (side o f l m e i r c k) => k
 
 wanted-by {A : Type 0} (a b : Side A) : List Sign
 wanted-by => signs-in (starts-of a) ++ signs-in (starts-of b)
@@ -606,26 +609,27 @@ skimming-one-or-other c =>
   else if fits-at (starts-of b) c then skims-of b c
   else stuck (wanted-by a b) c none
 
--- characters of a group, as many as there are
-skimming-run (g : Group) : Skim
-skimming-run c =>
-  goes-to (at-byte (whole-of c) (end-of-run (λ n → in-group n g) (whole-of c) (remains-at c) (read-before c)))
+-- where the characters of a group end
+past-all-of (g : Group) (c : Cursor) : Cursor
+past-all-of => at-byte (whole-of c) (end-of-run (λ n → in-group n g) (whole-of c) (remains-at c) (read-before c))
 
-skimming-more (starts : Group) (a : Skim) : (most : ℕ) → Skim
+
+skimming-more (starts alone : Group) (a : Skim) : (most : ℕ) → Skim
 skimming-more most c <= elim most
   zero c => goes-to c
   (suc n) c =>
-    if fits-at starts c then going-on (or-ending-at c (a c)) else goes-to c
+    let end : Cursor = past-all-of alone c in
+    if fits-at starts end then going-on (or-ending-at end (a end)) else goes-to end
     where
       going-on : Skimmed → Skimmed
       going-on s <= elim s
-        (goes-to c') => skimming-more starts a n c'
+        (goes-to c') => skimming-more starts alone a n c'
         (stuck wanted at before) => stuck wanted at before
 
 skimming-many {A : Type 0} (a : Side A) : Skim
 skimming-many =>
-  if is-single a then skimming-run (starts-of a)
-  else (λ c → skimming-more (starts-of a) (skims-of a) (remains-at c) c)
+  if is-single a then (λ c → goes-to (past-all-of (starts-of a) c))
+  else (λ c → skimming-more (starts-of a) (alone-of a) (skims-of a) (remains-at c) c)
 
 nothing-skimmed : Skim
 nothing-skimmed c => stuck nil c none
