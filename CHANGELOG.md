@@ -12,6 +12,7 @@
   lines that cannot be read are reported at once, not only the first, and a
   bracket never closed costs its definition, not the file.
 - In `Cute.Parsing`, a circle within another may begin with the outer one.
+  A text that ends more than 1000 circles deep is told as a mistake.
   `fill` refuses a hole that is called like a circle in the rule it stands in,
   and a token refuses a hole that is not closed in it.
 - `Cute.Parsing.Described` has grammars as data and says what each

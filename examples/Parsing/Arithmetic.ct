@@ -74,3 +74,21 @@ signs => parser nearest space signed
 
 within-signs : value-of (read signs (λ ts → ts) "(-((-1)))") ≡ just (negate (negate (number 1)))
 within-signs => refl
+
+minus-signs : ℕ → List Token
+minus-signs n <= elim n
+  zero => nil
+  (suc n) => lexed (word-number "-") stands "-" "" "" (place 0 0 0) false ∷ minus-signs n
+
+mistakes-of {A : Type 0} {ts : List Token} : Done A ts → List Mistake
+mistakes-of (done x ms es kept) => ms
+
+nested-signs : Rule Token
+nested-signs => rec "signs" λ s → key "x" ∣ key "-" *> the s
+
+deep-signs : Parser Token
+deep-signs => parser nearest space nested-signs
+
+-- a circle may be as deep as one likes, and where the text ends in it that is said
+sign-lacking : is-nil (mistakes-of (read-tokens deep-signs nil (minus-signs 1100))) ≡ false
+sign-lacking => refl

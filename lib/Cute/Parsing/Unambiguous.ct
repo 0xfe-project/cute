@@ -838,64 +838,139 @@ turn-by-turn k <= elim k
   zero => tidy-none W (rounded name s)
   (suc k) => tidy-rounded W name s not-first (step (turned F k) (turn-by-turn W name s F not-first step k))
 
+-- Nothing clashes in a grammar, its signs are among those in use, and what is known around it is right
+-- for its holes
+record Checked-in (W : Around) {Γ : Holes} {A : Type 0} (g : Shape Γ A) (Ls : Languages Γ) : Type 0 where
+  signs : Signs-used (W .used) g
+  clean : clashes-in g ≡ nil
+  fresh : Fresh Γ (circles-of (seen-in g))
+  kept : All-kept W (owed-of (seen-in g))
+  holes : Holes-tidy W Γ Ls
+
+checked-first (W : Around) {Γ : Holes} {A B C : Type 0} (f : B → C → A) (b : Shape Γ B) (c : Shape Γ C) (Ls : Languages Γ)
+  (h : Checked-in W (one-then-other f b c) Ls)
+  : Checked-in W b Ls
+checked-first <= split
+  .signs => h .signs.1
+  .clean => nil-left (clashes-in b) _ (nil-right (in-sequence (seen-in b) (seen-in c)).2 _ (h .clean))
+  .fresh => fresh-fewer (sequence-circles-first (seen-in b) (seen-in c)) _ (h .fresh)
+  .kept => sequence-owed-first W (seen-in b) (seen-in c) (h .kept)
+  .holes => h .holes
+
+checked-second (W : Around) {Γ : Holes} {A B C : Type 0} (f : B → C → A) (b : Shape Γ B) (c : Shape Γ C) (Ls : Languages Γ)
+  (h : Checked-in W (one-then-other f b c) Ls)
+  : Checked-in W c Ls
+checked-second <= split
+  .signs => h .signs.2
+  .clean => nil-right (clashes-in b) _ (nil-right (in-sequence (seen-in b) (seen-in c)).2 _ (h .clean))
+  .fresh => fresh-fewer (sequence-circles-second (seen-in b) (seen-in c)) _ (h .fresh)
+  .kept => sequence-owed-second W (seen-in b) (seen-in c) (h .kept)
+  .holes => h .holes
+
+checked-one (W : Around) {Γ : Holes} {A : Type 0} (b c : Shape Γ A) (Ls : Languages Γ) (h : Checked-in W (one-or-another b c) Ls)
+  : Checked-in W b Ls
+checked-one <= split
+  .signs => h .signs.1
+  .clean => nil-left (clashes-in b) _ (nil-right (in-choice (seen-in b) (seen-in c)).2 _ (h .clean))
+  .fresh => fresh-fewer (choice-circles-first (seen-in b) (seen-in c)) _ (h .fresh)
+  .kept => choice-owed-first W (seen-in b) (seen-in c) (h .kept)
+  .holes => h .holes
+
+checked-another (W : Around) {Γ : Holes} {A : Type 0} (b c : Shape Γ A) (Ls : Languages Γ)
+  (h : Checked-in W (one-or-another b c) Ls)
+  : Checked-in W c Ls
+checked-another <= split
+  .signs => h .signs.2
+  .clean => nil-right (clashes-in b) _ (nil-right (in-choice (seen-in b) (seen-in c)).2 _ (h .clean))
+  .fresh => fresh-fewer (choice-circles-second (seen-in b) (seen-in c)) _ (h .fresh)
+  .kept => choice-owed-second W (seen-in b) (seen-in c) (h .kept)
+  .holes => h .holes
+
+checked-each (W : Around) {Γ : Holes} {A B : Type 0} (f : List B → A) (b : Shape Γ B) (Ls : Languages Γ)
+  (h : Checked-in W (any-number f b) Ls)
+  : Checked-in W b Ls
+checked-each <= split
+  .signs => h .signs
+  .clean => nil-right (again-and-again (seen-in b)).2 _ (h .clean)
+  .fresh => fresh-fewer (again-circles (seen-in b)) _ (h .fresh)
+  .kept => again-owed W (seen-in b) (h .kept)
+  .holes => h .holes
+
+checked-within (W : Around) {Γ : Holes} {A : Type 0} (from to : Sign) (b : Shape Γ A) (Ls : Languages Γ)
+  (h : Checked-in W (within from to b) Ls)
+  : Checked-in W b Ls
+checked-within <= split
+  .signs => h .signs.2.2
+  .clean => h .clean
+  .fresh => fresh-fewer (bracketed-circles from (seen-in b)) _ (h .fresh)
+  .kept => bracketed-owed W from (seen-in b) (h .kept)
+  .holes => h .holes
+
+checked-of (W : Around) {Γ : Holes} {A B : Type 0} (f : B → A) (b : Shape Γ B) (Ls : Languages Γ) (h : Checked-in W (what-of f b) Ls)
+  : Checked-in W b Ls
+checked-of <= split
+  .signs => h .signs
+  .clean => h .clean
+  .fresh => h .fresh
+  .kept => h .kept
+  .holes => h .holes
+
+-- all of a circle, as it is seen from its inside
+all-round {Γ : Holes} {A : Type 0} (name : String) (b : Shape (with-hole name A Γ) A) : Seen
+all-round => rounded name (seen-in b)
+
+circle-not-first (W : Around) {Γ : Holes} {A : Type 0} (name : String) (b : Shape (with-hole name A Γ) A) (Ls : Languages Γ)
+  (h : Checked-in W (circle name b) Ls)
+  : ¬ isTrue (has same-text name (started-by (seen-in b)))
+circle-not-first => no-when (has same-text name (started-by (seen-in b))) (nil-left _ _ (nil-left (in-circle name (seen-in b)).2 _ (h .clean)))
+
+checked-inside (W : Around) {Γ : Holes} {A : Type 0} (name : String) (b : Shape (with-hole name A Γ) A) (Ls : Languages Γ)
+  (h : Checked-in W (circle name b) Ls) (L : Language A) (l : Tidy W L (all-round name b))
+  : Checked-in (inside-circle W name (all-round name b)) b (L , Ls)
+checked-inside <= split
+  .signs => h .signs
+  .clean => nil-right (in-circle name (seen-in b)).2 _ (h .clean)
+  .fresh =>
+    (λ m → no-when twice (nil-left _ _ later) (member-name name (circles-of (seen-in b)) m)) , fresh-fewer (λ m → right) _ around
+  .kept =>
+    settled-keeps W name (all-round name b) (owed-of (seen-in b)) (nil-right (when twice (two-circles-called name ∷ nil)) _ later)
+      (circle-owes W name judged.2 (seen-in b) (h .kept))
+  .holes => inside-itself W name (all-round name b) l , holes-inside W name (all-round name b) _ Ls around (h .holes)
+  where
+    judged : Judged
+    judged => settled name (all-round name b) (owed-of (seen-in b))
+    twice : Bool
+    twice => has same-text name (circles-of (seen-in b))
+    later : (when twice (two-circles-called name ∷ nil) ++ judged.1) ≡ nil
+    later =>
+      nil-right (when (has same-text name (started-by (seen-in b))) (goes-round-before-reading name ∷ nil)) _
+        (nil-left (in-circle name (seen-in b)).2 _ (h .clean))
+    around : Fresh Γ (name ∷ circles-of (seen-in b))
+    around => fresh-fewer (circle-around name judged.2 (seen-in b)) _ (h .fresh)
+
 -- what the check finds of a grammar in which nothing clashes is right for what the grammar describes
-tidy : {Γ : Holes} {A : Type 0} (g : Shape Γ A) (W : Around) (Ls : Languages Γ) → Signs-used (W .used) g → clashes-in g ≡ nil
-  → Fresh Γ (circles-of (seen-in g)) → All-kept W (owed-of (seen-in g)) → Holes-tidy W Γ Ls
+tidy : {Γ : Holes} {A : Type 0} (g : Shape Γ A) (W : Around) (Ls : Languages Γ) → Checked-in W g Ls
   → Tidy W (describes g Ls) (seen-in g)
-tidy g W Ls u p fresh k hs <= elim g
-  (one-token ts f) W Ls u p fresh k hs => tidy-token W ts f u
-  (nothing x) W Ls u p fresh k hs => tidy-nothing W x
-  (what-of B f b) W Ls u p fresh k hs => tidy-made-by W f (tidy b W Ls u p fresh k hs)
-  (one-then-other B C f b c) W Ls (u , v) p fresh k hs =>
-    tidy-parts W f
-      (tidy b W Ls u (nil-left (clashes-in b) _ (nil-right (in-sequence (seen-in b) (seen-in c)).2 _ p))
-        (fresh-fewer (sequence-circles-first (seen-in b) (seen-in c)) _ fresh)
-        (sequence-owed-first W (seen-in b) (seen-in c) k) hs)
-      (tidy c W Ls v (nil-right (clashes-in b) _ (nil-right (in-sequence (seen-in b) (seen-in c)).2 _ p))
-        (fresh-fewer (sequence-circles-second (seen-in b) (seen-in c)) _ fresh)
-        (sequence-owed-second W (seen-in b) (seen-in c) k) hs)
-      (nil-left _ _ p) k
-  (one-or-another b c) W Ls (u , v) p fresh k hs =>
-    tidy-choice W
-      (tidy b W Ls u (nil-left (clashes-in b) _ (nil-right (in-choice (seen-in b) (seen-in c)).2 _ p))
-        (fresh-fewer (choice-circles-first (seen-in b) (seen-in c)) _ fresh)
-        (choice-owed-first W (seen-in b) (seen-in c) k) hs)
-      (tidy c W Ls v (nil-right (clashes-in b) _ (nil-right (in-choice (seen-in b) (seen-in c)).2 _ p))
-        (fresh-fewer (choice-circles-second (seen-in b) (seen-in c)) _ fresh)
-        (choice-owed-second W (seen-in b) (seen-in c) k) hs)
-      (nil-left _ _ p) k
-  (any-number B f b) W Ls u p fresh k hs =>
-    tidy-made-by W f
-      (tidy-many W
-        (tidy b W Ls u (nil-right (again-and-again (seen-in b)).2 _ p) (fresh-fewer (again-circles (seen-in b)) _ fresh)
-          (again-owed W (seen-in b) k) hs)
-        (nil-left _ _ p) k)
-  (within from to b) W Ls (u , v , w) p fresh k hs =>
-    tidy-between W from to u
-      (tidy b W Ls w p (fresh-fewer (bracketed-circles from (seen-in b)) _ fresh) (bracketed-owed W from (seen-in b) k) hs)
-  (at-hole h) W Ls u p fresh k hs => tidy-at-hole W _ Ls hs h k
-  (circle name b) W Ls u p fresh k hs =>
-    let s : Seen = seen-in b in
-    let whole : Seen = rounded name s in
-    let judged : Judged = settled name whole (owed-of s) in
-    let first : Bool = has same-text name (started-by s) in
-    let twice : Bool = has same-text name (circles-of s) in
-    let own : (when first (goes-round-before-reading name ∷ nil) ++ when twice (two-circles-called name ∷ nil) ++ judged.1) ≡ nil =
-      nil-left (in-circle name s).2 _ p in
-    let later : (when twice (two-circles-called name ∷ nil) ++ judged.1) ≡ nil =
-      nil-right (when first (goes-round-before-reading name ∷ nil)) _ own in
-    let around : Fresh _ (name ∷ circles-of s) = fresh-fewer (circle-around name judged.2 s) _ fresh in
-    tidy-turns W (in-circle name s).1 (turned (λ L → describes b (L , Ls))) (more-turns b Ls)
+tidy g W Ls h <= elim g
+  (one-token ts f) W Ls h => tidy-token W ts f (h .signs)
+  (nothing x) W Ls h => tidy-nothing W x
+  (what-of B f b) W Ls h => tidy-made-by W f (tidy b W Ls (checked-of W f b Ls h))
+  (one-then-other B C f b c) W Ls h =>
+    tidy-parts W f (tidy b W Ls (checked-first W f b c Ls h)) (tidy c W Ls (checked-second W f b c Ls h))
+      (nil-left _ _ (h .clean)) (h .kept)
+  (one-or-another b c) W Ls h =>
+    tidy-choice W (tidy b W Ls (checked-one W b c Ls h)) (tidy c W Ls (checked-another W b c Ls h)) (nil-left _ _ (h .clean))
+      (h .kept)
+  (any-number B f b) W Ls h =>
+    tidy-made-by W f (tidy-many W (tidy b W Ls (checked-each W f b Ls h)) (nil-left _ _ (h .clean)) (h .kept))
+  (within from to b) W Ls h => tidy-between W from to (h .signs.1) (tidy b W Ls (checked-within W from to b Ls h))
+  (at-hole i) W Ls h => tidy-at-hole W _ Ls (h .holes) i (h .kept)
+  (circle name b) W Ls h =>
+    tidy-turns W (in-circle name (seen-in b)).1 (turned (λ L → describes b (L , Ls))) (more-turns b Ls)
       (λ n →
-        tidy-owing W judged.2 whole
-          (turn-by-turn W name s (λ L → describes b (L , Ls)) (no-when first (nil-left _ _ own))
-            (λ L l →
-              tidy b (inside-circle W name whole) (L , Ls) u (nil-right (in-circle name s).2 _ p)
-                ((λ m → no-when twice (nil-left _ _ later) (member-name name (circles-of s) m))
-                  , fresh-fewer (λ m → right) _ around)
-                (settled-keeps W name whole (owed-of s) (nil-right (when twice (two-circles-called name ∷ nil)) _ later)
-                  (circle-owes W name judged.2 s k))
-                (inside-itself W name whole l , holes-inside W name whole _ Ls around hs)) n))
+        tidy-owing W (settled name (all-round name b) (owed-of (seen-in b))).2 (all-round name b)
+          (turn-by-turn W name (seen-in b) (λ L → describes b (L , Ls)) (circle-not-first W name b Ls h)
+            (λ L l → tidy b (inside-circle W name (all-round name b)) (L , Ls) (checked-inside W name b Ls h L l)) n))
 
 -- from what is wrong with the grammar as a whole
 
@@ -999,11 +1074,19 @@ nothing-owed ds <= elim ds
   (not-going-on-at m ts ∷ ds) => (λ n h → absurd h) , nothing-owed l p ds
   (not-empty m ∷ ds) => (λ h → h) , nothing-owed l p ds
 
+checked-whole {A : Type 0} (g : Shape no-holes A) (rule : clashes-in g ≡ nil) (p : sharing-numbers (signs-used (lexis-in g)) ≡ nil)
+  : Checked-in (nothing-around (lexis-in g) p) g no-languages
+checked-whole <= split
+  .signs => all-signs-used _ g (λ x m → m)
+  .clean => rule
+  .fresh => ⋆
+  .kept => nothing-owed (lexis-in g) p _
+  .holes => ⋆
+
 -- A grammar in which nothing clashes reads no tokens in two ways
 unambiguous {A : Type 0} (g : Shape no-holes A) (skipped : Lexis) (rule : clashes-in g ≡ nil)
   (parser : faults skipped (lexis-in g) ≡ nil) (ts : List Token) (x y : A)
   : describes g no-languages ts x → describes g no-languages ts y → x ≡ y
 unambiguous =>
-  let l : Lexis = lexis-in g in
-  let p : sharing-numbers (signs-used l) ≡ nil = no-numbers-shared skipped l parser in
-  (tidy g (nothing-around l p) no-languages (all-signs-used _ g (λ x m → m)) rule ⋆ (nothing-owed l p _) ⋆) .one ts x y
+  let p : sharing-numbers (signs-used (lexis-in g)) ≡ nil = no-numbers-shared skipped (lexis-in g) parser in
+  (tidy g (nothing-around (lexis-in g) p) no-languages (checked-whole g rule p)) .one ts x y

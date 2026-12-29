@@ -1,5 +1,5 @@
 -- Written by cute 0.1.0; to change it, change what it is written from.
--- sha256 151e8eaeb41b2f27d0345d061a0e5e030511dd1f7383468a8f6ac5fde341bb59
+-- sha256 284975a06d64301b708faf6752d26be251b972ce20d3ace02bc52d45fdbb8f06
 
 module cute.syntax.parts
 
@@ -2028,9 +2028,9 @@ turnsAhead : {a : Type} -> ((Side a) -> Side a) -> Side a -> Int -> Side a
 turnsAhead turn known ahead =
   if ahead == 0
   then guarded_ known (\whole stop s ->
-       readsOf (turning turn known (remaining whole s)) whole stop s) (\c ->
-       scansOf (turning turn known (remainsAt c)) c) (\c ->
-       skimsOf (turning turn known (remainsAt c)) c)
+       readsOf (turning turn known ((remaining whole s) + 1)) whole stop s) (\c ->
+       scansOf (turning turn known ((remainsAt c) + 1)) c) (\c ->
+       skimsOf (turning turn known ((remainsAt c) + 1)) c)
   else let next : ~(Side a) =
         ~(turn (turnsAhead turn known (ahead - 1))) in
     guarded_ known (\whole stop s ->

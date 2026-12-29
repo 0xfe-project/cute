@@ -492,7 +492,8 @@ reading-by => side (is-single a) (starts-of a) (late-of a) (is-empty a) (idle-of
 guarded {A : Type 0} (known : Side A) (r : Reader A) (c : Scan A) (k : Skim) : Side A
 guarded => reading-by (further-on (signs-in (starts-of known)) r) c k known
 
--- each turn of a circle made when it is read. `most` is what remains to be read
+-- each turn of a circle made when it is read. `most` is more than what remains to be read, for the last
+-- turn may stand where nothing does, and is to say so
 turning {A : Type 0} (turn : Side A → Side A) (known : Side A) : (most : ℕ) → Side A
 turning most <= elim most
   zero => unread-yet
@@ -504,9 +505,9 @@ turning most <= elim most
 turns-ahead {A : Type 0} (turn : Side A → Side A) (known : Side A) : (ahead : ℕ) → Side A
 turns-ahead ahead <= elim ahead
   zero =>
-    guarded known (λ whole stop s → reads-of (turning turn known (remaining s)) whole stop s)
-      (λ c → scans-of (turning turn known (remains-at c)) c)
-      (λ c → skims-of (turning turn known (remains-at c)) c)
+    guarded known (λ whole stop s → reads-of (turning turn known (suc (remaining s))) whole stop s)
+      (λ c → scans-of (turning turn known (suc (remains-at c))) c)
+      (λ c → skims-of (turning turn known (suc (remains-at c))) c)
   (suc n) =>
     let next : Side A = turn (turns-ahead turn known n) in
     guarded known (λ whole stop s → reads-of next whole stop s) (λ c → scans-of next c)
