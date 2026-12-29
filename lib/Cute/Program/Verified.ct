@@ -5,13 +5,13 @@ open import Cute.Data.Bool
 open import Cute.Data.If
 open import Cute.Data.List
 open import Cute.Data.Order
-open import Cute.Data.Linear
+open import Cute.Data.Linear.Checking
 open import Cute.Data.Integer renaming (◌<◌ to ◌<ᶻ◌; ◌≤◌ to ◌≤ᶻ◌)
 open import Cute.Program.Language
 open import Cute.Program.Meaning
 open import Cute.Program.Code
 open import Cute.Data.String using (String)
-open import Cute.Tactic.Linear
+open import Cute.Data.Linear
 
 leaves-number {t : Scalar} (y : ℕ) : Term Here t → Bool
 leaves-number x <= elim x
@@ -317,7 +317,7 @@ sound-loop k u same now few <= elim k
       (by-cases (Around U R c n F s) (test u p)
          (λ yes →
             let (low , inner) = go yes in
-            absurd (linear low few))
+            absurd (linear (low , few)))
          (λ no → (stop no , same)))
   (suc k) u same now few =>
     let (fine , go , stop) = each u same now in
@@ -333,7 +333,7 @@ sound-loop k u same now few <= elim k
               (loop exhausted (λ w → testable w p) (λ w → test w p) (run fuel c n) (suc k))
               (λ w ((held , less) , kept) →
                  sound-loop U fuel R p i v c n F s body each k w (kept-trans same kept) held
-                   (linear less few one-more))
+                   (linear (less , few , one-more)))
               (λ a w (gave , kept) → (gave , kept-trans same kept))
               (run fuel c n u)
               (body (λ w → Holds w i × value w v <ᶻ value u v) u inner))

@@ -4,7 +4,7 @@ open import Cute.Data.Bool
 open import Cute.Data.Integer
 open import Cute.Contract
 open import Contracts.Bounds
-open import Cute.Tactic.Linear
+open import Cute.Data.Linear
 
 sooner : Arguments clamp_sooner → Steps (Returned clamp_sooner)
 sooner (x , y , low , high) =>
@@ -12,7 +12,11 @@ sooner (x , y , low , high) =>
     call clamp (y , once , high) (λ twice → give twice))
 
 sooner-fits : Fits clamp_sooner sooner
-sooner-fits => linear
+sooner-fits a l m typed given =>
+  (linear given
+   , λ once (_ , first , _) →
+       (linear (given , first)
+        , λ twice (_ , second , _) → ((λ b i outside → refl) , linear (given , first , second))))
 
 level-steps : Arguments level → Steps (Returned level)
 level-steps (xs , n , low , high) =>
@@ -25,7 +29,7 @@ level-fits (xs , n , low , high) l m typed
   (n-fits , low-fits , high-fits , (some , ordered) , writable) =>
   ((n-fits , some , λ i from to → (writable i from to).1)
    , λ top (top-fits , above , i , (from , to) , at-top) →
-       (linear
+       (linear (top-fits , low-fits , high-fits , ordered)
         , λ r (r-fits , between , unchanged) →
             ((n-fits , r-fits , linear some , writable)
              , λ z after typed-after kept filled →
@@ -34,11 +38,12 @@ level-fits (xs , n , low , high) l m typed
                   , between
                   , filled
                   , λ inside k bounds →
-                      let topmost : low ≤ top × top ≤ high = linear (inside i (from , to)) at-top in
+                      let topmost : low ≤ top × top ≤ high = linear ((inside i (from , to)) , at-top) in
                       let below : at m xs k ≤ top = above k bounds in
                       let same : r ≡ top = unchanged topmost in
-                      linear below same))))
+                      linear (below , same)))))
 
 #refuse
   too-late : Fits clamp_sooner (λ (x , y , low , high) → call clamp (x , y , high) (λ r → give r))
-  too-late => linear
+  too-late a l m typed given =>
+    (linear given , λ r (_ , bounds , _) → ((λ b i outside → refl) , linear (given , bounds)))

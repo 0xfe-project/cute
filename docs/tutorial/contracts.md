@@ -29,7 +29,7 @@ makes:
 open import Cute.Path
 open import Cute.Data.Int
 open import Cute.Data.Integer
-open import Cute.Tactic.Linear
+open import Cute.Data.Linear
 open import Cute.Contract
 open import Contracts.Bounds
 
@@ -44,12 +44,18 @@ that the results give the `ensures` of the whole:
 
 ```cute
 sooner-fits : Fits clamp_sooner sooner
-sooner-fits => linear
+sooner-fits a l m typed given =>
+  (linear given
+   , λ once (_ , first , _) →
+       (linear (given , first)
+        , λ twice (_ , second , _) → ((λ b i outside → refl) , linear (given , first , second))))
 ```
 
-Only numbers matter here, so [`linear`](../reference/linear.md) finds
-the proof. The second call needs `once ≤ high`, which the first one
-ensures.
+The proof has a step for each call. `given` is what the caller promises,
+and `first` and `second` are the bounds that the two calls ensure. What is
+left is about numbers, which [`linear`](../reference/linear.md) proves: the
+second call needs `once ≤ high`, which `first` says. No memory is written,
+so `refl` shows that it stays as it was.
 
 ## What it rests on
 

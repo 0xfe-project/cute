@@ -18,7 +18,7 @@ open import Cute.Algebra.Homomorphism
 open import Cute.Algebra.Subgroup
 open import Cute.Algebra.QuotientGroup
 open import Cute.Algebra.Number
-open import Cute.Tactic.Linear
+open import Cute.Data.Linear
 
 open ℤ
 
@@ -47,10 +47,10 @@ only-remainder k p <= elim k
   (pos zero) p => linear p
   (pos (suc k)) p =>
     let more : pos (suc k ℕ.* suc m) ≡ pos (suc m) + pos (k ℕ.* suc m) = refl in
-    linear p more r.2 s.2
+    linear (p , more , r.2 , s.2)
   (negsuc k) p =>
     let more : negsuc k * pos (suc m) ≡ - (pos (suc m) + pos (k ℕ.* suc m)) = refl in
-    linear p more r.2 s.2
+    linear (p , more , r.2 , s.2)
 
 -- There are $m + 1$ integers modulo $m + 1$: the remainders from $0$ to $m$.
 remainders (m : ℕ) : Remainder m ≃ Element (integers-modulo (pos (suc m))) .monoid

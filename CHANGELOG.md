@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `linear` is an ordinary function, in `Cute.Data.Linear`. It takes what it is
+  to use as one argument: `linear p`, `linear (p , q)`, or `linear ⋆` for
+  nothing. It no longer looks for facts in scope, shows no functions, and gives
+  a contradiction only as `absurd (linear p)`. It knows division without an
+  import. What was in `Cute.Data.Linear` is in `Cute.Data.Linear.Checking`.
 - Where a lemma states its goal through a function, `meaning p`, and `p` is not
   given, cute [reads the goal back](docs/reference/reading-back.md) through the
   clauses of that function.

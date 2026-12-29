@@ -5,7 +5,7 @@ open import Cute.Data.Integer
 open import Cute.Contract
 open import Contracts.Bounds using (clamp)
 open import Contracts.Ranges
-open import Cute.Tactic.Linear
+open import Cute.Data.Linear
 
 open ℤ
 
@@ -20,7 +20,7 @@ spread-fits xs l m typed (held , some) =>
         , λ i j ((i-from , i-to) , j-from , j-to) →
             let of-i = between i (i-from , i-to) in
             let of-j = between j (j-from , j-to) in
-            linear of-i of-j))
+            linear (of-i , of-j)))
 
 twice-within : Arguments clamp → Steps (Returned clamp)
 twice-within (x , low , high) =>

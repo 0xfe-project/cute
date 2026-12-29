@@ -5,12 +5,12 @@ open import Cute.Data.Sum
 open import Cute.Data.Integer
 open import Cute.Data.Order
 open import Cute.Data.Division
-open import Cute.Tactic.Linear
+open import Cute.Data.Linear
 
 open ℤ
 
 chain (a b c : ℤ) (p : a ≤ b) (q : b < c) : a < c
-chain => linear p q
+chain => linear (p , q)
 
 shift (a b : ℤ) (p : a < b) : a + 1 ≤ b
 shift => linear p
@@ -20,23 +20,23 @@ doubled => linear p
 
 weighted (a b c : ℤ) (p : a + (a + b) ≤ c) (q : 3 ≤ b) (r : c ≤ 9)
   : a ≤ 3
-weighted => linear p q r
+weighted => linear (p , q , r)
 
 antisymmetric (a b : ℤ) (p : a ≤ b) (q : b ≤ a) : a ≡ b
-antisymmetric => linear p q
+antisymmetric => linear (p , q)
 
 rearranged (a b c : ℤ) : a + b - c ≡ b + (a - c)
-rearranged => linear
+rearranged => linear ⋆
 
 sizes (n : ℕ) (i : ℤ) (p : i < 0) : i < pos n
 sizes => linear p
 
 bounds (i n : ℤ) (p : 0 ≤ i × i < n) (q : n ≤ 100)
   : 0 ≤ i + 1 × i + 1 ≤ 100
-bounds => linear p q
+bounds => linear (p , q)
 
 nonsense (A : Type 0) (a : ℤ) (p : a < a) : A
-nonsense => linear p
+nonsense => absurd (linear p)
 
 negated (a b : ℤ) (p : isTrue (not (a <? b))) : b ≤ a
 negated => linear p
@@ -51,14 +51,14 @@ big => linear p
 
 nothing-below-zero (a : ℤ) : (b : ℕ) → a < pos b → 0 ≤ a → isTrue (b ℕ.≟ b)
 nothing-below-zero b below above <= elim b
-  zero below above => absurd (linear below above)
+  zero below above => absurd (linear (below , above))
   (suc b) below above => eqNat-refl b
 
 doubling (a b : ℤ) (p : 2 * a ≤ 2 * b) : a ≤ b
 doubling => linear p
 
 tripled (a : ℤ) : 3 * a ≡ a + (a + a)
-tripled => linear
+tripled => linear ⋆
 
 negative (a b : ℤ) (p : a ≤ b) : -2 * b ≤ -2 * a
 negative => linear p
@@ -69,7 +69,7 @@ from-the-right => linear p
 
 nested (a b : ℤ)
   : 2 * (a * -3 - b) ≡ -6 * a - (b + b)
-nested => linear
+nested => linear ⋆
 
 wide (a : ℤ) (p : a ≤ 1000000)
   : 1000000 * a ≤ 1000000 * a + 5
@@ -101,7 +101,7 @@ rounding-up => linear p
 
 between (a : ℤ) (p : 4 < 5 * a) (q : 5 * a < 10)
   : a ≡ 1
-between => linear p q
+between => linear (p , q)
 
 thirds (a b c : ℤ) (p : 3 * a ≡ 6 * b + 9 * c)
   : a ≡ 2 * b + 3 * c
@@ -110,36 +110,33 @@ thirds => linear p
 twice-rounded (a b : ℤ) (p : 2 * a ≤ 2 * b + 1)
   (q : 3 * b ≤ 5)
   : a ≤ 1
-twice-rounded => linear p q
+twice-rounded => linear (p , q)
 
 #refuse
   even-or-odd (a b : ℤ) (p : a + a ≡ b + b + 2) : Empty
   even-or-odd => linear p
 
-from-scope (a b c : ℤ) (p : a ≤ b) (q : b < c) : a < c
-from-scope => linear
-
-from-both (a b c : ℤ) (p : a ≤ b) (q : b < c) : a < c
-from-both => linear q
+both-given (a b c : ℤ) (p : a ≤ b) (q : b < c) : a < c
+both-given => linear (q , p)
 
 from-inside (a b : ℤ) (p : Type 0 × a ≤ b) : a ≤ b + 1
-from-inside => linear
+from-inside => linear p.2
 
 from-a-binder (a b : ℤ) : a ≤ b → isTrue (not (b ≟ 0)) → a ≤ b + 1
-from-a-binder => λ p q → linear
+from-a-binder => λ p q → linear (p , q)
 
 #refuse
-  nothing-in-scope (a b c : ℤ) (p : a ≤ b) (f : a ≤ b → b < c) : a < c
-  nothing-in-scope => linear
+  nothing-given (a b c : ℤ) (p : a ≤ b) (q : b < c) : a < c
+  nothing-given => linear ⋆
 
 counting (m n : ℕ) : pos m < pos (n ℕ.+ suc m)
-counting => linear
+counting => linear ⋆
 
 counted (m n : ℕ) (p : pos (suc m) ≤ pos n) : pos m < pos n
 counted => linear p
 
 doubles (m n : ℕ) : pos (2 ℕ.* m ℕ.+ n) ≡ pos n + pos m * 2
-doubles => linear
+doubles => linear ⋆
 
 halves (a : ℤ) (p : 0 ≤ a)
   : 2 * (a / 2) ≤ a
@@ -152,16 +149,16 @@ middle (lo hi : ℤ) (p : lo < hi)
 middle => linear p
 
 whole (a : ℤ) : a ≡ 7 * (a / 7) + a % 7
-whole => linear
+whole => linear ⋆
 
 small-remainder (a : ℤ) : a % 10 < 10
-small-remainder => linear
+small-remainder => linear ⋆
 
 never-negative (a : ℤ) : 0 ≤ a % 10
-never-negative => linear
+never-negative => linear ⋆
 
 toward-zero (a : ℤ) : a ≡ 7 * quot a 7 + rem a 7
-toward-zero => linear
+toward-zero => linear ⋆
 
 upward-remainder (a : ℤ) (p : 0 ≤ a) : 0 ≤ rem a 10
 upward-remainder => linear p
@@ -174,50 +171,50 @@ alike => linear p
 
 #refuse
   signed-remainder (a : ℤ) : 0 ≤ rem a 10
-  signed-remainder => linear
+  signed-remainder => linear ⋆
 
 #refuse
   always-alike (a : ℤ) : quot a 3 ≡ a / 3
-  always-alike => linear
+  always-alike => linear ⋆
 
 below-zero (a : ℤ) (p : a ≤ 0) : a / 3 ≤ 0
-below-zero => linear
+below-zero => linear p
 
 exactly (a : ℤ) (p : a ≡ 17) : a / 5 ≡ 3
-exactly => linear
+exactly => linear p
 
 multiple (a b : ℤ) (p : a ≡ 4 * b) (q : 0 ≤ b) : a / 4 ≡ b
-multiple => linear
+multiple => linear (p , q)
 
 three-within-each-other (a : ℤ) (p : a ≤ 1114111) : 240 + a / 64 / 64 / 64 ≤ 255
 three-within-each-other => linear p
 
 within-another (a : ℤ) (p : 0 ≤ a)
   : (a / 2) / 2 ≤ a / 2
-within-another => linear
+within-another => linear p
 
 of-naturals (n : ℕ) : pos n / 2 ≤ pos n
-of-naturals => linear
+of-naturals => linear ⋆
 
 #refuse
   by-a-variable (a b : ℤ) (p : 0 ≤ a) (q : 0 < b) : a / b ≤ a
-  by-a-variable => linear
+  by-a-variable => linear (p , q)
 
 introduced (a : ℤ) : (b : ℤ) → a < b → (c : ℤ) × b ≤ c → a < b × ¬ (b ≤ a)
-introduced => linear
+introduced => λ b below → λ (c , more) → (below , λ not-below → linear (below , not-below))
 
 #refuse
   introduced-too-much (a : ℤ) : (b : ℤ) → a ≤ b → a < b
-  introduced-too-much => linear
+  introduced-too-much => linear ⋆
 
 -- What is too large and not needed is passed by.
 beside-large (a b : ℤ) (p : 900000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 * a ≤ b) (q : a ≤ b) : a ≤ b + 1
-beside-large => linear
+beside-large => linear (p , q)
 
 #refuse
   large (a b : ℤ) (p : 900000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 * a ≤ b) (q : b ≤ 0) : 900000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 * a ≤ 0
-  large => linear p q
+  large => linear (p , q)
 
 #refuse
   grown-large (a b c : ℤ) (p : 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 * a ≤ 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001 * b) (q : 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 * b ≤ 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001 * c) : a ≤ c
-  grown-large => linear p q
+  grown-large => linear (p , q)

@@ -2,42 +2,55 @@
 title: Linear arithmetic
 ---
 
-`linear h1 h2 …` proves over the integers that numbers are `≤`, `<`, `≡`
-or not equal, and pairs and functions of such facts. It uses the
-hypotheses given and then those in scope.
+`linear h` proves over the integers that numbers are `≤`, `<`, `≡` or not
+equal, and pairs of such facts. It uses what it is given: one fact `h`,
+several as in `linear (h1 , h2)`, or none as in `linear ⋆`. It does not look
+for facts in scope.
 
 ```cute
 open import Cute.Path
 open import Cute.Data.Int
 open import Cute.Data.Integer
-open import Cute.Tactic.Linear
+open import Cute.Data.Linear
 
 open ℤ
 
 next (x y : ℤ) (below : x < y) : x + 1 ≤ y
-next => linear
+next => linear below
 
 between : (x y z : ℤ) → x ≤ y → y ≤ z → x ≤ z × x ≤ z + 1
-between => linear
+between => λ x y z low high → linear (low , high)
 ```
 
-`linear` is a [tactic](tactics.md) written in cute, in
-[`Cute.Tactic.Linear`](../api/Cute/Tactic/Linear.md). A checker proven in
-[`Cute.Data.Linear`](../api/Cute/Data/Linear.md) rechecks what it finds, so
-the search is not trusted.
+`linear` is an ordinary function, in
+[`Cute.Data.Linear`](../api/Cute/Data/Linear.md):
+
+```cute fragment
+linear {ns : List ℕ} {is : List ℤ} {given wanted : Claim} (h : claim ns is given)
+  {follows : Follows divided given wanted}
+  : claim ns is wanted
+```
+
+A `Claim` is a statement as data, and `claim` says what it states. cute
+finds both claims by [reading them back](reading-back.md) through `claim`.
+`Follows` then looks for the proof by computing, and is `Unit` if there is
+one. A checker with a proof of its own rechecks what is found, so the search
+is not trusted.
+
+A contradiction proves everything else: `absurd (linear h)`. A fact with
+more beside it that is not about numbers is given by its parts, as `h.2`.
 
 When it finds nothing it says what it had to show and what it used:
 
 ```text
-neither the hypotheses given nor those in scope settle this by linear arithmetic
+what is given does not settle this by linear arithmetic
   to show
     x < y
   from
     x ≤ y
 ```
 
-With [`Cute.Data.Division`](../api/Cute/Data/Division.md) imported it
-also knows `a / k` and `a % k`, which round down, and `quot a k` and
+It also knows `a / k` and `a % k`, which round down, and `quot a k` and
 `rem a k`, which round toward 0, where `k` is a positive numeral.
 
 It rounds, but not completely: some facts that hold only over the

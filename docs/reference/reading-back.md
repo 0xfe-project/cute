@@ -112,3 +112,5 @@ is printed as what `p` was read from.
 A plain argument of a clause, such as `n` in `exactly n`, then has to be a
 number or another value without variables, for the condition is computed
 from it.
+
+[`linear`](linear.md) is made this way.

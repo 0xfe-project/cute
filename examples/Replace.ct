@@ -10,7 +10,7 @@ open import Cute.Data.Integer renaming (◌<◌ to ◌<ᶻ◌; ◌≤◌ to ◌�
 open import Cute.Program
 open import Search using (search; sorted)
 open import Cap using (same-place)
-open import Cute.Tactic.Linear
+open import Cute.Data.Linear
 
 replaced (V : Kind → Type 0) (xs : V (array int64)) (key what r : Term V int64) : Claim V
 replaced =>
@@ -62,7 +62,7 @@ Found =>
 inside-found (xs : Array) (key r : ℤ) (there : 0 ≤ᶻ r) : Found xs key r → Inside xs r
 inside-found f <= elim f
   (left (low , high , _)) => (low , high)
-  (right (nowhere-in , _)) => absurd (linear there nowhere-in)
+  (right (nowhere-in , _)) => absurd (linear (there , nowhere-in))
 
 when-found (xs : Array) (key what r : ℤ) (there : 0 ≤ᶻ r)
   : Found xs key r → Replaced xs (stored xs r what) key what r
@@ -70,7 +70,7 @@ when-found f <= elim f
   (left (low , high , hit)) =>
     (left (low , high , hit , holds-what xs r what)
      , λ k (from , _ , elsewhere) → holds-others xs r what k low from elsewhere)
-  (right (nowhere-in , _)) => absurd (linear there nowhere-in)
+  (right (nowhere-in , _)) => absurd (linear (there , nowhere-in))
 
 when-missing (xs : Array) (key what r : ℤ) (missing : isTrue (not (0 ≤? r)))
   : Found xs key r → Replaced xs xs key what r
@@ -82,15 +82,15 @@ replace-meaningful : Meaningful arguments (replacing Here 0 (variable 1) (variab
 replace-meaningful s given =>
   ((λ i j →
       (((⋆ , ⋆) , λ low → ((⋆ , ⋆) , λ ordered → (⋆ , ⋆)))
-       , λ (low , ordered , high) → ((⋆ , linear low ordered high) , ⋆ , linear low ordered , high)))
+       , λ (low , ordered , high) → ((⋆ , linear (low , ordered , high)) , ⋆ , linear (low , ordered) , high)))
    , λ now n t (_ , arrays , _) →
        let whole : Size (t.2.1 0) ≡ Size (s.2.1 0) = ap pos (arrays 0).1 in
-       (((((⋆ , ⋆) , λ low → ((⋆ , ⋆) , λ high → (((⋆ , low , linear high whole) , ⋆) , λ _ → ((⋆ , low , high) , ⋆))))
+       (((((⋆ , ⋆) , λ low → ((⋆ , ⋆) , λ high → (((⋆ , low , linear (high , whole)) , ⋆) , λ _ → ((⋆ , low , high) , ⋆))))
           , (⋆ , ⋆)
-          , λ _ k → (((⋆ , ⋆) , λ _ → (⋆ , ⋆)) , λ (low , high) → ((⋆ , low , linear high whole) , ⋆))))
+          , λ _ k → (((⋆ , ⋆) , λ _ → (⋆ , ⋆)) , λ (low , high) → ((⋆ , low , linear (high , whole)) , ⋆))))
         , λ _ k →
             (((⋆ , ⋆) , λ _ → ((⋆ , ⋆) , λ _ → (⋆ , ⋆)))
-             , λ (low , high , _) → ((⋆ , low , high) , ⋆ , low , linear high whole))))
+             , λ (low , high , _) → ((⋆ , low , high) , ⋆ , low , linear (high , whole)))))
 
 replace-correct : Correct arguments (replacing Here 0 (variable 1) (variable 2))
 replace-correct s (holding , key-fits , what-fits , _) now =>
@@ -100,7 +100,7 @@ replace-correct s (holding , key-fits , what-fits , _) now =>
    , now
    , λ at t found kept →
        let same : t.2.1 0 ≡ s.2.1 0 = (kept.2.1 0).2 ⋆ in
-       (((linear , linear) , ⋆)
+       (((linear ⋆ , linear ⋆) , ⋆)
         , (λ there →
              (⋆ , ⋆ , inside-found (t.2.1 0) (s.1 1) at there found , ⋆
               , subst (λ (was : Array) → Replaced was (stored (t.2.1 0) at (s.1 2)) (s.1 1) (s.1 2) at) same

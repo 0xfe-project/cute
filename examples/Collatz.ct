@@ -6,7 +6,7 @@ open import Cute.Data.Sum
 open import Cute.Data.Integer renaming (◌<◌ to ◌<ᶻ◌; ◌≤◌ to ◌≤ᶻ◌)
 open import Cute.Data.Division
 open import Cute.Program
-open import Cute.Tactic.Linear
+open import Cute.Data.Linear
 
 -- nobody knows whether this ends for every number; it gives 0 where the next number
 -- would not fit
@@ -36,28 +36,28 @@ half => linear more
 
 tripled (n : ℤ) (above : 0 <ᶻ n) (small : n ≤ᶻ 3074457345618258602)
   : Fits int64 (3 ℤ.* n) × Fits int64 (3 ℤ.* n ℤ.+ 1) × 0 <ᶻ 3 ℤ.* n ℤ.+ 1
-tripled => linear above small
+tripled => linear (above , small)
 
 one-left (n : ℤ) (above : 0 <ᶻ n) (stop : isTrue (not (1 <? n))) : isTrue (n ≟ 1)
-one-left => linear above stop
+one-left => linear (above , stop)
 
 descending-correct : Correct arguments (descending Here (variable 0))
 descending-correct s (fits , _) now =>
   ((now , fits.2)
    , λ t kept (above , below) →
-       (((linear , linear) , ⋆)
+       (((linear ⋆ , linear ⋆) , ⋆)
         , (λ more →
              let h = half (t.1 0) more in
-             (((⋆ , (linear , linear) , ⋆ , linear h , linear h below) , linear , linear)
-              , (λ even → ((⋆ , (linear , linear) , ⋆ , linear h , linear h below) , h.1 , linear h below))
+             (((⋆ , (linear ⋆ , linear ⋆) , ⋆ , linear h , linear (h , below)) , linear ⋆ , linear ⋆)
+              , (λ even → ((⋆ , (linear ⋆ , linear ⋆) , ⋆ , linear h , linear (h , below)) , h.1 , linear (h , below)))
               , λ odd →
-                  ((⋆ , linear , linear)
+                  ((⋆ , linear ⋆ , linear ⋆)
                    , (λ small →
                         let (product-fits , sum-fits , still) = tripled (t.1 0) above small in
-                        ((((linear , linear) , ⋆ , product-fits) , (linear , linear) , sum-fits)
+                        ((((linear ⋆ , linear ⋆) , ⋆ , product-fits) , (linear ⋆ , linear ⋆) , sum-fits)
                          , still
                          , sum-fits.2))
-                   , λ large → ((linear , linear) , left ⋆))))
+                   , λ large → ((linear ⋆ , linear ⋆) , left ⋆))))
         , λ stop → (⋆ , right (one-left (t.1 0) above stop))))
 
 collatz : Verified arguments int64

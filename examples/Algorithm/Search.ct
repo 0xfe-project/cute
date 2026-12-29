@@ -8,7 +8,7 @@ open import Cute.Program.Meaning using (Array; read; Inside; Size)
 open import Cute.Path
 open import Cute.Data.Division
 open import Cute.Data.If
-open import Cute.Tactic.Linear
+open import Cute.Data.Linear
 
 open ℤ
 
@@ -63,7 +63,7 @@ nowhere => right (refl , λ k inside → beside k inside (decide (k <? lo)))
         → isTrue (not (read xs k ≟ key))
     beside k (from , to) s <= elim s
       k (from , _) (left early) => linear (now.2.2.2.1 k from early)
-      k (_ , to) (right late) => linear (now.2.2.2.2 k (linear late stop) to)
+      k (_ , to) (right late) => linear (now.2.2.2.2 k (linear (late , stop)) to)
 
 go-right (xs : Array) (key lo hi m : ℤ) (sorted : Sorted xs) (now : Narrowed xs key lo hi)
   (between : lo ≤ m × m < hi)
@@ -71,11 +71,11 @@ go-right (xs : Array) (key lo hi m : ℤ) (sorted : Sorted xs) (now : Narrowed x
   : Narrowed xs key (m + 1) hi
 go-right =>
   let (low , _ , high , _ , right-of) = now in
-  (linear low between
+  (linear (low , between)
    , linear between
    , high
    , (λ k from to →
-        let step = sorted k m from (linear to) (linear between high) in linear step below)
+        let step = sorted k m from (linear to) (linear (between , high)) in linear (step , below))
    , right-of)
 
 go-left (xs : Array) (key lo hi m : ℤ) (sorted : Sorted xs) (now : Narrowed xs key lo hi)
@@ -86,9 +86,9 @@ go-left =>
   let (low , _ , high , left-of , _) = now in
   (low
    , linear between
-   , linear between high
+   , linear (between , high)
    , left-of
-   , λ k from to → let step = sorted m k (linear low between) from to in linear step above)
+   , λ k from to → let step = sorted m k (linear (low , between)) from to in linear (step , above))
 
 search-between-answers (xs : Array) (key : ℤ) (sorted : Sorted xs)
   : (n : ℕ) (lo hi : ℤ)
@@ -97,7 +97,7 @@ search-between-answers (xs : Array) (key : ℤ) (sorted : Sorted xs)
     → Answer xs key (search-between xs key n lo hi)
 search-between-answers n lo hi now few <= elim n
   zero lo hi now few =>
-    let (_ , ordered , _) = now in absurd (linear few ordered)
+    let (_ , ordered , _) = now in absurd (linear (few , ordered))
   (suc n) lo hi now few =>
     let mid = middle lo hi in
     let one-less : pos (suc n) ≡ 1 + pos n = refl in
@@ -108,23 +108,23 @@ search-between-answers n lo hi now few <= elim n
            (λ below →
               search-between-answers xs key sorted n (mid + 1) hi
                 (go-right xs key lo hi mid sorted now between below)
-                (linear between few one-less))
+                (linear (between , few , one-less)))
            (λ not-below →
               by-cases (Answer xs key) (key <? read xs mid)
                 (λ above →
                    search-between-answers xs key sorted n lo mid
                      (go-left xs key lo hi mid sorted now between above)
-                     (linear between few one-less))
+                     (linear (between , few , one-less)))
                 (λ not-above →
                    let (low , _ , high , _) = now in
-                   left (linear low high between , linear not-below not-above))))
+                   left (linear (low , high , between) , linear (not-below , not-above)))))
       (nowhere xs key lo hi now)
 
 search-answers (xs : Array) (key : ℤ) (sorted : Sorted xs) : Answer xs key (search xs key)
 search-answers =>
   let one-more : pos (suc xs.1) ≡ 1 + pos xs.1 = refl in
   search-between-answers xs key sorted (suc xs.1) 0 (Size xs)
-    (linear , linear , linear , (λ k from to → absurd (linear from to)) , λ k from to → absurd (linear from to))
+    (linear ⋆ , linear ⋆ , linear ⋆ , (λ k from to → absurd (linear (from , to))) , λ k from to → absurd (linear (from , to)))
     (linear one-more)
 
 #normal search (5 , λ k → pos (k ℕ.* 2)) 6
