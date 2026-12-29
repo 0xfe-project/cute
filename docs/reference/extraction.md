@@ -34,7 +34,7 @@ What is written starts with a stamp: the version of cute that wrote it,
 and the SHA-256 of the text below.
 
 ```heff
--- Written by cute 0.1.0; to change it, change what it is written from.
+-- Written by cute 0.2.0; to change it, change what it is written from.
 -- sha256 e90a10cc2e7f0ce02a5a1f3c34605862093712d3d4216377d34df13c62d5b74f
 ```
 

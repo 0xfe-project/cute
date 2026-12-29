@@ -22,7 +22,7 @@ tar -xzf "$out/$name.tar.gz" -C "$work/away"
 awk '/^```agda/{f=1;next}/^```/{f=0}f' README.md > "$work/away/Double.ct"
 cd "$work/away"
 "$name/bin/cute" version | grep -qx "cute $version"
-"$name/bin/cute" check Double.ct | grep -qx 'Double.ct:14:1: 42'
+"$name/bin/cute" check Double.ct | grep -qx 'Double.ct:16:1: 42'
 ln -s "$name/bin/cute" linked
 ./linked check Double.ct | grep -qx '3 files hold'
 "$name/bin/cute" check $(find "$name/lib" -name '*.ct') &
