@@ -1,0 +1,120 @@
+open import Cute.Path
+open import Cute.Data.Nat
+
+open ℕ
+
+-- A language of numbers and sums.
+data Term : Type 0 where
+  number : (n : ℕ) → Term
+  ◌plus◌ : (a b : Term) → Term
+
+left ◌plus◌
+
+-- One step: the sum of two numbers is a number, and a step is taken on the
+-- left first, then on the right.
+data ◌⟶◌ (a b : Term) : Type 0 where
+  adds-at : (m n : ℕ) (from : a ≡ number m plus number n) (to : b ≡ number (m + n)) → a ⟶ b
+  on-the-left-at : (c c' d : Term) (from : a ≡ c plus d) (step : c ⟶ c') (to : b ≡ c' plus d) → a ⟶ b
+  on-the-right-at : (m : ℕ) (d d' : Term) (from : a ≡ number m plus d) (step : d ⟶ d') (to : b ≡ number m plus d') → a ⟶ b
+
+none ◌⟶◌ weaker than ◌plus◌, stronger than ◌→◌
+
+adds (m n : ℕ) : number m plus number n ⟶ number (m + n)
+adds => adds-at m n refl refl
+
+on-the-left {a b c : Term} (step : a ⟶ b) : a plus c ⟶ b plus c
+on-the-left => on-the-left-at a b c refl step refl
+
+on-the-right {m : ℕ} {a b : Term} (step : a ⟶ b) : number m plus a ⟶ number m plus b
+on-the-right => on-the-right-at m a b refl step refl
+
+-- A run is any number of steps.
+data ◌⟶*◌ (a b : Term) : Type 0 where
+  ended : (same : a ≡ b) → a ⟶* b
+  goes-on : (c : Term) (step : a ⟶ c) (rest : c ⟶* b) → a ⟶* b
+
+none ◌⟶*◌ weaker than ◌plus◌, stronger than ◌→◌
+
+joined {c : Term} : {a b : Term} (r : a ⟶* b) (s : b ⟶* c) → a ⟶* c
+joined r s <= elim r
+  (ended p) s => subst (◌⟶* c) (p ⁻¹) s
+  (goes-on d t r) s => goes-on d t (joined r s)
+
+-- The chain of one step, the chain of a run, and the end of both.
+◌⟶⟨◌⟩◌ (a : Term) {b c : Term} (step : a ⟶ b) (rest : b ⟶* c) : a ⟶* c
+◌⟶⟨◌⟩◌ => goes-on b step rest
+
+◌⟶*⟨◌⟩◌ (a : Term) {b c : Term} (run : a ⟶* b) (rest : b ⟶* c) : a ⟶* c
+◌⟶*⟨◌⟩◌ => joined run rest
+
+◌done (a : Term) : a ⟶* a
+◌done => ended refl
+
+left ◌done weaker than ◌plus◌
+right ◌⟶⟨◌⟩◌ weaker than ◌plus◌ ◌done
+right ◌⟶*⟨◌⟩◌ weaker than ◌plus◌ ◌done, same as ◌⟶⟨◌⟩◌
+
+ten : (number 1 plus number 2) plus (number 3 plus number 4) ⟶* number 10
+ten =>
+  (number 1 plus number 2) plus (number 3 plus number 4) ⟶⟨ on-the-left (adds 1 2) ⟩
+  number 3 plus (number 3 plus number 4)                 ⟶⟨ on-the-right (adds 3 4) ⟩
+  number 3 plus number 7                                 ⟶⟨ adds 3 7 ⟩
+  number 10                                              done
+
+value : Term → ℕ
+value a <= elim a
+  (number n) => n
+  (a plus b) => value a + value b
+
+all-on-the-left {c : Term} : {a b : Term} (r : a ⟶* b) → a plus c ⟶* b plus c
+all-on-the-left r <= elim r
+  (ended p) => ended (ap (◌plus c) p)
+  (goes-on d t r) => goes-on (d plus c) (on-the-left t) (all-on-the-left r)
+
+all-on-the-right {m : ℕ} : {a b : Term} (r : a ⟶* b) → number m plus a ⟶* number m plus b
+all-on-the-right r <= elim r
+  (ended p) => ended (ap (number m plus◌) p)
+  (goes-on d t r) => goes-on (number m plus d) (on-the-right t) (all-on-the-right r)
+
+-- Every term runs to the number that is its value.
+runs-to-its-value : (a : Term) → a ⟶* number (value a)
+runs-to-its-value a <= elim a
+  (number n) => number n done
+  (a plus b) =>
+    a plus b                               ⟶*⟨ all-on-the-left (runs-to-its-value a) ⟩
+    number (value a) plus b                ⟶*⟨ all-on-the-right (runs-to-its-value b) ⟩
+    number (value a) plus number (value b) ⟶⟨ adds (value a) (value b) ⟩
+    number (value a + value b)             done
+
+-- A step keeps the value.
+step-keeps-value : (a b : Term) (s : a ⟶ b) → value a ≡ value b
+step-keeps-value a b s <= elim s
+  a b (adds-at m n from to) =>
+    value a ≡⟨ ap value from ⟩
+    m + n   ≡⟨ ap value to ⁻¹ ⟩
+    value b ∎
+  a b (on-the-left-at c c' d from s to) =>
+    value a            ≡⟨ ap value from ⟩
+    value c + value d  ≡⟨ ap (◌+ value d) (step-keeps-value c c' s) ⟩
+    value c' + value d ≡⟨ ap value to ⁻¹ ⟩
+    value b            ∎
+  a b (on-the-right-at m d d' from s to) =>
+    value a      ≡⟨ ap value from ⟩
+    m + value d  ≡⟨ ap (m +◌) (step-keeps-value d d' s) ⟩
+    m + value d' ≡⟨ ap value to ⁻¹ ⟩
+    value b      ∎
+
+run-keeps-value : (a b : Term) (r : a ⟶* b) → value a ≡ value b
+run-keeps-value a b r <= elim r
+  a b (ended p) => ap value p
+  a b (goes-on c s r) =>
+    value a ≡⟨ step-keeps-value a c s ⟩
+    value c ≡⟨ run-keeps-value c b r ⟩
+    value b ∎
+
+-- So whichever way a term runs, it ends in one number.
+one-answer {a : Term} {m n : ℕ} (r : a ⟶* number m) (s : a ⟶* number n) : m ≡ n
+one-answer =>
+  m       ≡⟨ run-keeps-value a (number m) r ⁻¹ ⟩
+  value a ≡⟨ run-keeps-value a (number n) s ⟩
+  n       ∎

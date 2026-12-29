@@ -418,18 +418,16 @@ relation f g h =
     Nothing -> case declared h g of
       Just r -> inverse r
       Nothing ->
-        if isWeak h && not (isWeak g) || isFormer h && not (isFormer g) then Just Stronger
+        if isWeak h && not (isWeak g) then Just Stronger
         else Nothing
   where
   declared : String -> String -> Maybe Relation
   declared a b = case OrdMap.lookup a f.groups of
     Just rs -> maybeMap (\(r, _) -> r) (List.find (\(_, k) -> k == b) rs)
     Nothing -> Nothing
-  isFormer : String -> Bool
-  isFormer k = List.elem k formers
   isWeak : String -> Bool
   isWeak k =
-    isFormer k || List.any (\former -> declared k former == Just Weaker) formers
+    List.elem k formers || List.any (\former -> declared k former == Just Weaker) formers
   inverse : Relation -> Maybe Relation
   inverse r = case r of
     Stronger -> Just Weaker

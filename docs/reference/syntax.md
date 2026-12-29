@@ -97,7 +97,9 @@ right ◌∷◌ weaker than addition
 The relation is not transitive. An expression that does not read in
 exactly one way is an error. `≡`, `×` and `→` are weaker than every
 other operator unless declared otherwise, and so is an operator that is
-declared weaker than one of them. More in
+declared weaker than one of them. How such an operator stands to the
+other two has to be said, `right ¬◌ weaker than ◌≡◌, stronger than ◌×◌ ◌→◌`,
+where they meet. More in
 [`test/Programs/Operators.ct`](test/Programs/Operators.ct).
 
 ## Modules

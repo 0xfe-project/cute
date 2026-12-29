@@ -3,9 +3,14 @@
 ## Unreleased
 
 - `a ≡⟨ p ⟩ b ≡⟨ q ⟩ c ∎`, in `Cute.Path`, joins paths and says what stands
-  between them.
+  between them. `A ≃⟨ d ⟩ B ≃⟨ e ⟩ C ≃∎`, in `Cute.Equiv`, does so for
+  equivalences.
 - An operator declared weaker than `≡`, `×` or `→` is weaker than every other
-  operator, as these are, unless declared otherwise.
+  operator, as these are, unless declared otherwise. How it stands to the rest
+  of these three has to be declared too: without that, `A × B & C` is an error
+  where it was read as `A × (B & C)`.
+- `examples/SmallStep.ct` has the steps of a small language, runs written as
+  chains of steps, and a proof that every run to a number gives the same one.
 - On the pages of `cute doc` the names that `include … renaming … as …` gives
   have a place of their own, to which links to them go. A field taken in under
   its own name leads to the record that wrote it.
