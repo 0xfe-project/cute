@@ -1,0 +1,335 @@
+module cute.elab.reading (Outcome(..), readBack, awaitedBy, printMeant)
+
+import cute.elab.monad
+import cute.elab.print
+import cute.elab.terms
+import cute.elab.unify
+import cute.kernel.check as Kernel
+import cute.kernel.conversion
+import cute.kernel.eval as Eval
+import cute.kernel.level
+import cute.kernel.syntax
+import cute.kernel.value
+import cute.elab.readback
+import std.ordmap as OrdMap
+import string as String
+
+data Outcome = Fits | Misfit | Waits | Twice String
+
+data Likeness = ByShape | ByValue
+
+isByValue : Likeness -> Bool
+isByValue likeness = case likeness of
+  ByShape -> False
+  ByValue -> True
+
+type Reader = { function : Maybe String, around : List Value }
+
+type Scrutinee =
+  { family : String
+  , levels : List Level
+  , parameters : List Value
+  , constructors : List Constructor
+  , meta : Int
+  , over : List Value
+  , reader : Reader
+  }
+
+fitting : Bool -> Outcome
+fitting b = if b then Fits else Misfit
+
+trying : Elab Outcome -> Elab Outcome
+trying m = do
+  before <- look
+  found <- attempt m
+  case found of
+    Right Fits -> pure Fits
+    Right other -> do
+      modify (\_ -> before)
+      pure other
+    Left _ -> pure Misfit
+
+andThen : Elab Outcome -> Elab Outcome -> Elab Outcome
+andThen m n = do
+  found <- m
+  case found of
+    Fits -> n
+    _ -> pure found
+
+otherwise_ : Elab Outcome -> Elab Outcome -> Elab Outcome
+otherwise_ m n = do
+  found <- trying m
+  case found of
+    Misfit -> n
+    _ -> pure found
+
+callOf : Context -> Value -> Maybe (String, List Value)
+callOf ctx v = case foldedNow ctx v of
+  VNeutral n _ -> case applicationOf n [] of
+    Just (f, _, vs) -> Just (f, vs)
+    Nothing -> Nothing
+  _ -> Nothing
+
+scrutineeOf : Context -> Value -> Maybe Scrutinee
+scrutineeOf ctx v = case Eval.whnf ctx v of
+  VNeutral n _ -> below n []
+  _ -> Nothing
+  where
+  below : Neutral -> List Value -> Maybe Scrutinee
+  below n beside = case n of
+    NApp m _ u -> below m (u :: beside)
+    NElim e m -> case (flexible m [], OrdMap.lookup e.family ctx.globals) of
+      (Just (k, over), Just (Family d)) ->
+        if d.higher || d.indices > 0 then Nothing
+        else Just
+            { family = e.family
+            , levels = e.levels
+            , parameters = e.parameters
+            , constructors = d.constructors
+            , meta = k
+            , over = over
+            , reader = case callOf ctx v of
+                Just (f, vs) -> { function = Just f, around = vs }
+                Nothing -> { function = Nothing, around = beside }
+            }
+      _ -> Nothing
+    _ -> Nothing
+
+readBy : Context -> Reader -> Value -> Maybe Scrutinee
+readBy ctx reader v = case scrutineeOf ctx v of
+  Just r -> case r.reader.function of
+    Nothing | List.any (isPart r.meta) reader.around -> Just { r | reader = reader }
+    f -> if f == reader.function || List.any isAround r.reader.around then Just r else Nothing
+  Nothing -> Nothing
+  where
+  isPart : Int -> Value -> Bool
+  isPart m u = case Eval.whnf ctx u of
+    VCon _ _ _ _ us _ -> List.any (isPart m) us
+    VNeutral n _ -> case flexible n [] of
+      Just (k, _) -> k == m
+      Nothing -> False
+    _ -> False
+
+  isAround : Value -> Bool
+  isAround u = List.any (convert ctx u) reader.around
+
+closedValue : Context -> Value -> Maybe Value
+closedValue ctx v = case Eval.whnf ctx v of
+  VNumeral d n -> Just (VNumeral d n)
+  VCon d ls c ps vs rs ->
+    if isNumeric (Eval.familyNamed ctx d)
+    then maybeMap (\(family, n) -> VNumeral family n) (Eval.numeral ctx v)
+    else maybeMap (\us -> VCon d ls c ps us rs) (allClosed ctx vs)
+  _ -> Nothing
+  where
+  allClosed : Context -> List Value -> Maybe (List Value)
+  allClosed inner us = case us of
+    [] -> Just []
+    u :: rest -> case (closedValue inner u, allClosed inner rest) of
+      (Just x, Just xs) -> Just (x :: xs)
+      _ -> Nothing
+
+mutual
+  reading : Context -> Reader -> Value -> Value -> Elab Outcome
+  reading ctx reader = readingAs ctx reader ByValue
+
+  readingAs : Context -> Reader -> Likeness -> Value -> Value -> Elab Outcome
+  readingAs old reader likeness v w = do
+    ctx <- refreshed old
+    let u = fromMaybe (foldedNow ctx w) (closedValue ctx w)
+    if blocked ctx w then pure Waits
+    else case readBy ctx reader v of
+      Just r ->
+        let before = List.length r.constructors - 1 in
+        let first = List.take before r.constructors in
+        let last = List.drop before r.constructors in
+        otherwise_
+          (unfolding ctx r first v u)
+          (otherwise_ (oneOf ctx r ByValue first v u Nothing) (unfolding ctx r last v u))
+      Nothing ->
+        otherwise_
+          (meeting ctx reader (foldedNow ctx v) u)
+          (pure (fitting (isByValue likeness && convert ctx v w)))
+
+  unfolding : Context -> Scrutinee -> List Constructor -> Value -> Value -> Elab Outcome
+  unfolding ctx r cs v w = do
+    found <- oneOf ctx r ByShape cs v w Nothing
+    case found of
+      Misfit -> case stepped ctx w of
+        Just x -> unfolding ctx r cs v x
+        Nothing -> pure Misfit
+      _ -> pure found
+
+  oneOf : Context
+        -> Scrutinee
+        -> Likeness
+        -> List Constructor
+        -> Value
+        -> Value
+        -> Maybe (Constructor, State)
+        -> Elab Outcome
+  oneOf ctx r likeness cs v w fits = case cs of
+    [] -> case fits of
+      Just (_, after) -> do
+        modify (\_ -> after)
+        pure Fits
+      Nothing -> pure Misfit
+    c :: rest -> do
+      before <- look
+      found <- trying (taking ctx r likeness c v w)
+      case found of
+        Fits -> case fits of
+          Just (other, _) -> do
+            modify (\_ -> before)
+            pure (Twice (both before r other c w))
+          Nothing -> do
+            after <- look
+            modify (\_ -> before)
+            oneOf ctx r likeness rest v w (Just (c, after))
+        Misfit -> oneOf ctx r likeness rest v w fits
+        _ -> pure found
+    where
+    both : State -> Scrutinee -> Constructor -> Constructor -> Value -> String
+    both s q c d u =
+      let clauses = maybe "the clauses" (\f -> "the clauses of \(calledIn s f)") q.reader.function
+      in
+      "\(clauses) for \(c.name) and for \(d.name) both read\n  \(printValue s ctx u)"
+
+  taking : Context -> Scrutinee -> Likeness -> Constructor -> Value -> Value -> Elab Outcome
+  taking ctx r likeness c v w = do
+    slots <- slotsOf ctx r.meta r.over
+    require (maybe False (\_ -> True) slots) ""
+    ks <- traverse (\_ -> newMeta) c.arguments
+    given <- traverse (\p -> lifted (quote (levels ctx) ctx p)) r.parameters
+    let arity = List.length r.over
+    let applied : Int -> Term = \k ->
+        List.foldl (App Explicit) (Meta k) (List.generate arity (\i -> Var (arity - 1 - i)))
+    assign ctx r.meta arity (Con r.family r.levels c.name given (List.map applied ks) [])
+    over <- traverse (\u -> lifted (quote (levels ctx) ctx u)) r.over
+    modify
+        (\s ->
+           { s
+           | closedOnes = if List.elem r.meta s.closedOnes then ks ++ s.closedOnes else s.closedOnes
+           , unread = ks ++ s.unread
+           , readers = maybe s.readers (\f -> List.unique (f :: s.readers)) r.reader.function
+           , typed =
+               (if List.elem r.meta s.closedOnes then []
+                else List.concatMap
+                    (\(k, a) -> case a.shape of
+                     Recursive -> [unread s (List.foldl (App Explicit) (Meta k) over)]
+                     _ -> [])
+                    (List.zip ks c.arguments))
+               ++ s.typed
+           })
+    now <- refreshed ctx
+    let within = { now | visible = \h -> Just h == r.reader.function }
+    readingAs now r.reader likeness (Eval.whnf within (foldedNow now v)) w
+    where
+    unread : State -> Term -> Typed
+    unread s t =
+      { scope = Kernel.topScope ctx
+      , term = t
+      , typ = VData r.family r.levels r.parameters
+      , place = s.place
+      , frames = s.frames
+      }
+
+  bare : Context -> Int -> List Value -> Value -> Elab Outcome
+  bare ctx m args w = do
+    s <- look
+    case (List.elem m s.closedOnes, closedValue ctx w) of
+      (True, Nothing) -> pure Misfit
+      (_, found) -> do
+        solve ctx m args (fromMaybe w found)
+        after <- look
+        pure (fitting (OrdMap.member m after.metas))
+
+  meeting : Context -> Reader -> Value -> Value -> Elab Outcome
+  meeting ctx reader v w = case (v, w) of
+    (VNeutral n _, _) -> case flexible n [] of
+      Just (m, args) -> bare ctx m args w
+      Nothing -> case (callOf ctx v, callOf ctx w) of
+        (Just (f, vs), Just (g, ws)) ->
+          if f == g && List.length vs == List.length ws then readingAll ctx reader vs ws
+          else pure Misfit
+        _ -> pure Misfit
+    (VPi x a b, VPi y c d) ->
+      if x.icit == y.icit then andThen (reading ctx reader a c) (beneath b d) else pure Misfit
+    (VSigma _ a b, VSigma _ c d) -> andThen (reading ctx reader a c) (beneath b d)
+    (VPathP _ a x y, VPathP _ b z u) ->
+      let inner = extend ctx in
+      if convert inner (Eval.at a inner (freshDim ctx)) (Eval.at b inner (freshDim ctx))
+      then readingAll ctx reader [x, y] [z, u]
+      else pure Misfit
+    (VCon d _ c _ vs _, VCon e _ k _ ws _) ->
+      if d == e && c == k then readingAll ctx reader vs ws else pure Misfit
+    (VCon d _ _ _ vs _, VNumeral e _) ->
+      if d /= e || List.any (\u -> maybe False (\_ -> True) (readBy ctx reader u)) vs
+      then pure Misfit
+      else meeting ctx reader v (Eval.expanded ctx w)
+    (VData d _ vs, VData e _ ws) -> if d == e then readingAll ctx reader vs ws else pure Misfit
+    _ -> pure Misfit
+    where
+    beneath : Clo -> Clo -> Elab Outcome
+    beneath b d =
+      let inner = extend ctx in
+      reading
+        inner
+        reader
+        (Eval.instantiate b inner (fresh ctx))
+        (Eval.instantiate d inner (fresh ctx))
+
+  readingAll : Context -> Reader -> List Value -> List Value -> Elab Outcome
+  readingAll ctx reader vs ws = case (vs, ws) of
+    (v :: rest, w :: others) -> andThen (reading ctx reader v w) (readingAll ctx reader rest others)
+    _ -> pure Fits
+
+type Awaited = { function : Maybe String, formula : Int }
+
+awaitedBy : Context -> Value -> Value -> Maybe Awaited
+awaitedBy ctx v w = case (scrutineeOf ctx v, scrutineeOf ctx w) of
+  (Just r, Nothing) -> Just { function = r.reader.function, formula = r.meta }
+  (Nothing, Just r) -> Just { function = r.reader.function, formula = r.meta }
+  _ -> Nothing
+
+readBack : Context -> Value -> Value -> Elab Outcome
+readBack ctx v w = case (scrutineeOf ctx v, scrutineeOf ctx w) of
+  (Just r, Nothing) -> begun r v w
+  (Nothing, Just r) -> begun r w v
+  _ -> pure Misfit
+  where
+  begun : Scrutinee -> Value -> Value -> Elab Outcome
+  begun r u x = case quote (levels ctx) ctx u of
+    Left _ -> pure Misfit
+    Right t -> do
+      trying (do
+        modify
+            (\q ->
+               { q
+               | unread = List.unique (metasIn t ++ q.unread)
+               , meanings =
+                   { family = r.family
+                   , meta = r.meta
+                   , arity = List.length r.over
+                   , term = t
+                   , scope = ctx
+                   }
+                   :: q.meanings
+               })
+        reading ctx r.reader u x)
+
+printMeant : Context -> String -> Value -> Elab String
+printMeant ctx family v = do
+  s <- look
+  case (List.find (\m -> m.family == family) s.meanings, quote (levels ctx) ctx v) of
+    (Just m, Right t) -> do
+      now <- refreshed m.scope
+      let put = List.foldl (\u _ -> Lam (explicit "_") u) t (List.replicate m.arity ())
+      let u =
+        Eval.eval
+          now
+          { empty | values = variablesOf now }
+          (zonk (\k -> if k == m.meta then Just put else Nothing) m.term)
+      let through : Context = { now | visible = \h -> List.elem h s.readers }
+      pure (printedBy { levels now | eager = True } (styleOf s) s through u)
+    _ -> pure (printValue s ctx v)

@@ -20,6 +20,7 @@ import cute.elab.print
 import cute.elab.readback
 import cute.elab.record
 import cute.elab.scope
+import cute.elab.settling
 import cute.elab.tactic as Tactic
 import cute.elab.terms
 import cute.elab.text
@@ -385,7 +386,14 @@ mutual
         ctx <- context s
         w <- check s b (Eval.instantiate d ctx v)
         pure (Tuple u w)
-      _ -> wrong s "a pair" ty
+      _ -> do
+        ctx <- context s
+        if blocked ctx ty
+        then do
+          (t, got) <- inferredAs s (Just goal) e
+          unify ctx got goal
+          pure t
+        else wrong s "a pair" ty
     Local x annotation u b -> do
       (inner, make) <- local s x annotation u
       t <- check inner b goal
@@ -456,12 +464,13 @@ mutual
           pure (GlueElement t pieces a)
         _ -> wrong s "an element of a glue type" ty
     Framed frame u -> within frame (check s u goal)
-    _ -> do
-      (t, got) <- inferredAs s (Just goal) e
-      (u, a) <- converted s t got goal
-      ctx <- context s
-      unify ctx a goal
-      pure u
+    _ ->
+      readingAfter (do
+        (t, got) <- inferredAs s (Just goal) e
+        (u, a) <- converted s t got goal
+        ctx <- context s
+        unify ctx a goal
+        pure u)
 
   listed : Scope -> List Expression -> Value -> Elab Term
   listed s es ty = do

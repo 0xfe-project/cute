@@ -1,0 +1,88 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Data.List
+open import Cute.Data.Bool
+open import Cute.Data.String
+open import Cute.Data.Integer
+open import Cute.Refusal
+
+open ℕ
+
+pick : List ℕ → ℕ → ℕ
+pick ns k <= elim ns k
+  nil k => 0
+  (n ∷ ns) zero => n
+  (n ∷ ns) (suc k) => pick ns k
+
+namespace Weighed where
+  data Weight : Type 0 where
+    exactly : (n : ℕ) → Weight
+    both : (a b : Weight) → Weight
+    known : (k : ℕ) → Weight
+
+  weight (ns : List ℕ) : Weight → ℕ
+  weight a <= elim a
+    (exactly n) => n
+    (both a b) => weight ns a + weight ns b
+    (known k) => pick ns k
+
+  Read : Type 0
+  Read => Weight × Weight × List ℕ
+
+  small : Weight → Bool
+  small a <= elim a
+    (exactly n) => n ≤? 5
+    (both a b) => small a ∧ small b
+    (known k) => true
+
+  read {ns : List ℕ} {a b : Weight} (h : weight ns a ≡ weight ns b) : Read
+  read => (a , b , ns)
+
+  Smaller : Bool → Weight → Type 0
+  Smaller b a <= elim b
+    true a => Unit
+    false a => Refused [ words "too heavy: " , shown a ]
+
+  light {ns : List ℕ} {a b : Weight} (h : weight ns a ≡ weight ns b) {fine : Smaller (small a) a} {fine-too : Smaller (small b) b} : Read
+  light => (a , b , ns)
+
+  plain (x : ℕ) (h : x * x ≡ x) : Read
+  plain => read h
+
+  #refuse
+    two-clauses (x y : ℕ) (h : x + y ≡ y) : Read
+    two-clauses => read h
+
+  numbers (x y : ℕ) (h : x + (3 + y) ≡ y + x) : Read
+  numbers => light h
+
+  twice : ℕ → ℕ
+  twice n => n + n
+
+  unfolded (x : ℕ) (h : twice x ≡ 4) : Read
+  unfolded => light h
+
+  #normal plain
+  #normal numbers
+  #normal unfolded
+
+  #refuse
+    heavy (x : ℕ) (h : x + 7 ≡ x) : Read
+    heavy => light h
+
+namespace Joined where
+  data Row (A : Type 0) : Type 0 where
+    empty : Row A
+    join : (a b : Row A) → Row A
+
+  row {A : Type 0} : Row A → List A
+  row a <= elim a
+    empty => nil
+    (join a b) => row a ++ row b
+
+  same {A : Type 0} {a b : Row A} (h : isTrue true) : row a ≡ row b → Row A × Row A
+  same => λ p → (a , b)
+
+  #refuse
+    no-clause (xs : List ℕ) (p : xs ≡ nil) : Row ℕ × Row ℕ
+    no-clause => same ⋆ p

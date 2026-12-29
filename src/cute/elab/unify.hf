@@ -2,15 +2,25 @@ module cute.elab.unify
   ( unify
   , universeOf
   , unifyLevel
-  , settle
   , wake
-  , wakeGuessing
   , written
   , printValue
   , printedApart
   , blocked
   , stepped
   , applicationOf
+  , foldedNow
+  , flexible
+  , levels
+  , printedBy
+  , slotsOf
+  , assign
+  , solve
+  , guessed
+  , leftOver
+  , variablesOf
+  , assignLevel
+  , differentLevels
   )
 
 import cute.elab.monad
@@ -31,8 +41,8 @@ import std.ordmap as OrdMap
 levels : Context -> Renaming
 levels ctx = { base = 0, indexOf = \_ -> Nothing, forbidden = -1, eager = False }
 
-printedBy : Style -> State -> Context -> Value -> String
-printedBy style s ctx v = case quote (levels ctx) ctx v of
+printedBy : Renaming -> Style -> State -> Context -> Value -> String
+printedBy renaming style s ctx v = case quote renaming ctx v of
   Right t ->
     print
       style
@@ -46,25 +56,25 @@ printedBy style s ctx v = case quote (levels ctx) ctx v of
     Nothing -> "x" ^ show l
 
 printValue : State -> Context -> Value -> String
-printValue s = printedBy (styleOf s) s
+printValue s ctx = printedBy (levels ctx) (styleOf s) s ctx
 
 printedApart : State -> Context -> Value -> Value -> (String, String)
 printedApart s ctx v w =
   let plain : (String, String) = (printValue s ctx v, printValue s ctx w) in
   if fst plain /= snd plain then plain
   else let style = { styleOf s | leveled = True } in
-       (printedBy style s ctx v, printedBy style s ctx w)
+       (printedBy (levels ctx) style s ctx v, printedBy (levels ctx) style s ctx w)
 
-folded : Context -> Value -> Value
-folded ctx v = case v of
-  VLazy l -> folded ctx (force l)
+foldedNow : Context -> Value -> Value
+foldedNow ctx v = case v of
+  VLazy l -> foldedNow ctx (force l)
   VNeutral m _ -> if Eval.stale ctx m then again (Eval.rebuilt ctx [] m) else v
   _ -> Eval.whnf ctx v
   where
   again : Value -> Value
   again w = case w of
-    VNeutral n _ -> if Eval.solvedHead ctx n then folded ctx w else w
-    _ -> folded ctx w
+    VNeutral n _ -> if Eval.solvedHead ctx n then foldedNow ctx w else w
+    _ -> foldedNow ctx w
 
 unfoldable : Context -> Value -> Bool
 unfoldable ctx (VNeutral _ (Unfolds h _)) = ctx.visible h
@@ -107,7 +117,7 @@ blocked ctx v = case Eval.whnf ctx v of
 data Slot = Variable Int | Ignored | Unknown
 
 slotOf : Context -> Value -> Slot
-slotOf ctx v = case folded ctx v of
+slotOf ctx v = case foldedNow ctx v of
   VNeutral (NVar l) _ -> Variable l
   VDim r -> case restrict ctx.faces r of
     Join [[l]] -> if l % 2 == 1 then Variable (levelOf l) else Unknown
@@ -286,7 +296,7 @@ mutual
   unify old v w = do
     ctx <- refreshed old
     if convert ctx v w then pure ()
-    else unified ctx (folded ctx v) (folded ctx w)
+    else unified ctx (foldedNow ctx v) (foldedNow ctx w)
 
   unified : Context -> Value -> Value -> Elab Unit
   unified ctx v w = case v of
@@ -303,7 +313,8 @@ mutual
         VNeutral k _ -> case flexible k [] of
           Just (o, others) -> solve ctx o others v
           Nothing ->
-            if unfoldable ctx v || unfoldable ctx w
+            if stuckApart ctx v w then postpone ctx v w
+            else if unfoldable ctx v || unfoldable ctx w
             then orElse
                 (withoutUnfolding (do
                  closed <- refreshed ctx
@@ -317,6 +328,24 @@ mutual
         Nothing -> unfoldedBoth ctx v w
       _ -> unifyRigid ctx v w
 
+  stuckApart : Context -> Value -> Value -> Bool
+  stuckApart ctx v w = case (awaited ctx v, awaited ctx w) of
+    (Just m, Just o) -> m /= o
+    (Just _, Nothing) -> isMade (Eval.whnf ctx w)
+    (Nothing, Just _) -> isMade (Eval.whnf ctx v)
+    _ -> False
+
+  awaited : Context -> Value -> Maybe Int
+  awaited ctx v = case Eval.whnf ctx v of
+    VNeutral n _ -> below n
+    _ -> Nothing
+    where
+    below : Neutral -> Maybe Int
+    below n = case n of
+      NApp m _ _ -> below m
+      NElim _ m -> maybeMap (\(k, _) -> k) (flexible m [])
+      _ -> Nothing
+
   unfoldedBoth : Context -> Value -> Value -> Elab Unit
   unfoldedBoth ctx v w =
     if unfoldable ctx v || unfoldable ctx w
@@ -325,8 +354,27 @@ mutual
         if flexed (VNeutral n s) || flexed (VNeutral m t)
         then unified ctx (VNeutral n s) (VNeutral m t)
         else orElse (unifyNeutral ctx n m) (stuckOr ctx v w)
-      (x, y) -> if flexed x || flexed y then unified ctx x y else unifyRigid ctx x y
+      (x, y) ->
+        if flexed x || flexed y then unified ctx x y
+        else if isNeutral x && isMade y || isMade x && isNeutral y then stuckOr ctx v w
+        else unifyRigid ctx x y
     else unifyRigid ctx v w
+
+  isNeutral : Value -> Bool
+  isNeutral u = case u of
+    VNeutral _ _ -> True
+    _ -> False
+
+  isMade : Value -> Bool
+  isMade u = case u of
+    VUniv _ -> True
+    VPi _ _ _ -> True
+    VSigma _ _ _ -> True
+    VPathP _ _ _ _ -> True
+    VData _ _ _ -> True
+    VNumeral _ _ -> True
+    VCon _ _ _ _ _ _ -> True
+    _ -> False
 
   flexed : Value -> Bool
   flexed u = case u of
@@ -610,7 +658,7 @@ mutual
 
 stepped : Context -> Value -> Maybe Value
 stepped ctx v = case v of
-  VNeutral _ (Unfolds h w) -> if ctx.visible h then Just (folded ctx (force w)) else Nothing
+  VNeutral _ (Unfolds h w) -> if ctx.visible h then Just (foldedNow ctx (force w)) else Nothing
   VNeutral _ (Calculates h _ _ _) -> if ctx.visible h then Just (Eval.whnf ctx v) else Nothing
   _ -> Nothing
 
@@ -623,8 +671,8 @@ mutual
   guessed : Context -> Value -> Value -> Elab Unit
   guessed old v w = do
     ctx <- refreshed old
-    let x = folded ctx v
-    let y = folded ctx w
+    let x = foldedNow ctx v
+    let y = foldedNow ctx w
     if convert ctx x y then pure ()
     else case (x, y) of
       (VNeutral n _, VNeutral m _) -> case (flexible n [], flexible m []) of
@@ -669,6 +717,9 @@ mutual
       _ -> unifyNeutral ctx n m
     _ -> unify ctx (VNeutral n Rigid) (VNeutral m Rigid)
 
+variablesOf : Context -> List Value
+variablesOf ctx = List.generate ctx.level (\i -> VNeutral (NVar (ctx.level - 1 - i)) Rigid)
+
 written : Term -> Elab Term
 written t = do
   s <- look
@@ -685,10 +736,18 @@ universeOf scope t = do
     Right l -> Just l
     Left _ -> Nothing)
 
+leftOver : Term -> State -> Maybe (Int, Int)
+leftOver t s = case spineOf t [] of
+  Just (m, args) -> if OrdMap.member m s.metas then Nothing else Just (m, List.length args)
+  Nothing -> Nothing
+
 measured : Typed -> Elab Unit
 measured part = do
   t <- written part.term
-  done <- ofType part.scope t part.typ
+  s <- look
+  done <- case leftOver t s of
+    Just _ -> pure False
+    Nothing -> ofType part.scope t part.typ
   if done then pure ()
   else modify (\s -> { s | typed = part :: s.typed })
   where
@@ -696,7 +755,12 @@ measured part = do
   ofType old t ty = do
     ctx <- refreshed old.ctx
     let scope : Kernel.Scope = { old | ctx = ctx }
-    case (Eval.whnf ctx ty, t) of
+    let whole : Value = case t of
+      Lam _ _ -> Eval.whnf ctx ty
+      Tuple _ _ -> Eval.whnf ctx ty
+      PLam _ _ -> Eval.whnf ctx ty
+      _ -> ty
+    case (whole, t) of
       (VPi _ a b, Lam _ u) -> do
         let inner = Kernel.binding scope a
         ofType inner u (Eval.instantiate b inner.ctx (fresh ctx))
@@ -707,7 +771,7 @@ measured part = do
       (VPathP _ a _ _, PLam _ u) -> do
         let inner = Kernel.bindingDim scope
         ofType inner u (Eval.at a inner.ctx (freshDim ctx))
-      (whole, _) -> case Kernel.infer (seeingThrough scope ctx) t of
+      _ -> case Kernel.infer (seeingThrough scope ctx) t of
         Left _ -> pure False
         Right got -> do
           unify ctx got whole
@@ -734,33 +798,3 @@ wake = do
        || OrdMap.size t.metas > OrdMap.size s.metas
     then wake
     else pure ()
-
-guessing : List Constraint -> Elab Bool
-guessing [] = pure False
-guessing (c :: rest) = do
-  before <- look
-  orElse (guessed c.ctx c.left c.right) (pure ())
-  after <- look
-  if OrdMap.size after.metas > OrdMap.size before.metas then pure True
-  else guessing rest
-
-wakeGuessing : Elab Unit
-wakeGuessing = do
-  wake
-  s <- look
-  found <- guessing (List.reverse s.postponed)
-  if found then wakeGuessing else pure ()
-
-settle : Elab Unit
-settle = do
-  wakeGuessing
-  s <- look
-  case List.find
-      (\e -> grounded e.left /= grounded e.right)
-      (List.reverse s.equations) of
-    Nothing -> modify (\t -> { t | equations = [] })
-    Just e -> case completing e.left e.right of
-      Nothing -> located e.place (differentLevels e.left e.right)
-      Just a -> do
-        assignLevel a
-        settle

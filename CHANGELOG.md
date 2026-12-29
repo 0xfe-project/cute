@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Where a lemma states its goal through a function, `meaning p`, and `p` is not
+  given, cute [reads the goal back](docs/reference/reading-back.md) through the
+  clauses of that function.
+- A lemma can refuse a use with a message of its own, by a hidden condition
+  that comes out as `Refused why`, from `Cute.Refusal`.
+- `f ?a` and `f ?b` are no longer taken for equal by `?a = ?b` before all else
+  has been tried, where `f` tells cases of its argument apart.
 - `≃` is weaker than `×`: `A × B ≃ B × A` needs no brackets.
 - `a ≡⟨ p ⟩ b ≡⟨ q ⟩ c ∎`, in `Cute.Path`, joins paths and says what stands
   between them. `A ≃⟨ d ⟩ B ≃⟨ e ⟩ C ≃∎`, in `Cute.Equiv`, does so for

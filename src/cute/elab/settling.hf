@@ -1,0 +1,236 @@
+module cute.elab.settling (settle, wakeGuessing, readingAfter)
+
+import cute.elab.monad
+import cute.elab.reading
+import cute.elab.readback
+import cute.elab.terms
+import cute.elab.text
+import cute.elab.unify
+import cute.elab.universe
+import cute.kernel.eval as Eval
+import cute.kernel.level
+import cute.kernel.syntax
+import cute.kernel.value
+import std.ordmap as OrdMap
+import string as String
+
+unreadIn : State -> Context -> Constraint -> Maybe String
+unreadIn s ctx c = maybeMap (\r -> said r.function) (awaitedBy ctx c.left c.right)
+  where
+  other : Value
+  other = if blocked ctx c.left then c.right else c.left
+  said : Maybe String -> String
+  said function =
+    let clauses =
+      maybe "the clauses it is read by" (\f -> "the clauses of \(calledIn s f)") function
+    in
+    "\(clauses) give nothing like\n  \(printValue s ctx other)"
+
+hasGrown : State -> State -> Bool
+hasGrown before after = OrdMap.size after.metas > OrdMap.size before.metas
+
+firstTo : {a : Type} -> (a -> Elab Unit) -> List a -> Elab Bool
+firstTo _ [] = pure False
+firstTo f (x :: xs) = do
+  before <- look
+  orElse (f x) (pure ())
+  after <- look
+  if hasGrown before after then pure True else firstTo f xs
+
+readFirst : List Constraint -> Elab Bool
+readFirst cs = case cs of
+  [] -> pure False
+  c :: rest -> do
+    ctx <- refreshed c.ctx
+    found <- readBack ctx c.left c.right
+    case found of
+      Fits -> pure True
+      _ -> readFirst rest
+
+wakeGuessing : Elab Unit
+wakeGuessing = do
+  wake
+  s <- look
+  isGuessed <- firstTo (\c -> guessed c.ctx c.left c.right) (List.reverse s.postponed)
+  if isGuessed then wakeGuessing else pure ()
+
+computedFrom : State -> Typed -> Elab (List Int)
+computedFrom s p = case leftOver p.term s of
+  Nothing -> pure []
+  Just _ -> do
+    ctx <- refreshed p.scope.ctx
+    pure (case quote (levels ctx) ctx p.typ of
+      Right a -> metasIn a
+      Left _ -> [])
+
+premisesMarked : Elab Unit
+premisesMarked = do
+  s <- look
+  found <- traverse (computedFrom s) s.typed
+  modify (\u -> { u | closedOnes = List.unique (List.concat found ++ u.closedOnes) })
+
+wakeReading : Elab Unit
+wakeReading = do
+  wake
+  s <- look
+  isRead <- readFirst (List.reverse s.postponed)
+  if isRead then wakeReading
+  else do
+    wakeGuessing
+    after <- look
+    if hasGrown s after then wakeReading else pure ()
+
+refusedBy : String
+refusedBy = "Cute.Refusal.Refused"
+
+listIn : Context -> Value -> List Value
+listIn ctx v = case Eval.whnf ctx v of
+  VCon _ _ _ _ [x, rest] _ -> x :: listIn ctx rest
+  _ -> []
+
+reasonIn : Context -> Value -> Elab String
+reasonIn ctx v = case Eval.whnf ctx v of
+  VCon _ _ "words" _ [w] _ -> case Eval.whnf ctx w of
+    VCon _ _ _ _ [bytes] _ -> pure (maybe "" (\(_, n) -> bytesOf n) (Eval.numeral ctx bytes))
+    _ -> pure ""
+  VCon _ _ "shown" _ [a, x] _ -> case Eval.whnf ctx a of
+    VData family _ _ -> printMeant ctx family x
+    _ -> printMeant ctx "" x
+  _ -> pure ""
+
+readAgain : Context -> Value -> Elab Value
+readAgain ctx v = do
+  t <- lifted (quote (levels ctx) ctx v)
+  pure (Eval.eval ctx { empty | values = variablesOf ctx } t)
+
+data Filling = Filled | Left_ | Impossible (List Value)
+
+fillingOf : State -> Typed -> Elab Filling
+fillingOf s p = case leftOver p.term s of
+  Nothing -> pure Left_
+  Just (m, arity) -> do
+    ctx <- refreshed p.scope.ctx
+    ty <- readAgain ctx p.typ
+    case Eval.whnf ctx ty of
+      VData x ls ps -> case OrdMap.lookup x ctx.globals of
+        Just (Family d)
+          | not d.higher && d.indices == 0 ->
+            if x == refusedBy then pure (Impossible ps)
+            else if List.length d.constructors == 1 || isUnread m
+            then case List.keepIf (\c -> List.null c.arguments) d.constructors of
+              [c] -> do
+                given <- traverse (\v -> lifted (quote (levels ctx) ctx v)) ps
+                assign ctx m arity (Con x ls c.name given [] [])
+                pure Filled
+              _ -> pure Left_
+            else pure Left_
+        _ -> pure Left_
+      _ -> pure Left_
+  where
+  isUnread : Int -> Bool
+  isUnread m = List.elem m s.unread
+
+filledIn : Elab Unit
+filledIn = do
+  s <- look
+  modify (\u -> { u | typed = [] })
+  each
+      (\p -> do
+       filling <- fillingOf s p
+       case filling of
+         Filled -> pure ()
+         _ -> modify (\u -> { u | typed = p :: u.typed }))
+      (List.reverse s.typed)
+
+refusedOnes : Elab Unit
+refusedOnes = do
+  s <- look
+  each
+      (\p -> do
+       filling <- fillingOf s p
+       case filling of
+         Impossible [why] -> do
+           ctx <- refreshed p.scope.ctx
+           said <- traverse (reasonIn ctx) (listIn ctx why)
+           located p.place (fail (String.join "" said))
+         _ -> pure ())
+      (List.reverse s.typed)
+
+formulasSince : Int -> Elab (List (Int, Constraint))
+formulasSince since = do
+  s <- look
+  found <-
+    traverse
+      (\c -> do
+       ctx <- refreshed c.ctx
+       pure (maybeMap (\r -> (r.formula, c)) (awaitedBy ctx c.left c.right)))
+      (List.reverse s.postponed)
+  pure (List.keepIf (\(m, _) -> m >= since) (List.mapMaybe (\f -> f) found))
+
+readingAfter : {a : Type} -> Elab a -> Elab a
+readingAfter m = do
+  before <- look
+  found <- m
+  after <- look
+  if List.length after.postponed > List.length before.postponed
+  then do
+    own <- formulasSince before.count
+    if List.null own then pure ()
+    else do
+      premisesMarked
+      s <- look
+      if List.any (\(k, _) -> List.elem k s.closedOnes) own
+      then readSince before.count own
+      else pure ()
+  else pure ()
+  pure found
+  where
+  readSince : Int -> List (Int, Constraint) -> Elab Unit
+  readSince since own = do
+    isRead <- readFirst (List.map snd own)
+    if isRead
+    then do
+      wake
+      left_ <- formulasSince since
+      if List.null left_ then filledIn else readSince since left_
+    else pure ()
+
+readingRefused : Elab Unit
+readingRefused = do
+  s <- look
+  each
+      (\c -> do
+       ctx <- refreshed c.ctx
+       found <- readBack ctx c.left c.right
+       case found of
+         Twice why -> located c.place (fail why)
+         Misfit -> maybe (pure ()) (\why -> located c.place (fail why)) (unreadIn s ctx c)
+         _ -> pure ())
+      (List.reverse s.postponed)
+
+mutual
+  settle : Elab Unit
+  settle = do
+    premisesMarked
+    wakeReading
+    before <- look
+    filledIn
+    after <- look
+    if hasGrown before after then settle
+    else do
+      readingRefused
+      refusedOnes
+      completedLevels
+
+  completedLevels : Elab Unit
+  completedLevels = do
+    s <- look
+    case List.find
+        (\e -> grounded e.left /= grounded e.right)
+        (List.reverse s.equations) of
+      Nothing -> modify (\t -> { t | equations = [] })
+      Just e -> case completing e.left e.right of
+        Nothing -> located e.place (differentLevels e.left e.right)
+        Just a -> do
+          assignLevel a
+          settle
