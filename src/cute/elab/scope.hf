@@ -11,6 +11,7 @@ import cute.kernel.eval as Eval
 import cute.kernel.interval
 import cute.kernel.syntax
 import cute.kernel.value
+import cute.syntax.namespace
 import cute.syntax.presyntax
 import std.ordmap as OrdMap
 import string as String
@@ -200,27 +201,99 @@ noticed s x =
        then { st | occurrences = { place = st.place, name = x, scope = s } :: st.occurrences }
        else st)
 
+innermost : List (String, Held) -> List (String, Held)
+innermost names = case names of
+  [] -> []
+  (x, h) :: rest -> (x, h) :: innermost (List.dropIf (\(y, _) -> y == x) rest)
+
+isWrittenName : (String, Held) -> Bool
+isWrittenName (x, _) = not (String.contains " " x)
+
+resolved : String -> String -> Elab Unit
+resolved x family =
+  modify
+    (\st ->
+       if st.watching
+       then { st
+            | constructings = { place = st.place, name = x, family = family } :: st.constructings
+            }
+       else st)
+
 sighted : Elab Unit
 sighted = do
   st <- look
   found <- traverse sighting st.occurrences
   modify (\t -> { t | occurrences = [], sightings = found ++ t.sightings })
   where
-  innermost : List (String, Held) -> List (String, Held)
-  innermost names = case names of
-    [] -> []
-    (x, h) :: rest -> (x, h) :: innermost (List.dropIf (\(y, _) -> y == x) rest)
-  written : List (String, Held) -> List (String, Held)
-  written = List.dropIf (\(x, _) -> String.contains " " x)
   sighting : Occurrence -> Elab Sighting
   sighting o = do
     relabelled o.scope
-    around <- traverse (entryShown o.scope) (List.reverse (written (innermost o.scope.names)))
+    around <-
+      traverse
+        (entryShown o.scope)
+        (List.reverse (List.keepIf isWrittenName (innermost o.scope.names)))
     blank <-
       traverse
         (entryShown o.scope)
         (List.keepIf (\(x, _) -> x == o.name && String.contains " " x) (innermost o.scope.names))
     pure { place = o.place, around = around, blank = maybeMap snd (List.head blank) }
+
+passing : Scope -> Maybe Term -> Told -> Elab Unit
+passing s term told =
+  modify
+    (\st ->
+       if List.any (samePlace st.place) st.sought
+       then { st | passed = { place = st.place, scope = s, term = term, told = told } :: st.passed }
+       else st)
+
+passedAt : {a : Type} -> Scope -> Position -> Told -> (a -> (Term, Told)) -> Elab a -> Elab a
+passedAt s place told found m st =
+  located
+    place
+    (if List.null st.sought then m
+     else do
+       passing s Nothing told
+       x <- m
+       let (t, after) = found x
+       passing s (Just t) after
+       pure x)
+    st
+
+meantBy : Term -> Maybe String
+meantBy t = case t of
+  Const x _ -> Just x
+  Data x _ _ -> Just x
+  Con d _ c _ _ _ -> Just (qualified d c)
+  Lam _ b -> meantBy b
+  PLam _ b -> meantBy b
+  App Implicit f _ -> meantBy f
+  _ -> Nothing
+
+glimpsed : Elab Unit
+glimpsed = do
+  st <- look
+  found <- traverse sight st.passed
+  modify (\t -> { t | passed = [], sights = found ++ t.sights })
+  where
+  sight : Passed -> Elab Sight
+  sight p = do
+    relabelled p.scope
+    given <-
+      traverse
+        (entryShown p.scope)
+        (List.reverse (List.keepIf isWrittenName (innermost p.scope.names)))
+    typ <- case p.told of
+      OfType a -> traverse (display p.scope) [a]
+      OfInterval -> pure ["𝕀"]
+      Untold -> pure []
+    let shown = numberedTogether (List.map snd given ++ typ)
+    pure
+        { place = p.place
+        , given = List.zip (List.map fst given) shown
+        , typ = List.head (List.drop (List.length given) shown)
+        , through = maybe False (\_ -> True) p.term
+        , means = maybe Nothing meantBy p.term
+        }
 
 type Seen = { given : List (String, String), goal : String }
 

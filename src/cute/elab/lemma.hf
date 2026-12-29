@@ -344,7 +344,8 @@ eliminated leaf s named equation how h args goal = do
 
 lemmaOf : Leaf -> Scope -> Scope -> Maybe String -> Expression -> Value -> Elab Lemma
 lemmaOf leaf s named equation e goal = do
-  let (h, args) = headAndArguments e
+  let h = headPlaced e
+  let (_, args) = headAndArguments e
   seen <-
     glancing (do
       (_, a) <- leaf.names named h

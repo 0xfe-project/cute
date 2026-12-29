@@ -38,6 +38,11 @@
   prove, a hole for each clause.
 - `cute serve` checks again only the definitions that changed, and those
   that rest on them.
+- `cute serve` answers `(at "FILE" ROW COLUMN)` for any term: its type, what is
+  in scope there and what brought it in, and which definition or constructor a
+  name means.
+- The pages of `cute doc` tell constructors of one name apart, such as `and`
+  of a test and `and` of a claim: each links to its own type.
 - `λ i → ?hole` where a path is wanted leaves a hole, and is no longer
   called wrong.
 - `match e of` and `box j of` are gone. What they did in an expression, a

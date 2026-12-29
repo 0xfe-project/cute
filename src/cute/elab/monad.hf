@@ -76,6 +76,20 @@ type Sighting =
   , blank : Maybe String
   }
 
+type Constructing = { place : Position, name : String, family : String }
+
+data Told = OfType Value | OfInterval | Untold
+
+type Passed = { place : Position, scope : Scope, term : Maybe Term, told : Told }
+
+type Sight =
+  { place : Position
+  , given : List (String, String)
+  , typ : Maybe String
+  , through : Bool
+  , means : Maybe String
+  }
+
 type Framework = { place : Position, scope : Scope, term : Term, walls : List (Position, Term) }
 
 type Entry = { name : String, typ : Term, made : Maybe Term }
@@ -104,6 +118,7 @@ mutual
     , message : String
     , unfounded : Bool
     , open_ : List Hole = []
+    , within : Maybe State = Nothing
     }
 
   data Hole = MkHole HoleParts
@@ -143,6 +158,10 @@ mutual
     , watching : Bool
     , occurrences : List Occurrence
     , sightings : List Sighting
+    , constructings : List Constructing
+    , sought : List Position
+    , passed : List Passed
+    , sights : List Sight
     , frameworks : List Framework
     , drawings : List Drawing
     , holes : List Hole
@@ -179,8 +198,12 @@ bind m k s = case m s of
   Left e -> Left e
   Right (x, t) -> k x t
 
+whenSought : State -> Maybe State
+whenSought s = if List.null s.sought then Nothing else Just s
+
 fail : {a : Type} -> String -> Elab a
-fail why s = Left { place = s.place, message = numbered why, unfounded = False }
+fail why s =
+  Left { place = s.place, message = numbered why, unfounded = False, within = whenSought s }
 
 failWith : {a : Type} -> Problem -> Elab a
 failWith problem _ = Left problem
@@ -353,6 +376,7 @@ failUnfounded name s =
     { place = s.place
     , message = "\(calledIn s name) called on what is not structurally smaller"
     , unfounded = True
+    , within = whenSought s
     }
 
 ambiguous : {a : Type} -> String -> List String -> Elab a

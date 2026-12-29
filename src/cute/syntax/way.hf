@@ -1,0 +1,184 @@
+module cute.syntax.way (Binding, Way, spans, isWithin, wayTo)
+
+import cute.syntax.presyntax
+
+type Binding = { name : String, by : String, place : Position }
+
+type Way = { places : List (Position, Bool), bound : List Binding }
+
+isBefore : Point -> Point -> Bool
+isBefore a b = a.row < b.row || (a.row == b.row && a.column < b.column)
+
+startOf : Position -> Point
+startOf p = { row = p.row, column = p.column }
+
+spans : Position -> Point -> Bool
+spans p at = not (isBefore at (startOf p)) && isBefore at p.until
+
+isWithin : Position -> Position -> Bool
+isWithin outer p = spans outer (startOf p) && not (isBefore outer.until p.until)
+
+firstOf : {a : Type} -> (a -> Maybe Way) -> List a -> Maybe Way
+firstOf f xs = case xs of
+  [] -> Nothing
+  x :: rest -> case f x of
+    Just way -> Just way
+    Nothing -> firstOf f rest
+
+named : String -> Position -> List String -> List Binding
+named by place = List.map (\x -> { name = x, by = by, place = place })
+namesOf : Pattern -> List String
+namesOf p = case p of
+  Variable x -> [x]
+  Constructed c ps -> c :: List.concatMap namesOf ps
+  Paired q r -> namesOf q ++ namesOf r
+  Beside q -> namesOf q
+  _ -> []
+
+mutual
+  inParameters : Point
+               -> List Binding
+               -> Position
+               -> List Parameter
+               -> (List Binding -> Maybe Way)
+               -> Maybe Way
+  inParameters at bound place ps onward = case ps of
+    [] -> onward bound
+    p :: rest -> case inExpression at bound place p.typ of
+      Just way -> Just way
+      Nothing -> inParameters at (named "parameter" place [p.name] ++ bound) place rest onward
+
+  inHelper : Point -> List Binding -> Helper -> Maybe Way
+  inHelper at bound h =
+    inParameters at bound h.position h.parameters (\inner -> case inExpression
+        at
+        inner
+        h.position
+        h.typ of
+      Just way -> Just way
+      Nothing -> case h.body of
+        Direct e -> inExpression at inner h.position e
+        Clauses cs -> firstOf (inClause at inner) cs
+        Unreadable _ -> Nothing)
+
+  inClause : Point -> List Binding -> Clause -> Maybe Way
+  inClause at outer (MkClause place ps answer) =
+    let bound = named "clause" place (List.concatMap namesOf ps) ++ outer in
+    let equated : Maybe String -> List Binding = \x ->
+        named "equation" place (maybe [] (\y -> [y]) x) ++ bound
+    in
+    case answer of
+    Gives e -> inExpression at bound place e
+    Applies e equation cs -> case inExpression at bound place e of
+      Just way -> Just way
+      Nothing -> firstOf (\(_, c) -> inClause at (equated equation) c) cs
+    Refines rule cs -> case rule of
+      Eliminating es equation -> case firstOf (inExpression at bound place) es of
+        Just way -> Just way
+        Nothing -> firstOf (inClause at (equated equation)) cs
+      Having h ->
+        let inner = helping bound h in
+        case inHelper at inner h of
+        Just way -> Just way
+        Nothing -> firstOf (inClause at inner) cs
+      _ -> firstOf (inClause at bound) cs
+
+  helping : List Binding -> Helper -> List Binding
+  helping bound h = named "where" h.position [h.name] ++ bound
+
+  inSide : Point -> List Binding -> Position -> Side -> Maybe Way
+  inSide at bound place (MkSide r u) = firstOf (inExpression at bound place) [r, u]
+
+  inExpression : Point -> List Binding -> Position -> Expression -> Maybe Way
+  inExpression at bound place e = case e of
+    At p u ->
+      if not (spans p at) then Nothing
+      else case inExpression at bound p u of
+        Just way -> Just { way | places = way.places ++ [(p, False)] }
+        Nothing -> Just { places = [(p, isName u)], bound = bound }
+    Function _ x a b -> either_ a (under "type" [x] b)
+    Pairs x a b -> either_ a (under "type" [x] b)
+    Abstraction _ x a b -> firstOr (maybe Nothing here a) (under "lambda" [x] b)
+    Local x a u b -> firstOr (maybe Nothing here a) (either_ u (under "let" [x] b))
+    Accompanied h b ->
+      let inner = helping bound h in
+      firstOr (inHelper at inner h) (inExpression at inner place b)
+    Application _ f u -> several [f, u]
+    PairOf a b -> several [a, b]
+    Listed es -> several es
+    FirstOf u -> here u
+    SecondOf u -> here u
+    FieldOf _ u -> here u
+    Fixing u changes -> several (u :: List.map snd changes)
+    Path a b -> several [a, b]
+    PathOver i a u v -> firstOr (dimension i a) (several [u, v])
+    Meet a b -> several [a, b]
+    Join a b -> several [a, b]
+    Negated a -> here a
+    Transport i a r u -> firstOr (dimension i a) (several [r, u])
+    Composition i a sides u -> firstOr (maybe Nothing here a) (firstOr (walls i sides) (here u))
+    Heterogeneous i a sides u -> firstOr (dimension i a) (firstOr (walls i sides) (here u))
+    Filling i a sides u r ->
+      firstOr (maybe Nothing here a) (firstOr (walls i sides) (several [u, r]))
+    GlueType a pieces -> several (a :: List.concatMap (\(r, b, f) -> [r, b, f]) pieces)
+    Glued sides u -> firstOr (firstOf (inSide at bound place) sides) (here u)
+    Unglued u -> here u
+    Annotated u a -> several [u, a]
+    Framed _ u -> here u
+    _ -> Nothing
+    where
+    here : Expression -> Maybe Way
+    here = inExpression at bound place
+    several : List Expression -> Maybe Way
+    several = firstOf here
+    firstOr : Maybe Way -> Maybe Way -> Maybe Way
+    firstOr found other = case found of
+      Just way -> Just way
+      Nothing -> other
+    either_ : Expression -> Maybe Way -> Maybe Way
+    either_ u other = firstOr (here u) other
+    under : String -> List String -> Expression -> Maybe Way
+    under by xs = inExpression at (named by place xs ++ bound) place
+    dimension : String -> Expression -> Maybe Way
+    dimension i = under "dimension" [i]
+    walls : String -> List Side -> Maybe Way
+    walls i = firstOf (\(MkSide r u) -> firstOr (here r) (dimension i u))
+    isName : Expression -> Bool
+    isName u = case u of
+      Name _ -> True
+      _ -> False
+
+wayTo : Point -> Statement -> Position -> Maybe Way
+wayTo at st whole = case st of
+  Define _ x ps a body ->
+    inHelper at [] { position = whole, name = x, parameters = ps, typ = a, body = body }
+  Assume _ a -> plainly a
+  Inductively _ ps _ cs -> inParameters at [] whole ps (\bound -> firstOf (inConstructor bound) cs)
+  Record _ _ ps _ members -> inParameters at [] whole ps (\bound -> inMembers bound members)
+  Evaluate e -> plainly e
+  Write e _ -> plainly e
+  _ -> Nothing
+  where
+  plainly : Expression -> Maybe Way
+  plainly = inExpression at [] whole
+  inConstructor : List Binding -> ConstructorSyntax -> Maybe Way
+  inConstructor bound c =
+    inParameters
+      at
+      bound
+      whole
+      c.arguments
+      (\inner ->
+         firstOf (inSide at (named "dimension" whole c.dimensions ++ inner) whole) c.boundary)
+  inMembers : List Binding -> List Member -> Maybe Way
+  inMembers bound members = case members of
+    [] -> Nothing
+    m :: rest ->
+      let place = placeOfMember m in
+      let e : Expression = case m of
+        Single field -> field.typ
+        Included i -> i.record
+      in
+      case inExpression at bound place e of
+      Just way -> Just way
+      Nothing -> inMembers (named "field" place (namesWritten m) ++ bound) rest

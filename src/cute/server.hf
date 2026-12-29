@@ -8,6 +8,7 @@ import cute.syntax.fixity
 import cute.syntax.presyntax
 import cute.syntax.sexp
 import cute.syntax.surface as Surface
+import cute.syntax.way
 import cute.trust
 import cute.util.result as Result
 import std.ordmap as OrdMap
@@ -159,6 +160,28 @@ names part c =
           else Nothing)
        (seenIn c))
 
+term : Session -> Point -> Checked -> Sexp
+term session at c = case glimpsedAt session.modules c at of
+  Left why -> form "wrong" [text why]
+  Right g ->
+    form
+      "term"
+      (spanAs g.sight.place
+       ++ [form "given" (List.map (givenAs g.bound) g.sight.given)]
+       ++ maybe [] (\a -> [form "type" [text a]]) g.sight.typ
+       ++ (if g.isName then maybe [] (\x -> [form "means" [text x]]) g.sight.means else []))
+  where
+  givenAs : List Binding -> (String, String) -> Sexp
+  givenAs bound (x, a) =
+    Nested
+      0
+      Round
+      ([text x, text a]
+       ++ maybe
+         []
+         (\(b : Binding) -> [form b.by (spanAs b.place)])
+         (List.find (\(b : Binding) -> b.name == x) bound))
+
 rests : Session -> String -> Checked -> Sexp
 rests session name c = case List.lookup name (seenIn c) of
   Nothing -> wrongly "no name \(name)"
@@ -198,6 +221,10 @@ answer session request = case parse request of
     ("names", [Text _ path, Text _ part]) -> Says session (checkedAt session path (names part))
     ("rests", [Text _ path, Text _ name]) ->
       Says session (checkedAt session path (rests session name))
+    ("at", [Text _ path, Atom _ row, Atom _ column]) ->
+      Says session (case (parseInt row, parseInt column) of
+        (Just r, Just k) -> checkedAt session path (term session { row = r, column = k })
+        _ -> wrongly usage)
     ("quit", []) -> Leaves
     _ -> Says session (wrongly usage)
   Right _ -> Says session (wrongly usage)
@@ -206,7 +233,7 @@ answer session request = case parse request of
   usage =
     "a request is (check \"FILE\"), (check \"FILE\" \"TEXT\"), (holes), (try HOLE \"TERM\"), "
     ^ "(refine HOLE \"RULE\"), (type HOLE \"TERM\"), (normal HOLE \"TERM\"), (names \"FILE\" \"PART\"), "
-    ^ "(rests \"FILE\" \"NAME\") or (quit)"
+    ^ "(rests \"FILE\" \"NAME\"), (at \"FILE\" ROW COLUMN) or (quit)"
   inside : String -> (String -> Elab.Hole -> (Session, Sexp)) -> Answer
   inside n use = case List.find
       (\(k, _, _) -> "\(k)" == n)

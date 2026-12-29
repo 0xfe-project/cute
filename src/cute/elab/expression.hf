@@ -91,7 +91,7 @@ binderOf i x = { name = x, icit = i }
 
 dimensionOf : Scope -> Expression -> Elab Term
 dimensionOf s e = case e of
-  At place f -> located place (dimensionOf s f)
+  At place f -> passedAt s place OfInterval (\r -> (r, OfInterval)) (dimensionOf s f)
   Digits 0 -> pure DimZero
   Digits 1 -> pure DimOne
   Name x -> do
@@ -341,7 +341,8 @@ literal what home family t = do
 mutual
   check : Scope -> Expression -> Value -> Elab Term
   check s e expected = case e of
-    At place f -> located place (check s f expected)
+    At place f ->
+      passedAt s place (OfType expected) (\t -> (t, OfType expected)) (check s f expected)
     _ -> do
       tactic <- tacticIn s e
       case tactic of
@@ -674,9 +675,12 @@ mutual
         else pure (t, a)
       _ -> pure (t, a)
 
+  inferredAt : Scope -> Position -> Elab (Term, Value) -> Elab (Term, Value)
+  inferredAt s place = passedAt s place Untold (\(t, a) -> (t, OfType a))
+
   infer : Scope -> Maybe Value -> Expression -> Elab (Term, Value)
   infer s expected e = case e of
-    At place f -> located place (infer s expected f)
+    At place f -> inferredAt s place (infer s expected f)
     Name x -> do
       tactic <- tacticIn s e
       case tactic of
@@ -1075,6 +1079,7 @@ mutual
     case found of
       Just owner -> do
         let d = owner.family
+        resolved x d.name
         ls <- maybe (levelsFor d.name d.levels) pure owner.levels
         let (t, a) = constructorFunction d owner.constructor ls
         constructorAt ctx d.name t (closed ctx ls a)
@@ -1109,7 +1114,7 @@ mutual
     where
     headed : Expression -> Elab (Term, Value)
     headed e = case e of
-      At place h -> located place (headed h)
+      At place h -> inferredAt s place (headed h)
       Application j h w -> spine s (if i == Implicit then Nothing else expected) (count + 1) j h w
       _ -> infer s (if i == Implicit then Nothing else expected) e
 

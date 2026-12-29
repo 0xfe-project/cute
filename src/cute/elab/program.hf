@@ -7,6 +7,7 @@ module cute.elab.program
   , begunAt
   , advanced
   , outcomeOf
+  , sightsOf
   , typeShown
   , normalShown
   , globalShown
@@ -82,6 +83,10 @@ start =
   , watching = False
   , occurrences = []
   , sightings = []
+  , constructings = []
+  , sought = []
+  , passed = []
+  , sights = []
   , frameworks = []
   , drawings = []
   , holes = []
@@ -171,6 +176,7 @@ solved t = do
               (fail "nothing here settles a level: write it")
           [] -> pure ()
         sighted
+        glimpsed
         drawn
         pure done
 
@@ -192,6 +198,7 @@ forgetting =
        , holes = []
        , asked = []
        , occurrences = []
+       , passed = []
        , frameworks = []
        })
 
@@ -935,6 +942,28 @@ advanced p step = case step of
   unreadAt l = case l.statement of
     Define _ _ _ _ (Unreadable why) -> [{ place = l.position, message = why, unfounded = False }]
     _ -> []
+
+sightsOf : Progress -> Located -> List Position -> List Sight
+sightsOf p l places = case located
+    l.position
+    (statement l.statement)
+    { p.state
+    | labels = (OrdMap.empty : OrdMap.OrdMap Int String)
+    , earlier = noneMade
+    , sought = places
+    } of
+  Right (_, t) -> t.sights ++ List.concatMap leftBy t.failures
+  Left why -> leftBy why
+  where
+  seenBefore : State -> List Sight
+  seenBefore s = case glimpsed s of
+    Right (_, t) -> t.sights
+    Left _ -> s.sights
+  leftBy : Problem -> List Sight
+  leftBy why =
+    let around = maybe [] (\s -> [s]) why.within in
+    let atHole = List.mapMaybe (\h -> (partsOf h).around) (List.take 1 why.open_) in
+    List.concatMap seenBefore (around ++ atHole)
 
 outcomeOf : Progress -> Outcome
 outcomeOf p =

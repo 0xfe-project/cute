@@ -110,6 +110,79 @@ asked =
   , "(rests \"examples/Nowhere.ct\" \"again\")"
   ]
 
+terms : List String
+terms =
+  [ "open import Cute.Path"
+  , "open import Cute.Data.Nat"
+  , "open import Cute.Data.Bool"
+  , "data Test : Type 0 where"
+  , "  same : (n : ℕ) → Test"
+  , "data Claim : Type 0 where"
+  , "  same : (n : ℕ) → Claim"
+  , "test : Test"
+  , "test => same 1"
+  , "claim (n : ℕ) : Claim"
+  , "claim => same n"
+  , "both (f : ℕ → Bool) (n : ℕ) : isTrue (f n) → f n ≡ true"
+  , "both p <= elim (f n) in q"
+  , "  p | true => refl"
+  , "  p | false => absurd p"
+  , "count : ℕ → ℕ"
+  , "count m <= elim m"
+  , "  zero => 0"
+  , "  (suc k) => more (let l = k in l)"
+  , "  where"
+  , "    more : ℕ → ℕ"
+  , "    more => λ x → suc x"
+  , "mistaken : (n : ℕ) → n ≡ n"
+  , "mistaken n => ap (λ x → x) true ∙ ?later"
+  , "point (n : ℕ) : n ≡ n"
+  , "point i => n"
+  , "record Pair ℓ : Type (ℓ + 1) where"
+  , "  Element : Type ℓ"
+  , "  left-one : Element"
+  ]
+
+placed : (Int, String) -> String
+placed (row, word) =
+  let line = fromMaybe "" (List.index (row - 1) terms) in
+  let before = String.slice 0 (fromMaybe 0 (String.lastIndexOf word line)) line in
+  "(at \"examples/Buffer.ct\" \(row) \(List.length (String.runes before) + 1))"
+
+askedAt : List String
+askedAt =
+  "(check \"examples/Buffer.ct\" \"\(String.join "\\n" terms)\")"
+  :: List.map
+       placed
+       [ (9, "same")
+       , (11, "same")
+       , (11, "n")
+       , (12, "f")
+       , (13, "f")
+       , (14, "refl")
+       , (15, "p")
+       , (15, "false")
+       , (17, "m")
+       , (19, "k")
+       , (19, "l")
+       , (22, "x")
+       , (22, "λ")
+       , (24, "true")
+       , (24, "later")
+       , (24, "∙")
+       , (26, "n")
+       , (29, "Element")
+       , (1, "Cute")
+       ]
+     ++ ["(at \"examples/Buffer.ct\" 1 x)", "(at \"examples/Nowhere.ct\" 1 1)"]
+
+anywhere : Test
+anywhere = integration "a term anywhere" $ do
+  root <- getEnv "HEFF_TEST_ROOT"
+  setWorkingDir (Path.parse (fromMaybe "." root))
+  (_, said) <- talk begun askedAt
+  golden "terms.txt" (String.unlines said)
+
 conversation : Test
 conversation = integration "conversation" $ do
   root <- getEnv "HEFF_TEST_ROOT"

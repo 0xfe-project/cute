@@ -21,6 +21,7 @@ A request may run over several lines. In strings `\"`, `\\`, `\n` and
 | `(normal HOLE "TERM")`  | `(normal "TERM")` or `(wrong "WHY")`                                                  |
 | `(names "FILE" "PART")` | `(names ("NAME" "TYPE") …)`: what FILE sees whose name has PART in it                 |
 | `(rests "FILE" "NAME")` | `(rests RELIED …)`: the postulates and contracts that NAME, as FILE sees it, rests on  |
+| `(at "FILE" ROW COLUMN)` | `(term SPAN (given KNOWN …) (type "TYPE") (means "NAME"))` or `(wrong "WHY")`            |
 | `(quit)`                | nothing: it ends                                                                      |
 
 In a request, HOLE is the number of a hole. In an answer:
@@ -41,10 +42,37 @@ In a request, HOLE is the number of a hole. In an answer:
 - SPAN is `ROW COLUMN ROW COLUMN`: where the term starts, and where the
   next one could. Both count from 1. When only the row is known, it is
   that whole row.
+- KNOWN is `("x" "TYPE" (BY SPAN))`: a name in scope, its type, and what
+  brought it in, with where that stands.
 - A request that cannot be read is answered by `(error "WHY")`.
 
 `try` and `refine` change no file. Whether the whole definition goes
 through is for the next `check` to say.
+
+## Any term at a place
+
+`at` answers for the smallest term around a place in FILE, as FILE was last
+checked:
+
+- SPAN is where the term stands, and `type` what it is of. A term that is
+  wrong has the type that is wanted of it. `type` is left out when none is
+  known.
+- `means` stands there when the term is a name of something defined. It is the
+  full name, and that of a constructor begins with its type:
+  `Cute.Data.Nat.ℕ.suc`. So it tells which one is meant when two types have a
+  constructor of one name.
+- BY is `parameter`, `clause` for what the patterns of a clause name,
+  `equation` for the name after `in`, `lambda`, `let`, `where`, `type` for a
+  name in `(x : A) → B` or `(x : A) × B`, `dimension`, or `field` for a field
+  above in a record. SPAN is that of the whole clause or `λ`, not of the name.
+  A name that nothing in the text brings in, as a field that `include` takes
+  in, has no BY.
+- Patterns, keywords and what stands under `#refuse` are no terms. The answer
+  is then `wrong`, and so it is for a term that is never checked, because of a
+  mistake before it or in a case that cannot be.
+
+Only the definition around the place is checked again for this, so an answer
+takes as long as that definition.
 
 ## What is checked again
 

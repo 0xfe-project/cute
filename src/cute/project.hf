@@ -17,6 +17,8 @@ module cute.project
   , elaborate
   , elaborateAfter
   , elaborateWatching
+  , Glimpse
+  , glimpsedAt
   , stateOf
   )
 
@@ -32,6 +34,7 @@ import cute.syntax.fixity as Fixity
 import cute.syntax.interchange as Interchange
 import cute.syntax.namespace
 import cute.syntax.presyntax
+import cute.syntax.way as Way
 import cute.syntax.surface as Surface
 import cute.util.digest
 import cute.util.result as Result
@@ -370,6 +373,49 @@ elaborateFrom first before = List.foldl checkedAfter noReport
 
 elaborateAfter : OrdMap.OrdMap String Checked -> List Source -> Report
 elaborateAfter = elaborateFrom start
+
+type Glimpse = { sight : Elab.Sight, bound : List Way.Binding, isName : Bool }
+
+glimpsedAt : OrdMap.OrdMap String Checked -> Checked -> Point -> Either String Glimpse
+glimpsedAt modules c at =
+  go
+    (begunIn
+       { start | earlier = c.state.made }
+       { noReport | modules = modules }
+       c.source)
+    (stepsOf c.source.statements)
+  where
+  here : String
+  here = "\(at.row):\(at.column)"
+  foundIn : Step -> Maybe (Located, Way.Way)
+  foundIn step = case step of
+    Does l -> maybeMap (\way -> (l, way)) (Way.wayTo at l.statement l.position)
+    _ -> Nothing
+  earliest : List Elab.Sight -> Maybe Elab.Sight
+  earliest sights = case List.last (List.keepIf (\(s : Elab.Sight) -> s.through) sights) of
+    Just s -> Just s
+    Nothing -> List.last sights
+  firstOf : Way.Way -> List Elab.Sight -> Either String Glimpse
+  firstOf way sights =
+    let found =
+      List.mapMaybe
+        (\(place, isName) ->
+           maybeMap
+             (\s -> ({ sight = s, bound = way.bound, isName = isName } : Glimpse))
+             (earliest (List.keepIf (\(s : Elab.Sight) -> samePlace s.place place) sights)))
+        way.places
+    in
+    maybe
+      (Left
+         "what stands at \(here) was never checked: something before it is wrong, or its case cannot be")
+      (\g -> Right g)
+      (List.head found)
+  go : Progress -> List Step -> Either String Glimpse
+  go p steps = case steps of
+    [] -> Left "no term at \(here)"
+    step :: rest -> case foundIn step of
+      Just (l, way) -> firstOf way (sightsOf p l (List.map fst way.places))
+      Nothing -> go (advanced p step) rest
 
 elaborateWatching : List Source -> Report
 elaborateWatching = elaborateFrom { start | watching = True } noReport.modules

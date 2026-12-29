@@ -477,12 +477,13 @@ pairedRow whole r = located r.position $ case firstPattern r of
 matchedRow : Scope
            -> Scope
            -> (Int -> Term)
+           -> String
            -> Constructor
            -> Held
            -> Int
            -> Row
            -> Elab (List Row)
-matchedRow old new f c whole count r = located r.position $ case firstPattern
+matchedRow old new f family c whole count r = located r.position $ case firstPattern
     r of
   Constructed x ps ->
     if x == c.name
@@ -490,6 +491,7 @@ matchedRow old new f c whole count r = located r.position $ case firstPattern
       require
           (List.length ps == count)
           "\(x) takes \(count) arguments, not \(List.length ps)"
+      resolved x family
       pure [kept ps]
     else pure []
   Variable x -> do
@@ -977,6 +979,7 @@ mutual
           Just t -> do
             each (atLeast count) p.rows
             reaching r
+            takenSeen [e]
             takenApart leaf s equation n t { p | rows = List.map (releasing n) p.rows } goal
         Nothing ->
           if List.length p.targets < count then argument leaf s whole goal
@@ -984,6 +987,7 @@ mutual
           then do
             each (atLeast count) p.rows
             reaching r
+            takenSeen [e]
             step leaf s p goal
           else do
             known <- withNames (List.zip (patternsOf r) p.targets) r
@@ -1009,6 +1013,7 @@ mutual
         else do
           each (atLeast count) p.rows
           reaching r
+          takenSeen (List.keepIf (\e -> isBound e || placed e /= Nothing) es)
           named_ <- withNames (List.zip (patternsOf r) p.targets) r
           others <- beyond named_.names p.targets left
           require
@@ -1025,6 +1030,26 @@ mutual
     where
     placed : Expression -> Maybe Int
     placed e = maybe Nothing (\y -> placeOf y r) (nameOf e)
+    takenSeen : List Expression -> Elab Unit
+    takenSeen variables = do
+      st <- look
+      if List.null st.sought then pure ()
+      else do
+        _ <-
+          attempt (do
+            let later = max 0 (List.length r.columns - List.length whole.targets)
+            (inner, _) <- introduce s later goal
+            let others = List.generate later (\n -> heldVariable inner (later - 1 - n))
+            known <-
+              withNames
+                (List.zip (patternsOf r) (whole.targets ++ others))
+                { r | bound = [] }
+            each
+                (\e -> do
+                 _ <- leaf.infers { inner | names = known.names } Nothing e
+                 pure ())
+                variables)
+        pure ()
     besides : Int -> Row -> Elab Row
     besides n q =
       located
@@ -1621,6 +1646,7 @@ mutual
            s
            new
            replacement
+           d.name
            c
            wholeHeld
            (argumentCount + dimensionCount))

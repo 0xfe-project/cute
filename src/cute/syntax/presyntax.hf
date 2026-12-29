@@ -113,6 +113,13 @@ headAndArguments e = go e []
     Application i g u -> go g ((i, u) :: args)
     _ -> (f, args)
 
+headPlaced : Expression -> Expression
+headPlaced e = case e of
+  At _ (At place f) -> headPlaced (At place f)
+  At _ (Application _ f _) -> headPlaced f
+  Application _ f _ -> headPlaced f
+  _ -> e
+
 nameLeading : Expression -> String
 nameLeading e = case fst (headAndArguments e) of
   Name x -> x
