@@ -89,3 +89,17 @@ in-french => refl
 
 in-french-with-a-space : said-by french-call "f(11, 34)" ≡ just [ a-decimal 11 0 , a-decimal 34 0 ]
 in-french-with-a-space => refl
+
+-- What the grammar asks for is read, also where a comment says that it is not that
+
+a-note : Rule Token
+a-note => token "a note" (text "--!")
+
+comment : Rule Token
+comment => token "a comment" (text "--" ⨟ maybe (any-but "!\n" ⨟ many (any-but "\n"))) but-not a-note
+
+noted : Parser Decimal
+noted => parser nearest (space ∣ comment) (a-note *> english)
+
+note-among-comments : said-by noted "-- 1\n--! 2" ≡ just (a-decimal 2 0)
+note-among-comments => refl

@@ -1802,6 +1802,151 @@ quickOf fs = settle []
 realOf : Function_ -> List Parameter
 realOf f = List.keepIf (\(p : Parameter) -> p.kind == Real) f.parameters
 
+type Needed = OrdMap.OrdMap String Unit
+
+functionKey : String -> String
+functionKey f = "f \(f)"
+
+parameterKey : String -> Int -> String
+parameterKey f i = "p \(f) \(i)"
+
+fieldKey : String -> Int -> String
+fieldKey k i = "k \(k) \(i)"
+
+localKey : String -> String -> String
+localKey f x = "l \(f) \(x)"
+
+isNeeded : String -> Needed -> Bool
+isNeeded key needed = OrdMap.member key needed
+
+needing : String -> List (String, String) -> Code -> Needed -> Needed
+needing f keys c needed = case c of
+  Local x -> maybe needed (\key -> OrdMap.insert key () needed) (List.lookup x keys)
+  Call g args -> among (parameterKey g) args (OrdMap.insert (functionKey g) () needed)
+  Make k args -> among (fieldKey k) args needed
+  Function xs b -> needing f (List.dropIf (\(x, _) -> List.elem x xs) keys) b needed
+  Branching s alts ->
+    List.foldl
+      (\before (k, xs, b) ->
+         needing f (List.map (\(i, x) -> (x, fieldKey k i)) (List.indexed xs) ++ keys) b before)
+      (needing f keys s needed)
+      alts
+  Bound x _ r b ->
+    let after = needing f ((x, localKey f x) :: keys) b needed in
+    if isNeeded (localKey f x) after then needing f keys r after else after
+  _ -> List.foldl (\before a -> needing f keys a before) needed (partsOf c)
+  where
+  among : (Int -> String) -> List Code -> Needed -> Needed
+  among key args before =
+    List.foldl
+      (\now (i, a) -> if isNeeded (key i) now then needing f keys a now else now)
+      before
+      (List.indexed args)
+
+makesIn : Code -> List (String, Int)
+makesIn c =
+  let here : List (String, Int) = case c of
+    Make k args -> [(k, List.length args)]
+    _ -> []
+  in
+  here ++ List.concatMap makesIn (partsOf c)
+
+-- | what the results of `roots` depend on: functions, their parameters, and
+-- | the fields of constructors. The families in `shown`, which whoever calls
+-- | them sees, stay whole
+neededBy : List String -> List Family_ -> List Family_ -> List Function_ -> Needed
+neededBy roots shown ds fs = settle whole
+  where
+  constructorsOf : List Family_ -> List (String, Int)
+  constructorsOf =
+    List.concatMap
+      (\(d : Family_) -> List.map (\(k, ts) -> (k, List.length ts)) d.constructors)
+  own : List (String, Int)
+  own = constructorsOf ds
+  calls : List (String, Int)
+  calls =
+    List.concatMap
+      (\(f : Function_) -> List.map (\(x, args) -> (x, List.length args)) (callsIn f.body))
+      fs
+  makes : List (String, Int)
+  makes = List.concatMap (\(f : Function_) -> makesIn f.body) fs
+  keptWhole : List (String, Int)
+  keptWhole =
+    constructorsOf shown
+    ++ [("◌∷◌", 2)]
+    ++ List.keepIf (\(k, n) -> maybe True (\m -> n < m) (List.lookup k own)) makes
+  keysOf : (String -> Int -> String) -> (String, Int) -> List (String, Unit)
+  keysOf key (x, n) = List.map (\i -> (key x i, ())) (List.range 0 n)
+  parametersKept : Function_ -> List (String, Unit)
+  parametersKept f =
+    let count = List.length (realOf f) in
+    let given = List.map snd (List.keepIf (\(x, _) -> x == f.name) calls) in
+    if List.elem f.name roots || List.any (\n -> n < count) given
+    then keysOf parameterKey (f.name, count)
+    else List.concatMap
+        (\n -> List.map (\i -> (parameterKey f.name i, ())) (List.range count n))
+        given
+  whole : Needed
+  whole =
+    OrdMap.fromList
+      (List.map (\x -> (functionKey x, ())) roots
+       ++ List.concatMap
+         (\(k, n) -> keysOf fieldKey (k, fromMaybe n (List.lookup k own)))
+         keptWhole
+       ++ List.concatMap parametersKept fs)
+  one : Needed -> Function_ -> Needed
+  one needed f =
+    if isNeeded (functionKey f.name) needed
+    then needing
+        f.name
+        (List.map (\(i, p) -> (parameterName p, parameterKey f.name i)) (List.indexed (realOf f)))
+        f.body
+        needed
+    else needed
+  settle : Needed -> Needed
+  settle before =
+    let after = List.foldl one before fs in
+    if OrdMap.size after == OrdMap.size before then before else settle after
+
+keptAt : {a : Type} -> (Int -> Bool) -> List a -> List a
+keptAt keeps xs = List.map snd (List.keepIf (\(i, _) -> keeps i) (List.indexed xs))
+
+pruned : Needed -> Code -> Code
+pruned needed c = case c of
+  Call f args ->
+    Call f (List.map (pruned needed) (keptAt (\i -> isNeeded (parameterKey f i) needed) args))
+  Make k args ->
+    Make k (List.map (pruned needed) (keptAt (\i -> isNeeded (fieldKey k i) needed) args))
+  Branching s alts ->
+    Branching
+      (pruned needed s)
+      (List.map
+         (\(k, xs, b) -> (k, keptAt (\i -> isNeeded (fieldKey k i) needed) xs, pruned needed b))
+         alts)
+  Bound x t r b ->
+    let body = pruned needed b in if occurs x body then Bound x t (pruned needed r) body else body
+  _ -> rebuilt (pruned needed) c
+
+prunedFunction : Needed -> Function_ -> Function_
+prunedFunction needed f =
+  let unused =
+    List.mapMaybe
+      (\(i, p) ->
+         if isNeeded (parameterKey f.name i) needed then Nothing else Just (parameterName p))
+      (List.indexed (realOf f))
+  in
+  { f
+  | parameters = List.dropIf (\(p : Parameter) -> List.elem p.name unused) f.parameters
+  , body = pruned needed f.body
+  }
+
+prunedFamily : Needed -> Family_ -> Family_
+prunedFamily needed d =
+  { d
+  | constructors =
+      List.map (\(k, ts) -> (k, keptAt (\i -> isNeeded (fieldKey k i) needed) ts)) d.constructors
+  }
+
 lazinessOf : List String -> List String -> List Function_ -> Laziness
 lazinessOf roots quick fs = settle []
   where
@@ -2037,13 +2182,16 @@ importsOf used =
 
 extracted : Records -> Context -> String -> List String -> Result String
 extracted records ctx name roots = do
-  fs <- reachable [] roots
-  let mentioned =
-    List.concatMap
-      (\(f : Function_) ->
-         typesIn f.result ++ List.concatMap (\(p : Parameter) -> typesIn p.typ) (realOf f))
-      fs
-  ds <- families [] mentioned
+  reached <- reachable [] roots
+  whole <- families [] (mentionedBy reached)
+  shown <-
+    families [] (mentionedBy (List.keepIf (\(f : Function_) -> List.elem f.name roots) reached))
+  let needed = neededBy roots shown whole reached
+  let fs =
+    List.map
+      (prunedFunction needed)
+      (List.keepIf (\(f : Function_) -> isNeeded (functionKey f.name) needed) reached)
+  let ds = thoseIn (List.map (prunedFamily needed) whole) (mentionedBy fs)
   let quick = quickOf fs
   let lazy = lazinessOf roots quick fs
   let rootNames = naming plainName reserved (List.unique roots)
@@ -2077,6 +2225,20 @@ extracted records ctx name roots = do
           ++ List.map (declared names) ds
           ++ List.map (functionWritten names quick lazy) fs))
   where
+  mentionedBy : List Function_ -> List String
+  mentionedBy =
+    List.concatMap
+      (\(f : Function_) ->
+         typesIn f.result ++ List.concatMap (\(p : Parameter) -> typesIn p.typ) (realOf f))
+  typesHeld : Family_ -> List String
+  typesHeld d =
+    List.concatMap (\(_, ts) -> List.concatMap typesIn ts) d.constructors
+    ++ List.concatMap (\(_, a) -> typesIn a) d.fields
+  thoseIn : List Family_ -> List String -> List Family_
+  thoseIn ds names =
+    let found = List.keepIf (\(d : Family_) -> List.elem d.name names) ds in
+    let more = List.unique (names ++ List.concatMap typesHeld found) in
+    if List.length more == List.length names then found else thoseIn ds more
   declared : Names -> Family_ -> String
   declared names d = if List.null d.fields then familyWritten names d else recordWritten names d
   reachable : List Function_ -> List String -> Result (List Function_)
@@ -2115,6 +2277,5 @@ extracted records ctx name roots = do
               done
               (List.dropIf
                  (\y -> y == x)
-                 (List.concatMap (\(_, ts) -> List.concatMap typesIn ts) d.constructors
-                  ++ List.concatMap (\(_, a) -> typesIn a) d.fields))
+                 (typesHeld d))
           families (before ++ [d]) rest

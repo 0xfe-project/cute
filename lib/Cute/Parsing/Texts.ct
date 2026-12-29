@@ -109,10 +109,17 @@ Kinds-named ks <= elim ks
   nil => Unit
   (k ∷ ks) => Kind-named l k × Kinds-named l ks
 
+skipped-or-named (l : Lexis) (n : String)
+  : isTrue (has same-sign (kind n) (signs-used l)) ⊎ isTrue (not (has same-sign (kind n) (signs-used l)))
+  → isTrue (is-not (has same-sign (kind n) (signs-used l))) ⊎ Named l (kind-number n) (role-in l (kind n))
+skipped-or-named d <= elim d
+  (left h) => right (kind n , has-member same-sign same-sign-path (kind n) (signs-used l) h , refl , refl)
+  (right h) => left h
+
 kinds-skipped (l : Lexis) : (ks : List Lexeme) → Kinds-named l (kinds-of l true ks)
 kinds-skipped ks <= elim ks
   nil => ⋆
-  (lexeme n s g c but ∷ ks) => left ⋆ , kinds-skipped l ks
+  (lexeme n s g c but ∷ ks) => skipped-or-named l n (decide (has same-sign (kind n) (signs-used l))) , kinds-skipped l ks
 
 kinds-named (l : Lexis) : (ks : List Lexeme) → Kinds-used l ks → Kinds-named l (kinds-of l false ks)
 kinds-named ks u <= elim ks

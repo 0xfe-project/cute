@@ -1,5 +1,5 @@
--- Written by cute 0.1.0; to change it, change what it is written from.
--- sha256 73d15fbf57b31ea654db0e67e3a1dfe05823e78c6958084fa2710fb045971248
+-- Written by cute 0.2.0; to change it, change what it is written from.
+-- sha256 c4d518f342a79392be2f6a9b57bf51523dcdb3822085212585714aa8798e5192
 
 module test.extracted
 
@@ -28,6 +28,9 @@ type Solid =
   , y : Int
   , z : Int
   }
+
+data Weighed
+  = Weighed1 Int
 
 onto : {a : Type} -> List a -> List a -> List a
 onto as_ xs =
@@ -327,3 +330,15 @@ flat r =
 raised : Solid -> Int
 raised s =
   (bothWays sums (moved 1 (flat s)).x) + s.z
+
+heavier : Weighed -> Weighed
+heavier w =
+  case w of
+    Weighed1 value ->
+      Weighed1 (value + 1)
+
+valueOfHeavier : Int -> Int
+valueOfHeavier n =
+  case heavier (Weighed1 n) of
+    Weighed1 value ->
+      value

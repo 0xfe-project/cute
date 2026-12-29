@@ -18,6 +18,11 @@
 - A character that begins no token is never taken for a word of the grammar.
   It was taken for one whose number was 0, as `rrkzim`.
 - A character as a bracket is refused, as one outside a token already was.
+- `#extract` leaves out arguments and fields that no result depends on. What
+  a parser keeps only to be checked for ambiguity is no longer computed when
+  it runs: a large grammar starts seven times as fast.
+- In `Cute.Parsing`, a token that the grammar asks for is read, also when the
+  comments have it after `but-not`. It was skipped.
 
 ## 0.2.0
 

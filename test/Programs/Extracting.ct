@@ -164,7 +164,24 @@ nested <= elim (f n)
 ends-same (n : ℕ) : ends-added n ≡ (ends n).1 ℕ.+ (ends n).2
 ends-same => refl
 
-#extract onto halves told kept negated filled search sold moved summed shifted ends-added nested raised as test.extracted to "../extracted.hf"
+-- no result depends on the second field, nor on what is counted for it
+data Weighed : Type 0 where
+  weighed : (value weight : ℕ) → Weighed
+
+counted : (n total : ℕ) → ℕ
+counted n total <= elim n
+  zero total => total
+  (suc n) total => counted n (suc total)
+
+heavier (w : Weighed) (more : ℕ) : Weighed
+heavier <= elim w
+  | weighed value weight => weighed (suc value) (counted 1000000000000 (weight ℕ.+ more))
+
+value-of-heavier (n : ℕ) : ℕ
+value-of-heavier <= elim (heavier (weighed n 1) n)
+  | weighed value weight => value
+
+#extract onto halves told kept negated filled search sold moved summed shifted ends-added nested raised value-of-heavier as test.extracted to "../extracted.hf"
 
 #normal onto {ℕ} [ 1 , 2 , 3 ] [ 4 ]
 #normal halves 7

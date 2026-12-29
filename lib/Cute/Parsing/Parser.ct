@@ -70,11 +70,17 @@ data Ready-kind : Type 0 where
     (name : String) (number : ℕ) (role : Role) (skips : Bool) (first : Group) (skims : Skim)
     (but : List String) → Ready-kind
 
-kinds-of (l : Lexis) (skips : Bool) : List Lexeme → List Ready-kind
+signs-used : Lexis → List Sign
+signs-used (lexis ss os cs ks) => ss ++ os ++ cs
+
+-- the kinds of tokens ready to be read. `skipped` is whether they come from what stands between the tokens: they
+-- are skipped then, but for those that the grammar asks for
+kinds-of (l : Lexis) (skipped : Bool) : List Lexeme → List Ready-kind
 kinds-of ks <= elim ks
   nil => nil
   (lexeme n s g c but ∷ ks) =>
-    a-kind n (kind-number n) (role-in l (kind n)) skips g c but ∷ kinds-of l skips ks
+    a-kind n (kind-number n) (role-in l (kind n)) (both skipped (is-not (has same-sign (kind n) (signs-used l)))) g c but
+      ∷ kinds-of l skipped ks
 
 numbered-like : Sign → List Sign → List Clash
 numbered-like t us <= elim us
@@ -130,9 +136,6 @@ Parser A => Grammar A nil
 
 kinds-in : Lexis → List Lexeme
 kinds-in (lexis ss os cs ks) => ks
-
-signs-used : Lexis → List Sign
-signs-used (lexis ss os cs ks) => ss ++ os ++ cs
 
 lacking-kinds : List Lexeme → List Lexeme → List Lexeme
 lacking-kinds ks others <= elim ks

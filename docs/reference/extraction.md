@@ -66,6 +66,7 @@ date when its `sha256` line is that of the original.
 | a proof                                | left out, or `()` inside a value           |
 | `accelerate`d functions                | the operations of `Int`                    |
 | an argument only some branches need    | a lazy one, `~T`, if it may take long      |
+| what no result depends on: a field of a constructor, an argument | left out, unless the functions named take or give that type |
 | a name heff cannot spell               | one close to it: `◌<?◌` is `below`         |
 
 - A record that holds a type, as a `Monoid` does, cannot be written. One
