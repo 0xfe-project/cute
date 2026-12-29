@@ -423,8 +423,8 @@ sums <= split
   .unit => 0
   .unit-left n => refl
 
-unit-idempotent (M : Monoid ℓ) : M .◌·◌ (M .unit) (M .unit) ≡ M .unit
-unit-idempotent => M .unit-left (M .unit)
+unit-idempotent (M : Monoid ℓ) : open Monoid M in unit · unit ≡ unit
+unit-idempotent => open Monoid M in unit-left unit
 ```
 
 - `Monoid 0` is the type of the monoids whose elements form a `Type 0`.
@@ -434,6 +434,9 @@ unit-idempotent => M .unit-left (M .unit)
 - The levels stand after the name, and then the parameters:
   `record Over ℓ (A : Type ℓ) : Type ℓ where`. A field may use no other
   level.
+- `open Monoid M in e` lets `e` name the fields of `M` as the record
+  does, operators among them. The record is named because it says how
+  the operators are read.
 - `M .unit` takes a field of what stands right before it, as `p.1` does:
   `f M .unit` is `f (M .unit)`. `Monoid.unit` is the function that does
   so.
@@ -476,7 +479,7 @@ integers <= split
   .inverse => ℤ.-◌
   .inverse-left => neg-plus
 
-group-unit-idempotent (G : Group ℓ) : G .◌·◌ G .unit G .unit ≡ G .unit
+group-unit-idempotent (G : Group ℓ) : open Group G in unit · unit ≡ unit
 group-unit-idempotent => unit-idempotent G .monoid
 ```
 

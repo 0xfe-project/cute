@@ -1,0 +1,47 @@
+open import Cute.Path
+open import Cute.Data.Nat
+
+record Monoid ℓ : Type (ℓ + 1) where
+  left ◌·◌ stronger than ◌≡◌
+  Element : Type ℓ
+  ◌·◌ : Element → Element → Element
+  unit : Element
+  unit-left : (x : Element) → unit · x ≡ x
+
+record Group ℓ : Type (ℓ + 1) where
+  include Monoid as monoid
+  inverse : Element → Element
+  inverse-left : (x : Element) → inverse x · x ≡ unit
+
+unit-idempotent (M : Monoid ℓ) : open Monoid M in unit · unit ≡ unit
+unit-idempotent => open Monoid M in unit-left unit
+
+inverse-unit (G : Group ℓ) : open Group G in inverse unit · unit · unit ≡ unit · unit
+inverse-unit => open Group G in ap (◌· unit) (inverse-left unit)
+
+included (G : Group ℓ) : open Group G in unit · unit ≡ unit
+included => open Group G in unit-idempotent monoid
+
+sums : Monoid 0
+sums <= split
+  .Element => ℕ
+  .◌·◌ => ℕ.◌+◌
+  .unit => 0
+  .unit-left n => refl
+
+#normal open Monoid sums in 2 · 3 · unit
+
+of-two (M N : Monoid ℓ) (f : M .Element → N .Element) : Type ℓ
+of-two => (x y : M .Element) → open Monoid N in f (M .◌·◌ x y) ≡ f x · f y
+
+#refuse
+  another (G : Group ℓ) : open Monoid G in unit ≡ unit
+  another => refl
+
+#refuse
+  number : open Monoid 3 in ℕ
+  number => 0
+
+#refuse
+  no-record (n : ℕ) : open ℕ n in ℕ
+  no-record => 0

@@ -446,6 +446,9 @@ mutual
           pure (GlueElement t pieces a)
         _ -> wrong s "an element of a glue type" ty
     Framed frame u -> within frame (check s u goal)
+    Opened x u b -> do
+      inner <- withFieldsOf s x u
+      check inner b goal
     _ ->
       readingAfter (do
         (t, got) <- inferredAs s (Just goal) e
@@ -471,6 +474,24 @@ mutual
   wrong s what ty = do
     shown <- display s ty
     fail "\(what) where an element of\n  \(shown)\nis wanted"
+
+  withFieldsOf : Scope -> String -> Expression -> Elab Scope
+  withFieldsOf s x u = do
+    (t, a) <- inferred s u
+    found <- recordAt s a
+    record <- defined x
+    case found of
+      Just r | r.name == record -> do
+        fields <- traverse (field r t) (List.map (\(e : Entry) -> e.name) r.recorded.entries)
+        pure { s | names = List.reverse fields ++ s.names }
+      _ -> do
+        shown <- display s a
+        fail "open \(x) wants a record of \(x), and this is of\n  \(shown)"
+    where
+    field : Known -> Term -> String -> Elab (String, Held)
+    field r t y = do
+      (v, b) <- fieldTaken s r y t
+      pure (y, held s v (Element b))
 
   reaching_ : Scope -> Expression -> Value -> Value -> Elab Term
   reaching_ s e goal ty st = case (takesOne, check s e goal st) of
@@ -857,6 +878,9 @@ mutual
       t <- check s u v
       pure (annotated c t, v)
     Framed frame u -> within frame (inferred s u)
+    Opened x u b -> do
+      inner <- withFieldsOf s x u
+      inferred inner b
     Glued _ _ -> fail "a glue element whose type is not known"
     _ -> fail "a point of 𝕀 where an element is wanted"
 

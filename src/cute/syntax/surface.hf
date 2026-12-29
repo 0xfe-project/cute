@@ -570,7 +570,12 @@ mutual
         space <- nameIn x
         e <- expression (opening space f) row rest
         pure (Framed (Opening space) e)
-      _ -> bad row "open NAMESPACE in e is wanted"
+      x :: value -> do
+        record <- nameIn x
+        u <- expression f row value
+        e <- expression (opening record f) row rest
+        pure (Opened record u e)
+      [] -> bad row "open NAMESPACE in e, or open RECORD r in e, is wanted"
     Seeing _ w names rest -> do
       xs <- all nameIn names
       e <- expression f row rest

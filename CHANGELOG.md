@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `open Monoid M in unit · unit ≡ unit` names the fields of the record `M`,
+  operators among them, without `M .` before each.
 - `Empty`, `¬◌` and `absurd` are in `Cute.Data.Empty`, and `Unit` in
   `Cute.Data.Unit`, no longer in `Cute.Data.Bool`: import them where they are
   used. `x ≢ y` is new, and is `¬ x ≡ y`.
