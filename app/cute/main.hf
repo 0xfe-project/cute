@@ -2,6 +2,7 @@ module app.cute.main
 
 import co
 import cute.document
+import cute.fetching
 import cute.project
 import cute.server
 import cute.stamp
@@ -29,6 +30,7 @@ data Asked
   = Check Bool Bool (List String)
   | Draw (List String)
   | Document String (List String)
+  | Get (Maybe String)
   | Serve
   | Version
 
@@ -57,6 +59,10 @@ commands =
     ((\out paths -> (Document out paths : Asked))
      <$> arg "DIRECTORY" Dirs
      <*> some "FILE" (Files ".ct"))
+  , command
+    "get"
+    "fetch the packages cute.mod requires, and with PACKAGE require it first, at its newest version unless one is given"
+    ((\package -> (Get package : Asked)) <$> optional "PACKAGE[@VERSION]" (None : Complete))
   , command
     "serve"
     "answer requests read from the input, one s-expression for each"
@@ -238,6 +244,24 @@ documentedIn out paths = do
       Left _ -> failed "\(out) cannot be written"
       Right _ -> print "wrote \(List.length pages) pages under \(out)")
 
+got : {e : HFunctor}
+    -> {{disk : filesystem <: e}}
+    -> {{io : stdio <: e}}
+    -> {{sys : process <: e}}
+    -> {{cu : custodian <: e}}
+    -> Maybe String
+    -> Co e Unit
+got package = do
+  result <-
+    handle
+      (attempted FileError e)
+      (get (\path text -> written [{ path = Path.render path, contents = text }]) package)
+  case result of
+    Left _ -> failed "what was fetched cannot be written"
+    Right (Left why) -> failed why
+    Right (Right 1) -> print "1 package fetched"
+    Right (Right n) -> print "\(n) packages fetched"
+
 served : {e : HFunctor}
        -> {{disk : filesystem <: e}}
        -> {{io : stdio <: e}}
@@ -292,6 +316,7 @@ main = do
     Run (Check kept areTimed paths) -> checked kept areTimed paths
     Run (Draw paths) -> drawnIn paths
     Run (Document out paths) -> documentedIn out paths
+    Run (Get package) -> got package
     Run Serve -> served
     Run Version -> print "cute \(version)"
     Out text -> write text

@@ -104,8 +104,8 @@ where they meet. More in
 ## Modules
 
 `open import Cute.Data.Nat` is `Cute/Data/Nat.ct`, looked for in `lib/`,
-`examples/`, `test/` and `src/` of the package, and in `lib/` of each
-package it requires. The same module in two places is an error.
+`examples/`, `test/` and `src/` of the [package](packages.md), and in
+`lib/` of each package it requires. The same module in two places is an error.
 
 `import M`, `import M as N`, `open import M`, and with it
 `using (a; b)`, `hiding (a)`, `renaming (a to b)` and `public` mean what

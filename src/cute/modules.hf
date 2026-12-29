@@ -1,4 +1,23 @@
-module cute.modules (Place, Project, projectAt, placeAt, find, shownFrom)
+module cute.modules
+  ( Place
+  , Project
+  , Needed
+  , Taken
+  , Reaching
+  , projectAt
+  , placeAt
+  , find
+  , shownFrom
+  , textOf
+  , under
+  , packageAbove
+  , cachedAt
+  , sumOf
+  , nothingReached
+  , reach
+  , needs
+  , packageIn
+  )
 
 import co
 import cute.manifest as Package
@@ -19,7 +38,12 @@ type Project =
 
 type Reached = { dir : String, version : String, package : Package.Package }
 
-type Reaching = OrdMap.OrdMap String Reached
+type Reaching = { packages : OrdMap.OrdMap String Reached, sums : List String }
+
+type Taken = { dir : String, sum : Maybe String }
+
+nothingReached : Reaching
+nothingReached = { packages = OrdMap.empty, sums = [] }
 
 type Needed = { by : String, require : Package.Require }
 
@@ -48,7 +72,7 @@ packageAbove : {e : HFunctor}
              -> Path.Path
              -> Co e (Maybe String)
 packageAbove dir = do
-  here <- exists (Path.join dir "package.hf")
+  here <- exists (Path.join dir Package.fileName)
   let above = Path.dirname dir
   if here then pure (Just (Path.render dir))
   else if above == dir then pure Nothing
@@ -59,7 +83,7 @@ packageIn : {e : HFunctor}
           -> String
           -> Co e (Either String Package.Package)
 packageIn dir = do
-  let path = under dir "package.hf"
+  let path = under dir Package.fileName
   text <- textOf path
   pure (case text of
     Nothing -> Left "\(path): cannot be read"
@@ -67,48 +91,41 @@ packageIn dir = do
       Left why -> Left "\(path): \(why)"
       Right package -> Right package)
 
-fetchedInto : {e : HFunctor} -> {{sys : process <: e}} -> Co e String
-fetchedInto = do
-  named <- getEnv "HEFF_MODCACHE"
+cachedAt : {e : HFunctor} -> {{sys : process <: e}} -> Package.Require -> Co e String
+cachedAt require = do
+  named <- getEnv "CUTE_MODCACHE"
   home <- getEnv "HOME"
-  pure (fromMaybe (under (fromMaybe "." home) ".cache/heff/mod") named)
+  let cache = fromMaybe (under (fromMaybe "." home) ".cache/cute/mod") named
+  pure "\(under cache require.path)@\(require.version)"
+
+sumOf : Package.Require -> String -> String
+sumOf require hash = "\(require.path) \(require.version) \(String.trim hash)"
 
 fetched : {e : HFunctor}
         -> {{disk : filesystem <: e}}
         -> {{sys : process <: e}}
         -> String
         -> Needed
-        -> Co e (Either String String)
+        -> Co e (Either String Taken)
 fetched root need = do
-  cache <- fetchedInto
-  sums <- textOf (under root "heff.sum")
-  let path = need.require.path
-  let version = need.require.version
-  let dir = "\(under cache path)@\(version)"
+  dir <- cachedAt need.require
+  sums <- textOf (under root Package.sumsName)
   hash <- textOf "\(dir).hash"
-  let recorded =
-    List.mapMaybe
-      (\line -> case String.words line of
-       [p, v, h] -> if p == path && v == version then Just h else Nothing
-       _ -> Nothing)
-      (String.split "\n" (fromMaybe "" sums))
+  let recorded = String.lines (fromMaybe "" sums)
   pure (case hash of
     Just h ->
-      if recorded == [String.trim h] then Right dir
-      else Left "\(dir) is not what heff.sum records: run heff get"
-    Nothing -> Left "\(need.by) requires \(path) \(version), which is not fetched: run heff get")
+      let sum = sumOf need.require h in
+      if List.elem sum recorded then Right { dir = dir, sum = Just sum }
+      else Left "\(dir) is not what \(Package.sumsName) records: run cute get"
+    Nothing ->
+      Left
+        "\(need.by) requires \(need.require.path) \(need.require.version), which is not fetched: run cute get")
 
 replacing : Package.Package -> String -> Maybe String
-replacing project path = case List.find
-    (\(r : Package.Require) -> r.path == path)
-    project.require of
-  Nothing -> Nothing
-  Just required ->
-    maybeMap
-      (\(r : Package.Replace) -> r.dir)
-      (List.find
-         (\(r : Package.Replace) -> r.name == required.name)
-         project.replace)
+replacing project path =
+  maybeMap
+    (\(r : Package.Replace) -> r.dir)
+    (List.find (\(r : Package.Replace) -> r.path == path) project.replace)
 
 needs : Package.Package -> List Needed
 needs package = List.map (\r -> { by = package.path, require = r }) package.require
@@ -116,39 +133,49 @@ needs package = List.map (\r -> { by = package.path, require = r }) package.requ
 reach : {e : HFunctor}
       -> {{disk : filesystem <: e}}
       -> {{sys : process <: e}}
+      -> (Needed -> Co e (Either String Taken))
       -> String
       -> Package.Package
       -> Reaching
       -> List Needed
       -> Co e (Either String Reaching)
-reach _ _ done [] = pure (Right done)
-reach root project done (need :: rest) = do
+reach _ _ _ done [] = pure (Right done)
+reach take root project done (need :: rest) = do
   let path = need.require.path
   let version = need.require.version
-  let known : Bool = case OrdMap.lookup path done of
+  let known : Bool = case OrdMap.lookup path done.packages of
     Just r -> not (Package.isNewer version r.version)
     Nothing -> path == project.path
-  if known then reach root project done rest
+  let isOutdone =
+    List.any
+      (\(n : Needed) -> n.require.path == path && Package.isNewer n.require.version version)
+      rest
+  if known || isOutdone then reach take root project done rest
   else do
     found <- case replacing project path of
-      Just dir -> pure (Right (under root dir))
-      Nothing -> fetched root need
+      Just dir -> pure (Right { dir = under root dir, sum = Nothing })
+      Nothing -> take need
     case found of
       Left why -> pure (Left why)
-      Right dir -> do
-        read <- packageIn dir
+      Right taken -> do
+        read <- packageIn taken.dir
         case read of
           Left why -> pure (Left why)
           Right package ->
             if package.path /= path
-            then pure (Left "\(under dir "package.hf") is \(package.path), not \(path)")
+            then pure
+                (Left "\(under taken.dir Package.fileName) is \(package.path), not \(path)")
             else reach
+                take
                 root
                 project
-                (OrdMap.insert
-                   path
-                   { dir = dir, version = version, package = package }
-                   done)
+                { packages =
+                    OrdMap.insert
+                      path
+                      { dir = taken.dir, version = version, package = package }
+                      done.packages
+                , sums = maybe done.sums (\s -> s :: done.sums) taken.sum
+                }
                 (rest ++ needs package)
 
 besideProgram : {e : HFunctor}
@@ -183,15 +210,11 @@ projectAt path = do
       case read of
         Left why -> pure (Left why)
         Right project -> do
-          reached <-
-            reach
-              root
-              project
-              (OrdMap.empty : OrdMap.OrdMap String Reached)
-              (needs project)
+          reached <- reach (fetched root) root project nothingReached (needs project)
           pure (case reached of
             Left why -> Left why
-            Right packages ->
+            Right done ->
+              let packages = done.packages in
               let libraryOf : Package.Require -> List (String, String) = \r ->
                   if r.path == project.path then [(under root "lib", root)]
                   else case OrdMap.lookup r.path packages of
@@ -282,7 +305,7 @@ find from project package name = do
   pure (case there of
     [place] -> Right place
     [] ->
-      if List.null dirs then Left "no package.hf here or above, to find \(name) by"
+      if List.null dirs then Left "no \(Package.fileName) here or above, to find \(name) by"
       else Left
           "no module \(name) in \(String.join ", " (List.map (\(dir, _) -> shownFrom from dir) dirs))"
     _ ->

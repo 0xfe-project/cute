@@ -1,5 +1,5 @@
 -- Written by cute 0.2.0; to change it, change what it is written from.
--- sha256 f5b6615a6a2af470b32ed1944adeff45cf43a5de21f231648ecf6e6c20ce1be5
+-- sha256 bb7731e67a64734e79a072e9b215670ea158c5b30746774a7fa73b552fa6e757
 
 module cute.syntax.parts
 
@@ -171,15 +171,6 @@ data Effect_
 
 data Laid
   = Laid1 (List Awaited) (List Ended) Bool Bool
-
-data Value
-  = NoValue
-  | Beside Value Value
-  | WordValue Token
-  | TextValue Token
-  | ListValue Value
-  | RecordValue Value
-  | FieldValue Token Value
 
 data Form
   = NoForm
@@ -2862,61 +2853,6 @@ aRule =
 readRule : String -> Done (Expression, Maybe_ Token)
 readRule input =
   read1 aRule lined input
-
-allBeside : List Value -> Value
-allBeside vs =
-  case vs of
-    [] ->
-      NoValue
-    a :: as_ ->
-      Beside a (allBeside as_)
-
-those1 : List (Maybe_ Value) -> List Value
-those1 vs =
-  case vs of
-    [] ->
-      []
-    a :: as_ ->
-      case a of
-        None ->
-          those1 as_
-        Just1 a1 ->
-          a1 :: (those1 as_)
-
-within2 : (Maybe_ Value, List (Maybe_ Value)) -> Value
-within2 a =
-  ((\x x1 ->
-     allBeside (those1 (x :: x1))) : (Maybe_ Value) -> (List (Maybe_ Value)) -> Value) (fst a) (snd a)
-
-fieldOf : (Token, Value) -> Value
-fieldOf a =
-  ((\x x1 ->
-     FieldValue x x1) : Token -> Value -> Value) (fst a) (snd a)
-
-aField : Hole Value -> Part Value
-aField v =
-  belowX24x3e fieldOf (then_ plainName (timesX3e (key "=") (the v)))
-
-value2 : Part Value
-value2 =
-  rec (\v ->
-     or_ ~(belowX24x3e (\t ->
-         TextValue t) inQuotes) ~(or_ ~(belowX24x3e (\within ->
-          ListValue within) (inside1 "[" "]" (belowX24x3e within2 (then_ (maybe_ ~(the v)) (many ~(timesX3e (key ",") (maybe_ ~(the v)))))))) ~(belowX24x3e (\within ->
-          RecordValue within) (inside1 "{" "}" (belowX24x3e within2 (then_ (maybe_ ~(aField v)) (many ~(timesX3e (key ",") (maybe_ ~(aField v))))))))))
-
-line1 : Part Value
-line1 =
-  belowX24x3e allBeside (many ~(or_ ~value2 ~(belowX24x3e (\t ->
-        WordValue t) (or_ ~plainName ~(or_ ~oneCharacter ~(keys ("=" :: ("," :: (";" :: [])))))))))
-
-package : Grammar (List Value)
-package =
-  parser nearest (or_ ~space ~comment) (many ~(timesX3e newLine line1))
-
-readPackage : String -> Done (List Value)
-readPackage input =
-  read1 package lined input
 
 remark : Part Token
 remark =

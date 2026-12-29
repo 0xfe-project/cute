@@ -1,0 +1,74 @@
+module test.manifest
+
+import check
+import cute.manifest as Manifest
+import cute.modules
+import cute.version
+import co
+import std.process
+
+whyOf : String -> String
+whyOf text = case Manifest.read text of
+  Left why -> why
+  Right _ -> "read"
+
+parts : String -> List String
+parts text = case Manifest.read text of
+  Left why -> [why]
+  Right p ->
+    [p.path, p.cute]
+    ++ List.map (\(r : Manifest.Require) -> "\(r.path) \(r.version)") p.require
+    ++ List.map (\(r : Manifest.Replace) -> "\(r.path) \(r.dir)") p.replace
+
+manifests : Test
+manifests =
+  group
+    "cute.mod"
+    [ unit "is read line by line" $ do
+        parts
+            "-- what is wanted\npackage example.org/a\ncute 0.1.0\n\nrequire example.org/b 0.1.0 -- the rest\nreplace example.org/b ../b\n"
+          `assertEqual` ["example.org/a", "0.1.0", "example.org/b 0.1.0", "example.org/b ../b"]
+    , unit "says what is wrong and where" $ do
+        List.map
+            whyOf
+            [ "package a\ncute 0.1.0\nneeds b\n"
+            , "package a\ncute new\n"
+            , "package a\n"
+            , "package a\npackage b\ncute 0.1.0\n"
+            , "package ../a\ncute 0.1.0\n"
+            , "package a\ncute 0.1.0\nrequire -x 0.1.0\n"
+            , "package a\ncute 0.1.0\nrequire b 0.1.0\nrequire b 0.2.0\n"
+            ]
+          `assertEqual` [ "line 3: package PATH, cute VERSION, require PATH VERSION or replace PATH DIRECTORY is wanted"
+                        , "line 2: new is no version, as 1.2.0 is"
+                        , "a line cute VERSION is wanted"
+                        , "one line package PATH is wanted, not 2"
+                        , "line 1: ../a is no path, as example.org/name is"
+                        , "line 3: -x is no path, as example.org/name is"
+                        , "require b is there more than once"
+                        ]
+    , unit "is refused by a cute too old for it, whatever else it says" $ do
+        whyOf "package a\ncute 1000.0.0\nwhatever comes later\n"
+          `assertEqual` "this package is for cute 1000.0.0 or newer, and this is cute \(version)"
+    , integration "of cute itself is for this cute" $ do
+        root <- getEnv "HEFF_TEST_ROOT"
+        text <- textOf (under (fromMaybe "." root) Manifest.fileName)
+        List.take 2 (parts (fromMaybe "" text))
+          `assertEqual` ["github.com/0xfe-project/cute", version]
+    , unit "tells the newer of two versions" $ do
+        List.map
+            (\(a, b) -> Manifest.isNewer a b)
+            [("0.10.0", "0.9.0"), ("0.2.0", "0.2.0"), ("0.2.0", "1.0.0")]
+          `assertEqual` [True, False, False]
+    , unit "takes a further require" $ do
+        List.map
+            (\text -> Manifest.requiring "b" "0.2.0" text)
+            [ "package a\ncute 0.1.0\n"
+            , "package a\ncute 0.1.0\n\nrequire b 0.1.0\nrequire c 0.1.0\n"
+            , "package a\ncute 0.1.0\n\nrequire c 0.1.0\n\nreplace c ../c\n"
+            ]
+          `assertEqual` [ "package a\ncute 0.1.0\n\nrequire b 0.2.0\n"
+                        , "package a\ncute 0.1.0\n\nrequire b 0.2.0\nrequire c 0.1.0\n"
+                        , "package a\ncute 0.1.0\n\nrequire c 0.1.0\nrequire b 0.2.0\n\nreplace c ../c\n"
+                        ]
+    ]

@@ -6,7 +6,6 @@ open import Cute.Parsing.Parser
 open import Grammar.Lines
 open import Grammar.Tree
 open import Grammar.Cute
-open import Grammar.Package
 open import Grammar.Forms
 
 read-cute (input : String) : Done (List Statement) (lined (tokens-in (tokens-of cute input)))
@@ -27,10 +26,7 @@ read-expression => read an-expression lined input
 read-rule (input : String) : Done (Expression × Maybe Token) (lined (tokens-in (tokens-of a-rule input)))
 read-rule => read a-rule lined input
 
-read-package (input : String) : Done (List Value) (lined (tokens-in (tokens-of package input)))
-read-package => read package lined input
-
 read-forms (input : String) : Done Form (tokens-in (tokens-of forms input))
 read-forms => read forms (λ ts → ts) input
 
-#extract left-by-cute read-cute read-tokens-of-cute tokens-of-cute read-expression read-rule read-package read-forms tokens-of-line as cute.syntax.parts to "../cute/syntax/parts.hf"
+#extract left-by-cute read-cute read-tokens-of-cute tokens-of-cute read-expression read-rule read-forms tokens-of-line as cute.syntax.parts to "../cute/syntax/parts.hf"

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- A package is described by a [`cute.mod`](docs/reference/packages.md), no longer
+  by heff's `package.hf`, which cute does not read any more. It says which cute
+  the package is for, and an older one refuses it and says so.
+- `cute get` fetches the packages that `cute.mod` requires, so heff is not needed
+  to use them. `cute get example.org/name` requires one more. What was fetched is
+  recorded in `cute.sum`.
 - Ways to write a proof are under `Cute.Reasoning`, one module for each kind of
   statement ([more](docs/reference/reasoning.md)): chains `a ≡⟨ p ⟩ b ∎` in
   `Path`, `A ≃⟨ e ⟩ B ≃∎` in `Equivalence`, `a ≤⟨ p ⟩ b <⟨ q ⟩ c ≤∎` in

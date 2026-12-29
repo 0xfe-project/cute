@@ -2,7 +2,6 @@ module test.parsing
 
 import check
 import co
-import cute.manifest as Manifest
 import cute.project
 import cute.syntax.reader
 import exception
@@ -105,7 +104,7 @@ staysABlock = integration "lines below are a block, though the word before it is
                   ]
 
 alone : Test
-alone = integration "an expression, a rule and a package are read by themselves" $ do
+alone = integration "an expression and a rule are read by themselves" $ do
   home
   let why : {a : Type} -> Either String a -> String = \r -> case r of
     Left w -> w
@@ -121,16 +120,6 @@ alone = integration "an expression, a rule and a package are read by themselves"
     `assertEqual` [ "read"
                   , "line 1: this ends where ) is wanted"
                   , "line 1: a rule is wanted, not box"
-                  ]
-  List.map
-      (\s -> why (Manifest.read s))
-      [ "import manifest\n\npackage : Package\npackage =\n  { module = \"a\"\n  , require = [],\n  }\n"
-      , "package = { module = \"a\" } x"
-      , "package = { module \"a\" }"
-      ]
-    `assertEqual` [ "read"
-                  , "one value of package is wanted"
-                  , "line 1: = is wanted, not \"a\""
                   ]
 
 unreadAsHeff : {e : HFunctor}

@@ -15,7 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         suite:
-          - test/interval.hf test/kernel.hf test/levels.hf test/soundness.hf test/surface.hf test/contracts.hf test/server.hf test/again.hf test/document.hf test/extract.hf test/strings.hf test/stamp.hf test/timing.hf
+          - test/interval.hf test/kernel.hf test/levels.hf test/soundness.hf test/surface.hf test/contracts.hf test/server.hf test/again.hf test/document.hf test/extract.hf test/strings.hf test/stamp.hf test/timing.hf test/manifest.hf
           - test/coherence.hf
           - test/fuzz.hf
           - test/programs.hf
@@ -39,6 +39,7 @@ jobs:
       - run: .heff/bin/cute check --kept src/Grammar/Extract.ct test/Programs/Extracting.ct test/Programs/Agreeing.ct examples/Parsing/Heff/Extract.ct
       - run: .heff/bin/cute fmt $(find lib examples src test -name '*.ct')
       - run: git diff --exit-code -- '*.ct'
+      - run: ci/get.sh
       - run: ci/docs.sh
       - uses: actions/upload-artifact@v7
         with:

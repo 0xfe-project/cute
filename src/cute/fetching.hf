@@ -1,0 +1,174 @@
+module cute.fetching (get)
+
+import co
+import cute.manifest as Package
+import cute.modules
+import exception
+import std.filesystem
+import std.path as Path
+import std.process
+import string as String
+
+git : {e : HFunctor} -> {{sys : process <: e}} -> Path.Path -> List String -> Co e Ran
+git dir arguments =
+  run
+    { command = "git"
+    , args = arguments
+    , dir = dir
+    , env = [("GIT_TERMINAL_PROMPT", "0")]
+    }
+
+urlOf : String -> String
+urlOf path = "https://\(path)"
+
+saidBy : Ran -> String
+saidBy ran = String.trim ran.err
+
+newestOf : {e : HFunctor}
+         -> {{sys : process <: e}}
+         -> String
+         -> Co e (Either String String)
+newestOf path = do
+  listed <- git Path.current ["ls-remote", "--tags", "--refs", urlOf path]
+  let versions = List.mapMaybe tagged (String.lines listed.out)
+  pure
+      (if not (succeeded listed)
+       then Left "the versions of \(path) cannot be listed: \(saidBy listed)"
+       else case versions of
+         [] -> Left "\(path) has no version: no tag of \(urlOf path) is like v0.1.0"
+         v :: vs -> Right (List.foldl (\a b -> if Package.isNewer b a then b else a) v vs))
+  where
+  tagged : String -> Maybe String
+  tagged line = case String.split "refs/tags/v" line of
+    [_, v] | Package.isVersion (String.trim v) -> Just (String.trim v)
+    _ -> Nothing
+
+cloned : {e : HFunctor}
+       -> {{sys : process <: e}}
+       -> {{disk : filesystem <: e}}
+       -> {{ex : exception FileError <: e}}
+       -> (Path.Path -> String -> Co e Unit)
+       -> Needed
+       -> String
+       -> Co e (Either String String)
+cloned writing need place = do
+  let dir = Path.parse place
+  let require = need.require
+  remove dir
+  makeDirectory (Path.dirname dir)
+  ran <-
+    git
+      Path.current
+      [ "-c"
+      , "advice.detachedHead=false"
+      , "clone"
+      , "--quiet"
+      , "--depth"
+      , "1"
+      , "--branch"
+      , "v\(require.version)"
+      , urlOf require.path
+      , place
+      ]
+  if not (succeeded ran)
+  then do
+    remove dir
+    pure
+        (Left
+           "\(need.by) requires \(require.path) \(require.version), which cannot be fetched: \(saidBy ran)")
+  else do
+    tree <- git dir ["rev-parse", "HEAD^{tree}"]
+    if not (succeeded tree)
+    then do
+      remove dir
+      pure (Left "\(require.path) \(require.version) cannot be read: \(saidBy tree)")
+    else do
+      remove (Path.join dir ".git")
+      readOnly dir
+      let hash = "tree:\(String.trim tree.out)"
+      writing (Path.parse "\(place).hash") "\(hash)\n"
+      pure (Right hash)
+
+taking : {e : HFunctor}
+       -> {{sys : process <: e}}
+       -> {{disk : filesystem <: e}}
+       -> {{ex : exception FileError <: e}}
+       -> (Path.Path -> String -> Co e Unit)
+       -> List String
+       -> Needed
+       -> Co e (Either String Taken)
+taking writing recorded need = do
+  dir <- cachedAt need.require
+  kept <- textOf "\(dir).hash"
+  hash <- case kept of
+    Just h -> pure (Right h)
+    Nothing -> cloned writing need dir
+  let named = "\(need.require.path) \(need.require.version) "
+  pure (case hash of
+    Left why -> Left why
+    Right h ->
+      let sum = sumOf need.require h in
+      case List.find (\l -> String.startsWith named l) recorded of
+      Just before
+        | before /= sum ->
+          Left
+            "\(named)is not what \(Package.sumsName) records: its tag was moved"
+      _ -> Right { dir = dir, sum = Just sum })
+
+asked : {e : HFunctor}
+      -> {{sys : process <: e}}
+      -> Maybe String
+      -> String
+      -> Co e (Either String String)
+asked spec text = case spec of
+  Nothing -> pure (Right text)
+  Just s -> case String.split "@" s of
+    [path]
+      | Package.isPath path -> do
+        newest <- newestOf path
+        pure (case newest of
+          Left why -> Left why
+          Right v -> Right (Package.requiring path v text))
+    [path, v]
+      | Package.isPath path && Package.isVersion v -> pure (Right (Package.requiring path v text))
+    _ -> pure (Left "\(s) is no package, as example.org/name or example.org/name@0.1.0 is")
+
+get : {e : HFunctor}
+    -> {{sys : process <: e}}
+    -> {{disk : filesystem <: e}}
+    -> {{ex : exception FileError <: e}}
+    -> (Path.Path -> String -> Co e Unit)
+    -> Maybe String
+    -> Co e (Either String Int)
+get writing spec = do
+  here <- workingDir
+  above <- packageAbove here
+  case above of
+    Nothing -> pure (Left "no \(Package.fileName) here or above")
+    Just root -> do
+      let own = under root Package.fileName
+      before <- textOf own
+      wanted <- asked spec (fromMaybe "" before)
+      case wanted of
+        Left why -> pure (Left why)
+        Right text -> case Package.read text of
+          Left why -> pure (Left "\(own): \(why)")
+          Right project -> do
+            recorded <- textOf (under root Package.sumsName)
+            reached <-
+              reach
+                (taking writing (String.lines (fromMaybe "" recorded)))
+                root
+                project
+                nothingReached
+                (needs project)
+            case reached of
+              Left why -> pure (Left why)
+              Right done -> do
+                if Just text == before then pure () else writing (Path.parse own) text
+                let sums = List.sort done.sums
+                if List.null sums && recorded == Nothing then pure ()
+                else writing
+                    (Path.parse (under root Package.sumsName))
+                    (String.join "" (List.map (\s -> "\(s)\n") sums))
+                pure (Right (List.length sums))

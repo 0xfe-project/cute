@@ -14,7 +14,7 @@ HEFF_HOME=$work/home heff install
 mkdir -p "$work/$name/bin" "$work/$name/lib" "$out"
 cp "$work/home/bin/cute" "$work/$name/bin/"
 cp -R lib/Cute "$work/$name/lib/"
-cp package.hf LICENSE README.md CHANGELOG.md "$work/$name/"
+cp cute.mod LICENSE README.md CHANGELOG.md "$work/$name/"
 tar -czf "$out/$name.tar.gz" -C "$work" "$name"
 
 mkdir "$work/away"
