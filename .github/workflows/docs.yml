@@ -83,14 +83,7 @@ jobs:
       - if: steps.api.outputs.cache-hit != 'true'
         uses: 0xfe-project/setup-heff@v1
       - if: steps.api.outputs.cache-hit != 'true'
-        run: |
-          if [ -x ci/api.sh ]; then ci/api.sh
-          else
-            heff build
-            .heff/bin/cute doc docs/api $(find lib -name '*.ct')
-            mkdir docs/api/docs
-            cp -R docs/tutorial docs/reference docs/api/docs/
-          fi
+        run: ci/api.sh
       - if: matrix.ref != 'main'
         run: |
           git fetch --depth 1 origin main

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-const oldest = [0, 1, 0];
+const oldest = [0, 3, 0];
 
 function versions(text) {
   const found = new Map();
