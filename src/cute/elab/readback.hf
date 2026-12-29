@@ -31,7 +31,7 @@ type Renaming =
   , forbidden : Int
   , eager : Bool
   , refusal : String -> Maybe String = \_ -> Nothing
-  , sought : Maybe Sought = Nothing
+  , sought : List (Int, Sought) = []
   }
 
 escaped, occursIn : String
@@ -126,15 +126,17 @@ placeOf n ctx = ctx.level - n.base
 isAt : Int -> Term -> Bool
 isAt i = occurs { nothing | variable = \k j -> j == i + k } 0
 
-isSought : Renaming -> Context -> Neutral -> Bool
-isSought n ctx m = case n.sought of
-  Nothing -> False
-  Just e -> List.any (convertNeutral ctx m) e.forms
+soughtAs : Renaming -> Context -> Neutral -> Maybe Int
+soughtAs n ctx m =
+  maybeMap fst (List.find (\(_, e) -> List.any (convertNeutral ctx m) e.forms) n.sought)
 
-mayHide : Renaming -> Context -> Term -> Bool
-mayHide n ctx t = case n.sought of
-  Nothing -> False
-  Just e -> not (isAt (placeOf n ctx) t) && List.all needs e.needed
+hiddenIn : Renaming -> Context -> Term -> List Int
+hiddenIn n ctx t =
+  List.mapMaybe
+    (\(slot, e) ->
+       let i = placeOf n ctx + slot in
+       if not (isAt i t) && List.all needs e.needed then Just i else Nothing)
+    n.sought
   where
   needs : Int -> Bool
   needs l = case indexAt n ctx l of
@@ -152,12 +154,11 @@ mutual
   quote n ctx v = case (headOf n ctx v : Value) of
     VNeutral m u -> case quoteNeutral n ctx m of
       Left why -> quoteUnfolded n ctx u why
-      Right t ->
-        if mayHide n ctx t
-        then case quoteUnfolded n ctx u "" of
-          Right w | isAt (placeOf n ctx) w -> pure w
+      Right t -> case hiddenIn n ctx t of
+        [] -> pure t
+        hidden -> case quoteUnfolded n ctx u "" of
+          Right w | List.any (\i -> isAt i w) hidden -> pure w
           _ -> pure t
-        else pure t
     VUniv l -> pure (Univ (settledLevel ctx l))
     VNumeral d k -> pure (Numeral d k)
     VPi x a b -> do
@@ -251,7 +252,9 @@ mutual
     pure (HComp "i" s ts t)
 
   quoteNeutral : Renaming -> Context -> Neutral -> Result Term
-  quoteNeutral n ctx m = if isSought n ctx m then pure (Var (placeOf n ctx)) else quoteParts n ctx m
+  quoteNeutral n ctx m = case soughtAs n ctx m of
+    Just slot -> pure (Var (placeOf n ctx + slot))
+    Nothing -> quoteParts n ctx m
 
   quoteParts : Renaming -> Context -> Neutral -> Result Term
   quoteParts n ctx m = case m of

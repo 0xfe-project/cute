@@ -132,7 +132,7 @@ as they are now; the name `f` may be left out:
 | `unfolding a b`, `folding a` | lets `opaque` definitions unfold below, or not |
 | `open N`                     | opens a namespace                              |
 | `box`                        | builds the goal as a lid                       |
-| `lemma a`                    | shows the goal by a lemma, see below           |
+| `lemma a`                    | shows the goal by a lemma or an eliminator, see below |
 
 ```cute
 open ℕ
@@ -247,6 +247,31 @@ the lemma leaves to show, each by a clause of its own:
 ```
 
 A parameter without a name is given after the lemma: `<= lemma a`.
+
+Where a lemma shows `P n` for a parameter `P` of its own, it is an
+eliminator like `elim`, and `P` is found from the goal. After its name
+stand what it takes apart and its other arguments, in order. What speaks
+of `P` is a case, and has a clause:
+
+```cute
+two-steps {P : ℕ → Type ℓ} (at-zero : P 0) (at-one : P 1)
+  (further : (n : ℕ) → P n → P (suc (suc n)))
+  : (n : ℕ) → P n
+two-steps zero => at-zero
+two-steps (suc zero) => at-one
+two-steps (suc (suc n)) => further n (two-steps at-zero at-one further n)
+
+plus-zero : (n : ℕ) → n + 0 ≡ n
+plus-zero n <= two-steps n
+  .at-zero n => refl
+  .at-one n => refl
+  .further n m h => ap (λ k → suc (suc k)) h
+```
+
+What is taken apart may be a value computed, and `in p` names the
+equation, as for `elim`. Within a clause, the argument `n` is what the case
+is about, here `suc (suc m)`, and the arguments whose types depend on it go
+along. A clause takes all the arguments of its case.
 
 What an answer uses may be defined after it, by `where`. Such a
 definition has a type and clauses as one at the top has, with arguments

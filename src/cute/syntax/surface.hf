@@ -974,9 +974,9 @@ mutual
           _ :: l :: _ -> bad l.position.row "what where defines is the last thing below a rule"
           _ -> pure []
         answer <- case r of
-          Applying e -> do
+          Applying e x -> do
             cs <- all (premise f (called form)) lines
-            pure (Applies e cs)
+            pure (Applies e x cs)
           Refining x -> do
             let within : Fixities = case x of
               Showing (Opening space) -> opening space f
@@ -1061,13 +1061,11 @@ mutual
   ruleFrom f row ts equation = case (ts, equation) of
     (Leaf _ "elim" :: value, _) -> do
       es <- all (expression f row) (piecesAt (isLeaf "|") value)
-      x <- case equation of
-        Just t -> do
-          name <- nameIn t
-          pure (Just name)
-        Nothing -> pure Nothing
+      x <- named
       pure (Refining (Eliminating es x))
-    (_, Just t) -> bad (rowOf t) "in and a name for the equation stand after elim e"
+    (t :: _, Just u)
+      | isAny ruleWords t ->
+        bad (rowOf u) "in and a name for the equation stand after elim e or an eliminator"
     ([Leaf _ "intro"], _) -> pure (Refining Introducing)
     ([Leaf _ "split"], _) -> pure (Refining Splitting)
     (Leaf _ "unfolding" :: names, _) -> do
@@ -1086,7 +1084,15 @@ mutual
           "intro, elim e, split, box, a lemma, open NAMESPACE, unfolding NAMES … or folding NAMES … is wanted"
     _ -> do
       e <- expression f row ts
-      pure (Applying e)
+      x <- named
+      pure (Applying e x)
+    where
+    named : Result (Maybe String)
+    named = case equation of
+      Just t -> do
+        name <- nameIn t
+        pure (Just name)
+      Nothing -> pure Nothing
 
 constructors : Fixities
              -> String

@@ -1,7 +1,9 @@
-module cute.elab.clauses (compile, recursiveCall, Premise, premisesOf, isFound)
+module cute.elab.clauses (compile, recursiveCall)
 
 import cute.elab.course
+import cute.elab.lemma
 import cute.elab.monad
+import cute.elab.motive
 import cute.elab.print
 import cute.elab.readback
 import cute.elab.record
@@ -19,12 +21,6 @@ import cute.syntax.namespace
 import cute.syntax.presyntax
 import std.ordmap as OrdMap
 import string as String
-
-type Leaf =
-  { checks : Scope -> Expression -> Value -> Elab Term
-  , infers : Scope -> Maybe Value -> Expression -> Elab (Term, Value)
-  , defines : Scope -> Helper -> Elab (Scope, Term -> Term)
-  }
 
 type Row =
   { id : Int
@@ -87,7 +83,7 @@ rowsOf s clauses = under [] [] (List.map (\c -> (Nothing, c)) clauses)
     let onward = under (List.map fst taken) (above ++ [t.count])
     below <- case answer of
       Refines _ clauses -> onward (List.map (\c -> (Nothing, c)) clauses)
-      Applies _ clauses -> onward (List.map (\(x, c) -> (Just x, c)) clauses)
+      Applies _ _ clauses -> onward (List.map (\(x, c) -> (Just x, c)) clauses)
       Gives _ -> pure []
     others <- under order above rest
     pure (row :: below ++ others)
@@ -183,7 +179,7 @@ takesAnything s r =
 ruleOf : Row -> Maybe Rule
 ruleOf r = case r.answer of
   Refines x _ -> Just (Refining x)
-  Applies e _ -> Just (Applying e)
+  Applies e equation _ -> Just (Applying e equation)
   Gives _ -> Nothing
 
 ruleAt : State -> Row -> Maybe Rule
@@ -263,69 +259,10 @@ variableLevel v = case v of
   VNeutral (NVar l) _ -> l
   _ -> -1
 
-levelOfIndex : Scope -> Int -> Int
-levelOfIndex s i = s.kernel.ctx.level - 1 - List.count (\k -> k == Bound) (List.take i s.kinds)
-
-type Premise = { binder : Binder, proof : Term, typ : Value }
-
-naming : Scope -> List Premise -> Value -> Elab String
-naming s premises a = do
-  t <- readIn s a
-  st <- look
-  let nameAt : Int -> String = \i -> fromMaybe "_" (OrdMap.lookup (levelOfIndex s i) st.labels)
-  pure
-      (print
-         (styleOf st)
-         (List.generate (depth s) nameAt)
-         (List.foldl
-            (\u (p : Premise) ->
-               maybe u (instantiateWith (Const p.binder.name [])) (abstracting p.proof u))
-            t
-            (List.dropIf (\(p : Premise) -> p.binder.name == "_") premises)))
-
-premisesOf : Scope -> Value -> Value -> Elab (List Premise)
-premisesOf s goal shown = go [] shown
-  where
-  go : List Premise -> Value -> Elab (List Premise)
-  go found a = do
-    ctx <- context s
-    tried <- attempt (unify ctx a goal)
-    case tried of
-      Right _ -> pure (List.reverse found)
-      Left _ -> do
-        ty <- settled s a
-        case ty of
-          VPi x c d -> do
-            m <- unknownOf s c
-            v <- evaluate s m
-            now <- context s
-            go ({ binder = x, proof = m, typ = c } :: found) (Eval.instantiate d now v)
-          _ -> do
-            shows <- naming s found ty
-            wanted <- display s goal
-            fail "a lemma that shows\n  \(shows)\nwhere an element of\n  \(wanted)\nis wanted"
-
-isFound : Premise -> Elab Bool
-isFound p = do
-  s <- look
-  pure
-      (p.binder.icit == Implicit
-       || List.all (\m -> OrdMap.member m s.solutions) (metasIn p.proof))
-
 heldVariable : Scope -> Int -> Held
 heldVariable s i = case List.index i s.kernel.entries of
   Just e -> held s (Var i) e
   Nothing -> abandonWith "cute.elab.clauses: a variable out of scope"
-
-escapes : Scope -> Context -> List Int -> Value -> Bool
-escapes s ctx avoided a = case quote
-    (renamingInto
-       ctx
-       (\l -> if List.elem l avoided then Nothing else Just 0))
-    ctx
-    a of
-  Left _ -> True
-  Right _ -> False
 
 dependents : Scope -> List Int -> Elab (List Int)
 dependents s split = do
@@ -429,103 +366,6 @@ indexVariables s i uniform indices = do
       Nothing -> Nothing
     _ -> Nothing
 
-motiveOver : Scope -> List Int -> List Int -> Value -> Elab Term
-motiveOver s split moved goal = do
-  ctx <- context s
-  build ctx moved (List.reverse (List.map (levelOfIndex s) split))
-  where
-  place : List Int -> Int -> Maybe Int
-  place taken l = case List.indexOf l taken of
-    Just j -> Just j
-    Nothing -> case indexOfLevel s l of
-      Just n -> Just (n + List.length taken)
-      Nothing -> Nothing
-  build : Context -> List Int -> List Int -> Elab Term
-  build ctx [] taken = readBy ctx (place taken) goal
-  build ctx (n :: rest) taken = case List.index n s.kernel.entries of
-    Just (Element a) -> do
-      t <- readBy ctx (place taken) a
-      b <- build ctx rest (levelOfIndex s n :: taken)
-      pure (Pi (explicit "x") t b)
-    _ -> fail "a point of 𝕀 that depends on an element"
-
-replacingNeutral : Scope -> Value -> Value -> Elab (Value -> Elab (Maybe Term))
-replacingNeutral s v a = do
-  inner <- binding s "_" a
-  pure (\w -> do
-    found <- seeking s w
-    case found of
-      Nothing -> pure Nothing
-      Just t -> do
-        all <- remaining inner t
-        pure (Just all))
-  where
-  place : Scope -> Int -> Maybe Int
-  place around l = case indexOfLevel around l of
-    Just i -> Just (i + 1)
-    Nothing -> Nothing
-  seeking : Scope -> Value -> Elab (Maybe Term)
-  seeking around w = do
-    ctx <- context around
-    t <-
-      lifted
-        (quote
-           { renamingInto ctx (place around)
-           | sought = Just (soughtFrom ctx v)
-           }
-           ctx
-           w)
-    pure (if mentionsBelow 1 t then Just t else Nothing)
-  remaining : Scope -> Term -> Elab Term
-  remaining inner t = do
-    w <- evaluate inner t
-    found <- seeking inner w
-    case found of
-      Nothing -> pure t
-      Just more -> remaining inner (instantiateWith (Var 0) more)
-
-replacing : Scope -> Term -> Value -> Elab (Value -> Elab (Maybe Term))
-replacing s u a = do
-  ctx <- context s
-  v <- evaluate s u
-  case Eval.whnf ctx v of
-    VNeutral _ _ -> replacingNeutral s v a
-    _ -> pure (\_ -> pure Nothing)
-
-mentioning : Scope -> (Value -> Elab (Maybe Term)) -> Elab (List Int)
-mentioning s replaced = do
-  ctx <- context s
-  go ctx (List.reverse (List.generate (depth s) (\n -> n))) [] []
-  where
-  go : Context -> List Int -> List Int -> List Int -> Elab (List Int)
-  go _ [] _ found = pure (List.reverse found)
-  go ctx (n :: rest) avoided found = case (List.index n s.kernel.entries, List.index n s.kinds) of
-    (Just (Element a), Just Bound) -> do
-      t <- replaced a
-      if maybe False (\_ -> True) t || (not (List.null avoided) && escapes s ctx avoided a)
-      then go ctx rest (levelOfIndex s n :: avoided) (n :: found)
-      else go ctx rest avoided found
-    _ -> go ctx rest avoided found
-
-motiveReplacing : Scope -> Term -> Value -> Value -> Elab (List Int, Term)
-motiveReplacing s u a goal = do
-  replaced <- replacing s u a
-  moved <- mentioning s replaced
-  t <- motiveOver s [] moved goal
-  whole <- evaluate s t
-  found <- replaced whole
-  ctx <- context s
-  case found of
-    Just motive | isType (Kernel.binding { s.kernel | ctx = ctx } a) motive -> pure (moved, motive)
-    _ -> do
-      g <- readIn s goal
-      pure ([], weaken 1 g)
-  where
-  isType : Kernel.Scope -> Term -> Bool
-  isType around t = not (List.null (metasIn t)) || case Kernel.infer around t of
-    Right _ -> True
-    Left _ -> False
-
 introduce : Scope -> Int -> Value -> Elab (Scope, Value)
 introduce s 0 goal = pure (s, goal)
 introduce s n goal = do
@@ -538,8 +378,13 @@ introduce s n goal = do
       introduce inner (n - 1) (Eval.instantiate b ctx v)
     _ -> fail "a motive that is no function"
 
-lambdas : Int -> Term -> Term
-lambdas n t = if n == 0 then t else lambdas (n - 1) (Lam (explicit "x") t)
+calledIn : List Row -> Int -> String -> String
+calledIn rows place x = case rows of
+  r :: _
+    | x == "_" -> case List.index place r.patterns of
+      Just (Variable y) -> y
+      _ -> x
+  _ -> x
 
 remapRow : Scope -> Scope -> (Int -> Term) -> Row -> Row
 remapRow old new f r = { r | names = List.map (\(x, h) -> (x, remapHeld old new f h)) r.names }
@@ -604,11 +449,10 @@ remapRecursion : Scope
                -> Scope
                -> (Int -> Term)
                -> List (Int, Int)
-               -> Int
-               -> Held
+               -> Maybe (Int, Held)
                -> Recursion
                -> Recursion
-remapRecursion old new f levels split whole r =
+remapRecursion old new f levels split r =
   let hs = List.map moved r.eliminator.hypotheses in
   { prefix = List.map (remapHeld old new f) r.prefix
   , position = r.position
@@ -636,11 +480,12 @@ remapRecursion old new f levels split whole r =
         -> (List (Int, Shape, Value, Value), List (Held, Held))
   moved (l, shape, ty, h) =
     let k = now (variableLevel h) in
-    if l == split
-    then case indexOfLevel new k of
-      Just i -> ([], [(whole, heldVariable new i)])
-      Nothing -> ([], [])
-    else ([(now l, shape, typeAt (now l) ty, VNeutral (NVar k) Rigid)], [])
+    case split of
+    Just (n, whole)
+      | l == n -> case indexOfLevel new k of
+        Just i -> ([], [(whole, heldVariable new i)])
+        Nothing -> ([], [])
+    _ -> ([(now l, shape, typeAt (now l) ty, VNeutral (NVar k) Rigid)], [])
 
 remapCourse : Scope -> Scope -> (Int -> Term) -> Course -> Course
 remapCourse old new f c =
@@ -653,13 +498,12 @@ remapRecursing : Scope
                -> Scope
                -> (Int -> Term)
                -> List (Int, Int)
-               -> Int
-               -> Held
+               -> Maybe (Int, Held)
                -> Recursing
                -> Recursing
-remapRecursing old new f levels split whole r =
+remapRecursing old new f levels split r =
   { r
-  | recursions = List.map (remapRecursion old new f levels split whole) r.recursions
+  | recursions = List.map (remapRecursion old new f levels split) r.recursions
   , courses = List.map (remapCourse old new f) r.courses
   }
 
@@ -721,14 +565,14 @@ mutual
   refine : Leaf -> Scope -> Row -> Rule -> Problem -> Value -> Elab Term
   refine leaf s r rule whole goal = case rule of
     Refining x -> refineBy leaf s r x whole goal
-    Applying e -> do
+    Applying e equation -> do
       ty <- settled s goal
       if List.length whole.targets < List.length r.patterns || takesHidden ty
       then argument leaf s whole goal
       else do
         known <- withNames (List.zip r.patterns whole.targets) r
         reaching r
-        applying leaf s known.names e (enclosed r whole) goal
+        applying leaf s known.names e equation (enclosed r whole) goal
 
   withNames : List (Pattern, Held) -> Row -> Elab Row
   withNames pairs q = case pairs of
@@ -737,13 +581,20 @@ mutual
       withNames rest next
     _ -> pure q
 
-  applying : Leaf -> Scope -> List (String, Held) -> Expression -> Problem -> Value -> Elab Term
-  applying leaf s names e p goal = do
-    (t, a) <- leaf.infers { s | names = names } (Just goal) e
-    premises <- premisesOf s goal a
+  applying : Leaf
+           -> Scope
+           -> List (String, Held)
+           -> Expression
+           -> Maybe String
+           -> Problem
+           -> Value
+           -> Elab Term
+  applying leaf s names e equation p goal = do
+    lemma <- lemmaOf leaf s { s | names = names } equation e goal
+    let premises = lemma.premises
     let left =
       List.mapMaybe
-        (\(q : Premise) -> if q.binder.name == "_" then Nothing else Just q.binder.name)
+        (\(q : Premise) -> if q.given || q.binder.name == "_" then Nothing else Just q.binder.name)
         premises
     each
         (\(q : Row) -> case q.premise of
@@ -752,7 +603,7 @@ mutual
              located q.position (fail "the lemma leaves no .\(x) to show")
          _ -> pure ())
         p.rows
-    proofs <- traverse (shown left) premises
+    proofs <- traverse (shown lemma.abstracted left) premises
     wake
     missing <- traverse (\(q, isShown) -> if isShown then pure True else isFound q) proofs
     asked <-
@@ -764,18 +615,30 @@ mutual
     require
         (List.null asked)
         (String.join "\n  " ("the lemma leaves to show, each by a clause of its own:" :: asked))
-    pure
-        (List.foldl
-           (\f (q : Premise) -> applied q.binder.icit f q.proof)
-           t
-           (List.map fst proofs))
+    let whole =
+      List.foldl
+        (\f (q : Premise) -> applied q.binder.icit f q.proof)
+        lemma.proof
+        (List.map fst proofs)
+    pure (case lemma.abstracted of
+      Nothing -> whole
+      Just a ->
+        List.foldl
+          (\f n -> App Explicit f (Var n))
+          (if isEquated equation
+           then List.foldl (\f u -> App Explicit f (reflexive u)) whole a.targets
+           else whole)
+          a.motive.moved)
     where
-    shown : List String -> Premise -> Elab (Premise, Bool)
-    shown left q =
+    shown : Maybe Abstracted -> List String -> Premise -> Elab (Premise, Bool)
+    shown abstracted left q =
       let rows = premised q.binder.name p.rows in
       if not (List.elem q.binder.name left) || List.null rows then pure (q, False)
       else do
-        u <- step leaf s { p | rows = rows, defining = False } q.typ
+        let own : Problem = { p | rows = rows, defining = False }
+        u <- case (abstracted, q.opened) of
+          (Just a, Just o) -> cased leaf s equation a o own q.typ
+          _ -> step leaf s own q.typ
         v <- evaluate s u
         found <- evaluate s q.proof
         ctx <- context s
@@ -783,11 +646,88 @@ mutual
         pure ({ q | proof = u }, True)
     asking : List Premise -> Premise -> Elab String
     asking premises q = do
-      wanted <- naming s premises q.typ
+      wanted <- showing s premises q.typ
       pure
           (if q.binder.name == "_"
            then "what has no name, and is to be given after the lemma: \(wanted)"
            else ".\(q.binder.name) : \(wanted)")
+
+  cased : Leaf
+        -> Scope
+        -> Maybe String
+        -> Abstracted
+        -> Opened
+        -> Problem
+        -> Value
+        -> Elab Term
+  cased leaf s equation a o p typ = do
+    (inner, own, binders, shown) <- opening s [] [] (List.length o.binders) typ
+    each (atLeast (List.length p.targets + List.length own)) p.rows
+    let extra = List.length a.motive.moved
+    let equations : Int = if isEquated equation then 1 else 0
+    (new, goal) <- introduce inner (equations + extra) shown
+    let total = List.length o.binders + equations + extra
+    let replacement : Int -> Term = \n -> case List.indexOf n a.motive.moved of
+      Just j -> Var (extra - 1 - j)
+      Nothing ->
+        fromMaybe
+          (Var (n + total))
+          (List.head
+             (List.mapMaybe
+                (\(u, w) ->
+                   if a.motive.general && not (isEquated equation) && alike u (Var n)
+                   then Just (weaken (equations + extra) w)
+                   else Nothing)
+                (List.zip a.targets o.shows)))
+    let levels =
+      List.map
+        (\(j, n) -> (levelOfIndex s n, new.kernel.ctx.level - extra + j))
+        (List.indexed a.motive.moved)
+    rows <-
+      traverse
+        (\(r : Row) ->
+           let moved = remapRow s new replacement r in
+           maybe (pure moved) (\x -> binds x (heldVariable new extra) moved) equation)
+        p.rows
+    let recursive =
+      List.map
+        (remapRecursing s new replacement levels Nothing)
+        s.recursive
+    body <-
+      step
+        leaf
+        { new | recursive = recursive }
+        { p
+        | targets = List.map (remapHeld s new replacement) p.targets ++ own
+        , prefix = List.map (remapHeld s new replacement) p.prefix ++ own
+        , rows = rows
+        }
+        goal
+    pure (List.foldl (\u x -> Lam x u) (lambdas (equations + extra) body) binders)
+    where
+    opening : Scope
+            -> List Held
+            -> List Binder
+            -> Int
+            -> Value
+            -> Elab (Scope, List Held, List Binder, Value)
+    opening inner own binders 0 ty = pure (inner, own, binders, ty)
+    opening inner own binders n ty = do
+      now <- settled inner ty
+      case now of
+        VPi x b c -> do
+          let y : Binder =
+            if x.icit == Implicit then x
+            else { x | name = calledIn p.rows (List.length p.targets + List.length own) x.name }
+          next <- binding inner y.name b
+          ctx <- context next
+          opening
+              next
+              (if x.icit == Implicit then own else own ++ [held next (Var 0) (Element b)])
+              (y :: binders)
+              (n - 1)
+              (Eval.instantiate c ctx (fresh inner.kernel.ctx))
+        _ -> fail "a case that takes fewer arguments than its type says"
 
   refineBy : Leaf -> Scope -> Row -> Refinement -> Problem -> Value -> Elab Term
   refineBy leaf s r x whole goal = do
@@ -986,7 +926,7 @@ mutual
         if List.null r.patterns && not (awaitsBelow ty)
         then case r.answer of
           Refines x _ -> located r.position (refine leaf s r (Refining x) p goal)
-          Applies e _ -> located r.position (refine leaf s r (Applying e) p goal)
+          Applies e equation _ -> located r.position (refine leaf s r (Applying e equation) p goal)
           Gives e -> do
             reaching r
             located r.position (leaf.checks { s | names = r.names } e goal)
@@ -1135,12 +1075,7 @@ mutual
           [] -> fail "a pattern more than \(shown) takes"
     where
     called : String -> String
-    called x = case p.rows of
-      r :: _
-        | x == "_" -> case List.index (List.length p.targets) r.patterns of
-          Just (Variable y) -> y
-          _ -> x
-      _ -> x
+    called = calledIn p.rows (List.length p.targets)
 
   split : Leaf -> Scope -> Scrutinee -> Held -> Problem -> Value -> Elab Term
   split leaf s scrutinee t p goal = do
@@ -1200,13 +1135,13 @@ mutual
             motive <- motiveOver s (fromMaybe [] split ++ [i]) along goal
             pure (split, along, motive)
           Whole u -> do
-            (along, motive) <- motiveReplacing s u (VData d.name k ps) goal
+            inner <- binding s "_" (VData d.name k ps)
+            found <- motiveReplacing s inner [u] goal
             a <- readIn s (VData d.name k ps)
-            let equal : Term = PathP "_" (weaken 2 a) (weaken 1 u) (Var 0)
             pure
                 ( Nothing
-                , along
-                , if isEquated p.equation then Pi (explicit "_") equal (weaken 1 motive) else motive
+                , found.moved
+                , if isEquated p.equation then equated a u found.body else found.body
                 )
         parameters <- traverse (readIn s) ps
         let names =
@@ -1249,7 +1184,7 @@ mutual
         let u = here s t
         let eliminated : Term = Elim d.name k parameters names motive branches u
         let begun : Term =
-          if isEquated p.equation then App Explicit eliminated (PLam "_" (weaken 1 u))
+          if isEquated p.equation then App Explicit eliminated (reflexive u)
           else eliminated
         pure (List.foldl (\g n -> App Explicit g (Var n)) begun moved)
 
@@ -1311,7 +1246,7 @@ mutual
             p.rows
         let recursive =
           List.map
-            (remapRecursing s new replacement levels (levelOfIndex s i) whole)
+            (remapRecursing s new replacement levels (Just (levelOfIndex s i, whole)))
             s.recursive
         body <-
           step
@@ -1470,12 +1405,12 @@ mutual
     if List.null remaining
     then failAbout e.family (\y -> "no clause for the case \(c.name) of \(y)")
     else pure ()
-    let splitLevel : Int = case scrutinee of
-      Variable i -> levelOfIndex s i
-      Whole _ -> -1
+    let split : Maybe (Int, Held) = case scrutinee of
+      Variable i -> Just (levelOfIndex s i, wholeHeld)
+      Whole _ -> Nothing
     let older =
       List.map
-        (remapRecursing s new replacement levels splitLevel wholeHeld)
+        (remapRecursing s new replacement levels split)
         s.recursive
     let own : List Recursion = case position of
       Just n ->

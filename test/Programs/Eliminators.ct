@@ -1,0 +1,188 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Data.Bool
+open import Cute.Data.List
+import Cute.Data.Vector as Vector
+open import Cute.HITs.Circle
+
+open ℕ
+
+two-steps {P : ℕ → Type ℓ} (at-zero : P 0) (at-one : P 1)
+  (further : (n : ℕ) → P n → P (suc (suc n)))
+  : (n : ℕ) → P n
+two-steps zero => at-zero
+two-steps (suc zero) => at-one
+two-steps (suc (suc n)) => further n (two-steps at-zero at-one further n)
+
+same : (n : ℕ) → n + 0 ≡ n
+same n <= two-steps n
+  .at-zero n => refl
+  .at-one n => refl
+  .further n m h => ap (λ k → suc (suc k)) h
+
+same-left (n : ℕ) : n + 0 ≡ n
+same-left <= two-steps n
+  .at-zero => refl
+  .at-one => refl
+  .further m h => ap (λ k → suc (suc k)) h
+
+half : (n : ℕ) → ℕ
+half n <= two-steps n
+  .at-zero n => 0
+  .at-one n => 0
+  .further n m h => suc h
+
+#normal half 9
+
+given : (n : ℕ) → n + 0 ≡ n
+given n <= two-steps {λ k → k + 0 ≡ k} n
+  .at-zero n => refl
+  .at-one n => refl
+  .further n m h => ap (λ k → suc (suc k)) h
+
+-- what the target is in a case, is the name of the target there
+told : (n : ℕ) → ℕ
+told n <= two-steps n
+  .at-zero n => n
+  .at-one n => n
+  .further n m h => n + h
+
+#normal told 6
+
+moved : (n : ℕ) (p : n ≡ 0) → n + n ≡ 0
+moved n p <= two-steps n
+  .at-zero n p => refl
+  .at-one n p => ap (λ k → k + k) p
+  .further n p m h => ap (λ k → k + k) p
+
+computed : (f : ℕ → ℕ) (n : ℕ) → f n + 0 ≡ f n
+computed f n <= two-steps (f n)
+  .at-zero f n => refl
+  .at-one f n => refl
+  .further f n m h => ap (λ k → suc (suc k)) h
+
+Image : (f : ℕ → ℕ) (m : ℕ) → Type 0
+Image f m => (n : ℕ) × f n ≡ m
+
+with-equation : (f : ℕ → ℕ) (n : ℕ) → (m : ℕ) × Image f m
+with-equation f n <= two-steps (f n) in p
+  .at-zero f n => 0 , n , p
+  .at-one f n => 1 , n , p
+  .further f n m h => suc (suc m) , n , p
+
+#refuse
+  untold : (n : ℕ) → n + 0 ≡ n
+  untold n <= two-steps
+    .at-zero n => refl
+
+-- two targets, and an ordinary argument before them
+both-ways {P : ℕ → ℕ → Type ℓ}
+  (left-zero : (n : ℕ) → P 0 n) (right-zero : (m : ℕ) → P (suc m) 0)
+  (both : (m n : ℕ) → P m n → P (suc m) (suc n))
+  : (m n : ℕ) → P m n
+both-ways zero n => left-zero n
+both-ways (suc m) zero => right-zero m
+both-ways (suc m) (suc n) => both m n (both-ways left-zero right-zero both m n)
+
+commutes : (m n : ℕ) → m + n ≡ n + m
+commutes m n <= both-ways m n
+  .left-zero m n k => add-zero k ⁻¹
+  .right-zero m n k => ap suc (add-zero k)
+  .both m n k l h =>
+    ap suc (add-suc k l) ∙ ap (λ i → suc (suc i)) h ∙ ap suc (add-suc l k) ⁻¹
+
+-- an argument that depends on both
+swapped (m n : ℕ) (p : m ≡ n) : n ≡ m
+swapped <= both-ways m n
+  .left-zero k => p ⁻¹
+  .right-zero k => p ⁻¹
+  .both k l h => p ⁻¹
+
+
+-- the index is found from the vector
+postulate from-the-end : {A : Type ℓ} {P : (n : ℕ) → Vector.Vector A n → Type ℓ'}
+  (none : P 0 Vector.empty)
+  (more : {n : ℕ} (a : A) (v : Vector.Vector A n) → P n v → P (suc n) (Vector.◌∷◌ a v))
+  → {n : ℕ} (v : Vector.Vector A n) → P n v
+
+long {A : Type ℓ} {n : ℕ} (v : Vector.Vector A n) : (m : ℕ) × n ≡ m
+long <= from-the-end v
+  .none => 0 , refl
+  .more a v h => suc h.1 , ap suc h.2
+
+-- a function that goes on below the rule
+halved : ℕ → ℕ
+halved n <= two-steps n
+  .at-zero n => 0
+  .at-one n => 0
+  .further n m h => suc (halved m)
+
+on-the-list {A : Type ℓ} {P : List A → Type ℓ'} (none : P nil)
+  (more : (a : A) (as : List A) → P as → P (a ∷ as)) : (as : List A) → P as
+on-the-list nil => none
+on-the-list (a ∷ as) => more a as (on-the-list none more as)
+
+appended {A : Type ℓ} : (as : List A) → as ++ nil ≡ as
+appended as <= on-the-list as
+  .none as => refl
+  .more as b bs h => ap (b ∷◌) h
+
+-- a case may be a path over the constructor
+around {P : S1 → Type ℓ} (at : P base) (along : PathP (λ i → P (loop i)) at at) : (x : S1) → P x
+around base => at
+around (loop i) => along i
+
+twice : S1 → S1
+twice x <= around x
+  .at x => base
+  .along x i => (loop ∙ loop) i
+
+-- what the path is over mentions the target
+trivially : (x : S1) → x ≡ x
+trivially x <= around x
+  .at x => refl
+  .along x i => refl
+
+-- cases without an index
+decided {P : Type ℓ} (m n : ℕ) (less : m ≡ n → P) (more : n ≡ n → P) : P
+decided => more refl
+
+chosen : (m n : ℕ) → m + n ≡ m + n
+chosen m n <= decided m n
+  .less m n p => refl
+  .more m n p => refl
+
+#refuse
+  too-many : (n : ℕ) → n + 0 ≡ n
+  too-many n <= two-steps n n
+    .at-zero n => refl
+
+#refuse
+  two-equations : (m n : ℕ) → m + n ≡ n + m
+  two-equations m n <= both-ways m n in p
+    .left-zero m n k => add-zero k ⁻¹
+
+#refuse
+  missing : (n : ℕ) → n + 0 ≡ n
+  missing n <= two-steps n
+    .at-zero n => refl
+
+#refuse
+  given-already : (n : ℕ) → n + 0 ≡ n
+  given-already n <= two-steps n
+    .at-zero n => refl
+    .at-one n => refl
+    .further n m h => ap (λ k → suc (suc k)) h
+    .n n => n
+
+#refuse
+  too-few : (n : ℕ) → n + 0 ≡ n
+  too-few n <= two-steps n
+    .at-zero n => refl
+    .at-one n => refl
+    .further n m => λ h → ap (λ k → suc (suc k)) h
+
+#refuse
+  no-equation : (m n : ℕ) → m + n ≡ m + n
+  no-equation m n <= decided m n in p
+    .less m n p => refl

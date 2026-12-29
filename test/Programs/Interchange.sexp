@@ -35,3 +35,6 @@
 
 (def smaller () (-> ℕ ℕ ℕ) by (<= (m n) (elim m n) ((zero n) zero) (((suc k) zero) zero) (((suc k) (suc l)) (suc (smaller k l)))))
 (normal (smaller 3 5))
+
+(def least ((e : (pi {P : (-> ℕ (Type 0))} (pi (a : (P 0)) (pi (n : ℕ) (P n))))) (k : ℕ)) (sigma (m : ℕ) (path m 0)) by
+  (<= () (apply (e k) in p) (a (() (pair k p)))))

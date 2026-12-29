@@ -67,7 +67,7 @@ mutual
   data Answer
     = Gives Expression
     | Refines Refinement (List Clause)
-    | Applies Expression (List (String, Clause))
+    | Applies Expression (Maybe String) (List (String, Clause))
 
   data Refinement
     = Eliminating (List Expression) (Maybe String)
@@ -104,14 +104,17 @@ mutual
     | Folding (List String)
     | Opening String
 
-spineHead : Expression -> Expression
-spineHead e = case e of
-  At _ f -> spineHead f
-  Application _ f _ -> spineHead f
-  _ -> e
+headAndArguments : Expression -> (Expression, List (Icit, Expression))
+headAndArguments e = go e []
+  where
+  go : Expression -> List (Icit, Expression) -> (Expression, List (Icit, Expression))
+  go f args = case f of
+    At _ g -> go g args
+    Application i g u -> go g ((i, u) :: args)
+    _ -> (f, args)
 
 nameLeading : Expression -> String
-nameLeading e = case spineHead e of
+nameLeading e = case fst (headAndArguments e) of
   Name x -> x
   _ -> ""
 
@@ -162,7 +165,7 @@ namesWritten m = case m of
   Single field -> [field.name]
   Included i -> List.map snd i.renamed ++ maybe [] (\x -> [x]) i.called
 
-data Rule = Refining Refinement | Applying Expression
+data Rule = Refining Refinement | Applying Expression (Maybe String)
 
 listing : List Pattern -> Pattern
 listing = List.foldr (\p rest -> Constructed consNamed [p, rest]) (Constructed nilNamed [])

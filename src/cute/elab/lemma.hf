@@ -1,0 +1,287 @@
+module cute.elab.lemma
+
+import cute.elab.monad
+import cute.elab.motive
+import cute.elab.print
+import cute.elab.readback
+import cute.elab.scope
+import cute.elab.terms
+import cute.elab.unify
+import cute.kernel.eval as Eval
+import cute.kernel.syntax
+import cute.kernel.value
+import cute.syntax.namespace
+import cute.syntax.presyntax
+import std.ordmap as OrdMap
+import string as String
+
+type Leaf =
+  { checks : Scope -> Expression -> Value -> Elab Term
+  , infers : Scope -> Maybe Value -> Expression -> Elab (Term, Value)
+  , names : Scope -> Expression -> Elab (Term, Value)
+  , defines : Scope -> Helper -> Elab (Scope, Term -> Term)
+  }
+
+type Opened = { binders : List Binder, shows : List Term }
+
+type Premise =
+  { binder : Binder
+  , proof : Term
+  , typ : Value
+  , given : Bool
+  , opened : Maybe Opened
+  }
+
+type Abstracted = { motive : Motive, targets : List Term }
+
+type Lemma = { proof : Term, premises : List Premise, abstracted : Maybe Abstracted }
+
+showing : Scope -> List Premise -> Value -> Elab String
+showing s premises a = do
+  t <- readIn s a
+  st <- look
+  let nameAt : Int -> String = \i -> fromMaybe "_" (OrdMap.lookup (levelOfIndex s i) st.labels)
+  pure
+      (print
+         (styleOf st)
+         (List.generate (depth s) nameAt)
+         (List.foldl
+            (\u (p : Premise) ->
+               maybe u (instantiateWith (Const p.binder.name [])) (abstracting p.proof u))
+            t
+            (List.dropIf (\(p : Premise) -> p.given || p.binder.name == "_") premises)))
+
+premisesOf : Scope -> Value -> Value -> Elab (List Premise)
+premisesOf s goal shown = go [] shown
+  where
+  go : List Premise -> Value -> Elab (List Premise)
+  go found a = do
+    ctx <- context s
+    tried <- attempt (unify ctx a goal)
+    case tried of
+      Right _ -> pure (List.reverse found)
+      Left _ -> do
+        ty <- settled s a
+        case ty of
+          VPi x c d -> do
+            m <- unknownOf s c
+            v <- evaluate s m
+            now <- context s
+            go
+                ({ binder = x, proof = m, typ = c, given = False, opened = Nothing } :: found)
+                (Eval.instantiate d now v)
+          _ -> do
+            shows <- showing s found ty
+            wanted <- display s goal
+            fail "a lemma that shows\n  \(shows)\nwhere an element of\n  \(wanted)\nis wanted"
+
+isFound : Premise -> Elab Bool
+isFound p = do
+  s <- look
+  pure
+      (p.given
+       || p.binder.icit == Implicit
+       || List.all (\m -> OrdMap.member m s.solutions) (metasIn p.proof))
+
+type Elimination = { place : Int, arity : Int, cases : List Bool }
+
+type Taken = { term : Term, typ : Value, premises : List Premise }
+
+headOfNeutral : Neutral -> Int -> (Neutral, Int)
+headOfNeutral n count = case n of
+  NApp f _ _ -> headOfNeutral f (count + 1)
+  _ -> (n, count)
+
+argumentsOfNeutral : Neutral -> List Value
+argumentsOfNeutral n = case n of
+  NApp f _ u -> argumentsOfNeutral f ++ [u]
+  _ -> []
+
+eliminatorIn : Scope -> Value -> Elab (Maybe Elimination)
+eliminatorIn outer whole = go outer [] whole
+  where
+  base : Int
+  base = outer.kernel.ctx.level
+  speaksOf : Int -> (Scope, Value) -> Elab Bool
+  speaksOf l (s, c) = do
+    ctx <- context s
+    pure (l < ctx.level && escapes s ctx [l] c)
+  go : Scope -> List (Scope, Value) -> Value -> Elab (Maybe Elimination)
+  go s found a = do
+    ctx <- context s
+    case Eval.whnf ctx a of
+      VPi _ c d -> do
+        inner <- binding s "_" c
+        now <- context inner
+        go inner ((s, c) :: found) (Eval.instantiate d now (fresh s.kernel.ctx))
+      VNeutral n _ -> case headOfNeutral n 0 of
+        (NVar l, arity)
+          | arity > 0 && l >= base -> do
+            cases <- traverse (speaksOf l) (List.reverse found)
+            pure (Just { place = l - base, arity = arity, cases = cases })
+        _ -> pure Nothing
+      _ -> pure Nothing
+
+takingArguments : (Scope -> Expression -> Value -> Elab Term)
+                -> Scope
+                -> String
+                -> List Bool
+                -> List (Icit, Expression)
+                -> Taken
+                -> Elab Taken
+takingArguments _ _ _ [] [] taken = pure { taken | premises = List.reverse taken.premises }
+takingArguments _ _ x [] _ taken = do
+  let cases : List String =
+    List.mapMaybe
+      (\(p : Premise) -> if isCase p then Just ("." ^ p.binder.name) else Nothing)
+      (List.reverse taken.premises)
+  fail
+      "\(x) takes no more terms: \(String.join ", " cases) have clauses of their own"
+  where
+  isCase : Premise -> Bool
+  isCase p = p.binder.icit == Explicit && not p.given
+takingArguments checks s x (isCase :: cases) args taken = do
+  ty <- settled s taken.typ
+  case ty of
+    VPi y c d -> do
+      let (own, others) : (Maybe Expression, List (Icit, Expression)) = case args of
+        (icit, e) :: rest | icit == y.icit && not isCase -> (Just e, rest)
+        _ -> (Nothing, args)
+      m <- maybe (unknownOf s c) (\e -> checks s e c) own
+      v <- evaluate s m
+      ctx <- context s
+      let p : Premise =
+        { binder = y, proof = m, typ = c, given = maybe False (\_ -> True) own, opened = Nothing }
+      takingArguments
+          checks
+          s
+          x
+          cases
+          others
+          { term = App y.icit taken.term m
+          , typ = Eval.instantiate d ctx v
+          , premises = p :: taken.premises
+          }
+    _ -> fail "\(x) takes fewer arguments than its type says"
+
+openedBy : Int -> Int -> Scope -> Value -> Elab (Maybe Opened)
+openedBy arity m outer whole = go outer [] whole
+  where
+  go : Scope -> List Binder -> Value -> Elab (Maybe Opened)
+  go s binders a = do
+    ctx <- context s
+    case Eval.whnf ctx a of
+      VPi x c d -> do
+        inner <- binding s x.name c
+        now <- context inner
+        go inner (x :: binders) (Eval.instantiate d now (fresh s.kernel.ctx))
+      VNeutral n _ -> case headOfNeutral n 0 of
+        (NMeta k, count)
+          | k == m -> do
+            shows <- traverse (readIn s) (List.drop (count - arity) (argumentsOfNeutral n))
+            pure (Just { binders = List.reverse binders, shows = shows })
+        _ -> pure Nothing
+      _ -> pure Nothing
+
+parametersOf : Scope -> Int -> Value -> Elab (Scope, List Binder)
+parametersOf s 0 _ = pure (s, [])
+parametersOf s n a = do
+  ctx <- context s
+  case Eval.whnf ctx a of
+    VPi x c d -> do
+      inner <- binding s x.name c
+      now <- context inner
+      (end, others) <- parametersOf inner (n - 1) (Eval.instantiate d now (fresh s.kernel.ctx))
+      pure (end, x :: others)
+    _ -> fail "a motive that is no function"
+
+unequated : String -> String
+unequated x =
+  "in names the equation of what an eliminator takes apart, and \(x) is given its motive or has none"
+
+eliminated : Leaf
+           -> Scope
+           -> Scope
+           -> Maybe String
+           -> Elimination
+           -> Expression
+           -> List (Icit, Expression)
+           -> Value
+           -> Elab Lemma
+eliminated leaf s named equation how h args goal = do
+  (t, a) <- leaf.names named h
+  taken <- takingArguments leaf.checks named x how.cases args { term = t, typ = a, premises = [] }
+  wake
+  ctx <- context s
+  let motive = List.index how.place taken.premises
+  unknown <- maybe (pure Nothing) unsolved motive
+  case (motive, unknown, Eval.whnf ctx taken.typ) of
+    (Just p, Just m, VNeutral n _) -> do
+      let values = argumentsOfNeutral n
+      targets <- traverse (readIn s) (List.drop (List.length values - how.arity) values)
+      require
+          (List.null (List.concatMap metasIn targets))
+          "what \(x) takes apart is wanted after it: \(String.join ", " (wanted taken.premises))"
+      premises <- traverse (openedFor m) taken.premises
+      (inner, binders) <- parametersOf s how.arity p.typ
+      found <- motiveReplacing s inner targets goal
+      body <- case (equation, targets, Eval.whnf ctx p.typ) of
+        (Nothing, _, _) -> pure found.body
+        (Just _, [u], VPi _ c _) -> do
+          b <- readIn s c
+          pure (equated b u found.body)
+        _ -> fail "in names the equation of one target, and \(x) has \(how.arity)"
+      v <- evaluate s (List.foldr Lam body binders)
+      hole <- evaluate s p.proof
+      now <- context s
+      unify now hole v
+      pure
+          { proof = t
+          , premises = premises
+          , abstracted = Just { motive = found, targets = targets }
+          }
+    _ -> do
+      require (equation == Nothing) (unequated x)
+      _ <- premisesOf s goal taken.typ
+      pure { proof = t, premises = taken.premises, abstracted = Nothing }
+  where
+  x : String
+  x = nameLeading h
+  unsolved : Premise -> Elab (Maybe Int)
+  unsolved p = do
+    v <- evaluate s p.proof
+    ctx <- context s
+    pure (case Eval.whnf ctx v of
+      VNeutral n _ -> case headOfNeutral n 0 of
+        (NMeta m, _) -> Just m
+        _ -> Nothing
+      _ -> Nothing)
+  wanted : List Premise -> List String
+  wanted premises =
+    List.mapMaybe
+      (\(premise, isCase) ->
+         let p : Premise = premise in
+         if isCase || p.given || p.binder.icit == Implicit then Nothing
+         else Just ("." ^ p.binder.name))
+      (List.zip premises how.cases)
+  openedFor : Int -> Premise -> Elab Premise
+  openedFor m p =
+    if p.given then pure p
+    else do
+      opened <- openedBy how.arity m s p.typ
+      pure { p | opened = opened }
+
+lemmaOf : Leaf -> Scope -> Scope -> Maybe String -> Expression -> Value -> Elab Lemma
+lemmaOf leaf s named equation e goal = do
+  let (h, args) = headAndArguments e
+  seen <-
+    glancing (do
+      (_, a) <- leaf.names named h
+      eliminatorIn s a)
+  case seen of
+    Right (Just how) -> eliminated leaf s named equation how h args goal
+    _ -> do
+      require (equation == Nothing) (unequated (nameLeading e))
+      (t, a) <- leaf.infers named (Just goal) e
+      premises <- premisesOf s goal a
+      pure { proof = t, premises = premises, abstracted = Nothing }

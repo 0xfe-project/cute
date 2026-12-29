@@ -206,6 +206,11 @@ attempt m s = case m s of
   Left e -> Right (Left e, s)
   Right (x, t) -> Right (Right x, t)
 
+glancing : {a : Type} -> Elab a -> Elab (Either Problem a)
+glancing m s = case m s of
+  Left e -> Right (Left e, s)
+  Right (x, _) -> Right (Right x, s)
+
 require : Bool -> String -> Elab Unit
 require True _ = pure ()
 require False why = fail why

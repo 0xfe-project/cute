@@ -120,9 +120,11 @@ mutual
     ++ (case answer of
         Gives e -> Mark "gives" :: pieces e
         Refines rule clauses -> Mark "refines" :: rulePieces rule ++ listed clausePieces clauses
-        Applies e clauses ->
+        Applies e equation clauses ->
           Mark "applies"
-          :: pieces e ++ listed (\(premise, c) -> Mark premise :: clausePieces c) clauses)
+          :: pieces e
+             ++ optional mentioned equation
+             ++ listed (\(premise, c) -> Mark premise :: clausePieces c) clauses)
 
   rulePieces : Refinement -> List Piece
   rulePieces rule = case rule of

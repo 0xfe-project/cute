@@ -7,10 +7,12 @@ module cute.elab.expression
   , telescope
   , functionBy
   , definedBy
+  , leaf
   , dimensionOf
   )
 
 import cute.elab.clauses
+import cute.elab.lemma
 import cute.elab.course
 import cute.elab.boxes
 import cute.elab.monad
@@ -606,11 +608,18 @@ mutual
          _ -> pure [])
         filled
 
+  leaf : Unit -> Leaf
+  leaf _ =
+    { checks = check
+    , infers = inferredAs
+    , names = \s e -> infer s Nothing e
+    , defines = accompanied
+    }
+
   definedBy : Scope -> List Held -> Body -> Value -> Elab Term
   definedBy s prefix body ty = case body of
     Direct e -> check s e ty
-    Clauses clauses ->
-      compile { checks = check, infers = inferredAs, defines = accompanied } s prefix clauses ty
+    Clauses clauses -> compile (leaf ()) s prefix clauses ty
     Unreadable why -> fail why
 
   typeOf : Scope -> Expression -> Elab (Term, Level)

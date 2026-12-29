@@ -1,0 +1,141 @@
+module cute.elab.motive
+
+import cute.elab.monad
+import cute.elab.readback
+import cute.elab.scope
+import cute.elab.terms
+import cute.kernel.check as Kernel
+import cute.kernel.eval as Eval
+import cute.kernel.syntax
+import cute.kernel.value
+import std.ordmap as OrdMap
+
+levelOfIndex : Scope -> Int -> Int
+levelOfIndex s i = s.kernel.ctx.level - 1 - List.count (\k -> k == Bound) (List.take i s.kinds)
+
+escapes : Scope -> Context -> List Int -> Value -> Bool
+escapes s ctx avoided a = case quote
+    (renamingInto
+       ctx
+       (\l -> if List.elem l avoided then Nothing else Just 0))
+    ctx
+    a of
+  Left _ -> True
+  Right _ -> False
+
+motiveOver : Scope -> List Int -> List Int -> Value -> Elab Term
+motiveOver s split moved goal = do
+  ctx <- context s
+  build ctx moved (List.reverse (List.map (levelOfIndex s) split))
+  where
+  place : List Int -> Int -> Maybe Int
+  place taken l = case List.indexOf l taken of
+    Just j -> Just j
+    Nothing -> case indexOfLevel s l of
+      Just n -> Just (n + List.length taken)
+      Nothing -> Nothing
+  build : Context -> List Int -> List Int -> Elab Term
+  build ctx [] taken = readBy ctx (place taken) goal
+  build ctx (n :: rest) taken = case List.index n s.kernel.entries of
+    Just (Element a) -> do
+      t <- readBy ctx (place taken) a
+      b <- build ctx rest (levelOfIndex s n :: taken)
+      pure (Pi (explicit "x") t b)
+    _ -> fail "a point of 𝕀 that depends on an element"
+
+type Replacing = { slots : Int, sought : List (Int, Sought) }
+
+seeking : Replacing -> Scope -> Value -> Elab (Maybe Term)
+seeking r s w = do
+  ctx <- context s
+  t <-
+    lifted
+      (quote
+         { renamingInto ctx (\l -> maybeMap (\i -> i + r.slots) (indexOfLevel s l))
+         | sought = r.sought
+         }
+         ctx
+         w)
+  pure (if mentionsBelow r.slots t then Just t else Nothing)
+
+replacing : Scope -> List Term -> Elab Replacing
+replacing s us = do
+  sought <- traverse neutral (List.indexed (List.reverse us))
+  pure { slots = List.length us, sought = List.concat sought }
+  where
+  neutral : (Int, Term) -> Elab (List (Int, Sought))
+  neutral (slot, u) = do
+    ctx <- context s
+    v <- evaluate s u
+    pure (case Eval.whnf ctx v of
+      VNeutral _ _ -> [(slot, soughtFrom ctx v)]
+      _ -> [])
+
+replacedAll : Replacing -> Scope -> Term -> Elab Term
+replacedAll r inner t = do
+  w <- evaluate inner t
+  found <- seeking r inner w
+  case found of
+    Nothing -> pure t
+    Just more ->
+      replacedAll
+        r
+        inner
+        (substituteFrom (\i -> Var (if i < r.slots then i else i - r.slots)) 0 more)
+
+mentioning : Scope -> Replacing -> List Int -> Elab (List Int)
+mentioning s r targets = do
+  ctx <- context s
+  go ctx (List.reverse (List.generate (depth s) (\n -> n))) [] []
+  where
+  go : Context -> List Int -> List Int -> List Int -> Elab (List Int)
+  go _ [] _ found = pure (List.reverse found)
+  go ctx (n :: rest) avoided found = case (List.index n s.kernel.entries, List.index n s.kinds) of
+    (Just (Element a), Just Bound)
+      | not (List.elem n targets) -> do
+        t <- seeking r s a
+        if maybe False (\_ -> True) t || (not (List.null avoided) && escapes s ctx avoided a)
+        then go ctx rest (levelOfIndex s n :: avoided) (n :: found)
+        else go ctx rest avoided found
+    _ -> go ctx rest avoided found
+
+type Motive = { moved : List Int, body : Term, general : Bool }
+
+variablesAmong : Scope -> List Term -> List Int
+variablesAmong s =
+  List.mapMaybe (\u -> case u of
+    Var n | List.index n s.kinds == Just Bound -> Just n
+    _ -> Nothing)
+
+motiveReplacing : Scope -> Scope -> List Term -> Value -> Elab Motive
+motiveReplacing s inner us goal = do
+  r <- replacing s us
+  moved <- mentioning s r (variablesAmong s us)
+  t <- motiveOver s [] moved goal
+  whole <- evaluate s t
+  found <- seeking r s whole
+  case found of
+    Nothing -> pure { moved = moved, body = weaken r.slots t, general = True }
+    Just first -> do
+      body <- replacedAll r inner first
+      ctx <- context inner
+      if isType { inner.kernel | ctx = ctx } body
+      then pure { moved = moved, body = body, general = True }
+      else do
+        g <- readIn s goal
+        pure { moved = [], body = weaken r.slots g, general = False }
+  where
+  isType : Kernel.Scope -> Term -> Bool
+  isType around t = not (List.null (metasIn t)) || case Kernel.infer around t of
+    Right _ -> True
+    Left _ -> False
+
+lambdas : Int -> Term -> Term
+lambdas n t = if n == 0 then t else lambdas (n - 1) (Lam (explicit "x") t)
+
+equated : Term -> Term -> Term -> Term
+equated a u motive =
+  Pi (explicit "_") (PathP "_" (weaken 2 a) (weaken 1 u) (Var 0)) (weaken 1 motive)
+
+reflexive : Term -> Term
+reflexive u = PLam "_" (weaken 1 u)
