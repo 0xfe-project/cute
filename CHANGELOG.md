@@ -1,6 +1,22 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
+
+Proofs are written as ordinary functions and as steps that show each goal,
+without tactics, and packages no longer need heff.
+
+### What to change in a file for 0.2.0
+
+- `package.hf` becomes [`cute.mod`](docs/reference/packages.md), and `cute get`
+  takes the place of `heff get`.
+- `import Cute.Tactic.Linear` becomes `import Cute.Reasoning.Linear`, and
+  `linear` alone becomes `linear ⋆`. It uses only what it is given: `linear p`,
+  or `linear (p , q)`.
+- A tactic becomes a function: `Cute.Tactic` and `Cute.Quoted` are gone.
+- An operator declared weaker than one of `≡`, `×` and `→` has to say how it
+  stands to the others where they meet.
+
+### All that changed
 
 - A package is described by a [`cute.mod`](docs/reference/packages.md), no longer
   by heff's `package.hf`, which cute does not read any more. It says which cute

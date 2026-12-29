@@ -10,7 +10,7 @@ Archives for macOS (arm64) and Linux (x64, arm64) are with each
 
 ```sh
 mkdir -p ~/.cute
-curl -fsSL https://github.com/0xfe-project/cute/releases/download/v0.2.0/cute-0.2.0-macos-arm64.tar.gz |
+curl -fsSL https://github.com/0xfe-project/cute/releases/download/v0.3.0/cute-0.3.0-macos-arm64.tar.gz |
   tar -xz -C ~/.cute --strip-components 1
 export PATH="$HOME/.cute/bin:$PATH"
 ```
