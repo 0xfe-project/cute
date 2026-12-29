@@ -1060,7 +1060,12 @@ mutual
   ruleFrom : Fixities -> Int -> List Piece -> Maybe Piece -> Result Rule
   ruleFrom f row ts equation = case (ts, equation) of
     (Leaf _ "elim" :: value, _) -> do
-      es <- all (expression f row) (piecesAt (isLeaf "|") value)
+      e <- expression f row ts
+      es <- case headAndArguments e of
+        (Name "elim", args@(_ :: _))
+          | List.all (\(i, _) -> i == Explicit) args -> pure (List.map snd args)
+        _ ->
+          bad row "each value that elim takes apart is an argument: write elim (\(wordsOf value))"
       x <- named
       pure (Refining (Eliminating es x))
     (t :: _, Just u)
@@ -1087,6 +1092,15 @@ mutual
       x <- named
       pure (Applying e x)
     where
+    wordsOf : List Piece -> String
+    wordsOf us =
+      String.join
+        " "
+        (List.map
+           (\u -> case u of
+            Leaf _ w -> w
+            _ -> "…")
+           us)
     named : Result (Maybe String)
     named = case equation of
       Just t -> do

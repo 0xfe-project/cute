@@ -11,14 +11,14 @@ open import Cute.Algebra.Homomorphism
 
 -- What `as ≡ bs` amounts to: as long, and the same at each place.
 SameList {A : Type ℓ} : List A → List A → Type ℓ
-SameList as bs <= elim as | bs
+SameList as bs <= elim as bs
   nil nil => Raise Unit
   nil (b ∷ bs) => Raise Empty
   (a ∷ as) nil => Raise Empty
   (a ∷ as) (b ∷ bs) => a ≡ b × SameList as bs
 
 isProp-SameList {A : Type ℓ} (h : isSet A) : (as bs : List A) → isProp (SameList as bs)
-isProp-SameList as bs p q <= elim as | bs
+isProp-SameList as bs p q <= elim as bs
   nil nil (raise ⋆) (raise ⋆) => refl
   nil (b ∷ bs) (raise p) q => absurd p
   (a ∷ as) nil (raise p) q => absurd p
@@ -30,7 +30,7 @@ same-as-itself as <= elim as
   (a ∷ as) => (refl , same-as-itself as)
 
 same-path {A : Type ℓ} : (as bs : List A) → SameList as bs → as ≡ bs
-same-path as bs p <= elim as | bs
+same-path as bs p <= elim as bs
   nil nil p => refl
   nil (b ∷ bs) (raise p) => absurd p
   (a ∷ as) nil (raise p) => absurd p

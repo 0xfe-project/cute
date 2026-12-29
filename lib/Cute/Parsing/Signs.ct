@@ -50,7 +50,7 @@ data Sign : Type 0 where
   range : (from to : ℕ) → Sign
 
 same-sign : Sign → Sign → Bool
-same-sign s x <= elim s | x
+same-sign s x <= elim s x
   (word t) (word u) => same-text t u
   (word t) (kind u) => false
   (word t) (range c d) => false
@@ -63,7 +63,7 @@ same-sign s x <= elim s | x
 
 -- whether the same thing may answer to both
 overlaps : Sign → Sign → Bool
-overlaps x s <= elim x | s
+overlaps x s <= elim x s
   (word t) s => same-sign (word t) s
   (kind t) s => same-sign (kind t) s
   (range a b) (word u) => false
@@ -147,19 +147,19 @@ Judged : Type 0
 Judged => List Clash × List Owed
 
 apart-from : (Sign → Clash) → List String → List Sign → List Owed
-apart-from blame ns signs <= elim ns | signs
+apart-from blame ns signs <= elim ns signs
   blame nil signs => nil
   blame (n ∷ ns) nil => nil
   blame (n ∷ ns) (t ∷ ts) => not-starting-with n blame (t ∷ ts) ∷ apart-from blame ns (t ∷ ts)
 
 ending-before : List String → List Sign → List Owed
-ending-before ns signs <= elim ns | signs
+ending-before ns signs <= elim ns signs
   nil signs => nil
   (n ∷ ns) nil => nil
   (n ∷ ns) (t ∷ ts) => not-going-on-at n (t ∷ ts) ∷ ending-before ns (t ∷ ts)
 
 both-unknown : List String → List String → List Clash
-both-unknown ns ms <= elim ns | ms
+both-unknown ns ms <= elim ns ms
   nil ms => nil
   (n ∷ ns) nil => nil
   (n ∷ ns) (m ∷ ms) => both-start-with-what-is-not-read-yet n m ∷ nil

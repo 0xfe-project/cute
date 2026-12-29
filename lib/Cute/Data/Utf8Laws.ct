@@ -71,7 +71,7 @@ following-after =>
     ∙ if-true (is-following (128 + d)) small
 
 code-kept (n : ℕ) (p : isTrue (is-scalar n)) : Rune.code (rune-of n) ≡ n
-code-kept <= elim decide (is-scalar n)
+code-kept <= elim (decide (is-scalar n))
   | left q => refl
   | right no => absurd (contradiction (is-scalar n) p no)
 
@@ -227,7 +227,7 @@ more-encoded =>
 
 runes-back : (cs : List Rune) (more : ℕ)
   → pos (of-runes cs) ≤ᶻ pos more → runes-within more (of-runes cs) ≡ cs
-runes-back cs more p <= elim cs | more
+runes-back cs more p <= elim cs more
   nil zero p => refl
   nil (suc more) p => refl
   (c ∷ cs) zero p =>
@@ -261,7 +261,7 @@ after-again => after-is (n % 256) (n / 256) ∙ ap suc (natural (bytes-again (po
 
 before-enough : (more k m n : ℕ) → pos m ≤ᶻ pos more → pos m ≤ᶻ pos k
   → before-within more m n ≡ before-within k m n
-before-enough more k m n p q <= elim more | k | m
+before-enough more k m n p q <= elim more k m
   zero zero m n p q => refl
   zero (suc k) zero n p q => refl
   zero (suc k) (suc m) n p q => absurd p
@@ -285,7 +285,7 @@ before-nothing (m : ℕ) : before m 0 ≡ m
 before-nothing => within m m (le-refl (pos m))
   where
   within : (more k : ℕ) → pos k ≤ᶻ pos more → before-within more k 0 ≡ k
-  within more k p <= elim more | k
+  within more k p <= elim more k
     zero zero p => refl
     zero (suc k) p => absurd p
     (suc more) zero p => refl
@@ -296,7 +296,7 @@ before-assoc (a b c : ℕ) : before (before a b) c ≡ before a (before b c)
 before-assoc => within a a
   where
   within : (more k : ℕ) → before (before-within more k b) c ≡ before-within more k (before b c)
-  within more k <= elim more | k
+  within more k <= elim more k
     zero k => refl
     (suc more) zero => refl
     (suc more) (suc k) =>

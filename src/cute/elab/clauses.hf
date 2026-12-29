@@ -843,9 +843,6 @@ mutual
             let targets = List.take count p.targets ++ [h] ++ List.drop count p.targets
             takenApart leaf s equation count h { p | targets = targets, rows = rows } goal
       Eliminating es equation -> do
-        require
-            (List.null (maybe [] (\y -> [y]) equation))
-            "in names the equation of one value: write a rule elim for each"
         let left = List.dropIf (\e -> isBound e && placed e == Nothing) es
         let names = List.mapMaybe nameOf es
         require (List.unique names == names) "elim takes one thing apart twice"
@@ -862,7 +859,10 @@ mutual
           each (atLeast count) p.rows
           reaching r
           named_ <- withNames (List.zip (patternsOf r) p.targets) r
-          others <- traverse (valued named_.names) (List.dropIf (\e -> placed e /= Nothing) left)
+          others <- beyond named_.names p.targets left
+          require
+              (not (isEquated equation))
+              "in names the equation of one value: write a rule elim for each"
           rows <- traverse (besideAll count (List.length others)) p.rows
           let targets = List.take count p.targets ++ others ++ List.drop count p.targets
           let released = List.map (\q -> List.foldl (\o n -> releasing n o) q order) rows
@@ -903,6 +903,21 @@ mutual
     valued names e = do
       (u, a) <- leaf.infers { s | names = names } Nothing e
       pure (held s u (Element a))
+    isNoFunction : Expression -> List Expression -> Held -> Elab Unit
+    isNoFunction e rest h = case h.entry of
+      Element a -> notApplied s e rest a
+      Dimension -> pure ()
+    beyond : List (String, Held) -> List Held -> List Expression -> Elab (List Held)
+    beyond _ _ [] = pure []
+    beyond names targets (e :: rest) = case placed e of
+      Just n -> do
+        maybe (pure ()) (isNoFunction e rest) (List.index n targets)
+        beyond names targets rest
+      Nothing -> do
+        h <- valued names e
+        isNoFunction e rest h
+        others <- beyond names targets rest
+        pure (h :: others)
     besideAll : Int -> Int -> Row -> Elab Row
     besideAll n left q =
       if left == 0 then pure q

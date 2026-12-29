@@ -19,7 +19,9 @@
 - Only a rule tells cases apart. Clauses such as `f zero => …` need
   `f n <= elim n` above them, and the message says what to write. A pair,
   `⋆` and a type with a single constructor are still taken apart anywhere.
-- `<= elim m | n` takes several apart in turn, with one row of clauses.
+- `<= elim m n` takes several apart in turn, with one row of clauses. Each is
+  an argument, so what is computed stands in brackets: `<= elim (f n)`, where
+  it was `<= elim f n`.
 - The element of `Unit` is `⋆`, no longer `star`.
 - `<= split` builds a pair by clauses for `.1` and `.2`, which may take more
   arguments.

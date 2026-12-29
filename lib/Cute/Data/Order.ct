@@ -11,14 +11,14 @@ leNat-refl n <= elim n
   (suc n) => leNat-refl n
 
 leNat-trans : (a b c : ℕ) → isTrue (a ℕ.≤? b) → isTrue (b ℕ.≤? c) → isTrue (a ℕ.≤? c)
-leNat-trans a b c p q <= elim a | b | c
+leNat-trans a b c p q <= elim a b c
   zero b c p q => ⋆
   (suc a) zero c p q => absurd p
   (suc a) (suc b) zero p q => absurd q
   (suc a) (suc b) (suc c) p q => leNat-trans a b c p q
 
 leNat-total : (a b : ℕ) → isTrue (not (a ℕ.≤? b)) → isTrue (b ℕ.≤? a)
-leNat-total a b p <= elim a | b
+leNat-total a b p <= elim a b
   zero b p => absurd p
   (suc a) zero p => ⋆
   (suc a) (suc b) p => leNat-total a b p
@@ -29,7 +29,7 @@ eqNat-refl n <= elim n
   (suc n) => eqNat-refl n
 
 eqNat-path : (a b : ℕ) → isTrue (a ℕ.≟ b) → a ≡ b
-eqNat-path a b p <= elim a | b
+eqNat-path a b p <= elim a b
   zero zero p => refl
   zero (suc b) p => absurd p
   (suc a) zero p => absurd p
@@ -46,7 +46,7 @@ le-refl a <= elim a
   (negsuc n) => leNat-refl n
 
 le-trans : (a b c : ℤ) → a ≤ b → b ≤ c → a ≤ c
-le-trans a b c p q <= elim a | b | c
+le-trans a b c p q <= elim a b c
   (pos a) (pos b) (pos c) p q => leNat-trans a b c p q
   (pos a) (pos b) (negsuc c) p q => absurd q
   (pos a) (negsuc b) c p q => absurd p
@@ -56,7 +56,7 @@ le-trans a b c p q <= elim a | b | c
   (negsuc a) (negsuc b) (negsuc c) p q => leNat-trans c b a q p
 
 le-total : (a b : ℤ) → isTrue (not (a ≤? b)) → b ≤ a
-le-total a b p <= elim a | b
+le-total a b p <= elim a b
   (pos a) (pos b) p => leNat-total a b p
   (pos a) (negsuc b) p => ⋆
   (negsuc a) (pos b) p => absurd p
@@ -74,7 +74,7 @@ not-lt : (a b : ℤ) → isTrue (not (a <? b)) → b ≤ a
 not-lt a b => isTrue-not-not (b ≤? a)
 
 lt-le-trans : (a b c : ℤ) → a < b → b ≤ c → a < c
-lt-le-trans a b c p q <= elim decide (c ≤? a)
+lt-le-trans a b c p q <= elim (decide (c ≤? a))
   a b c p q | left r => absurd (contradiction (b ≤? a) (le-trans b c a q r) p)
   a b c p q | right r => r
 
@@ -84,7 +84,7 @@ eq-refl a <= elim a
   (negsuc n) => eqNat-refl n
 
 eq-path : (a b : ℤ) → isTrue (a ≟ b) → a ≡ b
-eq-path a b p <= elim a | b
+eq-path a b p <= elim a b
   (pos a) (pos b) p => ap pos (eqNat-path a b p)
   (pos a) (negsuc b) p => absurd p
   (negsuc a) (pos b) p => absurd p

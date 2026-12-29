@@ -315,7 +315,7 @@ namespace Reading where
     other : Headed
 
   formed : Former → List Quoted → Headed
-  formed f parts <= elim f | parts
+  formed f parts <= elim f parts
     function-type (a ∷ abstraction x b ∷ nil) => function-of a x b
     pair-type (a ∷ abstraction x b ∷ nil) => sum-of a b
     path-type (abstraction x a ∷ u ∷ v ∷ nil) => path-in a u v
@@ -446,7 +446,7 @@ namespace Reading where
   multiplying (again : Shaping) (atoms : List Atom) (a b : Quoted) (otherwise : Tactic)
     (next : Continued)
     : Maybe ℤ → Maybe ℤ → Tactic
-  multiplying m y <= elim m | y
+  multiplying m y <= elim m y
     (some c) y => again atoms b b (λ more s → next more (shape-scaled c s))
     none (some c) => again atoms a a (λ more s → next more (shape-scaled-by c s))
     none none => otherwise
@@ -818,7 +818,7 @@ namespace Searching where
       (all-crossed middle tightened rights lefts (remaining false level))
 
   eliminated (middle : ℕ) (tightened : Row → Row) : ℕ → List ℕ → List Row → Outcome Origin
-  eliminated fuel places rows <= elim fuel | places
+  eliminated fuel places rows <= elim fuel places
     zero places rows => (none , false)
     (suc fuel) nil rows => (none , false)
     (suc fuel) (p ∷ ps) rows =>
@@ -1085,7 +1085,7 @@ namespace Sharing where
     (some t) => win t
 
   atom-at : List Atom → ℕ → Maybe Atom
-  atom-at as k <= elim as | k
+  atom-at as k <= elim as k
     nil k => none
     (a ∷ as) zero => some a
     (a ∷ as) (suc k) => atom-at as k

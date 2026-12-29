@@ -47,13 +47,13 @@ equal (a b : ℤ) (p : a ≡ b) : isTrue (a ≟ b)
 equal => subst (λ c → isTrue (a ≟ c)) p (eq-refl a)
 
 same-place : (k i : ℤ) → 0 ≤ᶻ k → 0 ≤ᶻ i → isTrue (magnitude k ℕ.≟ magnitude i) → k ≡ i
-same-place k i p q same <= elim k | i
+same-place k i p q same <= elim k i
   (pos k) (pos i) p q same => ap pos (eqNat-path k i same)
   (negsuc k) i p q same => absurd p
   (pos k) (negsuc i) p q same => absurd q
 
 sooner (k i : ℤ) (to : k <ᶻ i ℤ.+ 1) (apart : isTrue (not (magnitude k ℕ.≟ magnitude i))) : k <ᶻ i
-sooner <= elim decide (k <? i)
+sooner <= elim (decide (k <? i))
   | left early => early
   | right late =>
     let here : k ≡ i = linear to late in
@@ -64,7 +64,7 @@ sooner <= elim decide (k <? i)
 
 one-more (P : ℤ → Type 0) (i : ℤ) (below : (k : ℤ) → 0 ≤ᶻ k → k <ᶻ i → P k) (here : P i)
   : (k : ℤ) → 0 ≤ᶻ k → k <ᶻ i ℤ.+ 1 → P k
-one-more k from to <= elim decide (k <? i)
+one-more k from to <= elim (decide (k <? i))
   k from to | left early => below k from early
   k from to | right late => let same : i ≡ k = linear to late in subst P same here
 

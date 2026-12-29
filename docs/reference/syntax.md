@@ -125,7 +125,7 @@ as they are now; the name `f` may be left out:
 | Rule                         |                                                |
 | ---------------------------- | ---------------------------------------------- |
 | `elim e`                     | splits on the value of `e`                     |
-| `elim e \| g`                | the same, then on the value of `g`              |
+| `elim e g`                   | the same, then on the value of `g`             |
 | `elim e in p`                | the same, and `p` is that `e` is that value    |
 | `intro`                      | takes one more argument                        |
 | `split`                      | builds a pair or a record, by a clause for each part or field |
@@ -191,7 +191,7 @@ arguments:
 open import Cute.Data.Bool
 
 holds : (f : ℕ → Bool) (n : ℕ) → isTrue (f n) → f n ≡ true
-holds f n p <= elim f n
+holds f n p <= elim (f n)
   f n p | true => refl
   f n p | false => absurd p
 ```
@@ -206,7 +206,7 @@ them, the same as one `elim` within the clauses of another:
 
 ```cute
 both : ℕ → ℕ → ℕ
-both m n <= elim m | n
+both m n <= elim m n
   zero zero => 0
   zero (suc l) => l
   (suc k) zero => k
@@ -217,12 +217,16 @@ A later one is split where a clause tells its cases apart. Each that is
 no argument has a `|` of its own in the clauses, in the order of the
 rule.
 
+`elim` takes what it tells apart as a function takes its arguments, so a
+computed value stands in brackets: `elim (f n)`, `elim (m ℕ.≤? n)`,
+`elim (f n) m`. `elim f n` would take `f` apart, and is refused.
+
 `in` names the equation of `e` and what it came to, for what is not in
 the goal or an argument yet. It stands after a single `e`:
 
 ```cute
 used (f : ℕ → Bool) (use : (n : ℕ) → f n ≡ true → ℕ) (n : ℕ) : ℕ
-used <= elim f n in p
+used <= elim (f n) in p
   | true => use n p
   | false => 0
 ```

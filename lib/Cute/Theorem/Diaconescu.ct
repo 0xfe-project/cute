@@ -99,7 +99,7 @@ onto-poles =>
   susp-prop {P} {λ x → Trunc (fiber (pole {P}) x)} (λ _ → squash) (inc (false , refl)) (inc (true , refl))
 
 same-bool : Discrete Bool
-same-bool x y <= elim x | y
+same-bool x y <= elim x y
   false false => left refl
   false true => right (λ p → true-is-not-false (p ⁻¹))
   true false => right true-is-not-false
@@ -112,7 +112,7 @@ Decided (P : Type ℓ) : Type ℓ
 Decided => P ⊎ ¬ P
 
 isProp-Decided {P : Type ℓ} (h : isProp P) : isProp (Decided P)
-isProp-Decided x y <= elim x | y
+isProp-Decided x y <= elim x y
   (left p) (left q) => ap left (h p q)
   (left p) (right no) => absurd (no p)
   (right no) (left p) => absurd (no p)
@@ -122,7 +122,7 @@ isProp-Decided x y <= elim x | y
 from-picks {P : Type ℓ} (h : isProp P) (g : Susp P → Bool)
   (section : (x : Susp P) → pole (g x) ≡ x)
   : (a b : Bool) → g north ≡ a → g south ≡ b → Decided P
-from-picks a b p q <= elim a | b
+from-picks a b p q <= elim a b
   _ false p q => left (poles-meet h (ap pole q ⁻¹ ∙ section south))
   true true p q => left (poles-meet h (section north ⁻¹ ∙ ap pole p))
   false true p q => right (λ x → true-is-not-false (q ⁻¹ ∙ ap g (merid x ◌) ⁻¹ ∙ p))

@@ -17,28 +17,28 @@ subNat-zero m <= elim m
   (suc m) => refl
 
 subNat-pos : (m n k : ℕ) → subNat m n + pos k ≡ subNat (m ℕ.+ k) n
-subNat-pos m n k <= elim m | n
+subNat-pos m n k <= elim m n
   zero zero k => subNat-zero k ⁻¹
   zero (suc n) k => refl
   (suc m) zero k => refl
   (suc m) (suc n) k => subNat-pos m n k
 
 subNat-neg : (m n k : ℕ) → subNat m n + negsuc k ≡ subNat m (suc (n ℕ.+ k))
-subNat-neg m n k <= elim m | n
+subNat-neg m n k <= elim m n
   zero zero k => refl
   zero (suc n) k => refl
   (suc m) zero k => refl
   (suc m) (suc n) k => subNat-neg m n k
 
 plus-comm : (a b : ℤ) → a + b ≡ b + a
-plus-comm a b <= elim a | b
+plus-comm a b <= elim a b
   (pos m) (pos n) => ap pos (add-comm m n)
   (pos m) (negsuc n) => refl
   (negsuc m) (pos n) => refl
   (negsuc m) (negsuc n) => ap (λ k → negsuc (suc k)) (add-comm m n)
 
 plus-assoc : (a b c : ℤ) → a + b + c ≡ a + (b + c)
-plus-assoc a b c <= elim a | b | c
+plus-assoc a b c <= elim a b c
   (pos m) (pos n) (pos k) => ap pos (add-assoc m n k)
   (pos m) (pos n) (negsuc k) =>
     ap (subNat ◌ (suc k)) (add-comm m n)
@@ -101,7 +101,7 @@ plus-cancel =>
   undo a ⁻¹ ∙ ap (◌ + - c) p ∙ undo b
 
 leNat-gap : (a b : ℕ) → isTrue (a ℕ.≤? b) → (k : ℕ) × a ℕ.+ k ≡ b
-leNat-gap a b p <= elim a | b
+leNat-gap a b p <= elim a b
   zero b p => (b , refl)
   (suc a) zero p => absurd p
   (suc a) (suc b) p =>
@@ -121,7 +121,7 @@ Gap (a b : ℤ) : Type 0
 Gap => (k : ℕ) × a + pos k ≡ b
 
 le-gap : (a b : ℤ) → a ≤ b → Gap a b
-le-gap a b p <= elim a | b
+le-gap a b p <= elim a b
   (pos a) (pos b) p =>
     let rest = leNat-gap a b p in (rest.1 , ap pos rest.2)
   (pos a) (negsuc b) p => absurd p

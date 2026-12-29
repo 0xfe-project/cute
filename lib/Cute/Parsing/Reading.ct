@@ -264,7 +264,7 @@ put (x : Token) {xs : List Token} : Split xs → Split (x ∷ xs)
 put (split a b p) => split (x ∷ a) b (ap (x ∷◌) p)
 
 up-to-closing : (xs : List Token) → ℕ → Split xs
-up-to-closing xs d <= elim xs | d
+up-to-closing xs d <= elim xs d
   nil d => split nil nil refl
   (lexed n opens x k w at f ∷ xs) d => put (lexed n opens x k w at f) (up-to-closing xs (suc d))
   (lexed n closes x k w at f ∷ xs) zero => split nil (lexed n closes x k w at f ∷ xs) refl
@@ -272,7 +272,7 @@ up-to-closing xs d <= elim xs | d
   (lexed n stands x k w at f ∷ xs) d => put (lexed n stands x k w at f) (up-to-closing xs d)
 
 before-closing : List Token → ℕ
-before-closing xs <= elim up-to-closing xs 0
+before-closing xs <= elim (up-to-closing xs 0)
   xs | split a b p => length a
 
 times {S : Type 0} (step : S → S) : ℕ → S → S
@@ -315,7 +315,7 @@ given m <= elim m
   (just a) => just (f a)
 
 given-both {A B C : Type 0} (f : A → B → C) : Maybe A → Maybe B → Maybe C
-given-both m b <= elim m | b
+given-both m b <= elim m b
   none b => none
   (just a) none => none
   (just a) (just b) => just (f a b)
@@ -326,12 +326,12 @@ given-or m <= elim m
   (just a) => just a
 
 in-turn {A B C : Type 0} (f : A → B → C) (next : Group) (a : Reader A) (b : Reader B) : Reader C
-in-turn whole stop s <= elim a whole (next ∷ stop) s
-  whole stop s | gives x s' <= elim b whole stop s'
+in-turn whole stop s <= elim (a whole (next ∷ stop) s)
+  whole stop s | gives x s' <= elim (b whole stop s')
     whole stop s | gives x s' | gives y s'' => gives (given-both f x y) s''
 
 giving {A B : Type 0} (f : Maybe A → Maybe B) (a : Reader A) : Reader B
-giving whole stop s <= elim a whole stop s
+giving whole stop s <= elim (a whole stop s)
   whole stop s | gives x s' => gives (f x) s'
 
 -- what a rule over characters read, what it lacked where it gives nothing, and where it ended
@@ -435,9 +435,9 @@ next-of =>
 one-by-one {A : Type 0} (seek : Seek) (a : Side A) : (most : ℕ) → Maybe (List A) → Reader (List A)
 one-by-one most m whole stop s <= elim most
   zero done whole stop s => gives (in-order done) s
-  (suc n) done whole stop s <= elim next-of seek a stop s
+  (suc n) done whole stop s <= elim (next-of seek a stop s)
     (suc n) done whole stop s | no-more u => gives (in-order done) u
-    (suc n) done whole stop s | one-more u <= elim reads-of a whole (starts-of a ∷ stop) u
+    (suc n) done whole stop s | one-more u <= elim (reads-of a whole (starts-of a ∷ stop) u)
       (suc n) done whole stop s | one-more u | gives x s' =>
         if suc (remaining s') ℕ.≤? remaining u
         then one-by-one seek a n (given-both ◌∷◌ x done) whole stop s'
@@ -465,9 +465,9 @@ closing {whole : List Token} (seek : Seek) (to : Group) (stop : List Group) (s :
 closing => taking seek to whole stop s
 
 enclosed {A : Type 0} {whole : List Token} (seek : Seek) (to : Group) (a : Reader A) (stop : List Group) : State whole → Outcome A whole
-enclosed (state m q es ts l d kept counted) <= elim up-to-closing ts 0
+enclosed (state m q es ts l d kept counted) <= elim (up-to-closing ts 0)
   (state m q es ts l d kept counted) | split before after all
-    <= elim completed seek (a before nil (state m q nil before (length before) d refl refl))
+    <= elim (completed seek (a before nil (state m q nil before (length before) d refl refl)))
     (state m q es ts l d kept counted) | split before after all | done x m' es' whole-of-it =>
       if-closed x
         (closing seek to stop
@@ -517,13 +517,13 @@ data Span : Type 0 where
   from-to : (first last : Token) → Span
 
 span-of : Maybe Token → Maybe Token → Span
-span-of m last <= elim m | last
+span-of m last <= elim m last
   none last => nowhere-read
   (just first) none => nowhere-read
   (just first) (just last) => from-to first last
 
 spanning {A : Type 0} (a : Reader A) : Reader (Span × A)
-spanning whole stop s <= elim a whole stop s
+spanning whole stop s <= elim (a whole stop s)
   whole stop s | gives value s' =>
     let read : Span =
       if remaining s ℕ.≟ remaining s' then nowhere-read else span-of (token-ahead s) (last-read s') in
@@ -543,13 +543,13 @@ scanning-one c =>
   if fits-at g c then scanned (just (rune-at c)) nil (next c) else scanned none (signs-in g) c
 
 scanning-in-turn {A B C : Type 0} (f : A → B → C) (a : Scan A) (b : Scan B) : Scan C
-scanning-in-turn c <= elim a c
+scanning-in-turn c <= elim (a c)
   c | scanned none wanted c' => scanned none wanted c'
-  c | scanned (just x) wanted c' <= elim b c'
+  c | scanned (just x) wanted c' <= elim (b c')
     c | scanned (just x) wanted c' | scanned y wanted' c'' => scanned (given (f x) y) wanted' c''
 
 scanning-giving {A B : Type 0} (f : Maybe A → Maybe B) (a : Scan A) : Scan B
-scanning-giving c <= elim a c
+scanning-giving c <= elim (a c)
   c | scanned x wanted c' => scanned (f x) wanted c'
 
 scanning-one-or-other {A : Type 0} (a b : Side A) : Scan A
@@ -578,7 +578,7 @@ skimming-one (g : Group) : Skim
 skimming-one c => if fits-at g c then goes-to (next c) else stuck (signs-in g) c none
 
 skimming-in-turn {A B : Type 0} (a : Side A) (b : Side B) : Skim
-skimming-in-turn c <= elim skims-of a c
+skimming-in-turn c <= elim (skims-of a c)
   c | goes-to c' => skims-of b c'
   c | stuck wanted at before => stuck wanted at (if is-empty b then before else none)
 

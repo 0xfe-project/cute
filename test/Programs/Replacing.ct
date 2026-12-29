@@ -5,12 +5,12 @@ open import Cute.Data.Utf8
 open import Cute.Path
 
 goal : (f : ℕ → Bool) (n : ℕ) → not (not (f n)) ≡ f n
-goal f n <= elim f n
+goal f n <= elim (f n)
   f n | true => refl
   f n | false => refl
 
 argument : (f : ℕ → Bool) (n : ℕ) → isTrue (f n) → f n ≡ true
-argument f n p <= elim f n
+argument f n p <= elim (f n)
   f n p | true => refl
   f n p | false => absurd p
 
@@ -18,7 +18,7 @@ flipped : (f : ℕ → Bool) → ℕ → Bool
 flipped f n => not (f n)
 
 under-a-definition : (f : ℕ → Bool) (n : ℕ) → not (flipped f n) ≡ f n
-under-a-definition f n <= elim f n
+under-a-definition f n <= elim (f n)
   f n | true => refl
   f n | false => refl
 
@@ -31,7 +31,7 @@ beside-what-unfolds-without-end i n p <= elim (first-rune (reading (from-place i
 found-in-what-unfolds-without-end
   : (n : ℕ) (f : Rune × ℕ → Bool)
   → isTrue (f (first-rune (reading (from-place n n)))) → f (first-rune (reading n)) ≡ f (first-rune (reading n))
-found-in-what-unfolds-without-end n f p <= elim reading n
+found-in-what-unfolds-without-end n f p <= elim (reading n)
   n f p | at-end => refl
   n f p | begins c width behind => refl
 
@@ -39,12 +39,12 @@ first-of : ℕ → ℕ → ℕ
 first-of m n => m
 
 by-what-mentions-more : (f : ℕ → Bool) (m n : ℕ) → isTrue (not (f m)) → f m ≡ false
-by-what-mentions-more f m n p <= elim f (first-of m n)
+by-what-mentions-more f m n p <= elim (f (first-of m n))
   f m n p | true => absurd p
   f m n p | false => refl
 
 along-with-another : (f : ℕ → Bool) (n : ℕ) (p : isTrue (f n)) → p ≡ p → (f n ≡ true) × (p ≡ p)
-along-with-another f n p q <= elim f n
+along-with-another f n p q <= elim (f n)
   f n p q | true => refl , q
   f n p q | false => absurd p
 
@@ -54,8 +54,8 @@ of-a-pair f n <= elim (f n).1
   f n | false => refl
 
 one-in-another : (f g : ℕ → Bool) (n : ℕ) → isTrue (f n ∧ g n) → isTrue (g n ∧ f n)
-one-in-another f g n p <= elim f n
-  f g n p | true <= elim g n
+one-in-another f g n p <= elim (f n)
+  f g n p | true <= elim (g n)
     f g n p | true | true => ⋆
     f g n p | true | false => p
   f g n p | false => absurd p
@@ -65,19 +65,19 @@ kept-where-it-cannot-change
   (P : (b : Bool) → b ≡ b → Type 0)
   (every : (b : Bool) (p : b ≡ b) → P b p)
   : P (f n) (same n)
-kept-where-it-cannot-change <= elim f n
+kept-where-it-cannot-change <= elim (f n)
   | true => every (f n) (same n)
   | false => every (f n) (same n)
 
 #refuse
   the-other-way : (f : ℕ → Bool) (n : ℕ) → isTrue (f n) → f n ≡ true
-  the-other-way f n p <= elim f n
+  the-other-way f n p <= elim (f n)
     f n p | true => refl
     f n p | false => p
 
 with-the-equation
   (f : ℕ → Bool) (use : (n : ℕ) → f n ≡ true → ℕ) (n : ℕ) : isTrue (f n) → ℕ
-with-the-equation p <= elim f n in e
+with-the-equation p <= elim (f n) in e
   p | true => use n e
   p | false => absurd p
 
@@ -88,15 +88,15 @@ of-a-variable <= elim n in e
 
 one-equation-in-another
   (f g : ℕ → Bool) (use : (n : ℕ) → f n ≡ true → g n ≡ true → ℕ) (n : ℕ) : ℕ
-one-equation-in-another <= elim f n in e
-  | true <= elim g n in d
+one-equation-in-another <= elim (f n) in e
+  | true <= elim (g n) in d
     | true | true => use n e d
     | true | false => 0
   | false => 1
 
 #refuse
   of-the-other-case (f : ℕ → Bool) (use : (n : ℕ) → f n ≡ true → ℕ) (n : ℕ) : ℕ
-  of-the-other-case <= elim f n in e
+  of-the-other-case <= elim (f n) in e
     | true => 0
     | false => use n e
 
@@ -113,6 +113,6 @@ one-equation-in-another <= elim f n in e
 
 #refuse
   cut-off-beside : (f : ℕ → Bool) (n : ℕ) → ℕ
-  cut-off-beside f n <= elim f n
+  cut-off-beside f n <= elim (f n)
     true => 0
     false => 1

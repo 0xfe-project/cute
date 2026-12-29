@@ -24,7 +24,7 @@ letters-to here cs <= elim cs
     here (c ∷ d ∷ ds) => branch c none no-words (letters-to here (d ∷ ds)) no-words
 
 with-word (here : ℕ × Role) : Words → List Rune → Words
-with-word ws cs <= elim ws | cs
+with-word ws cs <= elim ws cs
   ws nil => ws
   no-words (c ∷ cs) => letters-to here (c ∷ cs)
   (branch d h l i r) (c ∷ cs) =>
@@ -44,7 +44,7 @@ or-longer p upto before <= elim p
 
 -- the longest word that goes on at the byte `at`
 longest-word (whole : String) : Words → (at : ℕ) → Found → Found
-longest-word w at f <= elim w | f
+longest-word w at f <= elim w f
   no-words at best => best
   (branch d h l i r) at best =>
     let (c , width) = String.rune-at at whole in
@@ -164,7 +164,7 @@ but-of (a-kind name number role skips first skims but) => but
 -- whether the second of two that end at one place is the one: where only it is finished, or both are
 -- and the first says that it is not the second
 is-second : (first second : Ready-kind) → (lacks lacks' : Maybe (List Sign)) → Bool
-is-second k k' lacks lacks' <= elim lacks | lacks'
+is-second k k' lacks lacks' <= elim lacks lacks'
   k k' (just wanted) lacks' => true
   k k' none (just wanted) => false
   k k' none none => has same-text (name-of-kind k') (but-of k)
@@ -210,7 +210,7 @@ the-kind b c <= elim b
 
 -- a word of the grammar where the longest token is no longer
 word-or-kind : Found → Best → Cursor → Chosen
-word-or-kind f b c <= elim f | b
+word-or-kind f b c <= elim f b
   no-word b c => the-kind b c
   (a-word upto n r) no-token c => chosen upto n r "" false none
   (a-word upto n r) (best k upto' lacks) c =>
@@ -339,7 +339,7 @@ deeper r d <= elim r
 
 -- `depth` is how many brackets are open there. What they hold is counted with them
 waited-for-at (numbers : List ℕ) : List Token → (depth : ℕ) → ℕ
-waited-for-at ts depth <= elim ts | depth
+waited-for-at ts depth <= elim ts depth
   nil d => 0
   (t ∷ ts) zero =>
     if is-one-of (number-in t) numbers then 0

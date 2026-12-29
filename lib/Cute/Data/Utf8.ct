@@ -33,7 +33,7 @@ following n <= elim n
     if is-following (n % 256) then found ((n % 256) ∸ 128) (n / 256) else otherwise
 
 rune-of (n : ℕ) : Rune
-rune-of <= elim decide (is-scalar n)
+rune-of <= elim (decide (is-scalar n))
   | left p => rune n p
   | right no => Rune.replacement
 
@@ -126,7 +126,7 @@ of-runes cs <= elim cs
   (c ∷ cs) => encoded (Rune.code c) (of-runes cs)
 
 before-within : ℕ → ℕ → ℕ → ℕ
-before-within more m n <= elim more | m
+before-within more m n <= elim more m
   zero m n => n
   (suc more) zero n => n
   (suc more) (suc m) n => after (m % 256) (before-within more (m / 256) n)
@@ -136,13 +136,13 @@ before (m n : ℕ) : ℕ
 before => before-within m m n
 
 bytes-within : ℕ → ℕ → ℕ
-bytes-within more n <= elim more | n
+bytes-within more n <= elim more n
   zero n => 0
   (suc more) zero => 0
   (suc more) (suc n) => suc (bytes-within more (n / 256))
 
 power-within : ℕ → ℕ → ℕ
-power-within more k <= elim more | k
+power-within more k <= elim more k
   zero k => 1
   (suc more) zero => 1
   (suc more) (suc k) =>
@@ -162,7 +162,7 @@ up-to (k n : ℕ) : ℕ
 up-to => n ∸ (power k * from-place k n)
 
 below-within : ℕ → ℕ → ℕ → Bool
-below-within more m n <= elim more | m | n
+below-within more m n <= elim more m n
   zero m n => false
   (suc more) m zero => false
   (suc more) zero (suc n) => true

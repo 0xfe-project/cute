@@ -28,6 +28,7 @@ import cute.elab.scope
 import cute.elab.tactic as Tactic
 import cute.elab.terms
 import cute.elab.text
+import cute.elab.told
 import cute.elab.unify
 import cute.elab.universe
 import cute.extract
@@ -1026,9 +1027,13 @@ leavingBy (MkHole h) rule = case rule of
   unfitting name ty = do
     shown <- display h.scope ty
     fail "\(name) does not apply to\n  \(shown)"
-  shapesOf : List String -> Expression -> Elab (List (List String, Pattern, String))
-  shapesOf used e = do
+  shapesOf : List String
+           -> Expression
+           -> List Expression
+           -> Elab (List (List String, Pattern, String))
+  shapesOf used e rest = do
     (_, a) <- inferred h.scope e
+    notApplied h.scope e rest a
     ty <- settled h.scope a
     s <- look
     case ty of
@@ -1056,7 +1061,7 @@ leavingBy (MkHole h) rule = case rule of
   casesOf : List String -> List Expression -> Elab (List (List (Pattern, String)))
   casesOf _ [] = pure [[]]
   casesOf used (e :: rest) = do
-    shapes <- shapesOf used e
+    shapes <- shapesOf used e rest
     every <-
       traverse
         (\(names, p, text) -> do

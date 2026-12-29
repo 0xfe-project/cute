@@ -164,10 +164,10 @@ statements => in-lines <$> block (many1-by new-line (the s))
 helpers (s : Hole-in-statement) : Rule (Maybe Statement)
 helpers => maybe (key "where" *> statements s)
 
--- `elim m | n`, `elim n in p`, `intro`, `f x`: how the goal is taken apart, or what is applied
+-- `elim m n`, `elim n in p`, `intro`, `f x`: how the goal is taken apart, or what is applied
 rule-alone : Rule (Expression × Maybe Token)
 rule-alone => rule-of <$> named "a rule" (first-piece ∣ one <$> frame-word) 
-    ⨟ many (piece ∣ one <$> key "|") ⨟ maybe (key "in" *> name)
+    ⨟ many piece ⨟ maybe (key "in" *> name)
 
 -- what a clause answers: `=> e`, or `<= elim n` and its like with the clauses below it
 answer (s : Hole-in-statement) : Rule (Expression → Statement)

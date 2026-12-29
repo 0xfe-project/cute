@@ -29,20 +29,20 @@ mean l <= elim l
   (scaled-by a c) => mean env a * c
 
 weigh : List ℕ → List ℤ → ℤ
-weigh cs env <= elim cs | env
+weigh cs env <= elim cs env
   nil env => 0
   (c ∷ cs) nil => 0
   (c ∷ cs) (v ∷ env) => many c v + weigh cs env
 
 merge : List ℕ → List ℕ → List ℕ
-merge cs ds <= elim cs | ds
+merge cs ds <= elim cs ds
   nil ds => ds
   (c ∷ cs) nil => c ∷ cs
   (c ∷ cs) (d ∷ ds) => c ℕ.+ d ∷ merge cs ds
 
 weigh-merge : (cs ds : List ℕ) (env : List ℤ)
               → weigh cs env + weigh ds env ≡ weigh (merge cs ds) env
-weigh-merge cs ds env <= elim cs | ds | env
+weigh-merge cs ds env <= elim cs ds env
   nil ds env => zero-plus (weigh ds env)
   (c ∷ cs) nil env => plus-zero (weigh (c ∷ cs) env)
   (c ∷ cs) (d ∷ ds) nil => refl
@@ -57,7 +57,7 @@ only k <= elim k
   (suc k) => 0 ∷ only k
 
 weigh-only : (k : ℕ) (env : List ℤ) → weigh (only k) env ≡ lookup env k
-weigh-only k env <= elim k | env
+weigh-only k env <= elim k env
   zero nil => refl
   zero (v ∷ env) => plus-zero (v + 0) ∙ plus-zero v
   (suc k) nil => refl
@@ -85,7 +85,7 @@ stretch cs <= elim cs
 
 weigh-stretch (n : ℕ)
   : (cs : List ℕ) (env : List ℤ) → weigh (stretch n cs) env ≡ many n (weigh cs env)
-weigh-stretch cs env <= elim cs | env
+weigh-stretch cs env <= elim cs env
   nil env => many-nothing n ⁻¹
   (c ∷ cs) nil => many-nothing n ⁻¹
   (c ∷ cs) (v ∷ env) =>
@@ -200,7 +200,7 @@ times-fact (n : ℕ) (f : Fact) : Fact
 times-fact => (scaled (pos n) f.1 , scaled (pos n) f.2)
 
 combined : List ℕ → List Fact → Fact
-combined ws fs <= elim ws | fs
+combined ws fs <= elim ws fs
   nil fs => (constant 0 , constant 0)
   (w ∷ ws) nil => (constant 0 , constant 0)
   (w ∷ ws) (f ∷ fs) => both-facts (times-fact w f) (combined ws fs)
@@ -227,7 +227,7 @@ gap-times =>
 
 gap-combined (env : List ℤ)
   : (ws : List ℕ) (fs : List Fact) → All env fs → Gapped env (combined ws fs)
-gap-combined ws fs all <= elim ws | fs
+gap-combined ws fs all <= elim ws fs
   nil fs all => (0 , refl)
   (w ∷ ws) nil all => (0 , refl)
   (w ∷ ws) (f ∷ fs) all =>
@@ -241,7 +241,7 @@ weightless cs <= elim cs
   (c ∷ cs) => c ℕ.≟ 0 ∧ weightless cs
 
 alike : List ℕ → List ℕ → Bool
-alike cs ds <= elim cs | ds
+alike cs ds <= elim cs ds
   nil ds => weightless ds
   (c ∷ cs) nil => weightless (c ∷ cs)
   (c ∷ cs) (d ∷ ds) => c ℕ.≟ d ∧ alike cs ds
@@ -249,7 +249,7 @@ alike cs ds <= elim cs | ds
 weigh-weightless : (cs : List ℕ) (env : List ℤ)
                    → isTrue (weightless cs)
                    → weigh cs env ≡ 0
-weigh-weightless cs env p <= elim cs | env
+weigh-weightless cs env p <= elim cs env
   nil env p => refl
   (c ∷ cs) nil p => refl
   (c ∷ cs) (v ∷ env) p =>
@@ -261,7 +261,7 @@ weigh-weightless cs env p <= elim cs | env
 weigh-alike : (cs ds : List ℕ) (env : List ℤ)
               → isTrue (alike cs ds)
               → weigh cs env ≡ weigh ds env
-weigh-alike cs ds env p <= elim cs | ds | env
+weigh-alike cs ds env p <= elim cs ds env
   nil ds env p => weigh-weightless ds env p ⁻¹
   (c ∷ cs) nil env p => weigh-weightless (c ∷ cs) env p
   (c ∷ cs) (d ∷ ds) nil p => refl
@@ -335,19 +335,19 @@ linear-absurd (env : List ℤ) (fs : List Fact) (ws : List ℕ)
 linear-absurd => refuted env (combined ws fs) no (gap-combined env ws fs all)
 
 leNat-next : (b a : ℕ) → isTrue (not (b ℕ.≤? a)) → isTrue (suc a ℕ.≤? b)
-leNat-next b a p <= elim b | a
+leNat-next b a p <= elim b a
   zero a p => absurd p
   (suc b) zero p => ⋆
   (suc b) (suc a) p => leNat-next b a p
 
 leNat-previous : (a b : ℕ) → isTrue (not (suc a ℕ.≤? b)) → isTrue (b ℕ.≤? a)
-leNat-previous a b p <= elim a | b
+leNat-previous a b p <= elim a b
   a zero p => ⋆
   zero (suc b) p => absurd p
   (suc a) (suc b) p => leNat-previous a b p
 
 lt-next : (a b : ℤ) → a < b → a + 1 ≤ b
-lt-next a b p <= elim a | b
+lt-next a b p <= elim a b
   (pos a) (pos b) p => subst (λ n → isTrue (n ℕ.≤? b)) (add-comm 1 a) (leNat-next b a p)
   (pos a) (negsuc b) p => absurd p
   (negsuc zero) (pos b) p => ⋆
@@ -356,7 +356,7 @@ lt-next a b p <= elim a | b
   (negsuc (suc a)) (negsuc b) p => leNat-previous a b p
 
 by-refutation (b : Bool) (no : ¬ isTrue (not b)) : isTrue b
-by-refutation <= elim decide b
+by-refutation <= elim (decide b)
   | left p => p
   | right p => absurd (no p)
 
@@ -374,7 +374,7 @@ linear-lt (env : List ℤ) (fs : List Fact) (a b : Linear) (ws : List ℕ)
   (no : isTrue (impossible (combined ws ((b , a) ∷ fs))))
   (all : All env fs)
   : mean env a < mean env b
-linear-lt <= elim decide (mean env b ≤? mean env a)
+linear-lt <= elim (decide (mean env b ≤? mean env a))
   | left p => absurd (linear-absurd env ((b , a) ∷ fs) ws no (p , all))
   | right p => p
 
@@ -391,14 +391,14 @@ eq-ge (a b : ℤ) (p : isTrue (a ≟ b)) : b ≤ a
 eq-ge => path-ge a b (eq-path a b p)
 
 leNat-antisym : (a b : ℕ) → isTrue (a ℕ.≤? b) → isTrue (b ℕ.≤? a) → isTrue (a ℕ.≟ b)
-leNat-antisym a b p q <= elim a | b
+leNat-antisym a b p q <= elim a b
   zero zero p q => ⋆
   zero (suc b) p q => absurd q
   (suc a) zero p q => absurd p
   (suc a) (suc b) p q => leNat-antisym a b p q
 
 le-eq : (a b : ℤ) → a ≤ b → b ≤ a → isTrue (a ≟ b)
-le-eq a b p q <= elim a | b
+le-eq a b p q <= elim a b
   (pos a) (pos b) p q => leNat-antisym a b p q
   (pos a) (negsuc b) p q => absurd p
   (negsuc a) (pos b) p q => absurd q
@@ -411,7 +411,7 @@ le-not-lt (a b : ℤ) (p : b ≤ a) : isTrue (not (a <? b))
 le-not-lt => subst isTrue (notnot (b ≤? a) ⁻¹) p
 
 differs (a b : ℤ) (no : ¬ isTrue (a ≟ b)) : isTrue (not (a ≟ b))
-differs <= elim decide (a ≟ b)
+differs <= elim (decide (a ≟ b))
   | left p => absurd (no p)
   | right p => p
 

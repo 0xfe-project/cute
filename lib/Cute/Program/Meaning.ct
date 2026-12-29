@@ -227,7 +227,7 @@ Left => (s.1 , t.2.1 , s.2.1)
 
 -- what a call makes of its arguments: the numbers and the arrays of what is called
 numbers-given : (ks : List Kind) → Arguments Here ks → State → ℕ → ℤ
-numbers-given ks given s i <= elim ks | i
+numbers-given ks given s i <= elim ks i
   nil given s i => 0
   (one t ∷ ks) (a , given) s zero => value s a
   (one t ∷ ks) (a , given) s (suc i) => numbers-given ks given s i
@@ -235,7 +235,7 @@ numbers-given ks given s i <= elim ks | i
   (array t ∷ ks) (b , given) s (suc i) => numbers-given ks given s i
 
 arrays-given : (ks : List Kind) → Arguments Here ks → State → ℕ → Array
-arrays-given ks given s i <= elim ks | i
+arrays-given ks given s i <= elim ks i
   nil given s i => (0 , λ _ → 0)
   (one t ∷ ks) (a , given) s zero => (0 , λ _ → 0)
   (one t ∷ ks) (a , given) s (suc i) => arrays-given ks given s i

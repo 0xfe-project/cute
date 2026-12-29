@@ -1,7 +1,8 @@
-module cute.elab.told (Siblings, hasCases, siblingsOf, ruleWanted)
+module cute.elab.told (Siblings, hasCases, siblingsOf, ruleWanted, notApplied)
 
 import cute.elab.monad
 import cute.elab.print
+import cute.elab.scope
 import cute.kernel.syntax
 import cute.kernel.value
 import cute.syntax.presyntax
@@ -72,6 +73,22 @@ nameOf e = case e of
   Name x -> Just x
   _ -> Nothing
 
+notApplied : Scope -> Expression -> List Expression -> Value -> Elab Unit
+notApplied s e rest a = do
+  ty <- settled s a
+  t <- readIn s ty
+  let args = List.take (arity t) rest
+  require
+      (List.null args)
+      "\(shown e) is a function, and elim takes each value as an argument: write elim (\(String.join " " (List.map shown (e :: args))))"
+  where
+  arity : Term -> Int
+  arity t = case t of
+    Pi x _ b -> (if x.icit == Explicit then 1 else 0) + arity b
+    _ -> 0
+  shown : Expression -> String
+  shown u = fromMaybe "…" (nameOf u)
+
 variableAt : State -> List Pattern -> Int -> Maybe String
 variableAt s ps n = case List.index n ps of
   Just (Variable x) -> List.head (variablesIn s (Variable x))
@@ -141,10 +158,10 @@ ruleWanted s function g = case g.rules of
           (\n -> if n < List.length ps then Nothing else List.index n further)
           told
       in
-      if List.null more then "write elim \(String.join " | " targets) in the rule above"
-      else "add \(String.join " " more) to the arguments of the rule above, and write elim \(String.join " | " targets) there"
+      if List.null more then "write elim \(String.join " " targets) in the rule above"
+      else "add \(String.join " " more) to the arguments of the rule above, and write elim \(String.join " " targets) there"
   _ ->
-    "write\n  \(line) <= elim \(String.join " | " (List.mapMaybe (\n -> List.index n names) told))\nwith the clauses below it"
+    "write\n  \(line) <= elim \(String.join " " (List.mapMaybe (\n -> List.index n names) told))\nwith the clauses below it"
   where
   all : {a : Type} -> (a -> Bool) -> List a -> Bool
   all = List.all

@@ -43,7 +43,7 @@ odd-double (n : ℕ) : odd (n + n) ≡ false
 odd-double => odd-plus n n ∙ differ-itself (odd n)
 
 and-not : (a b : Bool) → differ b (a ∧ b) ≡ not a ∧ b
-and-not a b <= elim a | b
+and-not a b <= elim a b
   true b => differ-itself b
   false true => refl
   false false => refl
@@ -66,12 +66,12 @@ odd-square => odd-times n n ∙ and-itself (odd n)
 halves : (n : ℕ) → (a : ℕ) × (n ≡ a + a ⊎ n ≡ suc (a + a))
 halves n <= elim n
   zero => (0 , left refl)
-  (suc n) <= elim halves n
+  (suc n) <= elim (halves n)
     (suc n) | (a , left p) => (a , right (ap suc p))
     (suc n) | (a , right p) => (suc a , left (ap suc (p ∙ add-suc a a ⁻¹)))
 
 half-of-even (n : ℕ) (even : odd n ≡ false) : (a : ℕ) × n ≡ a + a
-half-of-even <= elim halves n
+half-of-even <= elim (halves n)
   | (a , left p) => (a , p)
   | (a , right p) =>
     absurd (true-is-not-false ((ap odd p ∙ ap not (odd-double a)) ⁻¹ ∙ even))
@@ -87,7 +87,7 @@ leading n <= elim n
   (suc n) => false
 
 double-injective : (a b : ℕ) → a + a ≡ b + b → a ≡ b
-double-injective a b p <= elim a | b
+double-injective a b p <= elim a b
   zero zero p => refl
   zero (suc b) p => absurd (true-is-not-false (ap leading p))
   (suc a) zero p => absurd (true-is-not-false (ap leading p ⁻¹))
@@ -99,7 +99,7 @@ double-injective a b p <= elim a | b
 -- what twice a square is, is a square only of zero: halve both, and descend
 descent
   : (k m n : ℕ) → (d : ℕ) × m + d ≡ k → m * m ≡ n * n + n * n → m ≡ 0
-descent k m n small p <= elim k | m
+descent k m n small p <= elim k m
   zero zero n small p => refl
   zero (suc m) n small p => absurd (true-is-not-false (ap leading small.2 ⁻¹))
   (suc k) m n small p => m-half.2 ∙ ap (λ x → x + x) a-is-zero
