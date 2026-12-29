@@ -125,6 +125,7 @@ as they are now; the name `f` may be left out:
 | Rule                         |                                                |
 | ---------------------------- | ---------------------------------------------- |
 | `elim e`                     | splits on the value of `e`                     |
+| `elim e \| g`                | the same, then on the value of `g`              |
 | `elim e in p`                | the same, and `p` is that `e` is that value    |
 | `intro`                      | takes one more argument                        |
 | `split`                      | builds a pair or a record, by a clause for each part or field |
@@ -170,8 +171,24 @@ Under `false`, the goal is `false ≡ true` and `p` is an element of
 sense, they all stay as they are. An argument that `intro` takes later
 stands before the `|` too: `x | zero => …`.
 
+Several are taken apart in turn, with one row of clauses for all of
+them, the same as one `elim` within the clauses of another:
+
+```cute
+both : ℕ → ℕ → ℕ
+both m n <= elim m | n
+  zero zero => 0
+  zero (suc l) => l
+  (suc k) zero => k
+  (suc k) (suc l) => both k l
+```
+
+A later one is split where a clause tells its cases apart. Each that is
+no argument has a `|` of its own in the clauses, in the order of the
+rule.
+
 `in` names the equation of `e` and what it came to, for what is not in
-the goal or an argument yet:
+the goal or an argument yet. It stands after a single `e`:
 
 ```cute
 used (f : ℕ → Bool) (use : (n : ℕ) → f n ≡ true → ℕ) (n : ℕ) : ℕ

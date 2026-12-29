@@ -987,55 +987,81 @@ leavingBy (MkHole h) rule = case rule of
           (Clauses [MkClause h.place [] (Refines Splitting (List.map field (fieldsIn r.recorded)))])
       (_, VSigma _ _ _) -> pure (Direct (PairOf (goal ".1") (goal ".2")))
       _ -> unfitting "split" ty
-  Eliminating e equation -> do
+  Eliminating es equation -> do
+    cases <- casesOf taken es
+    pure
+        (Clauses
+           [ MkClause
+             h.place
+             []
+             (Refines
+                (Eliminating es equation)
+                (List.map
+                   (\ps ->
+                      let shown = List.map (\(p, text) -> text) ps in
+                      MkClause
+                        h.place
+                        (List.map (\(p, _) -> Beside p) ps)
+                        (Gives (goal (String.join " | " shown))))
+                   cases))
+           ])
+  where
+  goal : String -> Expression
+  goal name = At h.place (Goal name)
+  taken : List String
+  taken = List.map fst h.scope.names
+  freshly : List String -> List String -> List String
+  freshly used xs =
+    List.reverse
+      (List.take
+         (List.length xs)
+         (List.foldl (\seen x -> unusedName seen x :: seen) used xs))
+  introducing : String -> Elab Body
+  introducing x =
+    let y = unusedName taken x in
+    pure (Direct (Abstraction Explicit y Nothing (goal y)))
+  unfitting : {a : Type} -> String -> Value -> Elab a
+  unfitting name ty = do
+    shown <- display h.scope ty
+    fail "\(name) does not apply to\n  \(shown)"
+  shapesOf : List String -> Expression -> Elab (List (List String, Pattern, String))
+  shapesOf used e = do
     (_, a) <- inferred h.scope e
     ty <- settled h.scope a
     s <- look
     case ty of
       VSigma x _ _ ->
-        let y = unusedName taken x.name in
-        let z = unusedName (y :: taken) "_" in
-        pure (split e equation [clause s "◌,◌" [y, z] (Paired (Variable y) (Variable z))])
+        let y = unusedName used x.name in
+        let z = unusedName (y :: used) "_" in
+        pure [([y, z], Paired (Variable y) (Variable z), patternText (styleOf s) "◌,◌" [y, z])]
       VData family _ _ -> case OrdMap.lookup family s.globals of
         Just (Family d) ->
           pure
-            (split
-               e
-               equation
-               (List.map
-                  (\(c : Constructor) ->
-                     let xs =
-                       freshly
-                         (List.map (\(a : Argument) -> a.binder.name) c.arguments ++ c.dimensions)
-                     in
-                     clause s c.name xs (Constructed c.name (List.map Variable xs)))
-                  d.constructors))
+            (List.map
+               (\(c : Constructor) ->
+                  let xs =
+                    freshly
+                      used
+                      (List.map (\(a : Argument) -> a.binder.name) c.arguments ++ c.dimensions)
+                  in
+                  ( xs
+                  , Constructed c.name (List.map Variable xs)
+                  , patternText (styleOf s) c.name xs
+                  ))
+               d.constructors)
         _ -> unfitting "elim" ty
       _ -> unfitting "elim" ty
-  where
-  split : Expression -> Maybe String -> List Clause -> Body
-  split e equation clauses =
-    Clauses [MkClause h.place [] (Refines (Eliminating e equation) clauses)]
-  goal : String -> Expression
-  goal name = At h.place (Goal name)
-  taken : List String
-  taken = List.map fst h.scope.names
-  freshly : List String -> List String
-  freshly xs =
-    List.reverse
-      (List.take
-         (List.length xs)
-         (List.foldl (\used x -> unusedName used x :: used) taken xs))
-  introducing : String -> Elab Body
-  introducing x =
-    let y = unusedName taken x in
-    pure (Direct (Abstraction Explicit y Nothing (goal y)))
-  clause : State -> String -> List String -> Pattern -> Clause
-  clause s c xs p = MkClause h.place [Beside p] (Gives (goal (patternText (styleOf s) c xs)))
-  unfitting : String -> Value -> Elab Body
-  unfitting name ty = do
-    shown <- display h.scope ty
-    fail "\(name) does not apply to\n  \(shown)"
+  casesOf : List String -> List Expression -> Elab (List (List (Pattern, String)))
+  casesOf _ [] = pure [[]]
+  casesOf used (e :: rest) = do
+    shapes <- shapesOf used e
+    every <-
+      traverse
+        (\(names, p, text) -> do
+         others <- casesOf (names ++ used) rest
+         pure (List.map (\ps -> (p, text) :: ps) others))
+        shapes
+    pure (List.concat every)
 
 refining : Hole -> Rule -> Elab Body
 refining (MkHole h) rule = case rule of

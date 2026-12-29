@@ -829,7 +829,7 @@ mutual
               p.rows
           reaching r
           step leaf s p goal
-      Eliminating e equation -> case placed e of
+      Eliminating [e] equation -> case placed e of
         Just n -> case List.index n p.targets of
           Nothing -> argument leaf s whole goal
           Just t -> do
@@ -851,6 +851,34 @@ mutual
             let h = held s u (Element a)
             let targets = List.take count p.targets ++ [h] ++ List.drop count p.targets
             takenApart leaf s equation count h { p | targets = targets, rows = rows } goal
+      Eliminating es equation -> do
+        require
+            (List.null (maybe [] (\y -> [y]) equation))
+            "in names the equation of one value: write a rule elim for each"
+        let left = List.dropIf (\e -> isBound e && placed e == Nothing) es
+        let names = List.mapMaybe nameOf es
+        require (List.unique names == names) "elim takes one thing apart twice"
+        let places = List.mapMaybe placed left
+        let known = List.length places == List.length left
+        let order = columns count left
+        let inTurn = List.sort (List.drop 1 order) == List.drop 1 order
+        let needed : Int =
+          if known
+          then List.foldl (\n k -> max n (k + 1)) 0 (if inTurn then List.take 1 order else order)
+          else count
+        if List.length p.targets < needed then argument leaf s whole goal
+        else do
+          each (atLeast count) p.rows
+          reaching r
+          named_ <- withNames (List.zip r.patterns p.targets) r
+          others <- traverse (valued named_.names) (List.dropIf (\e -> placed e /= Nothing) left)
+          rows <- traverse (besideAll count (List.length others)) p.rows
+          let targets = List.take count p.targets ++ others ++ List.drop count p.targets
+          let q : Problem = { p | targets = targets, rows = rows }
+          case (order, inTurn) of
+            ([], _) -> step leaf s p goal
+            (n :: _, True) -> leading n q
+            _ -> leading 0 (arranged order q)
     where
     nameOf : Expression -> Maybe String
     nameOf e = case e of
@@ -867,6 +895,39 @@ mutual
             pure
               { q | patterns = List.take n q.patterns ++ [c] ++ List.drop (n + 1) q.patterns }
           _ -> fail "all the arguments, and | with what was taken apart, are wanted here")
+    isBound : Expression -> Bool
+    isBound e = maybe False (\y -> List.elem y r.bound) (nameOf e)
+    columns : Int -> List Expression -> List Int
+    columns _ [] = []
+    columns next (e :: rest) = case placed e of
+      Just n -> n :: columns next rest
+      Nothing -> next :: columns (next + 1) rest
+    valued : List (String, Held) -> Expression -> Elab Held
+    valued names e = do
+      (u, a) <- leaf.infers { s | names = names } Nothing e
+      pure (held s u (Element a))
+    besideAll : Int -> Int -> Row -> Elab Row
+    besideAll n left q =
+      if left == 0 then pure q
+      else do
+        next <- besides n q
+        besideAll (n + 1) (left - 1) next
+    leading : Int -> Problem -> Elab Term
+    leading n q = case List.index n q.targets of
+      Nothing -> argument leaf s whole goal
+      Just t -> takenApart leaf s Nothing n t q goal
+    arranged : List Int -> Problem -> Problem
+    arranged order q =
+      let before : {a : Type} -> List a -> List a = \xs ->
+          List.mapMaybe (\n -> List.index n xs) order
+          ++ List.mapMaybe
+            (\(n, x) -> if List.elem n order then Nothing else Just x)
+            (List.indexed xs)
+      in
+      { q
+      | targets = before q.targets
+      , rows = List.map (\(o : Row) -> { o | patterns = before o.patterns }) q.rows
+      }
 
   takenApart : Leaf
              -> Scope

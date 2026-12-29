@@ -1060,13 +1060,13 @@ mutual
   ruleFrom : Fixities -> Int -> List Piece -> Maybe Piece -> Result Rule
   ruleFrom f row ts equation = case (ts, equation) of
     (Leaf _ "elim" :: value, _) -> do
-      e <- expression f row value
+      es <- all (expression f row) (piecesAt (isLeaf "|") value)
       x <- case equation of
         Just t -> do
           name <- nameIn t
           pure (Just name)
         Nothing -> pure Nothing
-      pure (Refining (Eliminating e x))
+      pure (Refining (Eliminating es x))
     (_, Just t) -> bad (rowOf t) "in and a name for the equation stand after elim e"
     ([Leaf _ "intro"], _) -> pure (Refining Introducing)
     ([Leaf _ "split"], _) -> pure (Refining Splitting)

@@ -1,0 +1,53 @@
+open import Cute.Data.Nat
+open import Cute.Data.Bool
+open import Cute.Path
+
+both : ℕ → ℕ → ℕ
+both m n <= elim m | n
+  zero zero => 0
+  zero (suc l) => l
+  (suc k) zero => k
+  (suc k) (suc l) => both k l
+
+turned : ℕ → ℕ → ℕ
+turned m n <= elim n | m
+  zero zero => 0
+  zero (suc l) => l
+  (suc k) zero => k
+  (suc k) (suc l) => turned k l
+
+same (m n : ℕ) : both m n ≡ turned m n
+same <= elim m | n
+  | zero | zero => refl
+  | zero | suc l => refl
+  | suc k | zero => refl
+  | suc k | suc l => same k l
+
+agrees (f : ℕ → Bool) : (n : ℕ) → isTrue (f n) → isTrue (not (f n)) → Empty
+agrees n p q <= elim f n | n
+  zero p q | true => q
+  (suc k) p q | true => q
+  n p q | false => p
+
+apart : (n : ℕ) (b : Bool) → ℕ × ℕ → ℕ
+apart n b p <= elim b | p | n
+  zero true (x , y) => x
+  (suc n) true (x , y) => y
+  n false (x , y) => n
+
+#refuse
+  wrong : ℕ → ℕ → ℕ
+  wrong m n <= elim m | n in p
+    m n => 0
+#refuse
+  wrong : ℕ → ℕ → ℕ
+  wrong m n <= elim m | m
+    m n => 0
+#normal both 4 7
+#normal turned 7 4
+
+several : (f : ℕ → Bool) (n : ℕ) (g : Bool → Bool) → isTrue (f n) → isTrue (g true) → Bool
+several f n g p q <= elim f n | g true
+  f n g p q | true | true => true
+  f n g p q | true | false => absurd q
+  f n g p q | false | b => absurd p

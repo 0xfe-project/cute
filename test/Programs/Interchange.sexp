@@ -31,3 +31,7 @@
 (def marked () (Marked 0) by (<= () split ((.E) ℕ) ((.one) 1) ((.mark) 2)))
 (def fixed () (with (Carrier 0) (E ℕ)) (field whole marked))
 (normal (field unit fixed))
+
+
+(def smaller () (-> ℕ ℕ ℕ) by (<= (m n) (elim m n) ((zero n) zero) (((suc k) zero) zero) (((suc k) (suc l)) (suc (smaller k l)))))
+(normal (smaller 3 5))

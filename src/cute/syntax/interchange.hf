@@ -410,12 +410,12 @@ mutual
   refinement s = case s of
     Atom _ "intro" -> pure Introducing
     Atom _ "split" -> pure Splitting
-    Nested _ Round [Atom _ "elim", x] -> do
-      e <- expression x
-      pure (Eliminating e Nothing)
     Nested _ Round [Atom _ "elim", x, Atom _ "in", Atom _ equation] -> do
       e <- expression x
-      pure (Eliminating e (Just equation))
+      pure (Eliminating [e] (Just equation))
+    Nested _ Round (Atom _ "elim" :: x :: more) -> do
+      es <- all expression (x :: more)
+      pure (Eliminating es Nothing)
     Nested _ Round (Atom _ "unfolding" :: names) -> do
       xs <- all word names
       pure (Showing (Unfolding xs))
@@ -429,7 +429,7 @@ mutual
     _ ->
       bad
         s
-        "intro, split, (apply e), (elim e), (elim e in p), (open NAMESPACE), (unfolding NAMES ...) or (folding NAMES ...) is wanted"
+        "intro, split, (apply e), (elim e ...), (elim e in p), (open NAMESPACE), (unfolding NAMES ...) or (folding NAMES ...) is wanted"
 
   pattern : Sexp -> Result Pattern
   pattern s = case s of

@@ -1,5 +1,5 @@
 -- Written by cute 0.1.0; to change it, change what it is written from.
--- sha256 55a9bb50a652b25f2d6ebb2f3ae4bd5e37c23f038b470202c561d75fd8d44883
+-- sha256 6a9993de677fb4fcbc91178a23afc9919a30c503c9f0cfd8ad56b6c2ee80552c
 
 module cute.syntax.parts
 
@@ -2657,7 +2657,8 @@ ruleOf a =
 ruleAlone : Part (Expression, Maybe_ Token)
 ruleAlone =
   belowX24x3e ruleOf (then_ (named_ "a rule" (or_ firstPiece (belowX24x3e (\t ->
-         One t) frameWord))) (then_ (many piece) (maybe_ (timesX3e (key "in") name_2))))
+         One t) frameWord))) (then_ (many (or_ piece (belowX24x3e (\t ->
+          One t) (key "|")))) (maybe_ (timesX3e (key "in") name_2))))
 
 answer : Hole Statement -> Part (Expression -> Statement)
 answer s =
