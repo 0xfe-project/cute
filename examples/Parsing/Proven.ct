@@ -1,0 +1,54 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Data.List
+open import Cute.Data.String
+open import Cute.Data.Sum
+open import Cute.Parsing.Signs
+open import Cute.Parsing.Characters
+open import Cute.Parsing.Reading
+open import Cute.Parsing.Rule
+open import Cute.Parsing.Parser
+open import Cute.Parsing.Described
+open import Cute.Parsing.Checked
+open import Cute.Parsing.Unambiguous
+
+-- A grammar written as data. What it describes is a type, and that no text is read in two ways follows
+-- from the check alone
+
+data Sum : Type 0 where
+  a-name : (t : Token) → Sum
+  add : (a b : Sum) → Sum
+
+added : Sum → List Sum → Sum
+added a bs <= elim bs
+  a nil => a
+  a (b ∷ bs) => added (add a b) bs
+
+atom : Shape (with-hole "a sum" Sum no-holes) Sum
+atom =>
+  one-or-another (one-token [ kind "a name" ] a-name) (within (word "(") (word ")") (at-hole (left (λ a → a))))
+
+sum : Shape no-holes Sum
+sum =>
+  circle "a sum"
+    (one-then-other added atom
+      (any-number (λ bs → bs) (one-then-other (λ (t : Token) (b : Sum) → b) (one-token [ word "+" ] (λ t → t)) atom)))
+
+only-one-way (ts : List Token) (a b : Sum) (p : describes sum no-languages ts a) (q : describes sum no-languages ts b) : a ≡ b
+only-one-way => unambiguous sum no-lexis refl refl ts a b p q
+
+-- the same as a rule of the library
+sum-rule : Rule Sum
+sum-rule => written sum
+
+-- names one after another with nothing between them, and a name behind: here the check finds fault
+names : Shape no-holes (List Token × Token)
+names =>
+  one-then-other (λ (ts : List Token) (t : Token) → ts , t) (any-number (λ ts → ts) (one-token [ kind "a name" ] (λ t → t)))
+    (one-token [ kind "a name" ] (λ t → t))
+
+#refuse
+  names-one-way (ts : List Token) (a b : List Token × Token) (p : describes names no-languages ts a)
+    (q : describes names no-languages ts b)
+    : a ≡ b
+  names-one-way => unambiguous names no-lexis refl refl ts a b p q
