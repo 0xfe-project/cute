@@ -2,13 +2,16 @@
 
 ## Unreleased
 
-- `linear` is an ordinary function, in `Cute.Data.Linear`. It takes what it is
-  to use as one argument: `linear p`, `linear (p , q)`, or `linear ⋆` for
+- Ways to write a proof are under `Cute.Reasoning`, one module for each kind of
+  statement ([more](docs/reference/reasoning.md)): chains `a ≡⟨ p ⟩ b ∎` in
+  `Path`, `A ≃⟨ e ⟩ B ≃∎` in `Equivalence`, `a ≤⟨ p ⟩ b <⟨ q ⟩ c ≤∎` in
+  `Order`, runs `a ⟶⟨ s ⟩ b ⟶∎` of any relation in `Steps`, and steps from goal
+  to goal, `A ▸⟨ s ⟩ B`, in `Goal`.
+- `linear` is an ordinary function, in `Cute.Reasoning.Linear`. It takes what it
+  is to use as one argument: `linear p`, `linear (p , q)`, or `linear ⋆` for
   nothing. It no longer looks for facts in scope, shows no functions, and gives
   a contradiction only as `absurd (linear p)`. It knows division without an
-  import. What was in `Cute.Data.Linear` is in `Cute.Data.Linear.Checking`.
-- `Cute.Goal` writes a proof as steps from goal to goal, `A ▸⟨ s ⟩ B`, up to
-  `done`. With `Cute.Data.Linear`, `use p` is such a step.
+  import. What was in `Cute.Data.Linear` is in `Cute.Reasoning.Linear.Checking`.
 - `tactic`, `Cute.Tactic` and `Cute.Quoted` are gone. What a tactic did, a
   lemma does that states its goal through a function.
 - Where a lemma states its goal through a function, `meaning p`, and `p` is not
@@ -19,9 +22,6 @@
 - `f ?a` and `f ?b` are no longer taken for equal by `?a = ?b` before all else
   has been tried, where `f` tells cases of its argument apart.
 - `≃` is weaker than `×`: `A × B ≃ B × A` needs no brackets.
-- `a ≡⟨ p ⟩ b ≡⟨ q ⟩ c ∎`, in `Cute.Path`, joins paths and says what stands
-  between them. `A ≃⟨ d ⟩ B ≃⟨ e ⟩ C ≃∎`, in `Cute.Equiv`, does so for
-  equivalences.
 - An operator declared weaker than `≡`, `×` or `→` is weaker than every other
   operator, as these are, unless declared otherwise. How it stands to the rest
   of these three has to be declared too: without that, `A × B & C` is an error

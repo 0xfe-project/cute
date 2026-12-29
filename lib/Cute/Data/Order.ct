@@ -78,6 +78,11 @@ lt-le-trans a b c p q <= elim (decide (c ≤? a))
   a b c p q | left r => absurd (contradiction (b ≤? a) (le-trans b c a q r) p)
   a b c p q | right r => r
 
+le-lt-trans : (a b c : ℤ) → a ≤ b → b < c → a < c
+le-lt-trans a b c p q <= elim (decide (c ≤? a))
+  a b c p q | left r => absurd (contradiction (c ≤? b) (le-trans c a b r p) q)
+  a b c p q | right r => r
+
 eq-refl : (a : ℤ) → isTrue (a ≟ a)
 eq-refl a <= elim a
   (pos n) => eqNat-refl n

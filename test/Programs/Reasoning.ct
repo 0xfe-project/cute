@@ -1,0 +1,39 @@
+open import Cute.Data.Int
+open import Cute.Data.Integer
+open import Cute.Reasoning.Linear
+open import Cute.Reasoning.Order
+
+open ℤ
+
+chain (low mid high : ℤ) (p : low ≤ mid) (q : mid ≤ high) : low + 1 ≤ high + 1
+chain =>
+  low + 1  ≤⟨ linear p ⟩
+  mid + 1  ≤⟨ linear q ⟩
+  high + 1 ≤∎
+
+strict (a b c d : ℤ) (p : a ≤ b) (q : b < c) (r : c ≤ d) : a < d
+strict =>
+  a ≤⟨ p ⟩
+  b <⟨ q ⟩
+  c ≤⟨ r ⟩
+  d ≤∎
+
+twice-strict (a b c : ℤ) (p : a < b) (q : b < c) : a < c
+twice-strict =>
+  a <⟨ p ⟩
+  b <⟨ q ⟩
+  c ≤∎
+
+#refuse
+  not-strict (a b c : ℤ) (p : a ≤ b) (q : b ≤ c) : a < c
+  not-strict =>
+    a ≤⟨ p ⟩
+    b ≤⟨ q ⟩
+    c ≤∎
+
+#refuse
+  wrong-step (low mid high : ℤ) (p : low ≤ mid) (q : mid ≤ high) : low + 1 ≤ high + 1
+  wrong-step =>
+    low + 1  ≤⟨ linear p ⟩
+    mid + 1  ≤⟨ linear p ⟩
+    high + 1 ≤∎

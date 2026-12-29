@@ -142,6 +142,7 @@ between them too:
 
 ```cute
 open import Cute.Data.IntegerLaws
+open import Cute.Reasoning.Path
 open ℕ
 
 moved (a b c : ℕ) : a + (b + c) ≡ b + a + c
@@ -155,23 +156,8 @@ Each line is a term and the proof that it is equal to the next, and `∎`
 ends the chain. A wrong step is told at its own line, and `?hole` in place
 of a proof shows what it has to prove.
 
-Whatever goes from `a` to `c` when it goes from `a` to `b` and from `b` to
-`c` has such chains, by two definitions. These are the ones for
-equivalences, in `Cute.Equiv`:
-
-```cute fragment
-◌≃⟨◌⟩◌ (A : Type ℓ) {B : Type ℓ'} {C : Type ℓ''} (d : A ≃ B) (e : B ≃ C) : A ≃ C
-◌≃⟨◌⟩◌ => composeEquiv d e
-
-◌≃∎ (A : Type ℓ) : A ≃ A
-◌≃∎ => idEquiv A
-
-left ◌≃∎ weaker than ◌×◌ ◌→◌ ◌≡◌
-right ◌≃⟨◌⟩◌ weaker than ◌×◌ ◌→◌ ◌≡◌ ◌≃∎
-```
-
-[`examples/SmallStep.ct`](https://github.com/0xfe-project/cute/blob/main/examples/SmallStep.ct)
-does it for the steps of a small language.
+There are such chains for equivalences, inequalities, runs and goals too:
+see [Reasoning](../reference/reasoning.md).
 
 ## Shapes
 

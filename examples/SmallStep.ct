@@ -1,5 +1,7 @@
 open import Cute.Path
 open import Cute.Data.Nat
+open import Cute.Reasoning.Path
+open import Cute.Reasoning.Steps
 
 open ℕ
 
@@ -29,62 +31,38 @@ on-the-right {m : ℕ} {a b : Term} (step : a ⟶ b) : number m plus a ⟶ numbe
 on-the-right => on-the-right-at m a b refl step refl
 
 -- A run is any number of steps.
-data ◌⟶*◌ (a b : Term) : Type 0 where
-  ended : (same : a ≡ b) → a ⟶* b
-  goes-on : (c : Term) (step : a ⟶ c) (rest : c ⟶* b) → a ⟶* b
+◌⟶*◌ : Term → Term → Type 0
+◌⟶*◌ => Run ◌⟶◌
 
 none ◌⟶*◌ weaker than ◌plus◌, stronger than ◌→◌
-
-joined {c : Term} : {a b : Term} (r : a ⟶* b) (s : b ⟶* c) → a ⟶* c
-joined r s <= elim r
-  (ended p) s => subst (◌⟶* c) (p ⁻¹) s
-  (goes-on d t r) s => goes-on d t (joined r s)
-
--- The chain of one step, the chain of a run, and the end of both.
-◌⟶⟨◌⟩◌ (a : Term) {b c : Term} (step : a ⟶ b) (rest : b ⟶* c) : a ⟶* c
-◌⟶⟨◌⟩◌ => goes-on b step rest
-
-◌⟶*⟨◌⟩◌ (a : Term) {b c : Term} (run : a ⟶* b) (rest : b ⟶* c) : a ⟶* c
-◌⟶*⟨◌⟩◌ => joined run rest
-
-◌done (a : Term) : a ⟶* a
-◌done => ended refl
-
-left ◌done weaker than ◌plus◌
-right ◌⟶⟨◌⟩◌ weaker than ◌plus◌ ◌done
-right ◌⟶*⟨◌⟩◌ weaker than ◌plus◌ ◌done, same as ◌⟶⟨◌⟩◌
 
 ten : (number 1 plus number 2) plus (number 3 plus number 4) ⟶* number 10
 ten =>
   (number 1 plus number 2) plus (number 3 plus number 4) ⟶⟨ on-the-left (adds 1 2) ⟩
   number 3 plus (number 3 plus number 4)                 ⟶⟨ on-the-right (adds 3 4) ⟩
   number 3 plus number 7                                 ⟶⟨ adds 3 7 ⟩
-  number 10                                              done
+  number 10                                              ⟶∎
 
 value : Term → ℕ
 value a <= elim a
   (number n) => n
   (a plus b) => value a + value b
 
-all-on-the-left {c : Term} : {a b : Term} (r : a ⟶* b) → a plus c ⟶* b plus c
-all-on-the-left r <= elim r
-  (ended p) => ended (ap (◌plus c) p)
-  (goes-on d t r) => goes-on (d plus c) (on-the-left t) (all-on-the-left r)
+all-on-the-left {a b c : Term} (r : a ⟶* b) : a plus c ⟶* b plus c
+all-on-the-left => run-through (◌plus c) (λ _ _ → on-the-left) r
 
-all-on-the-right {m : ℕ} : {a b : Term} (r : a ⟶* b) → number m plus a ⟶* number m plus b
-all-on-the-right r <= elim r
-  (ended p) => ended (ap (number m plus◌) p)
-  (goes-on d t r) => goes-on (number m plus d) (on-the-right t) (all-on-the-right r)
+all-on-the-right {m : ℕ} {a b : Term} (r : a ⟶* b) : number m plus a ⟶* number m plus b
+all-on-the-right => run-through (number m plus◌) (λ _ _ → on-the-right) r
 
 -- Every term runs to the number that is its value.
 runs-to-its-value : (a : Term) → a ⟶* number (value a)
 runs-to-its-value a <= elim a
-  (number n) => number n done
+  (number n) => number n ⟶∎
   (a plus b) =>
     a plus b                               ⟶*⟨ all-on-the-left (runs-to-its-value a) ⟩
     number (value a) plus b                ⟶*⟨ all-on-the-right (runs-to-its-value b) ⟩
     number (value a) plus number (value b) ⟶⟨ adds (value a) (value b) ⟩
-    number (value a + value b)             done
+    number (value a + value b)             ⟶∎
 
 -- A step keeps the value.
 step-keeps-value : (a b : Term) (s : a ⟶ b) → value a ≡ value b

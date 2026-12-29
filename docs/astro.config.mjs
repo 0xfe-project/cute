@@ -68,7 +68,7 @@ export default defineConfig({
         { label: 'Tutorial', items: listed('tutorial', ['first-proof', 'paths', 'interval', 'holes', 'contracts']) },
         {
           label: 'Reference',
-          items: listed('reference', ['commands', 'syntax', 'strings', 'theory', 'reading-back', 'linear', 'contracts', 'programs', 'extraction', 'server', 'trust']),
+          items: listed('reference', ['commands', 'syntax', 'strings', 'theory', 'reasoning', 'reading-back', 'contracts', 'programs', 'extraction', 'server', 'trust']),
         },
         { label: 'API', items: [{ autogenerate: { directory: 'api' } }] },
       ],

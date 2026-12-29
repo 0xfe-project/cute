@@ -29,7 +29,7 @@ makes:
 open import Cute.Path
 open import Cute.Data.Int
 open import Cute.Data.Integer
-open import Cute.Data.Linear
+open import Cute.Reasoning.Linear
 open import Cute.Contract
 open import Contracts.Bounds
 
@@ -53,7 +53,7 @@ sooner-fits a l m typed given =>
 
 The proof has a step for each call. `given` is what the caller promises,
 and `first` and `second` are the bounds that the two calls ensure. What is
-left is about numbers, which [`linear`](../reference/linear.md) proves: the
+left is about numbers, which [`linear`](../reference/reasoning.md#linear-arithmetic) proves: the
 second call needs `once ≤ high`, which `first` says. No memory is written,
 so `refl` shows that it stays as it was.
 

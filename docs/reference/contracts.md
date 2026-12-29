@@ -58,7 +58,7 @@ calls, and that the `ensures` of the calls give that of the whole.
 `fits-is-honest` proves what this is worth: if what is called keeps its
 contract, so do these calls.
 
-[`linear`](linear.md) proves what is about numbers in it, from the parts
+[`linear`](reasoning.md#linear-arithmetic) proves what is about numbers in it, from the parts
 of `requires` and `ensures` that it is given. For a longer proof see
 `level-fits` in
 [`examples/Compose.ct`](examples/Compose.ct), which writes to memory,
