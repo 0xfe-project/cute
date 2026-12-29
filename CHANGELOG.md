@@ -12,6 +12,8 @@
   the check finds no fault, that its parser reads what the grammar describes,
   as the value it describes, and nothing else, and that a mistake is told
   exactly where the grammar does not describe the tokens.
+- A character that begins no token is never taken for a word of the grammar.
+  It was taken for one whose number was 0, as `rrkzim`.
 - A character as a bracket is refused, as one outside a token already was.
 
 ## 0.2.0
