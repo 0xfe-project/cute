@@ -85,11 +85,12 @@ same-in-kernel {G : Group ℓ} {H : Group ℓ'} (f : Homomorphism G .monoid H .m
   (p : f.1 x ≡ f.1 y)
   : inverse x · y ∈ kernel f
 same-in-kernel =>
-  f.2.2 (inverse x) y
-    ∙ ap (f.1 (inverse x) ·◌) p ⁻¹
-    ∙ f.2.2 (inverse x) x ⁻¹
-    ∙ ap f.1 (inverse-left x)
-    ∙ f.2.1
+  f.1 (inverse x · y)     ≡⟨ f.2.2 (inverse x) y ⟩
+  f.1 (inverse x) · f.1 y ≡⟨ ap (f.1 (inverse x) ·◌) p ⁻¹ ⟩
+  f.1 (inverse x) · f.1 x ≡⟨ f.2.2 (inverse x) x ⁻¹ ⟩
+  f.1 (inverse x · x)     ≡⟨ ap f.1 (inverse-left x) ⟩
+  f.1 G .unit             ≡⟨ f.2.1 ⟩
+  H .unit                 ∎
 
 -- So one that takes nothing but the unit to the unit takes no two to the same.
 trivial-kernel {G : Group ℓ} {H : Group ℓ'} (f : Homomorphism G .monoid H .monoid)

@@ -55,14 +55,16 @@ minus-plus => inverse-product {integer-sum} a b ∙ plus-comm (- b) (- a)
 times-plus : (a b c : ℤ) → a * (b + c) ≡ a * b + a * c
 times-plus a b c <= elim a
   (pos n) b c =>
-    times-pos n (b + c)
-      ∙ many-plus n b c
-      ∙ (λ i → times-pos n b (~ i) + times-pos n c (~ i))
+    pos n * (b + c)       ≡⟨ times-pos n (b + c) ⟩
+    many n (b + c)        ≡⟨ many-plus n b c ⟩
+    many n b + many n c   ≡⟨ λ i → times-pos n b (~ i) + times-pos n c (~ i) ⟩
+    pos n * b + pos n * c ∎
   (negsuc n) b c =>
-    times-negsuc n (b + c)
-      ∙ ap -◌ (many-plus (suc n) b c)
-      ∙ minus-plus (many (suc n) b) (many (suc n) c)
-      ∙ (λ i → times-negsuc n b (~ i) + times-negsuc n c (~ i))
+    negsuc n * (b + c)                  ≡⟨ times-negsuc n (b + c) ⟩
+    - many (suc n) (b + c)              ≡⟨ ap -◌ (many-plus (suc n) b c) ⟩
+    - (many (suc n) b + many (suc n) c) ≡⟨ minus-plus (many (suc n) b) (many (suc n) c) ⟩
+    - many (suc n) b + - many (suc n) c ≡⟨ λ i → times-negsuc n b (~ i) + times-negsuc n c (~ i) ⟩
+    negsuc n * b + negsuc n * c         ∎
 
 plus-times (a b c : ℤ) : (a + b) * c ≡ a * c + b * c
 plus-times =>
@@ -81,12 +83,16 @@ many-times n b c <= elim n
 times-assoc : (a b c : ℤ) → a * b * c ≡ a * (b * c)
 times-assoc a b c <= elim a
   (pos n) b c =>
-    ap (◌* c) (times-pos n b) ∙ many-times n b c ∙ times-pos n (b * c) ⁻¹
+    pos n * b * c   ≡⟨ ap (◌* c) (times-pos n b) ⟩
+    many n b * c    ≡⟨ many-times n b c ⟩
+    many n (b * c)  ≡⟨ times-pos n (b * c) ⁻¹ ⟩
+    pos n * (b * c) ∎
   (negsuc n) b c =>
-    ap (◌* c) (times-negsuc n b)
-      ∙ minus-times (many (suc n) b) c
-      ∙ ap -◌ (many-times (suc n) b c)
-      ∙ times-negsuc n (b * c) ⁻¹
+    negsuc n * b * c       ≡⟨ ap (◌* c) (times-negsuc n b) ⟩
+    - many (suc n) b * c   ≡⟨ minus-times (many (suc n) b) c ⟩
+    - (many (suc n) b * c) ≡⟨ ap -◌ (many-times (suc n) b c) ⟩
+    - many (suc n) (b * c) ≡⟨ times-negsuc n (b * c) ⁻¹ ⟩
+    negsuc n * (b * c)     ∎
 
 one-times (a : ℤ) : 1 * a ≡ a
 one-times => times-pos 1 a ∙ plus-zero a

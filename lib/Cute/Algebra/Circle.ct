@@ -36,19 +36,21 @@ winding-ahead (p : LoopS1) : (n : ℕ) → winding (p ∙ forward n) ≡ winding
 winding-ahead n <= elim n
   zero => ap winding (right-unit p ⁻¹) ∙ plus-zero (winding p) ⁻¹
   (suc n) =>
-    ap winding (compPath-assoc p (forward n) loop ⁻¹)
-      ∙ winding-onward (p ∙ forward n)
-      ∙ ap sucInt (winding-ahead p n)
-      ∙ plus-suc (winding p) (pos n)
+    winding (p ∙ forward (suc n))    ≡⟨ ap winding (compPath-assoc p (forward n) loop ⁻¹) ⟩
+    winding ((p ∙ forward n) ∙ loop) ≡⟨ winding-onward (p ∙ forward n) ⟩
+    sucInt (winding (p ∙ forward n)) ≡⟨ ap sucInt (winding-ahead p n) ⟩
+    sucInt (winding p + pos n)       ≡⟨ plus-suc (winding p) (pos n) ⟩
+    winding p + pos (suc n)          ∎
 
 winding-behind (p : LoopS1) : (n : ℕ) → winding (p ∙ backward n) ≡ winding p + negsuc n
 winding-behind n <= elim n
   zero => winding-back p ∙ pred-plus (winding p)
   (suc n) =>
-    ap winding (compPath-assoc p (backward n) (loop ⁻¹) ⁻¹)
-      ∙ winding-back (p ∙ backward n)
-      ∙ ap predInt (winding-behind p n)
-      ∙ plus-pred (winding p) (negsuc n)
+    winding (p ∙ backward (suc n))       ≡⟨ ap winding (compPath-assoc p (backward n) (loop ⁻¹) ⁻¹) ⟩
+    winding ((p ∙ backward n) ∙ loop ⁻¹) ≡⟨ winding-back (p ∙ backward n) ⟩
+    predInt (winding (p ∙ backward n))   ≡⟨ ap predInt (winding-behind p n) ⟩
+    predInt (winding p + negsuc n)       ≡⟨ plus-pred (winding p) (negsuc n) ⟩
+    winding p + negsuc (suc n)           ∎
 
 winding-turned (p : LoopS1) : (n : ℤ) → winding (p ∙ turns n) ≡ winding p + n
 winding-turned n <= elim n

@@ -1,0 +1,54 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Data.IntegerLaws
+open import Cute.Algebra.Monoid
+
+open ℕ
+
+moved (a b c : ℕ) : a + (b + c) ≡ b + a + c
+moved =>
+  a + (b + c) ≡⟨ add-assoc a b c ⁻¹ ⟩
+  a + b + c   ≡⟨ ap (◌+ c) (add-comm a b) ⟩
+  b + a + c   ∎
+
+regrouped {M : Monoid ℓ} (a b c d : Element M) : a · b · unit M · (c · d) ≡ a · (b · c · d)
+regrouped =>
+  a · b · unit M · (c · d) ≡⟨ ap (◌· (c · d)) (unit-right (a · b)) ⟩
+  a · b · (c · d)          ≡⟨ assoc a b (c · d) ⟩
+  a · (b · (c · d))        ≡⟨ ap (a ·◌) (assoc b c d ⁻¹) ⟩
+  a · (b · c · d)          ∎
+
+#refuse
+  wrong-step (a b c : ℕ) : a + (b + c) ≡ b + a + c
+  wrong-step =>
+    a + (b + c) ≡⟨ add-assoc a b c ⁻¹ ⟩
+    a + b + c   ≡⟨ ap (◌+ c) (add-comm b a) ⟩
+    b + a + c   ∎
+
+#refuse
+  wrong-term (a b c : ℕ) : a + (b + c) ≡ b + a + c
+  wrong-term =>
+    a + (b + c) ≡⟨ add-assoc a b c ⁻¹ ⟩
+    b + b + c   ≡⟨ ap (◌+ c) (add-comm a b) ⟩
+    b + a + c   ∎
+
+left-open (a b c : ℕ) : a + (b + c) ≡ b + a + c
+left-open =>
+  a + (b + c) ≡⟨ ?first ⟩
+  a + b + c   ≡⟨ ap (◌+ c) (add-comm a b) ⟩
+  b + a + c   ∎
+
+right ◌&◌ weaker than ◌≡◌
+right ◌%◌ weaker than ◌≡◌
+
+◌&◌ : Type 0 → Type 0 → Type 0
+A & B => A × B
+
+◌%◌ : Type 0 → Type 0 → Type 0
+A % B => A × B
+
+both (a b : ℕ) : a + b ≡ b + a & b + b ≡ b + b
+both => (add-comm a b , refl)
+
+either-way : (A : Type 0) → A & A % A
+either-way A => ?neither

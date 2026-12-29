@@ -28,14 +28,14 @@ kernel-normal {G : Group ℓ} {H : Group ℓ'} (f : Homomorphism G .monoid H .mo
 kernel-normal =>
   (kernel f
    , λ g x p →
-       f.2.2 (inverse g · x) g
-         ∙ ap (◌· f.1 g)
-             (f.2.2 (inverse g) x
-               ∙ ap (f.1 (inverse g) ·◌) p
-               ∙ unit-right (f.1 (inverse g)))
-         ∙ f.2.2 (inverse g) g ⁻¹
-         ∙ ap f.1 (inverse-left g)
-         ∙ f.2.1)
+       f.1 (inverse g · x · g)           ≡⟨ f.2.2 (inverse g · x) g ⟩
+       f.1 (inverse g · x) · f.1 g       ≡⟨ ap (◌· f.1 g) (f.2.2 (inverse g) x) ⟩
+       f.1 (inverse g) · f.1 x · f.1 g   ≡⟨ ap (λ y → f.1 (inverse g) · y · f.1 g) p ⟩
+       f.1 (inverse g) · H .unit · f.1 g ≡⟨ ap (◌· f.1 g) (unit-right (f.1 (inverse g))) ⟩
+       f.1 (inverse g) · f.1 g           ≡⟨ f.2.2 (inverse g) g ⁻¹ ⟩
+       f.1 (inverse g · g)               ≡⟨ ap f.1 (inverse-left g) ⟩
+       f.1 G .unit                       ≡⟨ f.2.1 ⟩
+       H .unit                           ∎)
 
 -- `x` and `y` are in the same class when what leads from one to the other is in
 -- the subgroup.

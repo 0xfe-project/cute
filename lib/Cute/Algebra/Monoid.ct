@@ -44,7 +44,12 @@ inverse-unique {M : Monoid ℓ} {x y z : Element M} (p : y · x ≡ unit M)
   (q : x · z ≡ unit M)
   : y ≡ z
 inverse-unique =>
-  unit-right y ⁻¹ ∙ ap (y ·◌) q ⁻¹ ∙ assoc y x z ⁻¹ ∙ ap (◌· z) p ∙ unit-left z
+  y           ≡⟨ unit-right y ⁻¹ ⟩
+  y · unit M  ≡⟨ ap (y ·◌) q ⁻¹ ⟩
+  y · (x · z) ≡⟨ assoc y x z ⁻¹ ⟩
+  y · x · z   ≡⟨ ap (◌· z) p ⟩
+  unit M · z  ≡⟨ unit-left z ⟩
+  z           ∎
 
 -- An inverse of `x`, on both sides.
 Inverse {M : Monoid ℓ} (x : Element M) : Type ℓ

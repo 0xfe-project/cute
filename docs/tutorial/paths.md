@@ -137,6 +137,24 @@ Below the line is the floor, the path `p`. Above it are the walls: at
 `i = 0` nothing moves, and at `i = 1` the wall goes along `q`. The lid
 goes from `a` to `c`. Type `___` for the line, and `cute fmt` draws it.
 
+The library calls it `p ∙ q`. Where there are many steps, write what stands
+between them too:
+
+```cute
+open import Cute.Data.IntegerLaws
+open ℕ
+
+moved (a b c : ℕ) : a + (b + c) ≡ b + a + c
+moved =>
+  a + (b + c) ≡⟨ add-assoc a b c ⁻¹ ⟩
+  a + b + c   ≡⟨ ap (◌+ c) (add-comm a b) ⟩
+  b + a + c   ∎
+```
+
+Each line is a term and the proof that it is equal to the next, and `∎`
+ends the chain. A wrong step is told at its own line, and `?hole` in place
+of a proof shows what it has to prove.
+
 ## Shapes
 
 A type may be made of paths as well as points. The circle is a point and
