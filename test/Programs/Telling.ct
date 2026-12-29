@@ -66,6 +66,22 @@ nested (a , b) <= elim a
     (suc n) (suc m) => one-named n m
 
 #refuse
+  too-few-named : ℕ → ℕ → ℕ
+  too-few-named n <= elim n
+    zero m => m
+    (suc n) zero => n
+    (suc n) (suc m) => too-few-named n m
+
+#refuse
+  too-few-within : ℕ → ℕ → ℕ → ℕ
+  too-few-within n k <= elim n
+    zero k => suc
+    (suc n) k <= elim k
+      (suc n) zero m => m
+      (suc n) (suc k) zero => k
+      (suc n) (suc k) (suc m) => m
+
+#refuse
   half-named : ℕ × ℕ → ℕ
   half-named (a , b) <= elim a
     (zero , b) => b

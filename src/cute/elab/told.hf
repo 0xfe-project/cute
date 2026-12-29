@@ -87,8 +87,8 @@ splitBelow s released above below = case (above, below) of
       [if x == "_" then Nothing else Just x]
   _ -> []
 
-namesFor : State -> List (List Pattern) -> Int -> List String
-namesFor s clauses width = go (List.generate width (\n -> n)) []
+namesFor : State -> List String -> List (List Pattern) -> Int -> List String
+namesFor s used clauses width = go (List.generate width (\n -> n)) []
   where
   columnAt : Int -> List Pattern
   columnAt n = List.mapMaybe (List.index n) clauses
@@ -117,20 +117,32 @@ namesFor s clauses width = go (List.generate width (\n -> n)) []
   go : List Int -> List String -> List String
   go [] done = List.reverse done
   go (n :: rest) done =
+    let taken = used ++ done in
     let x : String = case List.head (columnAt n) of
-      Just (Beside _) -> "| \(chosen done n)"
-      Just p -> fromMaybe (chosen done n) (partName p)
-      Nothing -> chosen done n
+      Just (Beside _) -> "| \(chosen taken n)"
+      Just p -> fromMaybe (chosen taken n) (partName p)
+      Nothing -> chosen taken n
     in
     go rest (x :: done)
 
 ruleWanted : State -> Maybe String -> Siblings -> String
 ruleWanted s function g = case g.rules of
   (ps, Refining (Eliminating es Nothing)) :: _
-    | all (\qs -> List.length ps == List.length qs) g.clauses
+    | List.length ps <= width
       && all isSome (split ps es)
-      && all isSome (List.map nameOf es) ->
-      "write elim \(String.join " | " (List.mapMaybe nameOf es ++ List.mapMaybe id (split ps es))) in the rule above"
+      && all (\e -> maybe False (\x -> List.elem x (inRule ps)) (nameOf e)) es ->
+      let further = namesFor s (inRule ps) g.clauses width in
+      let last = List.foldl max 0 told in
+      let more = List.drop (List.length ps) (List.take (last + 1) further) in
+      let targets =
+        List.mapMaybe nameOf es
+        ++ List.mapMaybe id (split ps es)
+        ++ List.mapMaybe
+          (\n -> if n < List.length ps then Nothing else List.index n further)
+          told
+      in
+      if List.null more then "write elim \(String.join " | " targets) in the rule above"
+      else "add \(String.join " " more) to the arguments of the rule above, and write elim \(String.join " | " targets) there"
   _ ->
     "write\n  \(line) <= elim \(String.join " | " (List.mapMaybe (\n -> List.index n names) told))\nwith the clauses below it"
   where
@@ -138,6 +150,8 @@ ruleWanted s function g = case g.rules of
   all = List.all
   isSome : {a : Type} -> Maybe a -> Bool
   isSome = maybe False (\_ -> True)
+  inRule : List Pattern -> List String
+  inRule = List.concatMap (variablesIn s)
   split : List Pattern -> List Expression -> List (Maybe String)
   split ps es =
     List.unique
@@ -165,7 +179,7 @@ ruleWanted s function g = case g.rules of
          && not (List.any (\r -> releasedBy r n) g.rules))
       (List.generate width (\n -> n))
   names : List String
-  names = namesFor s g.clauses width
+  names = namesFor s [] g.clauses width
   line : String
   line = case (g.rules, function) of
     ([], Just f) ->
