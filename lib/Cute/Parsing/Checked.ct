@@ -67,7 +67,7 @@ Sides Γ <= elim Γ
   (with-hole name B Γ) => Side B × Sides Γ
 
 as-rule {A : Type 0} (a : Side A) : Rule A
-as-rule => part (read-one nil) no-lexis (λ seek → a)
+as-rule => part (read-one nil) (λ u → no-lexis) (λ seek → a)
 
 side-in-hole {A : Type 0} (seek : Seek) : (Γ : Holes) → Sides Γ → In-hole Γ A → Side A
 side-in-hole Γ hs h <= elim Γ h
@@ -89,4 +89,4 @@ made-in g hs <= elim g
 
 -- the grammar as the library has it
 written {A : Type 0} (g : Shape no-holes A) : Part A (clashes-in g)
-written => part (seen-in g) (lexis-in g) (λ seek → made-in seek g no-sides)
+written => part (seen-in g) (λ u → lexis-in g) (λ seek → made-in seek g no-sides)

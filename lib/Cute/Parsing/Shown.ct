@@ -553,17 +553,21 @@ shown-circle (W : Around) (known : String → Type 0) {Γ : Holes} {A : Type 0} 
 shown-circle now a k =>
   shown-turn W known name now (seen-in b) (circle-not-first W name b Ls h) (folded name b Ls) (unfolded name b Ls) (inside now a k)
 
+shown-round (W : Around) (known : String → Type 0) {A : Type 0} {a : Side A} {L : Language A} {s : Seen} (h : Shown W known a L s)
+  : Shown W known (going-round a) L s
+shown-round <= split
+  .starts-right => h .starts-right
+  .starts-all => h .starts-all
+  .same-empty => h .same-empty
+  .idle => h .idle
+
 shown-from-nothing (W : Around) (known : String → Type 0) {A : Type 0} (name : String) (s : Seen) {L : Language A} (turn : Side A → Side A)
   (step : (now : Type 0) (a : Side A) → Hole-shown (inside-circle W name s) (in-place-of known name now) name a L
     → Shown W known (turn a) L s)
-  (r : Reader A) (c : Scan A) (k : Skim)
-  : Shown W known (turn (reading-by r c k (turn unread-yet))) L s
+  : Shown W known (going-round (turn unread-yet)) L s
 shown-from-nothing =>
-  step (Known known s) (reading-by r c k (turn unread-yet))
-    (as-hole W known name s
-      (shown-by W known r c k
-        (step Empty unread-yet
-          (hole-shown-itself W known name Empty s (λ n p → absurd p) (λ e → absurd e) (λ e → absurd e)))))
+  shown-round W known
+    (step Empty unread-yet (hole-shown-itself W known name Empty s (λ n p → absurd p) (λ e → absurd e) (λ e → absurd e)))
 
 shown : {Γ : Holes} {A : Type 0} (g : Shape Γ A) (W : Around) (known : String → Type 0) (seek : Seek) (Ls : Languages Γ) (hs : Sides Γ)
   → Checked-in W g Ls → Signs-used Whole-sign g → Holes-shown W known Γ Ls hs
@@ -593,5 +597,4 @@ shown g W known seek Ls hs h v k <= elim g
             (λ now a l →
               shown b (inside-circle W name (all-round name b)) (in-place-of known name now) seek (circled name b Ls , Ls) (a , hs)
                 (circle-inside W name b Ls h) v
-                (l , holes-shown-inside W known name now (all-round name b) _ Ls hs (circle-fresh W name b Ls h) k)))
-          (λ whole stop s → gives none s) nothing-scanned nothing-skimmed))
+                (l , holes-shown-inside W known name now (all-round name b) _ Ls hs (circle-fresh W name b Ls h) k)))))

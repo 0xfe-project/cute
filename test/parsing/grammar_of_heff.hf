@@ -1,5 +1,5 @@
 -- Written by cute 0.2.0; to change it, change what it is written from.
--- sha256 e2687f1a4345b0b33290037e9b667dd4df403808f3eb5b9cfddc09ad0cc429db
+-- sha256 87bc3ee147ac3bb5ef93d8c48b2a9f1ca5bb18ead5d04fa33c367f5af25af4a8
 
 module test.parsing.grammar_of_heff
 
@@ -104,7 +104,7 @@ data Side a
   = Side1 Bool Group Group Bool (Maybe_ a) ((List Token) -> (List Group) -> State -> Outcome a) (Cursor -> Skimmed)
 
 data Part a
-  = Part1 Lexis ((Trouble -> Int) -> Side a)
+  = Part1 (Unit -> Lexis) ((Trouble -> Int) -> Side a)
 
 data Next
   = OneMore State
@@ -773,7 +773,7 @@ lexisOf : {a : Type} -> Part a -> Lexis
 lexisOf a1 =
   case a1 of
     Part1 l made ->
-      l
+      l ()
 
 kindsIn : Lexis -> List Lexeme
 kindsIn a =
@@ -981,14 +981,6 @@ nearest a =
     Trouble1 wanted outside ahead ->
       waitedForAt ~(plusPlus wanted outside) ahead 0
 
-each : {a : Type} -> {b : Type} -> ~(a -> b) -> List a -> List b
-each f xs =
-  case xs of
-    [] ->
-      []
-    a1 :: as_ ->
-      ((force f) a1) :: (each f as_)
-
 union : {a : Type} -> (a -> a -> Bool) -> List a -> List a -> List a
 union same xs xs1 =
   case xs of
@@ -1006,6 +998,14 @@ ofBoth a a1 =
       case a1 of
         Lexis1 alone1 openers1 closers1 kinds1 ->
           Lexis1 (union sameSign alone alone1) (union sameSign openers openers1) (union sameSign closers closers1) (union sameKind kinds kinds1)
+
+each : {a : Type} -> {b : Type} -> ~(a -> b) -> List a -> List b
+each f xs =
+  case xs of
+    [] ->
+      []
+    a1 :: as_ ->
+      ((force f) a1) :: (each f as_)
 
 bothGroups : Group -> Group -> Group
 bothGroups a a1 =
@@ -1165,10 +1165,13 @@ sideOneOrOther seek a1 b =
    then idleOf a1
    else idleOf b) (oneOrOther seek a1 b) (skimmingOneOrOther a1 b)
 
-or_ : {a : Type} -> Part a -> Part a -> Part a
+or_ : {a : Type} -> ~(Part a) -> ~(Part a) -> Part a
 or_ a1 b =
-  Part1 (ofBoth (lexisOf a1) (lexisOf b)) (\seek ->
-     sideOneOrOther seek (madeOf a1 seek) (madeOf b seek))
+  let l : ~Lexis =
+      ~(ofBoth (lexisOf (force a1)) (lexisOf (force b))) in
+  Part1 (\u ->
+     force l) (\seek ->
+     sideOneOrOther seek (madeOf (force a1) seek) (madeOf (force b) seek))
 
 isSingle : {a : Type} -> Side a -> Bool
 isSingle a1 =
@@ -1186,10 +1189,11 @@ sideGiving : {a : Type} -> {b : Type} -> ((Maybe_ a) -> Maybe_ b) -> Side a -> S
 sideGiving f a1 =
   Side1 (isSingle a1) (startsOf a1) (lateOf a1) (isEmpty a1) (f (idleOf a1)) (giving f (readsOf a1)) (skimsOf a1)
 
-givenFrom : {a : Type} -> {b : Type} -> ((Maybe_ a) -> Maybe_ b) -> Part a -> Part b
+givenFrom : {a : Type} -> {b : Type} -> ((Maybe_ a) -> Maybe_ b) -> ~(Part a) -> Part b
 givenFrom f a1 =
-  Part1 (lexisOf a1) (\seek ->
-     sideGiving f (madeOf a1 seek))
+  Part1 (\u ->
+     lexisOf (force a1)) (\seek ->
+     sideGiving f (madeOf (force a1) seek))
 
 nowhereSought : Trouble -> Int
 nowhereSought t =
@@ -1281,21 +1285,22 @@ nothingSkimmed : Cursor -> Skimmed
 nothingSkimmed c =
   Stuck [] c None
 
-oneOf : List Sign -> List Lexeme -> Part Token
+oneOf : ~(List Sign) -> ~(List Lexeme) -> Part Token
 oneOf ts ks =
-  Part1 (Lexis1 ts [] [] ks) (\seek ->
-     Side1 True (grouped ts) noSigns False None (taking seek (grouped ts)) nothingSkimmed)
+  Part1 (\u ->
+     Lexis1 (force ts) [] [] (force ks)) (\seek ->
+     Side1 True (grouped (force ts)) noSigns False None (taking seek (grouped (force ts))) nothingSkimmed)
 
 tokenOf : {a : Type} -> String -> Part a -> Part Token
 tokenOf name_ a1 =
-  let characters : (Side a) =
-      madeOf a1 nowhereSought in
-  oneOf ((Kind name_) :: []) ((Lexeme1 name_ (startsOf characters) (skimsOf characters) []) :: [])
+  let characters : ~(Side a) =
+      ~(madeOf a1 nowhereSought) in
+  oneOf ~((Kind name_) :: []) ~((Lexeme1 name_ (startsOf (force characters)) (skimsOf (force characters)) []) :: [])
 
-token : {a : Type} -> String -> Part a -> Part Token
+token : {a : Type} -> String -> ~(Part a) -> Part Token
 token name_ a1 =
   givenFrom (\t ->
-     t) (tokenOf name_ a1)
+     t) ~(tokenOf name_ (force a1))
 
 unsaid : Group -> Group
 unsaid a =
@@ -1453,11 +1458,12 @@ sideMany : {a : Type} -> (Trouble -> Int) -> Side a -> Side (List a)
 sideMany seek a1 =
   Side1 False (startsOf a1) (lateOf a1) True (Just1 []) (asMany seek a1) (skimmingMany a1)
 
-many1 : {a : Type} -> Part a -> Part (List a)
+many1 : {a : Type} -> ~(Part a) -> Part (List a)
 many1 a1 =
-  Part1 (lexisOf a1) (\seek ->
+  Part1 (\u ->
+     lexisOf (force a1)) (\seek ->
      sideInTurn (\a2 as_ ->
-        a2 :: as_) (madeOf a1 seek) (sideMany seek (madeOf a1 seek)))
+        a2 :: as_) (madeOf (force a1) seek) (sideMany seek (madeOf (force a1) seek)))
 
 next1 : Cursor -> Cursor
 next1 a =
@@ -1471,11 +1477,12 @@ skimmingOne g c =
   then GoesTo (next1 c)
   else Stuck (signsIn (force g)) c None
 
-oneRune : List Sign -> Part Rune
+oneRune : ~(List Sign) -> Part Rune
 oneRune ts =
-  Part1 (Lexis1 ts [] [] []) (\seek ->
-     Side1 True (grouped ts) noSigns False None (\whole stop s ->
-        Gives None s) (skimmingOne ~(grouped ts)))
+  Part1 (\u ->
+     Lexis1 (force ts) [] [] []) (\seek ->
+     Side1 True (grouped (force ts)) noSigns False None (\whole stop s ->
+        Gives None s) (skimmingOne ~(grouped (force ts))))
 
 withoutRune : Int -> List Sign -> List Sign
 withoutRune c ts =
@@ -1509,7 +1516,7 @@ withoutRunes cs xs =
 
 coded : Int -> Int -> String -> Part Rune
 coded from to but =
-  oneRune (withoutRunes (strRunes but) ((Range_ from to) :: []))
+  oneRune ~(withoutRunes (strRunes but) ((Range_ from to) :: []))
 
 between : Rune -> Rune -> Part Rune
 between from to =
@@ -1521,7 +1528,7 @@ char c =
 
 space : Part Token
 space =
-  token "spaces" (many1 (or_ (char ' ') (or_ (char '\t') (or_ (char '\n') (char '\r')))))
+  token "spaces" ~(many1 ~(or_ ~(char ' ') ~(or_ ~(char '\t') ~(or_ ~(char '\n') ~(char '\r')))))
 
 yielding : ~(List String) -> List Lexeme -> List Lexeme
 yielding others ks =
@@ -1541,13 +1548,19 @@ yieldingTo a a1 =
         Lexis1 alone1 openers1 closers1 kinds1 ->
           Lexis1 alone openers closers (plusPlus (yielding ~(each ~nameOf kinds1) kinds) kinds1)
 
-butNot : {a : Type} -> {b : Type} -> Part a -> Part b -> Part a
+butNot : {a : Type} -> {b : Type} -> Part a -> ~(Part b) -> Part a
 butNot a1 b1 =
-  Part1 (yieldingTo (lexisOf a1) (lexisOf b1)) (madeOf a1)
+  let l : ~Lexis =
+      ~(yieldingTo (lexisOf a1) (lexisOf (force b1))) in
+  Part1 (\u ->
+     force l) (madeOf a1)
 
 together : {a : Type} -> {b : Type} -> {c : Type} -> (a -> b -> c) -> Part a -> Part b -> Part c
 together f a1 b1 =
-  Part1 (ofBoth (lexisOf a1) (lexisOf b1)) (\seek ->
+  let l : ~Lexis =
+      ~(ofBoth (lexisOf a1) (lexisOf b1)) in
+  Part1 (\u ->
+     force l) (\seek ->
      sideInTurn f (madeOf a1 seek) (madeOf b1 seek))
 
 then_ : {a : Type} -> {b : Type} -> Part a -> Part b -> Part (a, b)
@@ -1575,7 +1588,8 @@ skimmingAll rs a =
 
 text1 : String -> Part String
 text1 t =
-  Part1 (Lexis1 (rangeOf (strRunes t)) [] [] []) (\seek ->
+  Part1 (\u ->
+     Lexis1 (rangeOf (strRunes t)) [] [] []) (\seek ->
      Side1 False (grouped (rangeOf (strRunes t))) noSigns (sameText t "") (if sameText t ""
       then Just1 t
       else None) (\whole stop s ->
@@ -1587,20 +1601,22 @@ noLexis =
 
 nothingBut : {a : Type} -> a -> Part a
 nothingBut x =
-  Part1 noLexis (\seek ->
+  Part1 (\u ->
+     noLexis) (\seek ->
      Side1 False noSigns noSigns True (Just1 x) (\whole stop s ->
         Gives (Just1 x) s) (\c ->
         GoesTo c))
 
-maybe_ : {a : Type} -> Part a -> Part (Maybe_ a)
+maybe_ : {a : Type} -> ~(Part a) -> Part (Maybe_ a)
 maybe_ a1 =
-  Part1 (lexisOf a1) (\seek ->
+  Part1 (\u ->
+     lexisOf (force a1)) (\seek ->
      sideOneOrOther seek (madeOf (nothingBut None) seek) (sideGiving (given (\x ->
-          Just1 x)) (madeOf a1 seek)))
+          Just1 x)) (madeOf (force a1) seek)))
 
 changed : {a : Type} -> {b : Type} -> ((Maybe_ a) -> Maybe_ b) -> Part a -> Part b
 changed f a1 =
-  givenFrom f a1
+  givenFrom f ~a1
 
 belowX24 : {a : Type} -> {b : Type} -> ~b -> Part a -> Part b
 belowX24 b1 a1 =
@@ -1611,10 +1627,11 @@ lastCode : Int
 lastCode =
   1114111
 
-many : {a : Type} -> Part a -> Part (List a)
+many : {a : Type} -> ~(Part a) -> Part (List a)
 many a1 =
-  Part1 (lexisOf a1) (\seek ->
-     sideMany seek (madeOf a1 seek))
+  Part1 (\u ->
+     lexisOf (force a1)) (\seek ->
+     sideMany seek (madeOf (force a1) seek))
 
 anyBut : String -> Part Rune
 anyBut those =
@@ -1622,19 +1639,19 @@ anyBut those =
 
 theLineBut : String -> Part Unit
 theLineBut those =
-  belowX24 ~() (then_ (coded 0 lastCode those) (many (anyBut "\n")))
+  belowX24 ~() (then_ (coded 0 lastCode those) (many ~(anyBut "\n")))
 
 noWatch : Part Unit
 noWatch =
-  or_ (theLineBut ">\n") (belowX24 ~() (then_ (char '>') (maybe_ (or_ (theLineBut ">\n") (belowX24 ~() (then_ (char '>') (maybe_ (theLineBut ">\n"))))))))
+  or_ ~(theLineBut ">\n") ~(belowX24 ~() (then_ (char '>') (maybe_ ~(or_ ~(theLineBut ">\n") ~(belowX24 ~() (then_ (char '>') (maybe_ ~(theLineBut ">\n"))))))))
 
 noWatchAfterABar : Part Unit
 noWatchAfterABar =
-  belowX24 ~() (then_ (char '|') (maybe_ (or_ (theLineBut " \n") (belowX24 ~() (then_ (char ' ') (maybe_ noWatch))))))
+  belowX24 ~() (then_ (char '|') (maybe_ ~(or_ ~(theLineBut " \n") ~(belowX24 ~() (then_ (char ' ') (maybe_ ~noWatch))))))
 
 noWatchAfterASpace : Part Unit
 noWatchAfterASpace =
-  or_ (theLineBut ">|\n") (or_ noWatchAfterABar (belowX24 ~() (then_ (char '>') (maybe_ (or_ (theLineBut ">\n") (belowX24 ~() (then_ (char '>') (maybe_ (theLineBut ">\n")))))))))
+  or_ ~(theLineBut ">|\n") ~(or_ ~noWatchAfterABar ~(belowX24 ~() (then_ (char '>') (maybe_ ~(or_ ~(theLineBut ">\n") ~(belowX24 ~() (then_ (char '>') (maybe_ ~(theLineBut ">\n")))))))))
 
 timesX3e : {a : Type} -> {b : Type} -> Part a -> Part b -> Part b
 timesX3e a1 b1 =
@@ -1643,16 +1660,20 @@ timesX3e a1 b1 =
 
 aWatch : Part Token
 aWatch =
-  token "a watch" (timesX3e (text1 "-- ") (timesX3e (maybe_ (text1 "| ")) (text1 ">>>")))
+  token "a watch" ~(timesX3e (text1 "-- ") (timesX3e (maybe_ ~(text1 "| ")) (text1 ">>>")))
 
 lineComment : Part Token
 lineComment =
-  butNot (token "a comment" (then_ (text1 "--") (maybe_ (or_ (theLineBut "!#$%&*+./<=>?@\\^|-~: \n") (or_ (belowX24 ~() (then_ (char '-') (then_ (many (char '-')) (maybe_ (theLineBut "!#$%&*+./<=>?@\\^|-~:\n"))))) (belowX24 ~() (then_ (char ' ') (maybe_ noWatchAfterASpace)))))))) aWatch
+  butNot (token "a comment" ~(then_ (text1 "--") (maybe_ ~(or_ ~(theLineBut "!#$%&*+./<=>?@\\^|-~: \n") ~(or_ ~(belowX24 ~() (then_ (char '-') (then_ (many ~(char '-')) (maybe_ ~(theLineBut "!#$%&*+./<=>?@\\^|-~:\n"))))) ~(belowX24 ~() (then_ (char ' ') (maybe_ ~noWatchAfterASpace)))))))) ~aWatch
 
 unreadYet : {a : Type} -> Side a
 unreadYet =
   Side1 False noSigns noSigns False None (\whole stop s ->
      Gives None s) nothingSkimmed
+
+goingRound : {a : Type} -> Side a -> Side a
+goingRound a1 =
+  Side1 (isSingle a1) (startsOf a1) (bothGroups (lateOf a1) (unsaid (startsOf a1))) (isEmpty a1) (idleOf a1) (readsOf a1) (skimsOf a1)
 
 readingBy : {a : Type} -> ((List Token) -> (List Group) -> State -> Outcome a) -> (Cursor -> Skimmed) -> Side a -> Side a
 readingBy r k a1 =
@@ -1721,8 +1742,7 @@ beginning a1 whole stop s =
 sideTurned : {a : Type} -> ((Side a) -> Side a) -> Side a
 sideTurned turn =
   let known : (Side a) =
-      turn (readingBy (\whole stop s ->
-          Gives None s) nothingSkimmed (turn unreadYet)) in
+      goingRound (turn unreadYet) in
   let first : ~(Side a) =
       ~(turn (turnsAhead turn known 1000)) in
   readingBy (beginning (\whole stop s ->
@@ -1731,7 +1751,10 @@ sideTurned turn =
 
 rec : {a : Type} -> ((Hole a) -> Part a) -> Part a
 rec f =
-  Part1 (lexisOf (f (Hole1 unreadYet))) (\seek ->
+  let l : ~Lexis =
+      ~(lexisOf (f (Hole1 unreadYet))) in
+  Part1 (\u ->
+     force l) (\seek ->
      sideTurned (\h ->
         madeOf (f (Hole1 h)) seek))
 
@@ -1743,25 +1766,26 @@ sideOfHole a1 =
 
 the : {a : Type} -> Hole a -> Part a
 the h =
-  Part1 noLexis (\seek ->
+  Part1 (\u ->
+     noLexis) (\seek ->
      sideOfHole h)
 
 restOfAComment : Part Rune
 restOfAComment =
   rec (\c ->
-     let braces : (Part Rune) =
-         timesX3e (many1 (char '{')) (or_ (timesX3e (char '-') (the c)) (anyBut "{-")) in
+     let braces : ~(Part Rune) =
+         ~(timesX3e (many1 ~(char '{')) (or_ ~(timesX3e (char '-') (the c)) ~(anyBut "{-"))) in
      let noDashes : (Part (List Rune)) =
-         many (or_ (anyBut "{-") braces) in
-     timesX3e noDashes (timesX3e (many1 (char '-')) (timesX3e (many (timesX3e (or_ (anyBut "{-}") braces) (timesX3e noDashes (many1 (char '-'))))) (char '}'))))
+         many ~(or_ ~(anyBut "{-") ~(force braces)) in
+     timesX3e noDashes (timesX3e (many1 ~(char '-')) (timesX3e (many ~(timesX3e (or_ ~(anyBut "{-}") ~(force braces)) (timesX3e noDashes (many1 ~(char '-'))))) (char '}'))))
 
 blockComment : Part Token
 blockComment =
-  token "a comment in braces" (timesX3e (text1 "{-") restOfAComment)
+  token "a comment in braces" ~(timesX3e (text1 "{-") restOfAComment)
 
 comment : Part Token
 comment =
-  or_ lineComment blockComment
+  or_ ~lineComment ~blockComment
 
 givenOr : {a : Type} -> a -> Maybe_ a -> Maybe_ a
 givenOr otherwise m =
@@ -1789,16 +1813,19 @@ node name_ parts =
 
 mark1 : String -> Part Token
 mark1 name_ =
-  oneOf ((Kind name_) :: []) []
+  oneOf ~((Kind name_) :: []) ~[]
 
 newLine : Part Token
 newLine =
   mark1 "a new line"
 
-fill : {a : Type} -> {b : Type} -> Part a -> ((Hole a) -> Part b) -> Part b
+fill : {a : Type} -> {b : Type} -> ~(Part a) -> ~((Hole a) -> Part b) -> Part b
 fill a1 f =
-  Part1 (ofBoth (lexisOf a1) (lexisOf (f (Hole1 unreadYet)))) (\seek ->
-     madeOf (f (Hole1 (madeOf a1 seek))) seek)
+  let l : ~Lexis =
+      ~(ofBoth (lexisOf (force a1)) (lexisOf ((force f) (Hole1 unreadYet)))) in
+  Part1 (\u ->
+     force l) (\seek ->
+     madeOf ((force f) (Hole1 (madeOf (force a1) seek))) seek)
 
 called : String -> Group -> Group
 called name_ a =
@@ -1826,10 +1853,11 @@ sideNamed name_ seek a1 =
       called name_ (startsOf a1) in
   Side1 (isSingle a1) starts (lateOf a1) (isEmpty a1) (idleOf a1) (askingFirst seek starts a1) (skimsOf a1)
 
-named_ : {a : Type} -> String -> Part a -> Part a
+named_ : {a : Type} -> String -> ~(Part a) -> Part a
 named_ name_ a1 =
-  Part1 (lexisOf a1) (\seek ->
-     sideNamed name_ seek (madeOf a1 seek))
+  Part1 (\u ->
+     lexisOf (force a1)) (\seek ->
+     sideNamed name_ seek (madeOf (force a1) seek))
 
 belowX24x3e : {a : Type} -> {b : Type} -> (a -> b) -> Part a -> Part b
 belowX24x3e f a1 =
@@ -1858,7 +1886,7 @@ thenBy a =
 
 small : Part Rune
 small =
-  or_ (between 'a' 'z') (char '_')
+  or_ ~(between 'a' 'z') ~(char '_')
 
 capital : Part Rune
 capital =
@@ -1870,11 +1898,11 @@ digit =
 
 restOfName : Part (List Rune)
 restOfName =
-  many (or_ small (or_ capital (or_ digit (or_ (char '\'') (timesX3e (char '/') (or_ small capital))))))
+  many ~(or_ ~small ~(or_ ~capital ~(or_ ~digit ~(or_ ~(char '\'') ~(timesX3e (char '/') (or_ ~small ~capital))))))
 
 name_2 : Part Token
 name_2 =
-  token "a name" (then_ small restOfName)
+  token "a name" ~(then_ small restOfName)
 
 withPart : Tree -> Tree -> Tree
 withPart part name_ =
@@ -1907,12 +1935,12 @@ fieldsOf a =
 
 capitalName : Part Token
 capitalName =
-  token "a capital name" (then_ capital restOfName)
+  token "a capital name" ~(then_ capital restOfName)
 
 keys : List String -> Part Token
 keys ts =
-  oneOf (each ~((\t ->
-        Word_ t) : String -> Sign) ts) []
+  oneOf ~(each ~((\t ->
+        Word_ t) : String -> Sign) ts) ~[]
 
 typeWord : Part Token
 typeWord =
@@ -1920,7 +1948,7 @@ typeWord =
 
 moreDigits : Part (List Rune)
 moreDigits =
-  many (or_ digit (timesX3e (char '_') digit))
+  many ~(or_ ~digit ~(timesX3e (char '_') digit))
 
 belowTimes : {a : Type} -> {b : Type} -> Part a -> Part b -> Part a
 belowTimes a1 b1 =
@@ -1929,46 +1957,46 @@ belowTimes a1 b1 =
 
 fraction : Part (List Rune)
 fraction =
-  timesX3e (char '.') (timesX3e digit (belowTimes moreDigits (maybe_ (timesX3e (or_ (char 'e') (char 'E')) (timesX3e (maybe_ (or_ (char '+') (char '-'))) (timesX3e digit moreDigits))))))
+  timesX3e (char '.') (timesX3e digit (belowTimes moreDigits (maybe_ ~(timesX3e (or_ ~(char 'e') ~(char 'E')) (timesX3e (maybe_ ~(or_ ~(char '+') ~(char '-'))) (timesX3e digit moreDigits))))))
 
 hexadecimalDigit : Part Rune
 hexadecimalDigit =
-  or_ digit (or_ (between 'a' 'f') (between 'A' 'F'))
+  or_ ~digit ~(or_ ~(between 'a' 'f') ~(between 'A' 'F'))
 
 aNumber : Part Token
 aNumber =
-  token "a number" (or_ (belowX24 ~() (then_ (between '1' '9') (then_ moreDigits (maybe_ fraction)))) (belowX24 ~() (then_ (char '0') (or_ (belowX24 ~() (then_ (or_ (char 'x') (char 'X')) (then_ hexadecimalDigit (many (or_ hexadecimalDigit (timesX3e (char '_') hexadecimalDigit)))))) (or_ (belowX24 ~() (then_ (or_ (char 'o') (char 'O')) (then_ (between '0' '7') (many (or_ (between '0' '7') (timesX3e (char '_') (between '0' '7'))))))) (or_ (belowX24 ~() (then_ (or_ (char 'b') (char 'B')) (then_ (between '0' '1') (many (or_ (between '0' '1') (timesX3e (char '_') (between '0' '1'))))))) (belowX24 ~() (then_ moreDigits (maybe_ fraction)))))))))
+  token "a number" ~(or_ ~(belowX24 ~() (then_ (between '1' '9') (then_ moreDigits (maybe_ ~fraction)))) ~(belowX24 ~() (then_ (char '0') (or_ ~(belowX24 ~() (then_ (or_ ~(char 'x') ~(char 'X')) (then_ hexadecimalDigit (many ~(or_ ~hexadecimalDigit ~(timesX3e (char '_') hexadecimalDigit)))))) ~(or_ ~(belowX24 ~() (then_ (or_ ~(char 'o') ~(char 'O')) (then_ (between '0' '7') (many ~(or_ ~(between '0' '7') ~(timesX3e (char '_') (between '0' '7'))))))) ~(or_ ~(belowX24 ~() (then_ (or_ ~(char 'b') ~(char 'B')) (then_ (between '0' '1') (many ~(or_ ~(between '0' '1') ~(timesX3e (char '_') (between '0' '1'))))))) ~(belowX24 ~() (then_ moreDigits (maybe_ ~fraction)))))))))
 
 escape : Part Rune
 escape =
-  or_ (anyBut "u\n") (belowTimes (char 'u') (maybe_ (then_ (char '{') (then_ (many hexadecimalDigit) (char '}')))))
+  or_ ~(anyBut "u\n") ~(belowTimes (char 'u') (maybe_ ~(then_ (char '{') (then_ (many ~hexadecimalDigit) (char '}')))))
 
 nameOrRunes : Part (Maybe_ (List Rune))
 nameOrRunes =
-  maybe_ (or_ (many1 (timesX3e (char '\'') (belowTimes (or_ (anyBut "'\\\n") (timesX3e (char '\\') escape)) (char '\'')))) (timesX3e (or_ small (or_ capital digit)) (many (or_ small (or_ capital (or_ digit (char '\'')))))))
+  maybe_ ~(or_ ~(many1 ~(timesX3e (char '\'') (belowTimes (or_ ~(anyBut "'\\\n") ~(timesX3e (char '\\') escape)) (char '\'')))) ~(timesX3e (or_ ~small ~(or_ ~capital ~digit)) (many ~(or_ ~small ~(or_ ~capital ~(or_ ~digit ~(char '\'')))))))
 
 restOfAnExpression : Hole Rune -> Part Rune
 restOfAnExpression s =
   rec (\e ->
-     timesX3e nameOrRunes (timesX3e (many (timesX3e (or_ (anyBut "()\"'\n0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_") (or_ (timesX3e (char '"') (the s)) (timesX3e (char '(') (the e)))) nameOrRunes)) (char ')')))
+     timesX3e nameOrRunes (timesX3e (many ~(timesX3e (or_ ~(anyBut "()\"'\n0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_") ~(or_ ~(timesX3e (char '"') (the s)) ~(timesX3e (char '(') (the e)))) nameOrRunes)) (char ')')))
 
 restOfAString : Part Rune
 restOfAString =
   rec (\s ->
-     timesX3e (many (or_ (anyBut "\"\\\n") (timesX3e (char '\\') (or_ (anyBut "(\n") (timesX3e (char '(') (restOfAnExpression s)))))) (char '"'))
+     timesX3e (many ~(or_ ~(anyBut "\"\\\n") ~(timesX3e (char '\\') (or_ ~(anyBut "(\n") ~(timesX3e (char '(') (restOfAnExpression s)))))) (char '"'))
 
 aString : Part Token
 aString =
-  token "a string" (timesX3e (char '"') restOfAString)
+  token "a string" ~(timesX3e (char '"') restOfAString)
 
 aRune : Part Token
 aRune =
-  token "a rune" (then_ (char '\'') (then_ (or_ (anyBut "'\\\n") (timesX3e (char '\\') escape)) (char '\'')))
+  token "a rune" ~(then_ (char '\'') (then_ (or_ ~(anyBut "'\\\n") ~(timesX3e (char '\\') escape)) (char '\'')))
 
 literalValue : Part Tree
 literalValue =
   belowX24x3e (\t ->
-     Leaf t) (or_ aNumber (or_ aString aRune))
+     Leaf t) (or_ ~aNumber ~(or_ ~aString ~aRune))
 
 ifClosed : {a : Type} -> Maybe_ a -> Outcome Token -> Outcome a
 ifClosed x o =
@@ -2006,7 +2034,10 @@ betweenBrackets seek from to a1 whole stop s =
 
 enclosing : {a : Type} -> Sign -> Sign -> Part a -> Part a
 enclosing from to a1 =
-  Part1 (ofBoth (Lexis1 [] (from :: []) (to :: []) []) (lexisOf a1)) (\seek ->
+  let l : ~Lexis =
+      ~(ofBoth (Lexis1 [] (from :: []) (to :: []) []) (lexisOf a1)) in
+  Part1 (\u ->
+     force l) (\seek ->
      Side1 False (grouped (from :: [])) noSigns False None (betweenBrackets seek (grouped (from :: [])) ~(grouped (to :: [])) ~(readsOf (madeOf a1 seek))) nothingSkimmed)
 
 inside1 : {a : Type} -> String -> String -> Part a -> Part a
@@ -2027,27 +2058,27 @@ oneAlone t =
 
 symbolButADash : Part Rune
 symbolButADash =
-  or_ (char '!') (or_ (between '#' '&') (or_ (between '*' '+') (or_ (between '.' '/') (or_ (char ':') (or_ (between '<' '@') (or_ (char '\\') (or_ (char '^') (or_ (char '|') (char '~')))))))))
+  or_ ~(char '!') ~(or_ ~(between '#' '&') ~(or_ ~(between '*' '+') ~(or_ ~(between '.' '/') ~(or_ ~(char ':') ~(or_ ~(between '<' '@') ~(or_ ~(char '\\') ~(or_ ~(char '^') ~(or_ ~(char '|') ~(char '~')))))))))
 
 operatorOfSymbols : Part Token
 operatorOfSymbols =
-  butNot (token "an operator" (many1 (or_ symbolButADash (char '-')))) (or_ lineComment aWatch)
+  butNot (token "an operator" ~(many1 ~(or_ ~symbolButADash ~(char '-')))) ~(or_ ~lineComment ~aWatch)
 
 aNameBetween : Part Token
 aNameBetween =
-  token "a name in backticks" (then_ (char '`') (then_ (or_ small capital) (then_ restOfName (then_ (many (then_ (char '.') (then_ (or_ small capital) restOfName))) (char '`')))))
+  token "a name in backticks" ~(then_ (char '`') (then_ (or_ ~small ~capital) (then_ restOfName (then_ (many ~(then_ (char '.') (then_ (or_ ~small ~capital) restOfName))) (char '`')))))
 
 operatorButColons : Part Token
 operatorButColons =
-  named_ "an operator" (or_ operatorOfSymbols (or_ aNameBetween (keys ("-" :: (".." :: [])))))
+  named_ "an operator" ~(or_ ~operatorOfSymbols ~(or_ ~aNameBetween ~(keys ("-" :: (".." :: [])))))
 
 key : String -> Part Token
 key t =
-  oneOf ((Word_ t) :: []) []
+  oneOf ~((Word_ t) :: []) ~[]
 
 operator1 : Part Token
 operator1 =
-  or_ operatorButColons (key "::")
+  or_ ~operatorButColons ~(key "::")
 
 thenListed : (Tree, Tree -> List Tree) -> List Tree
 thenListed a =
@@ -2064,8 +2095,8 @@ further1 ts t =
 
 parentheses : Hole Tree -> Part Tree
 parentheses e =
-  belowX24x3e (node "round") (inside1 "(" ")" (belowX24x3e orNone (maybe_ (or_ (belowX24x3e oneAlone (belowX24x3e (\t ->
-           Leaf t) operator1)) (or_ (belowX24x3e oneAlone (belowX24x3e (around "value of") (timesX3e (key "<-") (the e)))) (belowX24x3e thenListed (then_ (the e) (or_ (belowX24x3e namedBy (timesX3e (key ":=") (the e))) (belowX24x3e further1 (many (timesX3e (key ",") (the e))))))))))))
+  belowX24x3e (node "round") (inside1 "(" ")" (belowX24x3e orNone (maybe_ ~(or_ ~(belowX24x3e oneAlone (belowX24x3e (\t ->
+           Leaf t) operator1)) ~(or_ ~(belowX24x3e oneAlone (belowX24x3e (around "value of") (timesX3e (key "<-") (the e)))) ~(belowX24x3e thenListed (then_ (the e) (or_ ~(belowX24x3e namedBy (timesX3e (key ":=") (the e))) ~(belowX24x3e further1 (many ~(timesX3e (key ",") (the e))))))))))))
 
 setOrDefault : Tree -> Tree -> Tree
 setOrDefault left e =
@@ -2091,18 +2122,21 @@ givenBy e left =
 
 fieldOfBraces : Hole Tree -> Part Tree
 fieldOfBraces e =
-  belowX24x3e thenBy (then_ (the e) (maybe_ (or_ (belowX24x3e setBy (timesX3e (key "=") (the e))) (belowX24x3e givenBy (timesX3e (key ":=") (the e))))))
+  belowX24x3e thenBy (then_ (the e) (maybe_ ~(or_ ~(belowX24x3e setBy (timesX3e (key "=") (the e))) ~(belowX24x3e givenBy (timesX3e (key ":=") (the e))))))
 
 updated : List Tree -> Tree -> List Tree
 updated changes record =
   (node "updated" (record :: changes)) :: []
 
-many1By : {a : Type} -> {b : Type} -> Part b -> Part a -> Part (List a)
+many1By : {a : Type} -> {b : Type} -> Part b -> ~(Part a) -> Part (List a)
 many1By mark a1 =
-  Part1 (ofBoth (lexisOf mark) (lexisOf a1)) (\seek ->
+  let l : ~Lexis =
+      ~(ofBoth (lexisOf mark) (lexisOf (force a1))) in
+  Part1 (\u ->
+     force l) (\seek ->
      sideInTurn (\a2 as_ ->
-        a2 :: as_) (madeOf a1 seek) (sideMany seek (sideInTurn (\x y ->
-          y) (madeOf mark seek) (madeOf a1 seek))))
+        a2 :: as_) (madeOf (force a1) seek) (sideMany seek (sideInTurn (\x y ->
+          y) (madeOf mark seek) (madeOf (force a1) seek))))
 
 two : String -> (Tree, Tree) -> Tree
 two name_ a =
@@ -2112,11 +2146,11 @@ two name_ a =
 change : Hole Tree -> Part Tree
 change e =
   belowX24x3e (two "setting") (then_ (belowX24x3e fieldsOf (then_ (belowX24x3e (\t ->
-         Leaf t) name_2) (many field_))) (timesX3e (key "=") (the e)))
+         Leaf t) name_2) (many ~field_))) (timesX3e (key "=") (the e)))
 
 braces1 : Hole Tree -> Part Tree
 braces1 e =
-  belowX24x3e (node "braces") (inside1 "{" "}" (belowX24x3e orNone (maybe_ (belowX24x3e thenListed (then_ (fieldOfBraces e) (or_ (belowX24x3e updated (timesX3e (key "|") (many1By (key ",") (change e)))) (belowX24x3e further1 (many (timesX3e (key ",") (fieldOfBraces e))))))))))
+  belowX24x3e (node "braces") (inside1 "{" "}" (belowX24x3e orNone (maybe_ ~(belowX24x3e thenListed (then_ (fieldOfBraces e) (or_ ~(belowX24x3e updated (timesX3e (key "|") (many1By (key ",") ~(change e)))) ~(belowX24x3e further1 (many ~(timesX3e (key ",") (fieldOfBraces e))))))))))
 
 comprehended : List Tree -> Tree -> List Tree
 comprehended clauses e =
@@ -2188,31 +2222,31 @@ listed xs =
 sizeAlone : Part Tree
 sizeAlone =
   belowX24x3e (\t ->
-     Leaf t) (or_ name_2 (or_ aNumber (key "-")))
+     Leaf t) (or_ ~name_2 ~(or_ ~aNumber ~(key "-")))
 
 size : Part Tree
 size =
-  or_ sizeAlone (belowX24x3e (node "round") (inside1 "(" ")" (many sizeAlone)))
+  or_ ~sizeAlone ~(belowX24x3e (node "round") (inside1 "(" ")" (many ~sizeAlone)))
 
 sizes : Part Tree
 sizes =
-  belowX24x3e listed (many size)
+  belowX24x3e listed (many ~size)
 
 butACapitalName : Hole Tree -> Hole Tree -> Part Tree
 butACapitalName p part =
-  named_ "a pattern" (or_ (belowX24x3e withPattern (then_ name_2 (maybe_ (timesX3e asSign (the part))))) (or_ literalValue (or_ (belowX24x3e (node "round") (inside1 "(" ")" (belowX24x3e orNone (maybe_ (many1By (key ",") (the p)))))) (or_ (belowX24x3e (node "list") (inside1 "[" "]" (belowX24x3e orNone (maybe_ (many1By (key ",") (the p)))))) (or_ (belowX24x3e (node "binary") (inside1 "b[" "]" (belowX24x3e orNone (maybe_ (many1By (key ",") (belowX24x3e (two "segment") (then_ (the part) (belowX24x3e orNothing (maybe_ (timesX3e (key "::") sizes)))))))))) (belowX24x3e (node "braces") (inside1 "{" "}" (many1By (key ",") (belowX24x3e (two "setting") (then_ (belowX24x3e (\t ->
+  named_ "a pattern" ~(or_ ~(belowX24x3e withPattern (then_ name_2 (maybe_ ~(timesX3e asSign (the part))))) ~(or_ ~literalValue ~(or_ ~(belowX24x3e (node "round") (inside1 "(" ")" (belowX24x3e orNone (maybe_ ~(many1By (key ",") ~(the p)))))) ~(or_ ~(belowX24x3e (node "list") (inside1 "[" "]" (belowX24x3e orNone (maybe_ ~(many1By (key ",") ~(the p)))))) ~(or_ ~(belowX24x3e (node "binary") (inside1 "b[" "]" (belowX24x3e orNone (maybe_ ~(many1By (key ",") ~(belowX24x3e (two "segment") (then_ (the part) (belowX24x3e orNothing (maybe_ ~(timesX3e (key "::") sizes)))))))))) ~(belowX24x3e (node "braces") (inside1 "{" "}" (many1By (key ",") ~(belowX24x3e (two "setting") (then_ (belowX24x3e (\t ->
                 Leaf t) name_2) (timesX3e (key "=") (the p))))))))))))
 
 partOfPattern : Hole Tree -> Part Tree
 partOfPattern p =
   rec (\part ->
-     named_ "a pattern" (or_ (butACapitalName p part) (belowX24x3e (\t ->
+     named_ "a pattern" ~(or_ ~(butACapitalName p part) ~(belowX24x3e (\t ->
           Leaf t) capitalName)))
 
 headOfPattern : Hole Tree -> Part Tree
 headOfPattern p =
-  or_ (belowX24x3e applied (then_ (belowX24x3e (\t ->
-        Leaf t) capitalName) (many (partOfPattern p)))) (fill (partOfPattern p) (butACapitalName p))
+  or_ ~(belowX24x3e applied (then_ (belowX24x3e (\t ->
+        Leaf t) capitalName) (many ~(partOfPattern p)))) ~(fill ~(partOfPattern p) ~(butACapitalName p))
 
 toLink : (Token, Tree) -> Link
 toLink a =
@@ -2222,11 +2256,11 @@ toLink a =
 pattern1 : Part Tree
 pattern1 =
   rec (\p ->
-     belowX24x3e inOperators (then_ (headOfPattern p) (many (belowX24x3e toLink (then_ operator1 (headOfPattern p))))))
+     belowX24x3e inOperators (then_ (headOfPattern p) (many ~(belowX24x3e toLink (then_ operator1 (headOfPattern p))))))
 
 boundTo : Hole Tree -> Part (Tree, (Tree, Tree))
 boundTo e =
-  then_ pattern1 (then_ (belowX24x3e orNothing (maybe_ (timesX3e (key ":") (the e)))) (timesX3e (key "=") (the e)))
+  then_ pattern1 (then_ (belowX24x3e orNothing (maybe_ ~(timesX3e (key ":") (the e)))) (timesX3e (key "=") (the e)))
 
 boundBy : Tree -> Tree -> Tree
 boundBy e left =
@@ -2234,7 +2268,7 @@ boundBy e left =
 
 list : Hole Tree -> Hole Tree -> Part Tree
 list e butLet =
-  belowX24x3e (node "list") (inside1 "[" "]" (belowX24x3e orNone (maybe_ (belowX24x3e thenListed (then_ (the e) (or_ (belowX24x3e comprehended (timesX3e (key "|") (many1By (key ",") (or_ (belowX24x3e letAlone (timesX3e (key "let") (boundTo e))) (belowX24x3e thenBy (then_ (the butLet) (maybe_ (belowX24x3e boundBy (timesX3e (key "<-") (the e)))))))))) (belowX24x3e further1 (many (timesX3e (key ",") (the e))))))))))
+  belowX24x3e (node "list") (inside1 "[" "]" (belowX24x3e orNone (maybe_ ~(belowX24x3e thenListed (then_ (the e) (or_ ~(belowX24x3e comprehended (timesX3e (key "|") (many1By (key ",") ~(or_ ~(belowX24x3e letAlone (timesX3e (key "let") (boundTo e))) ~(belowX24x3e thenBy (then_ (the butLet) (maybe_ ~(belowX24x3e boundBy (timesX3e (key "<-") (the e)))))))))) ~(belowX24x3e further1 (many ~(timesX3e (key ",") (the e))))))))))
 
 isText : String -> Token -> Bool
 isText s a =
@@ -2324,12 +2358,12 @@ segmentOf a =
 
 binary_ : Hole Run -> Part Tree
 binary_ v =
-  belowX24x3e (node "binary") (inside1 "b[" "]" (belowX24x3e orNone (maybe_ (many1By (key ",") (belowX24x3e segmentOf (the v))))))
+  belowX24x3e (node "binary") (inside1 "b[" "]" (belowX24x3e orNone (maybe_ ~(many1By (key ",") ~(belowX24x3e segmentOf (the v))))))
 
 sumType : Hole Tree -> Part Tree
 sumType a =
-  belowX24x3e (node "data") (timesX3e (key "data") (inside1 "{" "}" (many1By (key "|") (belowX24x3e applied (then_ (belowX24x3e (\t ->
-           Leaf t) capitalName) (many (the a)))))))
+  belowX24x3e (node "data") (timesX3e (key "data") (inside1 "{" "}" (many1By (key "|") ~(belowX24x3e applied (then_ (belowX24x3e (\t ->
+           Leaf t) capitalName) (many ~(the a)))))))
 
 inAString : {a : Type} -> Part a -> Part a
 inAString a1 =
@@ -2347,11 +2381,11 @@ pieceBetween =
 argument : Hole Tree -> Hole Tree -> Hole Run -> Part Tree
 argument e b v =
   rec (\a ->
-     named_ "an expression" (or_ (belowX24x3e (around "negated") (timesX3e minusSign (the a))) (or_ (belowX24x3e (around "delayed") (timesX3e delay (the a))) (or_ (belowX24x3e thenBy (then_ (belowX24x3e (\t ->
+     named_ "an expression" ~(or_ ~(belowX24x3e (around "negated") (timesX3e minusSign (the a))) ~(or_ ~(belowX24x3e (around "delayed") (timesX3e delay (the a))) ~(or_ ~(belowX24x3e thenBy (then_ (belowX24x3e (\t ->
               Leaf t) name_2) (belowX24x3e (\a1 ->
-              Just1 a1) (or_ (belowX24x3e withPart (timesX3e asSign (the a))) (belowX24x3e ofFields (many field_)))))) (belowX24x3e fieldsOf (then_ (or_ (belowX24x3e (\t ->
-               Leaf t) capitalName) (or_ (belowX24x3e (\t ->
-                Leaf t) typeWord) (or_ literalValue (or_ (parentheses e) (or_ (braces1 e) (or_ (list e b) (or_ (binary_ v) (or_ (sumType a) (belowX24x3e (node "pieces") (inAString (belowX24x3e oneAndMore (then_ (the e) (many (timesX3e pieceBetween (the e))))))))))))))) (many field_)))))))
+              Just1 a1) (or_ ~(belowX24x3e withPart (timesX3e asSign (the a))) ~(belowX24x3e ofFields (many ~field_)))))) ~(belowX24x3e fieldsOf (then_ (or_ ~(belowX24x3e (\t ->
+               Leaf t) capitalName) ~(or_ ~(belowX24x3e (\t ->
+                Leaf t) typeWord) ~(or_ ~literalValue ~(or_ ~(parentheses e) ~(or_ ~(braces1 e) ~(or_ ~(list e b) ~(or_ ~(binary_ v) ~(or_ ~(sumType a) ~(belowX24x3e (node "pieces") (inAString (belowX24x3e oneAndMore (then_ (the e) (many ~(timesX3e pieceBetween (the e))))))))))))))) (many ~field_)))))))
 
 linked : (Tree, Maybe_ Rest) -> Run
 linked a =
@@ -2388,7 +2422,7 @@ doBlock ss =
 
 application : Hole Tree -> Hole Tree -> Part Tree
 application a ss =
-  belowX24x3e appliedToBlock (then_ (the a) (then_ (many (the a)) (maybe_ (doBlock ss))))
+  belowX24x3e appliedToBlock (then_ (the a) (then_ (many ~(the a)) (maybe_ ~(doBlock ss))))
 
 goingOn : (Token, Run) -> Rest
 goingOn a =
@@ -2401,7 +2435,7 @@ alone2 e =
 
 lookedAt : Hole Tree -> Part Tree
 lookedAt e =
-  or_ (the e) (belowX24x3e (around "value of") (timesX3e (key "<-") (the e)))
+  or_ ~(the e) ~(belowX24x3e (around "value of") (timesX3e (key "<-") (the e)))
 
 block : {a : Type} -> Part a -> Part a
 block a1 =
@@ -2422,20 +2456,20 @@ guarding guards pattern =
 
 alternative : Hole Run -> Hole Tree -> Part Tree
 alternative c e =
-  belowX24x3e thenByThis (then_ pattern1 (or_ (belowX24x3e answering (timesX3e (key "->") (the e))) (belowX24x3e guarding (many1 (belowX24x3e (two "guard") (timesX3e (key "|") (then_ (belowX24x3e expressionOf (the c)) (timesX3e (key "->") (the e)))))))))
+  belowX24x3e thenByThis (then_ pattern1 (or_ ~(belowX24x3e answering (timesX3e (key "->") (the e))) ~(belowX24x3e guarding (many1 ~(belowX24x3e (two "guard") (timesX3e (key "|") (then_ (belowX24x3e expressionOf (the c)) (timesX3e (key "->") (the e)))))))))
 
 caseOf : Hole Tree -> Hole Run -> Hole Tree -> Part Tree
 caseOf e c what =
-  belowX24x3e (two "case") (timesX3e (key "case") (then_ (lookedAt e) (timesX3e (key "of") (block (belowX24x3e listed (many1By newLine (alternative c what)))))))
+  belowX24x3e (two "case") (timesX3e (key "case") (then_ (lookedAt e) (timesX3e (key "of") (block (belowX24x3e listed (many1By newLine ~(alternative c what)))))))
 
 endingInABlock : Hole Tree -> Hole Run -> Hole Tree -> Part Tree
 endingInABlock e c ss =
-  or_ (doBlock ss) (caseOf e c e)
+  or_ ~(doBlock ss) ~(caseOf e c e)
 
 inCondition : Hole Tree -> Hole Tree -> Hole Tree -> Part Run
 inCondition e a ss =
   rec (\c ->
-     belowX24x3e linked (then_ (application a ss) (maybe_ (belowX24x3e goingOn (then_ (or_ operator1 (key "@")) (or_ (the c) (belowX24x3e alone2 (endingInABlock e c ss))))))))
+     belowX24x3e linked (then_ (application a ss) (maybe_ ~(belowX24x3e goingOn (then_ (or_ ~operator1 ~(key "@")) (or_ ~(the c) ~(belowX24x3e alone2 (endingInABlock e c ss))))))))
 
 typedBinder : Tree -> Tree -> List Tree
 typedBinder type_ name_ =
@@ -2443,13 +2477,13 @@ typedBinder type_ name_ =
 
 binder : Hole Tree -> Part Tree
 binder e =
-  named_ "a name or a pattern" (or_ (belowX24x3e (\t ->
-       Leaf t) (or_ name_2 capitalName)) (or_ (belowX24x3e (around "braces") (inside1 "{" "}" (belowX24x3e (\t ->
-          Leaf t) (or_ name_2 capitalName)))) (belowX24x3e (node "round") (inside1 "(" ")" (belowX24x3e orNone (maybe_ (belowX24x3e thenListed (then_ pattern1 (or_ (belowX24x3e typedBinder (timesX3e (key ":") (the e))) (belowX24x3e further1 (many (timesX3e (key ",") pattern1))))))))))))
+  named_ "a name or a pattern" ~(or_ ~(belowX24x3e (\t ->
+       Leaf t) (or_ ~name_2 ~capitalName)) ~(or_ ~(belowX24x3e (around "braces") (inside1 "{" "}" (belowX24x3e (\t ->
+          Leaf t) (or_ ~name_2 ~capitalName)))) ~(belowX24x3e (node "round") (inside1 "(" ")" (belowX24x3e orNone (maybe_ ~(belowX24x3e thenListed (then_ pattern1 (or_ ~(belowX24x3e typedBinder (timesX3e (key ":") (the e))) ~(belowX24x3e further1 (many ~(timesX3e (key ",") pattern1))))))))))))
 
 lambda : Hole Tree -> Part Tree
 lambda e =
-  belowX24x3e (two "lambda") (timesX3e (key "\\") (then_ (belowX24x3e listed (many1 (binder e))) (timesX3e (key "->") (the e))))
+  belowX24x3e (two "lambda") (timesX3e (key "\\") (then_ (belowX24x3e listed (many1 ~(binder e))) (timesX3e (key "->") (the e))))
 
 three : String -> (Tree, (Tree, Tree)) -> Tree
 three name_ a =
@@ -2466,7 +2500,7 @@ letOf a =
 
 conditionOfIf : Hole Tree -> Hole Tree -> Part Tree
 conditionOfIf e b =
-  or_ (the b) (or_ (belowX24x3e (around "value of") (timesX3e (key "<-") (the e))) (belowX24x3e letOf (timesX3e (key "let") (then_ (boundTo e) (belowX24x3e orNothing (maybe_ (timesX3e (key "in") (the e))))))))
+  or_ ~(the b) ~(or_ ~(belowX24x3e (around "value of") (timesX3e (key "<-") (the e))) ~(belowX24x3e letOf (timesX3e (key "let") (then_ (boundTo e) (belowX24x3e orNothing (maybe_ ~(timesX3e (key "in") (the e))))))))
 
 ifElse : Hole Tree -> Hole Tree -> Part Tree
 ifElse e b =
@@ -2478,19 +2512,19 @@ letIn e =
 
 openEnded : Hole Tree -> Hole Tree -> Hole Run -> Hole Tree -> Part Tree
 openEnded e b c ss =
-  or_ (lambda e) (or_ (ifElse e b) (or_ (letIn e) (endingInABlock e c ss)))
+  or_ ~(lambda e) ~(or_ ~(ifElse e b) ~(or_ ~(letIn e) ~(endingInABlock e c ss)))
 
 inSegment : Hole Tree -> Hole Tree -> Hole Tree -> Part Run
 inSegment e b ss =
   rec (\v ->
-     fill (argument e b v) (\a ->
-        belowX24x3e linked (then_ (application a ss) (maybe_ (or_ (belowX24x3e goingOn (then_ operatorButColons (or_ (the v) (belowX24x3e alone2 (fill (inCondition e a ss) (\c ->
-                   openEnded e b c ss)))))) (belowX24x3e (\type_ ->
-               IsOfType type_) (timesX3e (key "::") sizes)))))))
+     fill ~(argument e b v) ~((\a ->
+          belowX24x3e linked (then_ (application a ss) (maybe_ ~(or_ ~(belowX24x3e goingOn (then_ operatorButColons (or_ ~(the v) ~(belowX24x3e alone2 (fill ~(inCondition e a ss) ~((\c ->
+                       openEnded e b c ss) : (Hole Run) -> Part Tree)))))) ~(belowX24x3e (\type_ ->
+                 IsOfType type_) (timesX3e (key "::") sizes)))))) : (Hole Tree) -> Part Run))
 
 argumentWithin : Hole Tree -> Hole Tree -> Hole Tree -> Part Tree
 argumentWithin e b ss =
-  fill (inSegment e b ss) (argument e b)
+  fill ~(inSegment e b ss) ~(argument e b)
 
 letAnd : ((Tree, (Tree, Tree)), Maybe_ ((Tree, (Tree, Tree)) -> Tree)) -> Tree
 letAnd a =
@@ -2513,12 +2547,12 @@ orElse ss a =
 
 statements : Hole Tree -> Part Tree
 statements s =
-  block (belowX24x3e listed (many1By newLine (the s)))
+  block (belowX24x3e listed (many1By newLine ~(the s)))
 
 letStatement : Hole Tree -> Hole Tree -> Part Tree
 letStatement e s =
-  timesX3e (key "let") (or_ (belowX24x3e (three "let mut") (timesX3e (key "mut") (then_ (belowX24x3e (\t ->
-          Leaf t) name_2) (then_ (belowX24x3e orNothing (maybe_ (timesX3e (key ":") (the e)))) (timesX3e (key "=") (the e)))))) (belowX24x3e letAnd (then_ (boundTo e) (maybe_ (or_ (belowX24x3e inBody (timesX3e (key "in") (the e))) (belowX24x3e orElse (timesX3e (key "else") (statements s))))))))
+  timesX3e (key "let") (or_ ~(belowX24x3e (three "let mut") (timesX3e (key "mut") (then_ (belowX24x3e (\t ->
+          Leaf t) name_2) (then_ (belowX24x3e orNothing (maybe_ ~(timesX3e (key ":") (the e)))) (timesX3e (key "=") (the e)))))) ~(belowX24x3e letAnd (then_ (boundTo e) (maybe_ ~(or_ ~(belowX24x3e inBody (timesX3e (key "in") (the e))) ~(belowX24x3e orElse (timesX3e (key "else") (statements s))))))))
 
 doOfALoop : Part Token
 doOfALoop =
@@ -2541,7 +2575,7 @@ four name_ a =
 
 tryCatch : Hole Tree -> Hole Tree -> Part Tree
 tryCatch e s =
-  belowX24x3e (four "try") (timesX3e (key "try") (then_ (belowX24x3e orNothing (maybe_ (belowX24x3e (two "set") (inside1 "(" ")" (then_ (belowX24x3e (\t ->
+  belowX24x3e (four "try") (timesX3e (key "try") (then_ (belowX24x3e orNothing (maybe_ ~(belowX24x3e (two "set") (inside1 "(" ")" (then_ (belowX24x3e (\t ->
              Leaf t) name_2) (timesX3e (key ":=") (the e))))))) (then_ (statements s) (timesX3e (key "catch") (then_ (binder e) (timesX3e (key "->") (statements s)))))))
 
 heldAs : Tree -> Tree -> Tree
@@ -2550,7 +2584,7 @@ heldAs pattern e =
 
 pieceOfPattern : Part Tree
 pieceOfPattern =
-  fill pattern1 partOfPattern
+  fill ~pattern1 ~partOfPattern
 
 setTo : Tree -> Tree -> Tree
 setTo e left =
@@ -2558,16 +2592,16 @@ setTo e left =
 
 withBlock : Hole Tree -> Hole Tree -> Part Tree
 withBlock e s =
-  belowX24x3e (three "with") (timesX3e (key "with") (then_ (block (belowX24x3e listed (many1By newLine (belowX24x3e thenByThis (then_ (the e) (or_ (belowX24x3e heldAs (timesX3e (key "as") pieceOfPattern)) (belowX24x3e setTo (timesX3e (key ":=") (the e))))))))) (then_ (belowX24x3e orNothing (maybe_ (timesX3e (key "once") (the e)))) (timesX3e doOfALoop (statements s)))))
+  belowX24x3e (three "with") (timesX3e (key "with") (then_ (block (belowX24x3e listed (many1By newLine ~(belowX24x3e thenByThis (then_ (the e) (or_ ~(belowX24x3e heldAs (timesX3e (key "as") pieceOfPattern)) ~(belowX24x3e setTo (timesX3e (key ":=") (the e))))))))) (then_ (belowX24x3e orNothing (maybe_ ~(timesX3e (key "once") (the e)))) (timesX3e doOfALoop (statements s)))))
 
 begunByAWord : Hole Tree -> Hole Tree -> Hole Run -> Hole Tree -> Hole Tree -> Part Tree
 begunByAWord e b c s what =
-  or_ (belowX24x3e (three "if") (timesX3e (key "if") (then_ (conditionOfIf e b) (timesX3e (key "then") (then_ (the what) (or_ (timesX3e (key "else") (the what)) (belowX24 ~(orNothing None) noElse))))))) (or_ (caseOf e c what) (or_ (tryCatch e s) (withBlock e s)))
+  or_ ~(belowX24x3e (three "if") (timesX3e (key "if") (then_ (conditionOfIf e b) (timesX3e (key "then") (then_ (the what) (or_ ~(timesX3e (key "else") (the what)) ~(belowX24 ~(orNothing None) noElse))))))) ~(or_ ~(caseOf e c what) ~(or_ ~(tryCatch e s) ~(withBlock e s)))
 
 runOf : Hole Tree -> Hole Tree -> Hole Run -> Hole Tree -> Hole Tree -> Part Run
 runOf e b c a ss =
   rec (\r ->
-     belowX24x3e linked (then_ (application a ss) (maybe_ (or_ (belowX24x3e goingOn (then_ (or_ operator1 (keys ("->" :: ("@" :: [])))) (or_ (the r) (belowX24x3e alone2 (openEnded e b c ss))))) (belowX24x3e (\type_ ->
+     belowX24x3e linked (then_ (application a ss) (maybe_ ~(or_ ~(belowX24x3e goingOn (then_ (or_ ~operator1 ~(keys ("->" :: ("@" :: [])))) (or_ ~(the r) ~(belowX24x3e alone2 (openEnded e b c ss))))) ~(belowX24x3e (\type_ ->
             IsOfType type_) (timesX3e (key ":") (the e)))))))
 
 withType : (Tree, Maybe_ Tree) -> Tree
@@ -2577,41 +2611,41 @@ withType a =
 
 simple : Hole Tree -> Hole Tree -> Hole Run -> Hole Tree -> Hole Tree -> Part Tree
 simple e b c a ss =
-  or_ (belowX24x3e expressionOf (runOf e b c a ss)) (or_ (lambda e) (or_ (belowX24x3e (around "return") (timesX3e (key "return") (the e))) (or_ (belowX24x3e (\t ->
-         Leaf t) (keys ("break" :: ("continue" :: [])))) (belowX24x3e withType (then_ (doBlock ss) (maybe_ (timesX3e (key ":") (the e))))))))
+  or_ ~(belowX24x3e expressionOf (runOf e b c a ss)) ~(or_ ~(lambda e) ~(or_ ~(belowX24x3e (around "return") (timesX3e (key "return") (the e))) ~(or_ ~(belowX24x3e (\t ->
+         Leaf t) (keys ("break" :: ("continue" :: [])))) ~(belowX24x3e withType (then_ (doBlock ss) (maybe_ ~(timesX3e (key ":") (the e))))))))
 
 done1 : Hole Tree -> Hole Tree -> Hole Run -> Hole Tree -> Hole Tree -> Hole Tree -> Part Tree
 done1 e b c a ss s =
   rec (\what ->
-     or_ (begunByAWord e b c s what) (or_ (letIn e) (belowX24x3e thenBy (then_ (simple e b c a ss) (maybe_ (belowX24x3e setTo (timesX3e (key ":=") (the e))))))))
+     or_ ~(begunByAWord e b c s what) ~(or_ ~(letIn e) ~(belowX24x3e thenBy (then_ (simple e b c a ss) (maybe_ ~(belowX24x3e setTo (timesX3e (key ":=") (the e))))))))
 
 statement : Hole Tree -> Hole Tree -> Hole Run -> Hole Tree -> Hole Tree -> Hole Tree -> Part Tree
 statement e b c a ss s =
-  or_ (letStatement e s) (or_ (forLoop e s) (or_ (belowX24x3e (two "while") (timesX3e (key "while") (then_ (the e) (timesX3e doOfALoop (statements s))))) (or_ (fill (done1 e b c a ss s) (begunByAWord e b c s)) (belowX24x3e thenBy (then_ (simple e b c a ss) (maybe_ (or_ (belowX24x3e setTo (timesX3e (key ":=") (the e))) (belowX24x3e boundBy (timesX3e (key "<-") (or_ (forLoop e s) (or_ (withBlock e s) (the e))))))))))))
+  or_ ~(letStatement e s) ~(or_ ~(forLoop e s) ~(or_ ~(belowX24x3e (two "while") (timesX3e (key "while") (then_ (the e) (timesX3e doOfALoop (statements s))))) ~(or_ ~(fill ~(done1 e b c a ss s) ~(begunByAWord e b c s)) ~(belowX24x3e thenBy (then_ (simple e b c a ss) (maybe_ ~(or_ ~(belowX24x3e setTo (timesX3e (key ":=") (the e))) ~(belowX24x3e boundBy (timesX3e (key "<-") (or_ ~(forLoop e s) ~(or_ ~(withBlock e s) ~(the e))))))))))))
 
 doStatements : Hole Tree -> Hole Tree -> Part Tree
 doStatements e b =
   rec (\ss ->
-     fill (argumentWithin e b ss) (\a ->
-        fill (inCondition e a ss) (\c ->
-           fill (rec (\s ->
-               statement e b c a ss s)) statements)))
+     fill ~(argumentWithin e b ss) ~((\a ->
+          fill ~(inCondition e a ss) ~((\c ->
+               fill ~(rec (\s ->
+                   statement e b c a ss s)) ~statements) : (Hole Run) -> Part Tree)) : (Hole Tree) -> Part Tree))
 
 butLet1 : Hole Tree -> Hole Tree -> Hole Tree -> Part Tree
 butLet1 e b ss =
-  fill (argumentWithin e b ss) (\a ->
-     fill (inCondition e a ss) (\c ->
-        or_ (simple e b c a ss) (or_ (ifElse e b) (belowX24x3e withType (then_ (caseOf e c e) (maybe_ (timesX3e (key ":") (the e))))))))
+  fill ~(argumentWithin e b ss) ~((\a ->
+       fill ~(inCondition e a ss) ~((\c ->
+            or_ ~(simple e b c a ss) ~(or_ ~(ifElse e b) ~(belowX24x3e withType (then_ (caseOf e c e) (maybe_ ~(timesX3e (key ":") (the e))))))) : (Hole Run) -> Part Tree)) : (Hole Tree) -> Part Tree)
 
 butLetWithin : Hole Tree -> Part Tree
 butLetWithin e =
   rec (\b ->
-     fill (doStatements e b) (butLet1 e b))
+     fill ~(doStatements e b) ~(butLet1 e b))
 
 expression : Part Tree
 expression =
   rec (\e ->
-     named_ "an expression" (or_ (butLetWithin e) (letIn e)))
+     named_ "an expression" ~(or_ ~(butLetWithin e) ~(letIn e)))
 
 withMarks : List Token -> Tree -> Tree
 withMarks ms a =
@@ -2632,7 +2666,7 @@ marking =
 
 marks : Part (List Token)
 marks =
-  many (belowTimes marking newLine)
+  many ~(belowTimes marking newLine)
 
 moduleWord : Part Token
 moduleWord =
@@ -2648,19 +2682,19 @@ allTags t =
 
 exposed : Part Tree
 exposed =
-  or_ (belowX24x3e (\t ->
-      Leaf t) name_2) (or_ (belowX24x3e applied (then_ (belowX24x3e fieldsOf (then_ (belowX24x3e (\t ->
-           Leaf t) (or_ capitalName typeWord)) (many field_))) (belowX24x3e orNone (maybe_ (belowX24x3e allTags (inside1 "(" ")" (key ".."))))))) (belowX24x3e (around "round") (inside1 "(" ")" (belowX24x3e (\t ->
+  or_ ~(belowX24x3e (\t ->
+      Leaf t) name_2) ~(or_ ~(belowX24x3e applied (then_ (belowX24x3e fieldsOf (then_ (belowX24x3e (\t ->
+           Leaf t) (or_ ~capitalName ~typeWord)) (many ~field_))) (belowX24x3e orNone (maybe_ ~(belowX24x3e allTags (inside1 "(" ")" (key ".."))))))) ~(belowX24x3e (around "round") (inside1 "(" ")" (belowX24x3e (\t ->
          Leaf t) operator1))))
 
 exposedNames : Part Tree
 exposedNames =
-  belowX24x3e listed (inside1 "(" ")" (belowX24x3e orNone (maybe_ (many1By (key ",") exposed))))
+  belowX24x3e listed (inside1 "(" ")" (belowX24x3e orNone (maybe_ ~(many1By (key ",") ~exposed))))
 
 claim : Part Tree
 claim =
-  belowX24x3e (two "module") (timesX3e moduleWord (then_ (belowX24x3e orNothing (maybe_ (belowX24x3e (\t ->
-          Leaf t) moduleName))) (belowX24x3e orNothing (maybe_ exposedNames))))
+  belowX24x3e (two "module") (timesX3e moduleWord (then_ (belowX24x3e orNothing (maybe_ ~(belowX24x3e (\t ->
+          Leaf t) moduleName))) (belowX24x3e orNothing (maybe_ ~exposedNames))))
 
 usingWord : Part Token
 usingWord =
@@ -2669,14 +2703,14 @@ usingWord =
 importing : Part Tree
 importing =
   belowX24x3e (three "import") (timesX3e (key "import") (then_ (belowX24x3e (\t ->
-        Leaf t) moduleName) (then_ (belowX24x3e orNothing (maybe_ (timesX3e (key "as") (belowX24x3e (\t ->
-            Leaf t) (or_ capitalName typeWord))))) (belowX24x3e orNothing (maybe_ (timesX3e usingWord exposedNames))))))
+        Leaf t) moduleName) (then_ (belowX24x3e orNothing (maybe_ ~(timesX3e (key "as") (belowX24x3e (\t ->
+            Leaf t) (or_ ~capitalName ~typeWord))))) (belowX24x3e orNothing (maybe_ ~(timesX3e usingWord exposedNames))))))
 
 strength : Part Tree
 strength =
   belowX24x3e (two "strength") (then_ (belowX24x3e (\t ->
-       Leaf t) (keys ("infixl" :: ("infixr" :: ("infix" :: []))))) (belowX24x3e listed (many (belowX24x3e (\t ->
-         Leaf t) (or_ name_2 operator1)))))
+       Leaf t) (keys ("infixl" :: ("infixr" :: ("infix" :: []))))) (belowX24x3e listed (many ~(belowX24x3e (\t ->
+         Leaf t) (or_ ~name_2 ~operator1)))))
 
 five : String -> (Tree, (Tree, (Tree, (Tree, Tree)))) -> Tree
 five name_ a =
@@ -2688,33 +2722,33 @@ five name_ a =
 
 parameter : Hole Tree -> Part Tree
 parameter e =
-  or_ (belowX24x3e (\t ->
-      Leaf t) name_2) (or_ (parentheses e) (braces1 e))
+  or_ ~(belowX24x3e (\t ->
+      Leaf t) name_2) ~(or_ ~(parentheses e) ~(braces1 e))
 
 deriving_ : Hole Tree -> Part Tree
 deriving_ a =
-  belowX24x3e orNothing (maybe_ (timesX3e (key "deriving") (the a)))
+  belowX24x3e orNothing (maybe_ ~(timesX3e (key "deriving") (the a)))
 
 dataType : Hole Tree -> Hole Tree -> Hole Tree -> Part Tree
 dataType e a ss =
   belowX24x3e (five "data") (timesX3e (key "data") (then_ (belowX24x3e (\t ->
-        Leaf t) capitalName) (then_ (belowX24x3e listed (many (parameter e))) (then_ (belowX24x3e orNothing (maybe_ (timesX3e (key ":") (application a ss)))) (then_ (belowX24x3e orNothing (maybe_ (timesX3e (key "=") (belowX24x3e listed (many1By (key "|") (belowX24x3e applied (then_ (belowX24x3e (\t ->
-                  Leaf t) capitalName) (many (the a))))))))) (deriving_ a))))))
+        Leaf t) capitalName) (then_ (belowX24x3e listed (many ~(parameter e))) (then_ (belowX24x3e orNothing (maybe_ ~(timesX3e (key ":") (application a ss)))) (then_ (belowX24x3e orNothing (maybe_ ~(timesX3e (key "=") (belowX24x3e listed (many1By (key "|") ~(belowX24x3e applied (then_ (belowX24x3e (\t ->
+                  Leaf t) capitalName) (many ~(the a))))))))) (deriving_ a))))))
 
 typeSynonym : Hole Tree -> Hole Tree -> Part Tree
 typeSynonym e a =
   belowX24x3e (four "type") (timesX3e (key "type") (then_ (belowX24x3e (\t ->
-        Leaf t) capitalName) (then_ (belowX24x3e listed (many (parameter e))) (timesX3e (key "=") (then_ (the e) (deriving_ a))))))
+        Leaf t) capitalName) (then_ (belowX24x3e listed (many ~(parameter e))) (timesX3e (key "=") (then_ (the e) (deriving_ a))))))
 
 theoryField : Hole Tree -> Part Tree
 theoryField e =
-  belowX24x3e (three "declared") (then_ (belowX24x3e listed (many1By (key ",") (belowX24x3e (\t ->
-         Leaf t) (or_ name_2 capitalName)))) (timesX3e (key ":") (then_ (the e) (belowX24x3e orNothing (maybe_ (timesX3e (key "=") (the e)))))))
+  belowX24x3e (three "declared") (then_ (belowX24x3e listed (many1By (key ",") ~(belowX24x3e (\t ->
+         Leaf t) (or_ ~name_2 ~capitalName)))) (timesX3e (key ":") (then_ (the e) (belowX24x3e orNothing (maybe_ ~(timesX3e (key "=") (the e)))))))
 
 theory_ : Hole Tree -> Part Tree
 theory_ e =
   belowX24x3e (three "theory") (timesX3e (key "theory") (then_ (belowX24x3e (\t ->
-        Leaf t) capitalName) (then_ (belowX24x3e listed (many (parameter e))) (timesX3e (key "where") (block (belowX24x3e listed (many1By newLine (theoryField e))))))))
+        Leaf t) capitalName) (then_ (belowX24x3e listed (many ~(parameter e))) (timesX3e (key "where") (block (belowX24x3e listed (many1By newLine ~(theoryField e))))))))
 
 watch_ : Hole Tree -> Part Tree
 watch_ e =
@@ -2723,10 +2757,10 @@ watch_ e =
 
 declaredName : Part Tree
 declaredName =
-  or_ (belowX24x3e (\t ->
-      Leaf t) name_2) (or_ (belowX24x3e fieldsOf (then_ (or_ (belowX24x3e (\t ->
-          Leaf t) capitalName) (belowX24x3e (\t ->
-          Leaf t) typeWord)) (many field_))) (belowX24x3e (around "round") (inside1 "(" ")" (belowX24x3e (\t ->
+  or_ ~(belowX24x3e (\t ->
+      Leaf t) name_2) ~(or_ ~(belowX24x3e fieldsOf (then_ (or_ ~(belowX24x3e (\t ->
+          Leaf t) capitalName) ~(belowX24x3e (\t ->
+          Leaf t) typeWord)) (many ~field_))) ~(belowX24x3e (around "round") (inside1 "(" ")" (belowX24x3e (\t ->
          Leaf t) operator1))))
 
 signed : (List Tree, Tree) -> Tree -> Tree
@@ -2742,15 +2776,15 @@ equal_ a a1 =
 
 declarations : Hole Tree -> Part Tree
 declarations d =
-  block (belowX24x3e listed (many1By newLine (the d)))
+  block (belowX24x3e listed (many1By newLine ~(the d)))
 
 wheres : Hole Tree -> Part Tree
 wheres d =
-  belowX24x3e orNothing (maybe_ (timesX3e (key "where") (declarations d)))
+  belowX24x3e orNothing (maybe_ ~(timesX3e (key "where") (declarations d)))
 
 definition_ : Hole Tree -> Hole Run -> Hole Tree -> Part Tree
 definition_ e c d =
-  belowX24x3e thenByThis (then_ declaredName (or_ (belowX24x3e signed (then_ (many (timesX3e (key ",") declaredName)) (timesX3e (key ":") (the e)))) (belowX24x3e equal_ (then_ (many pieceOfPattern) (then_ (or_ (timesX3e (key "=") (the e)) (belowX24x3e listed (many1 (belowX24x3e (two "guard") (timesX3e (key "|") (then_ (belowX24x3e expressionOf (the c)) (timesX3e (key "=") (the e)))))))) (wheres d))))))
+  belowX24x3e thenByThis (then_ declaredName (or_ ~(belowX24x3e signed (then_ (many ~(timesX3e (key ",") declaredName)) (timesX3e (key ":") (the e)))) ~(belowX24x3e equal_ (then_ (many ~pieceOfPattern) (then_ (or_ ~(timesX3e (key "=") (the e)) ~(belowX24x3e listed (many1 ~(belowX24x3e (two "guard") (timesX3e (key "|") (then_ (belowX24x3e expressionOf (the c)) (timesX3e (key "=") (the e)))))))) (wheres d))))))
 
 localDefinition : Hole Tree -> Hole Run -> Part Tree
 localDefinition e c =
@@ -2759,26 +2793,26 @@ localDefinition e c =
 
 mutualDefinitions : Hole Tree -> Hole Run -> Hole Tree -> Hole Tree -> Part Tree
 mutualDefinitions e c a ss =
-  belowX24x3e (around "mutual") (timesX3e (key "mutual") (block (belowX24x3e listed (many1By newLine (belowX24x3e marked (then_ marks (or_ (dataType e a ss) (or_ (typeSynonym e a) (or_ (watch_ e) (fill (localDefinition e c) (definition_ e c)))))))))))
+  belowX24x3e (around "mutual") (timesX3e (key "mutual") (block (belowX24x3e listed (many1By newLine ~(belowX24x3e marked (then_ marks (or_ ~(dataType e a ss) ~(or_ ~(typeSynonym e a) ~(or_ ~(watch_ e) ~(fill ~(localDefinition e c) ~(definition_ e c)))))))))))
 
 declaration : Hole Tree -> Hole Run -> Hole Tree -> Hole Tree -> Part Tree
 declaration e c a ss =
-  named_ "a declaration" (belowX24x3e marked (then_ marks (or_ claim (or_ importing (or_ strength (or_ (dataType e a ss) (or_ (typeSynonym e a) (or_ (theory_ e) (or_ (mutualDefinitions e c a ss) (or_ (watch_ e) (or_ (belowX24x3e (two "primitive") (timesX3e (key "primitive") (then_ (belowX24x3e (\t ->
-                    Leaf t) name_2) (timesX3e (key ":") (the e))))) (or_ (belowX24x3e (two "instance") (timesX3e (key "instance") (then_ declaredName (timesX3e (key ":") (the e))))) (or_ (belowX24x3e (around "test") (timesX3e (key "test") (belowX24x3e (\t ->
-                     Leaf t) name_2))) (fill (localDefinition e c) (definition_ e c)))))))))))))))
+  named_ "a declaration" ~(belowX24x3e marked (then_ marks (or_ ~claim ~(or_ ~importing ~(or_ ~strength ~(or_ ~(dataType e a ss) ~(or_ ~(typeSynonym e a) ~(or_ ~(theory_ e) ~(or_ ~(mutualDefinitions e c a ss) ~(or_ ~(watch_ e) ~(or_ ~(belowX24x3e (two "primitive") (timesX3e (key "primitive") (then_ (belowX24x3e (\t ->
+                    Leaf t) name_2) (timesX3e (key ":") (the e))))) ~(or_ ~(belowX24x3e (two "instance") (timesX3e (key "instance") (then_ declaredName (timesX3e (key ":") (the e))))) ~(or_ ~(belowX24x3e (around "test") (timesX3e (key "test") (belowX24x3e (\t ->
+                     Leaf t) name_2))) ~(fill ~(localDefinition e c) ~(definition_ e c)))))))))))))))
 
 file : Part (List Tree)
 file =
-  many (instead (node "unreadable" []) (timesX3e newLine (fill expression (\e ->
-        fill (butLetWithin e) (\b ->
-           fill (doStatements e b) (\ss ->
-              fill (argumentWithin e b ss) (\a ->
-                 fill (inCondition e a ss) (\c ->
-                    declaration e c a ss))))))))
+  many ~(instead (node "unreadable" []) (timesX3e newLine (fill ~expression ~((\e ->
+          fill ~(butLetWithin e) ~((\b ->
+               fill ~(doStatements e b) ~((\ss ->
+                    fill ~(argumentWithin e b ss) ~((\a ->
+                         fill ~(inCondition e a ss) ~((\c ->
+                              declaration e c a ss) : (Hole Run) -> Part Tree)) : (Hole Tree) -> Part Tree)) : (Hole Tree) -> Part Tree)) : (Hole Tree) -> Part Tree)) : (Hole Tree) -> Part Tree))))
 
 heff : Grammar (List Tree)
 heff =
-  parser nearest (or_ space comment) file
+  parser nearest (or_ ~space ~comment) file
 
 endsOfAll : Lined -> List Token
 endsOfAll a =
@@ -3779,7 +3813,7 @@ endOf s =
 
 closedExpression : Part Rune
 closedExpression =
-  fill restOfAString restOfAnExpression
+  fill ~restOfAString ~restOfAnExpression
 
 afterExpression : String -> Int -> Int
 afterExpression whole at =

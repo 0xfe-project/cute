@@ -24,6 +24,8 @@
   comments have it after `but-not`. It was skipped.
 - `examples/Parsing/Heff.ct` is a grammar of heff, the largest example of the
   library, with what makes lines and strings with expressions ready for it.
+- A parser whose grammar has circles within circles starts sooner, and costs
+  less the first time it reads something nested deeper than before.
 
 ## 0.2.0
 
