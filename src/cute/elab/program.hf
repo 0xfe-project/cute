@@ -88,7 +88,7 @@ start =
   , labels = (OrdMap.empty : OrdMap.OrdMap Int String)
   , reached = []
   , hidden = []
-  , records = (OrdMap.empty : OrdMap.OrdMap String (List String))
+  , records = (OrdMap.empty : OrdMap.OrdMap String Recorded)
   , unfinished = []
   , tactics = []
   , frames = []
@@ -240,14 +240,11 @@ unread body = case body of
     failing { place = s.place, message = why, unfounded = False }
   _ -> pure ()
 
-definedOver : (Elab Term -> Elab (Term, Int))
-            -> String
-            -> List Parameter
-            -> Expression
-            -> Body
-            -> Elab Unit
-definedOver levelled x ps a body = do
-  unread body
+signed : (Elab Term -> Elab (Term, Int))
+       -> List Parameter
+       -> Expression
+       -> Elab (Scope, Term, Int)
+signed levelled ps a = do
   s <- look
   let scope = top (elaborating s)
   (typ, count) <-
@@ -256,13 +253,28 @@ definedOver levelled x ps a body = do
       (t, _) <- typeOf inner a
       solved (List.foldr (\(b, c) d -> Pi b c d) t bs))
   forgetting
+  pure (scope, typ, count)
+
+postponedAs : String -> Int -> Term -> Elab Unit
+postponedAs x count typ = do
+  forgetting
+  admitting (Postulate x count typ)
+  modify (\t -> { t | unfinished = x :: t.unfinished })
+
+definedOver : (Elab Term -> Elab (Term, Int))
+            -> String
+            -> List Parameter
+            -> Expression
+            -> Body
+            -> Elab Unit
+definedOver levelled x ps a body = do
+  unread body
+  (scope, typ, count) <- signed levelled ps a
   result <- attempt (functionBy settling x scope ps body typ)
   case result of
     Right term -> admitting (Definition x count typ term)
     Left why -> do
-      forgetting
-      admitting (Postulate x count typ)
-      modify (\t -> { t | unfinished = x :: t.unfinished })
+      postponedAs x count typ
       if isRead body then failing why else pure ()
   where
   settling : Term -> Elab Term
@@ -280,50 +292,236 @@ withLevels levels m = do
   x <- m
   pure (x, List.length levels)
 
-record : String
-       -> List String
-       -> List Parameter
-       -> LevelSyntax
-       -> List FieldSyntax
-       -> Elab Unit
-record x levels ps sort fields = case List.reverse fields of
-  [] -> fail "a record without fields"
-  end :: before ->
-    definedOver
-      (withLevels levels)
-      x
-      ps
-      (Universe sort)
-      (Direct
-         (List.foldl
-            (\rest (field : FieldSyntax) -> Pairs field.name (placed field) rest)
-            (placed end)
-            before))
-  where
-  placed : FieldSyntax -> Expression
-  placed field = At field.position field.typ
+opened : Scope -> List (Binder, Term) -> Elab Scope
+opened s [] = pure s
+opened s ((b, a) :: rest) = do
+  v <- evaluate s a
+  inner <- binding s b.name v
+  opened inner rest
 
-fieldsAdmitted : (String -> Elab Unit -> Elab Unit) -> String -> List FieldSyntax -> Elab Unit
-fieldsAdmitted admittedAs x fields = do
+recordNamed : Expression -> Elab (String, Recorded)
+recordNamed e = do
   s <- look
-  case OrdMap.lookup x s.globals of
-    Just (Defined _ count a t _) -> do
-      modify
-          (\st ->
-             { st
-             | hidden = x :: st.hidden
-             , records = OrdMap.insert x names st.records
-             })
-      each
-          (\(f : FieldFunction) ->
-             admittedAs
-               (qualified x f.name)
-               (admitting (Definition (qualified x f.name) count f.typ f.term)))
-          (fieldFunctions x (identity count) names a t)
-    _ -> pure ()
+  case meaningsIn s (nameLeading e) of
+    [x] -> case OrdMap.lookup x s.records of
+      Just r -> pure (x, r)
+      Nothing -> unknown
+    _ -> unknown
   where
-  names : List String
-  names = List.map (\(field : FieldSyntax) -> field.name) fields
+  unknown : Elab (String, Recorded)
+  unknown = fail "include wants the name of a record and its arguments"
+
+newName : Inclusion -> String -> String
+newName i x = fromMaybe x (List.lookup x i.renamed)
+
+namesOf : Member -> Elab (List String)
+namesOf m = case m of
+  Single field -> pure [field.name]
+  Included i -> located i.position $ do
+    let (e, fixed) = apart i.record
+    (x, r) <- recordNamed e
+    let brought = List.dropIf (\y -> List.elem y fixed) (fieldsIn r)
+    s <- look
+    each
+        (\(old, _) ->
+           require (List.elem old brought) "\(calledIn s x) brings no field .\(old) to rename")
+        i.renamed
+    pure (List.map (newName i) brought ++ maybe [] (\y -> [y]) i.called)
+  where
+  apart : Expression -> (Expression, List String)
+  apart e = case e of
+    At _ u -> apart u
+    Fixing u changes -> (u, List.map fst changes)
+    _ -> (e, [])
+
+namesTogether : List Member -> Elab (List (Position, String))
+namesTogether members = do
+  all <-
+    traverse
+      (\m -> do
+       names <- namesOf m
+       pure (List.map (\x -> (m, x)) names))
+      members
+  let named = List.concat all
+  each (alone named) (List.indexed named)
+  pure (List.map (\(m, x) -> (placeOfMember m, x)) named)
+  where
+  isIncluded : Member -> Bool
+  isIncluded m = case m of
+    Included _ -> True
+    Single _ -> False
+  alone : List (Member, String) -> (Int, (Member, String)) -> Elab Unit
+  alone named (i, (m, x)) = case List.find (\(_, y) -> x == y) (List.take i named) of
+    Just (before, _)
+      | isIncluded m || isIncluded before ->
+        located
+          (placeOfMember m)
+          (fail
+             ".\(x) comes in twice: fix it in one by with [ .\(x) => … ], or name it otherwise by renaming [ .\(x) => … ]")
+    _ -> pure ()
+
+type Gathered = { scope : Scope, entries : List Entry, limit : Level, level : Level }
+
+raising : Gathered -> Level -> Elab Gathered
+raising g l = do
+  ctx <- context g.scope
+  unify ctx (VUniv (highest g.limit l)) (VUniv g.limit)
+  pure { g | level = highest g.level l }
+
+gathering : Gathered -> Member -> Elab Gathered
+gathering g m = located (placeOfMember m) $ case m of
+  Single field -> do
+    (t, l) <- typeOf g.scope field.typ
+    raised <- raising g l
+    v <- evaluate g.scope t
+    inner <- binding g.scope field.name v
+    pure
+        { raised
+        | scope = inner
+        , entries = { name = field.name, typ = t, made = Nothing } :: g.entries
+        }
+  Included i -> do
+    (t, l) <- typeOf g.scope i.record
+    raised <- raising g l
+    v <- evaluate g.scope t
+    known <- recordAt g.scope v
+    r <- maybe (fail "include wants a record") pure known
+    let outer = depth g.scope
+    after <- fields i raised (fieldsIn r.recorded) r.pairs
+    case i.called of
+      Nothing -> pure after
+      Just x -> do
+        ps <- traverse (readIn after.scope) r.parameters
+        whole after x r ps (depth after.scope - outer)
+  where
+  fields : Inclusion -> Gathered -> List String -> Value -> Elab Gathered
+  fields _ g [] _ = pure g
+  fields i g (x :: rest) ty = do
+    ctx <- context g.scope
+    (a, more) <- case (rest, Eval.whnf ctx ty) of
+      (_ :: _, VSigma _ a b) -> pure (a, Just b)
+      _ -> pure (ty, Nothing)
+    t <- readIn g.scope a
+    let name = newName i x
+    inner <- binding g.scope name a
+    now <- context inner
+    fields
+        i
+        { g
+        | scope = inner
+        , entries = { name = name, typ = t, made = Nothing } :: g.entries
+        }
+        rest
+        (maybe ty (\b -> Eval.instantiate b now (fresh g.scope.kernel.ctx)) more)
+  whole : Gathered -> String -> Known -> List Term -> Int -> Elab Gathered
+  whole g x r ps brought = do
+    s <- look
+    let (base, names) = maybe (r.name, []) (\(f : Fixed) -> (f.record, f.names)) r.recorded.fixed
+    let own = List.take (List.length ps - List.length names) ps
+    let fixed_ = List.zip names (List.drop (List.length own) ps)
+    let brought_ =
+      List.zipWith
+        (\y k -> (y, Var (brought - 1 - k)))
+        (fieldsIn r.recorded)
+        (List.generate brought (\k -> k))
+    let icits : List Icit = case OrdMap.lookup base s.globals of
+      Just (Defined _ _ a _ _) -> List.map (\(b, _) -> b.icit) (bindersOf a)
+      _ -> []
+    let t : Term = List.foldl (\f (k, p) -> App k f p) (Const base r.levels) (List.zip icits own)
+    let u =
+      tupled
+        (List.mapMaybe
+           (\y -> List.lookup y (fixed_ ++ brought_))
+           (maybe [] fieldsIn (OrdMap.lookup base s.records)))
+    a <- evaluate g.scope t
+    v <- evaluate g.scope u
+    pure
+        { g
+        | scope = defining g.scope x v a
+        , entries = { name = x, typ = t, made = Just u } :: g.entries
+        }
+
+gathered : Gathered -> List Member -> Elab Gathered
+gathered g [] = pure g
+gathered g (m :: rest) = do
+  h <- gathering g m
+  gathered h rest
+
+recording : String -> Recorded -> Elab Unit
+recording x r = modify (\s -> { s | records = OrdMap.insert x r s.records })
+
+record : String -> List String -> List Parameter -> LevelSyntax -> List Member -> Elab Unit
+record x levels ps sort members = do
+  (scope, typ, count) <- signed (withLevels levels) ps (Universe sort)
+  result <-
+    attempt (do
+      ty <- evaluate scope typ
+      (inner, _, _) <- entered scope ps ty
+      l <- levelMeant sort
+      all <- gathered { scope = inner, entries = [], limit = l, level = fixed 0 } members
+      ctx <- context inner
+      unify ctx (VUniv all.level) (VUniv l)
+      solved (chained (List.reverse all.entries)))
+  case result of
+    Left why -> do
+      postponedAs x count typ
+      failing why
+    Right chain -> do
+      let recorded : Recorded = { entries = unchained chain, fixed = Nothing }
+      recording x recorded
+      each admitting (List.take 1 (recordMade x count typ recorded))
+
+typed_ : String -> Elab (Maybe (Int, Term, Recorded))
+typed_ x = do
+  s <- look
+  pure (case (OrdMap.lookup x s.globals, OrdMap.lookup x s.records) of
+    (Just (Defined _ count a _ _), Just r) -> Just (count, a, r)
+    _ -> Nothing)
+
+fieldsAdmitted : (String -> Elab Unit -> Elab Unit) -> String -> Elab Unit
+fieldsAdmitted admittedAs x = do
+  known <- typed_ x
+  case known of
+    Just (count, a, r) -> do
+      modify (\s -> { s | hidden = x :: s.hidden })
+      each
+          (\d -> admittedAs (declarationName d) (admitting d))
+          (List.drop 1 (recordMade x count a r))
+    Nothing -> pure ()
+
+fixedMade : (String, List String) -> Elab Unit
+fixedMade (base, names) = do
+  s <- look
+  known <- typed_ base
+  let x = fixedName base names
+  case known of
+    Just (count, a, r)
+      | List.null (fixedIn r) && not (List.null names || OrdMap.member x s.globals) -> case fixing
+          r
+          names of
+        Left _ -> pure ()
+        Right (values, entries) -> do
+          let binders = bindersOf a ++ values
+          let recorded : Recorded =
+            { entries = entries, fixed = Just { record = base, names = names } }
+          modify (\t -> { t | universes = List.generate count show })
+          now <- look
+          inner <- opened (top (elaborating now)) binders
+          size <- universeOf inner.kernel (pairsOf entries)
+          l <- maybe (fail "no universe for what with leaves of \(base)") pure size
+          let typ = List.foldr (\(b, c) d -> Pi b c d) (Univ l) binders
+          each
+              admitting
+              (recordMade x count typ recorded ++ conversions base r x count typ recorded)
+          recording x recorded
+          modify (\t -> { t | hidden = x :: t.hidden, universes = s.universes })
+          forgetting
+    _ -> pure ()
+
+fixedFirst : Statement -> Elab Unit
+fixedFirst st = do
+  s <- look
+  each fixedMade (fixings s st)
 
 postulate : String -> Expression -> Elab Unit
 postulate x a = do
@@ -381,12 +579,6 @@ inductive x ps sort cs = do
   unpack t = case t of
     Pi b a c -> let (rest, end) = unpack c in ((b, a) :: rest, end)
     _ -> ([], t)
-  opened : Scope -> List (Binder, Term) -> Elab Scope
-  opened s [] = pure s
-  opened s ((b, a) :: rest) = do
-    v <- evaluate s a
-    inner <- binding s b.name v
-    opened inner rest
   constructorOver : Int -> List (Binder, Term) -> ConstructorSyntax -> Elab Constructor
   constructorOver levels parameters c = do
     s <- look
@@ -589,6 +781,7 @@ unlessMade st x making = do
            { t
            | globals = OrdMap.insert x m.global t.globals
            , universes = m.universes
+           , records = maybe t.records (\r -> OrdMap.insert x r t.records) m.recorded
            , made = OrdMap.insert key m t.made
            })
     Nothing -> do
@@ -613,6 +806,7 @@ unlessMade st x making = do
           key
           { global = global
           , universes = after.universes
+          , recorded = OrdMap.lookup x after.records
           }
           after.made
     _ -> after.made
@@ -620,6 +814,7 @@ unlessMade st x making = do
 statement : Statement -> Elab Unit
 statement st = do
   forgetting
+  fixedFirst st
   case st of
     Define manner short ps a body -> do
       x <- declaredName short
@@ -635,15 +830,16 @@ statement st = do
       x <- declaredName short
       unlessMade st x (inductive x ps level cs)
       each (\(c : ConstructorSyntax) -> modify (constructing c.name [x])) cs
-    Record short levels ps sort fields -> do
+    Record short levels ps sort members -> do
       x <- declaredName short
+      names <- namesTogether members
       each
-          (\(field : FieldSyntax) -> do
-           _ <- located field.position (declaredName (qualified short field.name))
+          (\(place, y) -> do
+           _ <- located place (declaredName (qualified short y))
            pure ())
-          fields
-      unlessMade st x (record x levels ps sort fields)
-      fieldsAdmitted (unlessMade st) x fields
+          names
+      unlessMade st x (record x levels ps sort members)
+      fieldsAdmitted (unlessMade st) x
     Import i -> importing i
     Open space -> do
       frame <- framed (Opening space)
@@ -693,7 +889,13 @@ statement st = do
     Extract names called path -> do
       s <- look
       xs <- traverse defined names
-      text <- lifted (extracted (OrdMap.toList s.records) (plain s) called xs)
+      text <-
+        lifted
+          (extracted
+             (List.map (\(x, r) -> (x, fieldsIn r)) (OrdMap.toList s.records))
+             (plain s)
+             called
+             xs)
       modify (\r -> { r | files = (path, stamped text) :: r.files })
 
 data Step = Enters String | Does Located | Leaves
@@ -742,6 +944,7 @@ outcomeOf p =
 
 typeShown : Scope -> Expression -> Elab String
 typeShown scope e = do
+  fixedFirst (Evaluate e)
   (_, a) <- inferred scope e
   settle
   shown <- display scope a
@@ -749,6 +952,7 @@ typeShown scope e = do
 
 normalShown : Scope -> Expression -> Elab String
 normalShown scope e = do
+  fixedFirst (Evaluate e)
   (t, _) <- inferred scope e
   settle
   s <- look
@@ -779,7 +983,8 @@ leavingBy (MkHole h) rule = case rule of
     case (record, ty) of
       (Just r, _) ->
         let field : String -> Clause = \x -> MkClause h.place [Field x] (Gives (goal ("." ^ x))) in
-        pure (Clauses [MkClause h.place [] (Refines Splitting (List.map field r.fields))])
+        pure
+          (Clauses [MkClause h.place [] (Refines Splitting (List.map field (fieldsIn r.recorded)))])
       (_, VSigma _ _ _) -> pure (Direct (PairOf (goal ".1") (goal ".2")))
       _ -> unfitting "split" ty
   Eliminating e equation -> do
@@ -836,6 +1041,7 @@ refining : Hole -> Rule -> Elab Body
 refining (MkHole h) rule = case rule of
   Refining r -> leavingBy (MkHole h) r
   Applying e -> do
+    fixedFirst (Evaluate e)
     (_, a) <- inferred h.scope e
     premises <- premisesOf h.scope h.goal a
     given <-
@@ -848,6 +1054,7 @@ refining (MkHole h) rule = case rule of
 
 filling : Scope -> Value -> Term -> Body -> Elab (List Hole)
 filling scope goal place body = do
+  fixedFirst (Define Plain "" [] Unknown body)
   t <- definedBy scope [] body goal
   ctx <- context scope
   hole <- evaluate scope place

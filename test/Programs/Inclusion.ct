@@ -1,0 +1,212 @@
+open import Cute.Path
+open import Cute.Data.Nat
+
+record Monoid ℓ : Type (ℓ + 1) where
+  left ◌·◌ stronger than ◌≡◌
+  Element : Type ℓ
+  ◌·◌ : Element → Element → Element
+  unit : Element
+  unit-left : (x : Element) → unit · x ≡ x
+
+-- its fields are fields of this one, and the operator keeps its strength
+record Group ℓ : Type (ℓ + 1) where
+  include Monoid ℓ as monoid
+  inverse : Element → Element
+  inverse-left : (x : Element) → inverse x · x ≡ unit
+
+Commutes (M : Monoid ℓ) : Type ℓ
+Commutes => (x y : M .Element) → M .◌·◌ x y ≡ M .◌·◌ y x
+
+record AbelianGroup ℓ : Type (ℓ + 1) where
+  include Group ℓ as group
+  commutes : Commutes group .monoid
+
+-- two on the same elements
+record Ring ℓ : Type (ℓ + 1) where
+  left ◌+◌ stronger than ◌≡◌
+  left ◌*◌ stronger than ◌+◌ ◌≡◌
+  include AbelianGroup ℓ
+    renaming [ .◌·◌ => ◌+◌ , .unit => zero , .unit-left => zero-plus , .commutes => plus-commutes ]
+    as additive
+  include Monoid ℓ with [ .Element => Element ]
+    renaming [ .◌·◌ => ◌*◌ , .unit => one , .unit-left => one-times ]
+    as multiplicative
+  distribute : (x y z : Element) → x * (y + z) ≡ x * y + x * z
+
+data Unit : Type 0 where
+  tt : Unit
+
+only : (x : Unit) → tt ≡ x
+only tt => refl
+
+trivial : Ring 0
+trivial <= split
+  .Element => Unit
+  .◌+◌ x y => tt
+  .zero => tt
+  .zero-plus => only
+  .inverse x => tt
+  .inverse-left x => refl
+  .plus-commutes x y => refl
+  .◌*◌ x y => tt
+  .one => tt
+  .one-times => only
+  .distribute x y z => refl
+
+-- the whole is computed from the fields, and is what was put in
+one-type (R : Ring ℓ) : R .multiplicative .Element ≡ R .additive .group .monoid .Element
+one-type => refl
+
+group-of (M : Monoid ℓ) (inv : M .Element → M .Element)
+  (p : (x : M .Element) → M .◌·◌ (inv x) x ≡ M .unit)
+  : Group ℓ
+group-of <= split
+  .Element => M .Element
+  .◌·◌ => M .◌·◌
+  .unit => M .unit
+  .unit-left => M .unit-left
+  .inverse => inv
+  .inverse-left => p
+
+what-was-put-in (M : Monoid ℓ) (inv : M .Element → M .Element)
+  (p : (x : M .Element) → M .◌·◌ (inv x) x ≡ M .unit)
+  : (group-of M inv p) .monoid ≡ M
+what-was-put-in => refl
+
+put-back (G : Group ℓ) : group-of G .monoid G .inverse G .inverse-left ≡ G
+put-back => refl
+
+-- one with a field fixed, for which split asks no more
+nat-sum : Monoid 0 with [ .Element => ℕ ]
+nat-sum <= split
+  .◌·◌ => ℕ.◌+◌
+  .unit => 0
+  .unit-left x => refl
+
+zero-of-it : nat-sum .unit ≡ 0
+zero-of-it => refl
+
+fixed-field : nat-sum .Element ≡ ℕ
+fixed-field => refl
+
+middle {A : Type ℓ} (M N : Monoid ℓ with [ .Element => A ]) (x : A) : A
+middle => M .◌·◌ x (N .◌·◌ (M .unit) (N .unit))
+
+-- it is a monoid where one is wanted, and back
+as-monoid : Monoid 0
+as-monoid => nat-sum
+
+and-back : Monoid 0 with [ .Element => ℕ ]
+and-back => as-monoid
+
+round-trip : and-back ≡ nat-sum
+round-trip => refl
+
+more-fixed : Monoid 0 with [ .Element => ℕ , .unit => 0 ]
+more-fixed => nat-sum
+
+fewer-fixed : Monoid 0 with [ .Element => ℕ ]
+fewer-fixed => more-fixed
+
+half-done : Monoid 0 with [ .Element => ℕ → ℕ , .unit => (λ n → n) ]
+half-done <= split
+  .◌·◌ f g n => f (g n)
+  .unit-left => ?left
+
+-- one with parameters, and the whole after the last field
+record Between ℓ (A : Type ℓ) {n : ℕ} (a : A) : Type ℓ where
+  from : ℕ → A
+  meets : from n ≡ a
+
+record Both : Type 0 where
+  start : ℕ
+  include Between ℕ {3} start as way
+  include Between ℕ {4} start with [ .from => from ] renaming [ .meets => meets-too ] as other
+
+other-way (b : Both) : b .other .from ≡ b .way .from
+other-way => refl
+
+namespace Inner where
+  record Pointed ℓ : Type (ℓ + 1) where
+    Element : Type ℓ
+    ◌+◌ : Element → Element → Element
+    point : Element
+
+  record More ℓ : Type (ℓ + 1) where
+    include Pointed ℓ
+    twice : point + point ≡ point
+
+record Most ℓ : Type (ℓ + 1) where
+  include Inner.More ℓ
+  thrice : point + (point + point) ≡ point
+
+#normal nat-sum .unit
+
+#refuse
+  asked : Group 0
+  asked <= split
+    .monoid => nat-sum
+
+#refuse
+  asked-too : Monoid 0 with [ .Element => ℕ ]
+  asked-too <= split
+    .Element => ℕ
+
+#refuse
+  unfixed (M : Monoid 0 with [ .unit => 0 ]) : ℕ
+  unfixed => 0
+
+#refuse
+  nothing-left (M : Between ℕ {3} 0 with [ .from => (λ n → 0) , .meets => refl ]) : ℕ
+  nothing-left => 0
+
+#refuse
+  unknown (M : Monoid 0 with [ .size => 0 ]) : ℕ
+  unknown => 0
+
+#refuse
+  no-such-field (M : Monoid 0 with [ .Element => ℕ ]) : ℕ
+  no-such-field => M .size
+
+#refuse
+  wrong-field (M : Monoid 0 with [ .Element => 0 ]) : ℕ
+  wrong-field => 0
+
+#refuse
+  fixed-twice (M : Monoid 0 with [ .Element => ℕ , .Element => ℕ ]) : ℕ
+  fixed-twice => 0
+
+#refuse
+  no-record : Type 0
+  no-record => ℕ with [ .Element => ℕ ]
+
+#refuse
+  other-field (M : Monoid 0 with [ .Element => ℕ ]) (N : Monoid 0 with [ .Element => ℕ → ℕ ]) : Type 1
+  other-field => Path (Monoid 0 with [ .Element => ℕ ]) M N
+
+#refuse
+  record Twice ℓ : Type (ℓ + 1) where
+    include Monoid ℓ
+    include Monoid ℓ
+
+#refuse
+  record Again ℓ : Type (ℓ + 1) where
+    include Monoid ℓ
+    unit : Element
+
+#refuse
+  record Misnamed ℓ : Type (ℓ + 1) where
+    include Monoid ℓ renaming [ .size => measure ]
+
+#refuse
+  record Of-no-record : Type 1 where
+    include ℕ
+
+#refuse
+  record Small : Type 0 where
+    include Monoid 0
+
+-- a group is no monoid unless it is asked for by name
+#refuse
+  silently (G : Group ℓ) : Monoid ℓ
+  silently => G

@@ -34,6 +34,7 @@ mutual
     | Binding Position (List Piece) (List Piece)
     | Letting Position (List Piece) (Maybe (List Piece)) (List Piece) (List Piece)
     | Seeing Position String (List Piece) (List Piece)
+    | Changing Position String (List (List Piece, List Piece))
 
   type Faced = { face : Maybe (List Piece), value : List Piece }
 
@@ -72,6 +73,7 @@ placeOf t = case t of
   Binding p _ _ -> p
   Letting p _ _ _ _ -> p
   Seeing p _ _ _ -> p
+  Changing p _ _ -> p
 
 rowOf : Piece -> Int
 rowOf t = (placeOf t).row
@@ -184,12 +186,18 @@ mutual
         (piecesIn value)
         (piecesIn body)
     Framed how names body -> Seeing p (textOf how) (piecesIn names) (piecesIn body)
+    Changed how changes -> Changing p (textOf how) (List.concatMap changeIn (elementsOf changes))
     _ -> Grouped p (piecesIn e) Nothing
 
   annotatedIn : Expression -> (List Piece, Maybe (List Piece))
   annotatedIn e = case e of
     Typed inner typ -> (piecesIn inner, Just (piecesIn typ))
     _ -> (piecesIn e, Nothing)
+
+  changeIn : Expression -> List (List Piece, List Piece)
+  changeIn e = case e of
+    Wall field value -> [(piecesIn field, piecesIn value)]
+    _ -> []
 
   facedIn : Expression -> List Faced
   facedIn e = case e of

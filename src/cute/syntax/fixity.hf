@@ -12,6 +12,8 @@ module cute.syntax.fixity
   , declareOrder
   , declareOperators
   , opening
+  , bringing
+  , membersOf
   , topmost
   , exported
   , opened
@@ -158,15 +160,15 @@ builtin =
       , ("~◌", Rightward)
       ]
 
+membersOf : String -> Fixities -> List (String, Operator)
+membersOf space f =
+  List.mapMaybe
+    (\(x, o) -> maybeMap (\y -> (y, o)) (memberOf space x))
+    (OrdMap.toList f.members)
+
 opening : String -> Fixities -> Fixities
 opening space f =
-  let g =
-    withOperators
-      (List.mapMaybe
-         (\(x, o) -> maybeMap (\y -> (y, o)) (memberOf space x))
-         (OrdMap.toList f.members))
-      f
-  in
+  let g = withOperators (membersOf space f) f in
   { g
   | orders =
       List.foldl
@@ -175,6 +177,13 @@ opening space f =
          Nothing -> os)
         f.orders
         (OrdMap.toList f.places)
+  }
+
+bringing : String -> List String -> String -> Fixities -> Fixities
+bringing from without to f =
+  let brought = List.dropIf (\(x, _) -> List.elem x without) (membersOf from f) in
+  { withOperators brought f
+  | members = List.foldl (\ms (x, o) -> OrdMap.insert (qualified to x) o ms) f.members brought
   }
 
 spelledOut : String -> Operator -> Operator

@@ -1,5 +1,5 @@
 -- Written by cute 0.1.0; to change it, change what it is written from.
--- sha256 f19c4e219b5896ea0e771078e071a0a999c779ba3ba4acc6946b4bcc2f1abf4b
+-- sha256 51d82da50f804882e417049b78a6c387e06f6020b6a2dc31e7d61ab1eb643de6
 
 module test.extracted
 
@@ -16,6 +16,17 @@ type Shop a =
   { goods : List a
   , price : a -> Int
   , at : Point
+  }
+
+type LooseWithElement element =
+  { xc2xb7 : element -> element -> element
+  , unit : element
+  }
+
+type Solid =
+  { x : Int
+  , y : Int
+  , z : Int
   }
 
 onto : {a : Type} -> List a -> List a -> List a
@@ -296,3 +307,23 @@ nested n f =
   if n1 == 0
   then fst (fst thePairTakenApart)
   else (snd thePairTakenApart) + (n1 - 1)
+
+bothWays : {a : Type} -> LooseWithElement a -> a -> a
+bothWays m x =
+  m.xc2xb7 (m.xc2xb7 x x) m.unit
+
+plus1 : Int -> Int -> Int
+plus1 n n1 =
+  n + n1
+
+sums : LooseWithElement Int
+sums =
+  { xc2xb7 = plus1, unit = 0 }
+
+flat : Solid -> Point
+flat r =
+  { x = r.x, y = r.y }
+
+raised : Solid -> Int
+raised s =
+  (bothWays sums (moved 1 (flat s)).x) + s.z

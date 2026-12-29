@@ -951,15 +951,16 @@ mutual
     case (record, ty) of
       (Just r, _) -> do
         name <- calledNow r.name
+        let fields = fieldsIn r.recorded
         each
             (\(q : Row) ->
                located q.position (case fieldAt place q of
-                 Just x -> require (List.elem x r.fields) "\(name) has no field .\(x)"
+                 Just x -> require (List.elem x fields) (unasked r name x)
                  Nothing -> fail "a clause of a field of \(name) is wanted"))
             p.rows
         let given = List.mapMaybe (fieldAt place) p.rows
-        case List.dropIf (\x -> List.elem x given) r.fields of
-          [] -> fieldsOf r.fields r.pairs
+        case List.dropIf (\x -> List.elem x given) fields of
+          [] -> fieldsOf fields r.pairs
           missing ->
             fail "no clause for \(String.join ", " (List.map (\x -> "." ^ x) missing)) of \(name)"
       (_, VSigma _ a b) -> do
@@ -979,10 +980,16 @@ mutual
         shown <- display s ty
         fail "a part, where an element of \(shown) is wanted"
     where
+    unasked : Known -> String -> String -> String
+    unasked r name x =
+      if List.elem x (fixedIn r.recorded) then "the type fixes .\(x) already"
+      else if List.elem x (readableIn r.recorded)
+      then ".\(x) is made of the other fields of \(name), and takes no clause"
+      else "\(name) has no field .\(x)"
     calledNow : String -> Elab String
     calledNow x = do
       st <- look
-      pure (calledIn st x)
+      pure (recordCalled st x)
     place : Int
     place = List.length p.targets
     component : (Row -> Bool) -> String -> Value -> Elab Term

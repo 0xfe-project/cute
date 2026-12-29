@@ -2,88 +2,72 @@ open import Cute.Path
 open import Cute.Algebra.Monoid
 open import Cute.Algebra.Group
 
-Distributes {A : Type ℓ} (add times : A → A → A) : Type ℓ
-Distributes =>
-  ((x y z : A) → times x (add y z) ≡ add (times x y) (times x z))
-    × ((x y z : A) → times (add x y) z ≡ add (times x z) (times y z))
-
--- An abelian group with a second operation, associative with a unit, that
--- distributes over the first one. The first is written `◌+◌` and the second
--- `◌*◌`, both under the namespace `Ring`.
+-- An abelian group and a monoid on the same elements, whose operation
+-- distributes over that of the group.
 record Ring ℓ : Type (ℓ + 1) where
-  sum : AbelianGroup ℓ
-  times : (x y : Element sum .group .monoid) → Element sum .group .monoid
-  identity : Element sum .group .monoid
-  times-assoc : (x y z : Element sum .group .monoid) → times (times x y) z ≡ times x (times y z)
-  identity-times : (x : Element sum .group .monoid) → times identity x ≡ x
-  times-identity : (x : Element sum .group .monoid) → times x identity ≡ x
-  distributes : Distributes (◌·◌ {sum .group .monoid}) times
+  left ◌+◌ stronger than ◌≡◌
+  left ◌*◌ stronger than ◌+◌ ◌≡◌
+  include AbelianGroup ℓ
+    renaming [ .◌·◌ => ◌+◌ , .unit => zero , .assoc => plus-assoc , .unit-left => zero-plus
+      , .unit-right => plus-zero , .inverses => negatives , .commutes => plus-commutes ]
+    as additive
+  include Monoid ℓ with [ .Element => Element , .isSet-Element => isSet-Element ]
+    renaming [ .◌·◌ => ◌*◌ , .unit => one , .assoc => times-assoc , .unit-left => one-times
+      , .unit-right => times-one ]
+    as multiplicative
+  distribute-left : (x y z : Element) → x * (y + z) ≡ x * y + x * z
+  distribute-right : (x y z : Element) → (x + y) * z ≡ x * z + y * z
 
-namespace Ring where
-  additive (R : Ring ℓ) : Group ℓ
-  additive => R .sum .group
+-- A ring in which products do not mind the order.
+record CommutativeRing ℓ : Type (ℓ + 1) where
+  include Ring ℓ as ring
+  commutes : Commutative ring .multiplicative
 
+additive (R : Ring ℓ) : Group ℓ
+additive => R .additive .group
+
+-- The operations of a ring, to be opened where `x + y` is one of its elements.
+namespace Arithmetic where
   Number (R : Ring ℓ) : Type ℓ
   Number => Element (additive R) .monoid
 
-  multiplicative (R : Ring ℓ) : Monoid ℓ
-  multiplicative <= split
-    .Element => Number R
-    .isSet-Element => isSet-Element (additive R) .monoid
-    .◌·◌ => R .times
-    .unit => R .identity
-    .assoc => R .times-assoc
-    .unit-left => R .identity-times
-    .unit-right => R .times-identity
-
-  zero (R : Ring ℓ) : Number R
-  zero => unit (additive R) .monoid
-
-  one (R : Ring ℓ) : Number R
-  one => unit (multiplicative R)
-
   ◌+◌ {R : Ring ℓ} (x y : Number R) : Number R
-  ◌+◌ => ◌·◌ {(additive R) .monoid} x y
+  ◌+◌ => R .◌+◌ x y
 
   -◌ {R : Ring ℓ} (x : Number R) : Number R
   -◌ => inverse {additive R} x
 
   ◌*◌ {R : Ring ℓ} (x y : Number R) : Number R
-  ◌*◌ => ◌·◌ {multiplicative R} x y
+  ◌*◌ => R .◌*◌ x y
 
   left ◌+◌ stronger than ◌≡◌ ◌∙◌
   left ◌*◌ stronger than ◌+◌ ◌≡◌ ◌∙◌
   right -◌ stronger than ◌+◌ ◌*◌ ◌≡◌ ◌∙◌
 
-open Ring
-
--- A ring in which products do not mind the order.
-record CommutativeRing ℓ : Type (ℓ + 1) where
-  ring : Ring ℓ
-  commutes : Commutative (multiplicative ring)
+open Arithmetic
 
 add-commutes {R : Ring ℓ} (x y : Number R) : x + y ≡ y + x
-add-commutes => R .sum .commutes x y
+add-commutes => R .plus-commutes x y
 
 distribute-left {R : Ring ℓ} (x y z : Number R) : x * (y + z) ≡ x * y + x * z
-distribute-left => R .distributes.1 x y z
+distribute-left => R .distribute-left x y z
 
 distribute-right {R : Ring ℓ} (x y z : Number R) : (x + y) * z ≡ x * z + y * z
-distribute-right => R .distributes.2 x y z
+distribute-right => R .distribute-right x y z
 
-times-zero {R : Ring ℓ} (x : Number R) : x * zero R ≡ zero R
+times-zero {R : Ring ℓ} (x : Number R) : x * R .zero ≡ R .zero
 times-zero =>
-  cancel-left {additive R} (x * zero R)
-    (distribute-left x (zero R) (zero R) ⁻¹
-      ∙ ap (x *◌) (unit-left (zero R))
-      ∙ unit-right (x * zero R) ⁻¹)
+  cancel-left {additive R} (x * R .zero)
+    (distribute-left x R .zero R .zero ⁻¹
+      ∙ ap (x *◌) (R .zero-plus R .zero)
+      ∙ R .plus-zero (x * R .zero) ⁻¹)
 
-zero-times {R : Ring ℓ} (x : Number R) : zero R * x ≡ zero R
+zero-times {R : Ring ℓ} (x : Number R) : R .zero * x ≡ R .zero
 zero-times =>
-  cancel-left {additive R} (zero R * x)
-    (distribute-right (zero R) (zero R) x ⁻¹
-      ∙ ap (◌* x) (unit-left (zero R))
-      ∙ unit-right (zero R * x) ⁻¹)
+  cancel-left {additive R} (R .zero * x)
+    (distribute-right R .zero R .zero x ⁻¹
+      ∙ ap (◌* x) (R .zero-plus R .zero)
+      ∙ R .plus-zero (R .zero * x) ⁻¹)
 
 times-negative {R : Ring ℓ} (x y : Number R) : x * - y ≡ - (x * y)
 times-negative =>

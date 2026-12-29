@@ -44,6 +44,7 @@ mutual
     | FirstOf Expression
     | SecondOf Expression
     | FieldOf String Expression
+    | Fixing Expression (List (String, Expression))
     | Path Expression Expression
     | PathOver String Expression Expression Expression
     | Meet Expression Expression
@@ -103,6 +104,17 @@ mutual
     | Folding (List String)
     | Opening String
 
+spineHead : Expression -> Expression
+spineHead e = case e of
+  At _ f -> spineHead f
+  Application _ f _ -> spineHead f
+  _ -> e
+
+nameLeading : Expression -> String
+nameLeading e = case spineHead e of
+  Name x -> x
+  _ -> ""
+
 namesWithin : Frame -> List String
 namesWithin frame = case frame of
   Unfolding names -> names
@@ -131,6 +143,25 @@ holdsLists d = List.all (hasConstructor d) [nilNamed, consNamed]
 
 type FieldSyntax = { position : Position, name : String, typ : Expression }
 
+type Inclusion =
+  { position : Position
+  , record : Expression
+  , renamed : List (String, String)
+  , called : Maybe String
+  }
+
+data Member = Single FieldSyntax | Included Inclusion
+
+placeOfMember : Member -> Position
+placeOfMember m = case m of
+  Single field -> field.position
+  Included i -> i.position
+
+namesWritten : Member -> List String
+namesWritten m = case m of
+  Single field -> [field.name]
+  Included i -> List.map snd i.renamed ++ maybe [] (\x -> [x]) i.called
+
 data Rule = Refining Refinement | Applying Expression
 
 listing : List Pattern -> Pattern
@@ -143,7 +174,7 @@ data Statement
   = Define Manner String (List Parameter) Expression Body
   | Assume String Expression
   | Inductively String (List Parameter) LevelSyntax (List ConstructorSyntax)
-  | Record String (List String) (List Parameter) LevelSyntax (List FieldSyntax)
+  | Record String (List String) (List Parameter) LevelSyntax (List Member)
   | Import Importing
   | Write Expression String
   | Extract (List String) String String

@@ -21,4 +21,11 @@ add <= split
 
 unit-of (M : Monoid ℓ) : M .Element
 unit-of => M .unit
+
+record Group ℓ : Type (ℓ + 1) where
+  include Monoid ℓ renaming [ .unit => one ] as monoid
+  inverse : Element → Element
+
+one-of (G : Group ℓ) : (G .monoid) .Element
+one-of => G .one
 ```

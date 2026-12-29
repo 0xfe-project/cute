@@ -81,15 +81,15 @@ entriesIn whole = within "" whole
       Assume x _ -> [entry space l x "postulate" []]
       Inductively x _ _ cs ->
         [entry space l x "data" (List.map (\(c : ConstructorSyntax) -> (c.name, c.name)) cs)]
-      Record x _ _ _ fields ->
+      Record x _ _ _ members ->
         [ entry
           space
           l
           x
           "record"
           (List.map
-             (\(field : FieldSyntax) -> (field.name, qualified (qualified space x) field.name))
-             fields)
+             (\y -> (y, qualified (qualified space x) y))
+             (List.concatMap namesWritten members))
         ]
       Namespace name ls ->
         within
@@ -213,10 +213,18 @@ namesIn sources spaces state =
           -> List (String, String)
           -> List (String, String)
   spelled ordered named = List.concatMap piecesFor (ordered named) ++ named
+  fieldsWritten : (Source, String) -> List (String, String)
+  fieldsWritten (s, record) =
+    List.concatMap
+      (\(e : Entry) ->
+         if e.name == record
+         then List.map (\(x, name) -> ("." ^ x, qualified s.name name)) e.members
+         else [])
+      (entriesIn s.statements)
   allFields : List (String, String)
   allFields =
     List.concatMap
-      (\(record, names) -> List.map (\x -> ("." ^ x, qualified record x)) names)
+      (\(record, _) -> maybe [] fieldsWritten (ownerOf sources record))
       (OrdMap.toList state.records)
   fields : List (String, String)
   fields =
@@ -273,6 +281,9 @@ linked r defines word scope = case defines of
          w
          [ "data"
          , "record"
+         , "include"
+         , "with"
+         , "renaming"
          , "where"
          , "opaque"
          , "tactic"

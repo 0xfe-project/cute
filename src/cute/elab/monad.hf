@@ -78,7 +78,13 @@ type Sighting =
 
 type Framework = { place : Position, scope : Scope, term : Term, walls : List (Position, Term) }
 
-type Made = { global : Global, universes : List String }
+type Entry = { name : String, typ : Term, made : Maybe Term }
+
+type Fixed = { record : String, names : List String }
+
+type Recorded = { entries : List Entry, fixed : Maybe Fixed }
+
+type Made = { global : Global, universes : List String, recorded : Maybe Recorded }
 
 type Wall = { place : Position, faces : List String }
 
@@ -146,7 +152,7 @@ mutual
     , labels : OrdMap.OrdMap Int String
     , reached : List Int
     , hidden : List String
-    , records : OrdMap.OrdMap String (List String)
+    , records : OrdMap.OrdMap String Recorded
     , unfinished : List String
     , tactics : List String
     , frames : List Frame
@@ -287,12 +293,31 @@ constructing c families s =
   , offered = { s.offered | constructors = adding c families s.offered.constructors }
   }
 
+fieldsIn : Recorded -> List String
+fieldsIn r =
+  List.mapMaybe
+    (\(e : Entry) -> case e.made of
+     Nothing -> Just e.name
+     Just _ -> Nothing)
+    r.entries
+
+fixedIn : Recorded -> List String
+fixedIn r = maybe [] (\(f : Fixed) -> f.names) r.fixed
+
+readableIn : Recorded -> List String
+readableIn r = fixedIn r ++ List.map (\(e : Entry) -> e.name) r.entries
+
 fieldIn : State -> String -> Maybe String
 fieldIn s x =
   List.head
     (List.mapMaybe
-       (\(record, fields) -> List.find (\field -> qualified record field == x) fields)
+       (\(record, r) -> List.find (\field -> qualified record field == x) (readableIn r))
        (OrdMap.toList s.records))
+
+fixedAs : State -> String -> Maybe (String, List String)
+fixedAs s x = case OrdMap.lookup x s.records of
+  Just r -> maybeMap (\(f : Fixed) -> (f.record, f.names)) r.fixed
+  Nothing -> Nothing
 
 styleOf : State -> Style
 styleOf s =
@@ -304,7 +329,15 @@ styleOf s =
       Just (Family i) -> holdsLists i
       _ -> False
   , fieldOf = fieldIn s
+  , fixedAs = fixedAs s
   }
+
+recordCalled : State -> String -> String
+recordCalled s x = case fixedAs s x of
+  Just (record, fields) ->
+    let shown = List.map (\field -> ".\(field) => …") fields in
+    "\(calledIn s record) with [ \(String.join " , " shown) ]"
+  Nothing -> calledIn s x
 
 failAbout : {a : Type} -> String -> (String -> String) -> Elab a
 failAbout global why s = fail (why (calledIn s global)) s

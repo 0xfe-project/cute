@@ -69,6 +69,7 @@ Other statements:
 | ------------------------ | ---------------------------------------------------------------------------------- |
 | `data T : Type ℓ where`  | a type and its constructors, paths among them                                      |
 | `record R : Type ℓ where` | a type of values with named [fields](#records)                                    |
+| `include R as x`         | the fields of the record `R` as [fields of another](#records-within-records)       |
 | `postulate x : A`        | takes `x` as given; `cute check` [says what rests on it](trust.md#postulates)      |
 | `opaque f`               | a definition that unfolds only where asked to                                      |
 | `#normal e`              | prints what `e` computes to, and stops at a definition that did not go through     |
@@ -321,6 +322,77 @@ same-point i <= split
   i .x => a i
   i .y => b i
 ```
+
+### Records within records
+
+`include` takes the fields of another record in:
+
+```cute
+open import Cute.Data.Int
+open import Cute.Data.Integer
+open import Cute.Data.IntegerLaws
+
+record Group ℓ : Type (ℓ + 1) where
+  include Monoid ℓ as monoid
+  inverse : Element → Element
+  inverse-left : (x : Element) → inverse x · x ≡ unit
+
+integers : Group 0
+integers <= split
+  .Element => ℤ
+  .◌·◌ => ℤ.◌+◌
+  .unit => 0
+  .unit-left => zero-plus
+  .inverse => ℤ.-◌
+  .inverse-left => neg-plus
+
+sum-of-units (G : Group ℓ) : G .◌·◌ G .unit G .unit ≡ G .unit
+sum-of-units => twice-unit G .monoid
+```
+
+- They are fields like the others, so `<= split` asks for all of them side
+  by side, and `G .unit` takes one.
+- `as monoid` names the whole that was taken in: `G .monoid` is the monoid
+  that the fields make. `<= split` does not ask for it. A group is no monoid
+  unless it is named so.
+- An operator taken in is as strong as it was. With
+  `renaming [ .◌·◌ => ◌+◌ , .unit => zero ]` before `as` the fields have
+  other names, and an operator with another name is placed anew.
+- A name that comes in twice is an error. Rename one, or fix it.
+
+`Monoid ℓ with [ .Element => A ]` is the type of the monoids on `A`:
+
+```cute
+record Rig ℓ : Type (ℓ + 1) where
+  left ◌+◌ stronger than ◌≡◌
+  left ◌*◌ stronger than ◌+◌ ◌≡◌
+  include Monoid ℓ
+    renaming [ .◌·◌ => ◌+◌ , .unit => zero , .unit-left => zero-plus-it ]
+    as additive
+  include Monoid ℓ with [ .Element => Element ]
+    renaming [ .◌·◌ => ◌*◌ , .unit => one , .unit-left => one-times-it ]
+    as multiplicative
+  distribute : (x y z : Element) → x * (y + z) ≡ x * y + x * z
+
+products : Monoid 0 with [ .Element => ℕ ]
+products <= split
+  .◌·◌ => ℕ.◌*◌
+  .unit => 1
+  .unit-left => add-zero
+
+mixed {A : Type ℓ} (M N : Monoid ℓ with [ .Element => A ]) (x : A) : A
+mixed => M .◌·◌ x (N .◌·◌ x x)
+```
+
+- `M .Element` is `A` by computing, and `<= split` asks for the other
+  fields.
+- Such an `M` may stand where a `Monoid ℓ` is wanted, and a monoid whose
+  `.Element` computes to `A` where such an `M` is.
+- Where the type of a field speaks of another, that one is fixed too:
+  `.unit` only with `.Element`. Commas part the fields, and a function or a
+  pair needs brackets: `[ .Element => A , .unit-left => (λ x → p x) ]`.
+- `with` stands after the name of a record and its arguments. What it
+  fixes is said there in terms of what is around, not of the other fields.
 
 Two records are two types, even with the same fields, and none is a type
 of pairs. A record is equal to the one built from its fields.

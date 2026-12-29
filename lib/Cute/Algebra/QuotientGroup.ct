@@ -77,16 +77,14 @@ class-product =>
 
 -- A group with the elements of a normal subgroup taken for the unit.
 quotient-group (G : Group ℓ) (N : NormalSubgroup ℓ ℓ' G) : Group (ℓ ⊔ ℓ')
-quotient-group <= split
-  .monoid => classes
-  .inverses => quotient-prop isProp-Inverse class-inverse
+quotient-group => group-of classes (quotient-prop isProp-Inverse class-inverse)
   where
     classes : Monoid (ℓ ⊔ ℓ')
     classes <= split
       .Element => Class N
       .isSet-Element => flat
       .◌·◌ => class-product N
-      .unit => class (unit G .monoid)
+      .unit => class G .unit
       .assoc =>
         quotient-prop (λ x → isProp-pi (λ y → isProp-pi (λ z → flat _ _)))
           (λ a → quotient-prop (λ y → isProp-pi (λ z → flat _ _))
@@ -120,10 +118,10 @@ same-class-alike =>
 -- quotient by it.
 through-quotient {G : Group ℓ} {H : Group ℓ''} (N : NormalSubgroup ℓ ℓ' G)
   (f : Homomorphism G .monoid H .monoid)
-  (p : (x : Element G .monoid) → x ∈ N.1 → f.1 x ≡ unit H .monoid)
+  (p : (x : Element G .monoid) → x ∈ N.1 → f.1 x ≡ H .unit)
   : Homomorphism (quotient-group G N) .monoid H .monoid
 through-quotient =>
-  (quotient-rec (isSet-Element H .monoid) f.1
+  (quotient-rec H .isSet-Element f.1
      (λ x y r →
        cancel-left {H} (f.1 (inverse x))
          (f.2.2 (inverse x) x ⁻¹
@@ -132,14 +130,14 @@ through-quotient =>
            ∙ p (inverse x · y) r ⁻¹
            ∙ f.2.2 (inverse x) y))
    , f.2.1
-   , quotient-prop (λ x → isProp-pi (λ y → isSet-Element H .monoid _ _))
-       (λ a → quotient-prop (λ y → isSet-Element H .monoid _ _) (f.2.2 a)))
+   , quotient-prop (λ x → isProp-pi (λ y → H .isSet-Element _ _))
+       (λ a → quotient-prop (λ y → H .isSet-Element _ _) (f.2.2 a)))
 
 -- The first isomorphism theorem: the image of a homomorphism is the group it
 -- comes from, by its kernel.
 first-isomorphism {G : Group ℓ} {H : Group ℓ'} (f : Homomorphism G .monoid H .monoid)
   : Isomorphism (quotient-group G (kernel-normal f)) .monoid (subgroup (image f)) .monoid
-first-isomorphism => ((through.1 , bijection (isSet-Element im .monoid) through.1 injective onto) , through.2)
+first-isomorphism => ((through.1 , bijection im .isSet-Element through.1 injective onto) , through.2)
   where
     im : Group (ℓ ⊔ ℓ')
     im => subgroup (image f)

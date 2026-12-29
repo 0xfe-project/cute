@@ -72,6 +72,13 @@ mutual
       pure (At (on r) e)
     Nested _ _ _ -> bad s "a bracket out of place"
 
+  change : Sexp -> Result (String, Expression)
+  change s = case s of
+    Nested _ Round [Atom _ x, e] -> do
+      u <- expression e
+      pure (x, u)
+    _ -> bad s "(FIELD e)"
+
   form : Sexp -> List Sexp -> Result Expression
   form s xs = case xs of
     [] -> bad s "an empty form"
@@ -109,6 +116,12 @@ mutual
           u <- expression e
           pure (FieldOf x u)
         _ -> bad s "(field NAME e)"
+      "with" -> case args of
+        e :: changes -> do
+          u <- expression e
+          cs <- all change changes
+          pure (Fixing u cs)
+        _ -> bad s "(with e (FIELD e) ...)"
       "path" -> case args of
         [Nested _ Curly [a], u, v] -> do
           x <- expression a
@@ -468,6 +481,27 @@ mutual
   renaming s = case s of
     Nested _ Round [Atom _ old, Atom _ new] -> pure (old, new)
     _ -> bad s "(OLD NEW)"
+  member : Sexp -> Result Member
+  member s = case s of
+    Nested _ Round [Atom _ "include", e, Nested _ Round renamed] -> included e renamed Nothing
+    Nested _ Round [Atom _ "include", e, Nested _ Round renamed, Atom _ x] ->
+      included e renamed (Just x)
+    Nested _ Round (Atom _ "include" :: _) -> bad s "(include e ((OLD NEW) ...) NAME?)"
+    _ -> do
+      f <- field s
+      pure (Single f)
+    where
+    included : Sexp -> List Sexp -> Maybe String -> Result Member
+    included e renamed called = do
+      u <- expression e
+      xs <- all renaming renamed
+      pure
+          (Included
+             { position = on (rowOf s)
+             , record = u
+             , renamed = xs
+             , called = called
+             })
   field : Sexp -> Result FieldSyntax
   field s = case s of
     Nested _ Round [Atom _ x, a] -> do
@@ -516,8 +550,8 @@ mutual
           levels <- all word ls
           qs <- all parameters ps
           sort <- level l
-          fields <- all field fs
-          pure (Record x levels (List.concat qs) sort fields)
+          members <- all member fs
+          pure (Record x levels (List.concat qs) sort members)
         _ -> bad s "(record R (LEVELS) (PARAMETERS) LEVEL (x A) ...)"
       "import" -> case args of
         Atom _ name :: rest -> do

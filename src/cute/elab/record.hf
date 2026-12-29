@@ -1,4 +1,16 @@
-module cute.elab.record (Known, recordAt, FieldFunction, fieldFunctions)
+module cute.elab.record
+  ( Known
+  , recordAt
+  , recordSeen
+  , bindersOf
+  , chained
+  , unchained
+  , tupled
+  , pairsOf
+  , fixing
+  , recordMade
+  , conversions
+  )
 
 import cute.elab.monad
 import cute.elab.scope
@@ -16,13 +28,12 @@ type Known =
   { name : String
   , levels : List Level
   , parameters : List Value
-  , fields : List String
+  , recorded : Recorded
   , pairs : Value
   }
 
-recordAt : Scope -> Value -> Elab (Maybe Known)
-recordAt s ty = do
-  _ <- settled s ty
+recordSeen : Scope -> Value -> Elab (Maybe Known)
+recordSeen s ty = do
   ctx <- context s
   st <- look
   pure (known st ctx (folded ctx ty))
@@ -36,69 +47,221 @@ recordAt s ty = do
     case v of
     VNeutral n (Unfolds _ w) -> case applicationOf n [] of
       Just (x, ls, args) -> case OrdMap.lookup x st.records of
-        Just fields ->
+        Just recorded ->
           Just
             { name = x
             , levels = ls
             , parameters = args
-            , fields = fields
+            , recorded = recorded
             , pairs = Eval.whnf ctx (force w)
             }
         Nothing -> further
       Nothing -> further
     _ -> further
 
-type FieldFunction = { name : String, typ : Term, term : Term }
+recordAt : Scope -> Value -> Elab (Maybe Known)
+recordAt s ty = do
+  _ <- settled s ty
+  recordSeen s ty
 
-fieldFunctions : String -> List Level -> List String -> Term -> Term -> List FieldFunction
-fieldFunctions name levels fields typ term = along 0 fields (within binders term)
+bindersOf : Term -> List (Binder, Term)
+bindersOf a = case a of
+  Pi x b c -> (x, b) :: bindersOf c
+  _ -> []
+
+linked : Entry -> Term -> Term
+linked e rest = case e.made of
+  Nothing -> Sigma (explicit e.name) e.typ rest
+  Just t -> Let (explicit e.name) e.typ t rest
+
+chained : List Entry -> Term
+chained = List.foldr linked (Univ (fixed 0))
+
+unchained : Term -> List Entry
+unchained t = case t of
+  Sigma x a rest -> { name = x.name, typ = a, made = Nothing } :: unchained rest
+  Let x a u rest -> { name = x.name, typ = a, made = Just u } :: unchained rest
+  _ -> []
+
+isField : Entry -> Bool
+isField e = maybe True (\_ -> False) e.made
+
+pairsOf : List Entry -> Term
+pairsOf entries = case List.dropWhile (\e -> not (isField e)) (List.reverse entries) of
+  end :: before -> List.foldl (\rest e -> linked e rest) end.typ before
+  [] -> Univ (fixed 0)
+
+tupled : List Term -> Term
+tupled ts = case ts of
+  [] -> abandonWith "cute.elab.record: a record without fields"
+  [t] -> t
+  t :: rest -> Tuple t (tupled rest)
+
+appliedTo : Term -> List (Binder, Term) -> Term
+appliedTo = List.foldl (\f (x, t) -> App x.icit f t)
+
+hiddenly : (Binder -> Term -> Term -> Term) -> List (Binder, Term) -> Term -> Term
+hiddenly make binders end = List.foldr (\(x, a) b -> make { x | icit = Implicit } a b) end binders
+
+hiddenLam : List (Binder, Term) -> Term -> Term
+hiddenLam = hiddenly (\x _ b -> Lam x b)
+
+itself : Binder
+itself = explicit "r"
+
+type Placed = { depth : Int, term : Term }
+
+placedAt : Int -> List Placed -> Int -> Term
+placedAt depth known n = case List.index n known of
+  Just p -> weaken (depth - p.depth) p.term
+  Nothing -> Var (n - List.length known + depth)
+
+mentions : String -> Term -> Bool
+mentions x t = case t of
+  Const y _ -> x == y
+  _ -> List.any (mentions x) (childrenOf t)
+
+fixing : Recorded -> List String -> Either String (List (Binder, Term), List Entry)
+fixing recorded names = case parameters 0 [] recorded.entries of
+  Left why -> Left why
+  Right binders ->
+    if List.all (\x -> List.elem x names) (fieldsIn recorded)
+    then Left "with fixes all the fields, and leaves none"
+    else Right (binders, kept 0 (List.length binders) [] recorded.entries)
   where
-  bindersOf : Term -> List (Binder, Term)
-  bindersOf a = case a of
-    Pi x b c -> (x, b) :: bindersOf c
-    _ -> []
+  absent : String -> String
+  absent x = "." ^ x
+  isFixed : Entry -> Bool
+  isFixed e = isField e && List.elem e.name names
+  parameters : Int -> List Placed -> List Entry -> Either String (List (Binder, Term))
+  parameters _ _ [] = Right []
+  parameters depth known (e :: rest) =
+    let here : Term -> Term = substituteFrom (placedAt depth known) 0 in
+    case e.made of
+    Just t -> parameters depth ({ depth = depth, term = here t } :: known) rest
+    Nothing ->
+      if not (isFixed e)
+      then parameters depth ({ depth = depth, term = Const (absent e.name) [] } :: known) rest
+      else let typ = here e.typ in
+           case List.find (\x -> mentions (absent x) typ) (fieldsIn recorded) of
+           Just x -> Left "with fixes .\(e.name), whose type speaks of .\(x): fix .\(x) too"
+           Nothing -> case parameters
+               (depth + 1)
+               ({ depth = depth + 1, term = Var 0 } :: known)
+               rest of
+             Left why -> Left why
+             Right others -> Right ((explicit e.name, typ) :: others)
+  kept : Int -> Int -> List Placed -> List Entry -> List Entry
+  kept _ _ _ [] = []
+  kept fixedBefore depth known (e :: rest) =
+    let here : Term -> Term = substituteFrom (placedAt depth known) 0 in
+    if isFixed e
+    then kept
+        (fixedBefore + 1)
+        depth
+        ({ depth = List.length names, term = Var (List.length names - 1 - fixedBefore) } :: known)
+        rest
+    else { e | typ = here e.typ, made = maybeMap here e.made }
+      :: kept fixedBefore (depth + 1) ({ depth = depth + 1, term = Var 0 } :: known) rest
+
+takenBy : String -> List Level -> Int -> String -> Term
+takenBy record levels count field =
+  App
+    Explicit
+    (List.foldl
+       (\f i -> App Implicit f (Var (count - i)))
+       (Const (qualified record field) levels)
+       (List.generate count (\i -> i)))
+    (Var 0)
+
+overItself : String -> List Level -> List (Binder, Term) -> Term
+overItself record levels binders =
+  appliedTo
+    (Const record levels)
+    (List.map
+       (\(i, (x, _)) -> (x, Var (List.length binders - 1 - i)))
+       (List.indexed binders))
+
+recordMade : String -> Int -> Term -> Recorded -> List Declaration
+recordMade name count typ recorded =
+  Definition name count typ (List.foldr (\(x, _) b -> Lam x b) (pairsOf recorded.entries) binders)
+  :: List.map fixedField (List.indexed (fixedIn recorded)) ++ along 0 0 recorded.entries
+  where
+  levels : List Level
+  levels = identity count
   binders : List (Binder, Term)
   binders = bindersOf typ
-  within : List (Binder, Term) -> Term -> Term
-  within bs t = case (bs, t) of
-    (_ :: rest, Lam _ u) -> within rest u
-    _ -> t
-  count : Int
-  count = List.length binders
-  whole : Term
-  whole =
-    List.foldl
-      (\f (i, (x, _)) -> App x.icit f (Var (count - 1 - i)))
-      (Const name levels)
-      (List.indexed binders)
-  itself : Binder
-  itself = explicit "r"
-  taken : String -> Term
-  taken field =
-    App
-      Explicit
-      (List.foldl
-         (\f i -> App Implicit f (Var (count - i)))
-         (Const (qualified name field) levels)
-         (List.generate count (\i -> i)))
-      (Var 0)
-  hidden : (Binder -> Term -> Term -> Term) -> Term -> Term
-  hidden make end = List.foldr (\(x, a) b -> make { x | icit = Implicit } a b) end binders
+  size : Int
+  size = List.length binders
+  fields : Int
+  fields = List.length (fieldsIn recorded)
+  function : String -> Term -> Term -> Declaration
+  function field a u =
+    Definition
+      (qualified name field)
+      count
+      (hiddenly Pi binders (Pi itself (overItself name levels binders) a))
+      (hiddenLam binders (Lam itself u))
+  fixedField : (Int, String) -> Declaration
+  fixedField (i, field) =
+    let at = size - List.length (fixedIn recorded) + i in
+    function
+      field
+      (weaken (size - at + 1) (maybe (Var 0) snd (List.index at binders)))
+      (Var (size - at))
   below : Int -> Term
   below i = if i == 0 then Var 0 else Snd (below (i - 1))
   earlier : Int -> Int -> Term
   earlier i k =
-    if k < i then maybe (Var 0) taken (List.index (i - 1 - k) fields) else Var (k - i + 1)
-  function : Int -> String -> Term -> Term -> FieldFunction
-  function i field a u =
-    { name = field
-    , typ = hidden Pi (Pi itself whole (substituteFrom (earlier i) 0 a))
-    , term = hidden (\x _ b -> Lam x b) (Lam itself u)
-    }
-  along : Int -> List String -> Term -> List FieldFunction
-  along i rest t = case rest of
-    [] -> []
-    [field] -> [function i field t (below i)]
-    field :: more -> case t of
-      Sigma _ a b -> function i field a (Fst (below i)) :: along (i + 1) more b
-      _ -> []
+    if k >= i then Var (k - i + 1)
+    else maybe
+        (Var 0)
+        (\(e : Entry) -> takenBy name levels size e.name)
+        (List.index (i - 1 - k) recorded.entries)
+  along : Int -> Int -> List Entry -> List Declaration
+  along _ _ [] = []
+  along i field (e :: rest) =
+    let here : Term -> Term = substituteFrom (earlier i) 0 in
+    case e.made of
+    Just t -> function e.name (here e.typ) (here t) :: along (i + 1) field rest
+    Nothing ->
+      function
+        e.name
+        (here e.typ)
+        (if field == fields - 1 then below field else Fst (below field))
+      :: along (i + 1) (field + 1) rest
+
+conversions : String -> Recorded -> String -> Int -> Term -> Recorded -> List Declaration
+conversions record base name count typ recorded =
+  [ converting (wholeOf name) binders name whole (fieldsIn base)
+  , converting
+    (bareOf name)
+    parameters
+    record
+    (appliedTo
+       (Const name levels)
+       (own (List.length parameters) parameters
+        ++ List.map
+          (\x -> (explicit x, takenBy record levels (List.length parameters) x))
+          (fixedIn recorded)))
+    (fieldsIn recorded)
+  ]
+  where
+  levels : List Level
+  levels = identity count
+  binders, parameters : List (Binder, Term)
+  binders = bindersOf typ
+  parameters = List.take (List.length binders - List.length (fixedIn recorded)) binders
+  own : Int -> List (Binder, Term) -> List (Binder, Term)
+  own depth = \xs -> List.map (\(i, (x, _)) -> (x, Var (depth - i))) (List.indexed xs)
+  whole : Term
+  whole = appliedTo (Const record levels) (own (List.length binders) parameters)
+  converting : String -> List (Binder, Term) -> String -> Term -> List String -> Declaration
+  converting x over from to fields =
+    Definition
+      x
+      count
+      (hiddenly Pi over (Pi itself (overItself from levels over) to))
+      (hiddenLam
+         over
+         (Lam itself (tupled (List.map (takenBy from levels (List.length over)) fields))))

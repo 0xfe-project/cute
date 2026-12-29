@@ -3,21 +3,33 @@ open import Cute.Algebra.Monoid
 
 -- A monoid in which every element has an inverse.
 record Group ℓ : Type (ℓ + 1) where
-  monoid : Monoid ℓ
+  include Monoid ℓ as monoid
   inverses : Inverses monoid
 
 -- A group whose operation does not mind the order.
 record AbelianGroup ℓ : Type (ℓ + 1) where
-  group : Group ℓ
-  commutes : Commutative (group .monoid)
+  include Group ℓ as group
+  commutes : Commutative group .monoid
+
+-- The group that a monoid with inverses is.
+group-of (M : Monoid ℓ) (p : Inverses M) : Group ℓ
+group-of <= split
+  .Element => M .Element
+  .isSet-Element => M .isSet-Element
+  .◌·◌ => M .◌·◌
+  .unit => M .unit
+  .assoc => M .assoc
+  .unit-left => M .unit-left
+  .unit-right => M .unit-right
+  .inverses => p
 
 inverse {G : Group ℓ} (x : Element G .monoid) : Element G .monoid
 inverse => (G .inverses x).1
 
-inverse-left {G : Group ℓ} (x : Element G .monoid) : inverse x · x ≡ unit G .monoid
+inverse-left {G : Group ℓ} (x : Element G .monoid) : inverse x · x ≡ G .unit
 inverse-left => (G .inverses x).2.1
 
-inverse-right {G : Group ℓ} (x : Element G .monoid) : x · inverse x ≡ unit G .monoid
+inverse-right {G : Group ℓ} (x : Element G .monoid) : x · inverse x ≡ G .unit
 inverse-right => (G .inverses x).2.2
 
 -- Inverses on the left are enough: `inv (inv x)` is a left inverse of `inv x`,
@@ -48,8 +60,8 @@ cancel-right {G : Group ℓ} {x y : Element G .monoid} (z : Element G .monoid) (
   : x ≡ y
 cancel-right => undo-right x z ⁻¹ ∙ ap (◌· inverse z) p ∙ undo-right y z
 
-inverse-unit (G : Group ℓ) : inverse (unit G .monoid) ≡ unit G .monoid
-inverse-unit => unit-right (inverse (unit G .monoid)) ⁻¹ ∙ inverse-left (unit G .monoid)
+inverse-unit (G : Group ℓ) : inverse G .unit ≡ G .unit
+inverse-unit => unit-right (inverse G .unit) ⁻¹ ∙ inverse-left G .unit
 
 inverse-inverse {G : Group ℓ} (x : Element G .monoid) : inverse (inverse x) ≡ x
 inverse-inverse => inverse-unique (inverse-left (inverse x)) (inverse-left x)

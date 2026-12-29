@@ -12,6 +12,7 @@ import cute.elab.universe
 import cute.kernel.level
 import cute.kernel.syntax
 import cute.syntax.fixity
+import cute.syntax.namespace
 import cute.syntax.presyntax
 import string as String
 
@@ -51,6 +52,7 @@ type Style =
   , leveled : Bool
   , holdsLists : String -> Bool
   , fieldOf : String -> Maybe String
+  , fixedAs : String -> Maybe (String, List String)
   }
 
 elementsOf : Style -> Term -> Maybe (List Term)
@@ -251,6 +253,20 @@ mutual
     system : List String -> List (Term, Term) -> String
     system _ [] = "[ ]"
     system inner bs = "[ \(String.join " | " (List.map (side inner) bs)) ]"
+    applyingTo : Written -> List Written -> Written
+    applyingTo w args =
+      if List.null args then w else applying (spaced (argument w :: List.map argument args))
+    fixing : String -> List String -> List Level -> List Written -> Written
+    fixing record fields ls args =
+      let count = List.length args - List.length fields in
+      let value : Written -> String = \w -> case w.shape of
+        Trailing -> bracketed w.text
+        Headed o | o.name == "◌,◌" -> bracketed w.text
+        _ -> w.text
+      in
+      let shown = List.zipWith (\x w -> ".\(x) => \(value w)") fields (List.drop count args) in
+      applying
+        "\((named record ls (List.take count args)).text) with [ \(String.join " , " shown) ]"
     application : Term -> List Written -> Written
     application g args = case g of
       App Explicit h a -> application h (here a :: args)
@@ -261,10 +277,11 @@ mutual
           let taken = selected owner " .\(field)" in
           if List.null others then taken
           else applying (spaced (taken.text :: List.map argument others))
-        _ -> named x ls args
-      _ -> case args of
-        [] -> here g
-        _ -> applying (spaced (argument (here g) :: List.map argument args))
+        (_, owner :: others) | isConversion x -> applyingTo owner others
+        _ -> case f.fixedAs x of
+          Just (record, fields) -> fixing record fields ls args
+          Nothing -> named x ls args
+      _ -> applyingTo (here g) args
     branch : (String, List String, Term) -> String
     branch (c, xs, b) =
       let inner = List.foldl (\acc x -> unusedName acc x :: acc) names xs in

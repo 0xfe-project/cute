@@ -79,6 +79,27 @@ shop ns <= split
     ns .at .x => 1
     ns .at .y => 2
 
+-- the type that it holds is fixed, so that it is no field
+record Loose ℓ : Type (ℓ + 1) where
+  Element : Type ℓ
+  ◌·◌ : Element → Element → Element
+  unit : Element
+
+sums : Loose 0 with [ .Element => ℕ ]
+sums <= split
+  .◌·◌ => ℕ.◌+◌
+  .unit => 0
+
+both-ways {A : Type 0} (M : Loose 0 with [ .Element => A ]) (x : A) : A
+both-ways => M .◌·◌ (M .◌·◌ x x) M .unit
+
+record Solid : Type 0 where
+  include Point as flat
+  z : ℕ
+
+raised : Solid → ℕ
+raised s => both-ways sums (moved 1 s .flat) .x ℕ.+ s .z
+
 mapped-by {A : Type 0} (f : A → ℕ) : List A → List ℕ
 mapped-by nil => nil
 mapped-by (a ∷ as) => f a ∷ mapped-by f as
@@ -130,7 +151,7 @@ nested <= elim f n
 ends-same (n : ℕ) : ends-added n ≡ (ends n).1 ℕ.+ (ends n).2
 ends-same => refl
 
-#extract onto halves told kept negated filled search sold moved summed shifted ends-added nested as test.extracted to "../extracted.hf"
+#extract onto halves told kept negated filled search sold moved summed shifted ends-added nested raised as test.extracted to "../extracted.hf"
 
 #normal onto {ℕ} [ 1 , 2 , 3 ] [ 4 ]
 #normal halves 7

@@ -39,6 +39,12 @@
 - `record Monoid ℓ : Type (ℓ + 1) where` names the fields of a type.
   `M .unit` takes one, and `<= split` builds a record by a clause for each.
   `#extract` writes heff's record types for them.
+- `include Monoid ℓ as monoid` in a record takes the fields of another in, so
+  that one `<= split` builds both, and `G .monoid` is what they make.
+  `Monoid ℓ with [ .Element => A ]` is the type of those with a field fixed.
+- `Group`, `AbelianGroup`, `Ring` and `CommutativeRing` of `Cute.Algebra` are
+  built by one `<= split`, and `G .unit` takes a field directly. The operations
+  of a ring are in the namespace `Arithmetic`, no longer in `Ring`.
 - `<= elim e` on a pair computes `e` once, not once for each part.
 - `<= intro` works below a clause with `|`: `x | zero => …`.
 - `#extract` writes a recursive definition after `where` as a function of

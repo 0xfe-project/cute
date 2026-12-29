@@ -76,22 +76,24 @@ storeys =>
 located (a : Rule Expression) : Rule Expression
 located => placed <$> spanned a
 
+but-a-comma (e : Hole-in-expression) : Rule Expression
+but-a-comma =>
+  one <$> name
+  ∣ located
+      (round <$> inside "(" ")" (annotated e)
+      ∣ curly <$> inside "{" "}" (annotated e)
+      ∣ faces <$> inside "[" "]" (walls e))
+
 -- what an expression may begin with where a word may begin something else
 first-atom (e : Hole-in-expression) : Rule Expression
-first-atom =>
-  named "an expression"
-    (one <$> name
-    ∣ one <$> key ","
-    ∣ located
-        (round <$> inside "(" ")" (annotated e)
-        ∣ curly <$> inside "{" "}" (annotated e)
-        ∣ faces <$> inside "[" "]" (walls e)))
+first-atom => named "an expression" (but-a-comma e ∣ one <$> key ",")
 
 -- words that mean something at the beginning of a statement or a rule, and are names elsewhere
 beginning-word : Rule Token
 beginning-word =>
   keys
-    [ "data" , "record" , "namespace" , "opaque" , "tactic" , "postulate" , "import" , "accelerate" , "box" ]
+    [ "data" , "record" , "namespace" , "opaque" , "tactic" , "postulate" , "import" , "accelerate"
+    , "box" , "include" , "renaming" ]
 
 atom (e : Hole-in-expression) : Rule Expression
 atom => named "an expression" (first-atom e ∣ one <$> beginning-word)
@@ -102,6 +104,23 @@ bound => named "a name or a pattern" (atom e)
 frame-word : Rule Token
 frame-word => keys [ "open" , "unfold" , "fold" ]
 
+-- `→` and `=` are operators like those that a file declares
+operator-of-cute : Rule Expression
+operator-of-cute => one <$> keys [ "→" , "=" ]
+
+-- `[ .field => e , .other => e ]` after a word
+changes (word : String) (e : Hole-in-expression) : Rule Expression
+changes =>
+  located
+    (changing
+      <$> key word
+        ⨟ inside "[" "]"
+            (many1-by (key ",") (change-of <$> name ⨟ key "=>" *> many1 (but-a-comma e ∣ operator-of-cute))))
+
+-- `Monoid ℓ with [ .Element => A ]`
+with-fields (e : Hole-in-expression) : Rule Expression
+with-fields => changes "with" e
+
 -- `λ x y → e`
 function (e : Hole-in-expression) : Rule Expression
 function => function-of <$> key "λ" *> many1 (bound e) ⨟ key "→" *> the e
@@ -110,7 +129,7 @@ function => function-of <$> key "λ" *> many1 (bound e) ⨟ key "→" *> the e
 let-in (e : Hole-in-expression) : Rule Expression
 let-in =>
   let-in-of
-    <$> key "let" *> many1 (bound e) ⨟ maybe (key ":" *> many1 (atom e ∣ one <$> key "→"))
+    <$> key "let" *> many1 (bound e) ⨟ maybe (key ":" *> many1 (atom e ∣ one <$> key "→" ∣ with-fields e))
       ⨟ key "=" *> the e ⨟ key "in" *> the e
 
 -- `unfold f in e`
@@ -121,14 +140,10 @@ framed => framed-of <$> frame-word ⨟ many1 name ⨟ key "in" *> the e
 open-ended (e : Hole-in-expression) : Rule Expression
 open-ended => named "an expression" (function e ∣ let-in e ∣ framed e)
 
--- `→` and `=` are operators like those that a file declares
-operator-of-cute : Rule Expression
-operator-of-cute => one <$> keys [ "→" , "=" ]
-
 -- Names, operators and brackets as they stand, one after the other. How strong an operator is is
 -- declared in the files, so what belongs to which is settled after the reading
 run (e : Hole-in-expression) : Rule Expression
-run => ending-with <$> many1 (atom e ∣ operator-of-cute) ⨟ maybe (located (open-ended e))
+run => ending-with <$> many1 (atom e ∣ operator-of-cute ∣ with-fields e) ⨟ maybe (located (open-ended e))
 
 expression : Rule Expression
 expression => rec "an expression" λ e → located (run e ∣ open-ended e)
@@ -190,7 +205,9 @@ statement =>
       ∣ namespace-from <$> key "namespace" *> name ⨟ key "where" *> statements s
       ∣ marked-of <$> keys [ "opaque" , "tactic" , "postulate" ] ⨟ the s
       ∣ command-of
-        <$> keys [ "open" , "import" ] ⨟ many1 (one <$> (name ∣ key "import") ∣ some-names)
+        <$> keys [ "open" , "import" ] ⨟ many1 (one <$> (name ∣ keys [ "import" , "renaming" ]) ∣ some-names)
+      ∣ command-of
+        <$> key "include" ⨟ many1 (first-piece ∣ fill expression with-fields ∣ fill expression (changes "renaming"))
       ∣ command-with <$> keys [ "accelerate" , "#normal" , "#write" , "#extract" ] ⨟ expression
       ∣ refused <$> key "#refuse" *> (statements s ∣ the s)
       ∣ definition s))

@@ -23,14 +23,13 @@ data Word (A : Type ℓ) : Type ℓ where
 
 free-group (A : Type ℓ) : Group ℓ
 free-group <= split
-  .monoid <= split
-    .monoid .Element => Word A
-    .monoid .isSet-Element => words
-    .monoid .◌·◌ => join
-    .monoid .unit => none
-    .monoid .assoc x y z i => join-assoc x y z i
-    .monoid .unit-left x i => none-join x i
-    .monoid .unit-right x i => join-none x i
+  .Element => Word A
+  .isSet-Element => words
+  .◌·◌ => join
+  .unit => none
+  .assoc x y z i => join-assoc x y z i
+  .unit-left x i => none-join x i
+  .unit-right x i => join-none x i
   .inverses => left-inverses flipped (λ x i → join-flipped x i)
 
 word-prop {A : Type ℓ} {P : Word A → Type ℓ'} (h : (x : Word A) → isProp (P x))
@@ -68,7 +67,7 @@ word-prop => go
 
 spelled {A : Type ℓ} (G : Group ℓ') (f : A → Element G .monoid) : Word A → Element G .monoid
 spelled (letter a) => f a
-spelled none => unit G .monoid
+spelled none => G .unit
 spelled (join x y) => spelled G f x · spelled G f y
 spelled (flipped x) => inverse {G} (spelled G f x)
 spelled (join-assoc x y z i) => assoc (spelled G f x) (spelled G f y) (spelled G f z) i
@@ -76,7 +75,7 @@ spelled (none-join x i) => unit-left (spelled G f x) i
 spelled (join-none x i) => unit-right (spelled G f x) i
 spelled (join-flipped x i) => inverse-left {G} (spelled G f x) i
 spelled (words x y p q i j) =>
-  isSet-Element G .monoid (spelled G f x) (spelled G f y) (λ k → spelled G f (p k))
+  G .isSet-Element (spelled G f x) (spelled G f y) (λ k → spelled G f (p k))
     (λ k → spelled G f (q k))
     i j
 
@@ -91,6 +90,6 @@ words-are-free =>
     only : (g : Homomorphism (free-group A) .monoid G .monoid) (x : Word A)
       → spelled G (λ a → g.1 (letter a)) x ≡ g.1 x
     only g =>
-      word-prop (λ x → isSet-Element G .monoid _ (g.1 x)) (λ a → refl) (g.2.1 ⁻¹)
+      word-prop (λ x → G .isSet-Element _ (g.1 x)) (λ a → refl) (g.2.1 ⁻¹)
         (λ x y p q → (λ i → p i · q i) ∙ g.2.2 x y ⁻¹)
         (λ x p → ap (inverse {G}) p ∙ preserves-inverse {free-group A} {G} g x ⁻¹)

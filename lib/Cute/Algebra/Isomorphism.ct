@@ -97,12 +97,11 @@ monoid-path i <= split
 
 -- Isomorphic groups are equal.
 group-path (G H : Group ℓ) (e : Isomorphism G .monoid H .monoid) : G ≡ H
-group-path i <= split
-  i .monoid => monoid-path e i
-  i .inverses =>
-    isProp-over {Monoid ℓ} {λ M → Inverses M} isProp-Inverses (monoid-path e) (G .inverses)
-      (H .inverses)
-      i
+group-path i =>
+  group-of (monoid-path e i)
+    (isProp-over {Monoid ℓ} {λ M → Inverses M} isProp-Inverses (monoid-path e) (G .inverses)
+       (H .inverses)
+       i)
 
 isSet-structure {A : Type ℓ} (h : isSet A)
   : isSet (isSet A × ((◌·◌ : A → A → A) × (one : A) × Lawful ◌·◌ one))
@@ -130,12 +129,21 @@ monoid-univalence {M N : Monoid ℓ} : (M ≡ N) ≃ Isomorphism M N
 monoid-univalence =>
   isoToEquiv isomorphism-of monoid-path isomorphism-of-monoid-path monoid-path-isomorphism-of
 
+-- Two paths between groups are the same where those between their monoids are.
+group-paths {G H : Group ℓ} {p q : G ≡ H}
+  (r : Path (G .monoid ≡ H .monoid) (λ i → (p i) .monoid) (λ i → (q i) .monoid))
+  : p ≡ q
+group-paths j i => group-of (both j i).1 (both j i).2
+  where
+    apart (s : G ≡ H)
+      : Path ((M : Monoid ℓ) × Inverses M) (G .monoid , G .inverses) (H .monoid , H .inverses)
+    apart i => ((s i) .monoid , (s i) .inverses)
+    both : apart p ≡ apart q
+    both => pair-paths (isProp->isSet (isProp-Inverses G .monoid)) r
+
 -- And for groups.
 group-univalence {G H : Group ℓ} : (G ≡ H) ≃ Isomorphism G .monoid H .monoid
-group-univalence <= unfolding Group
-  =>
-    isoToEquiv (λ p → isomorphism-of (λ i → (p i) .monoid)) (group-path G H)
-      isomorphism-of-monoid-path
-      (λ p →
-        pair-paths (isProp->isSet (isProp-Inverses G .monoid))
-          (monoid-path-isomorphism-of (λ i → (p i) .monoid)))
+group-univalence =>
+  isoToEquiv (λ p → isomorphism-of (λ i → (p i) .monoid)) (group-path G H)
+    isomorphism-of-monoid-path
+    (λ p → group-paths (monoid-path-isomorphism-of (λ i → (p i) .monoid)))

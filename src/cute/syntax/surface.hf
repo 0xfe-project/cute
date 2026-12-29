@@ -92,6 +92,7 @@ partsOf t = case t of
   Binding _ xs body -> [xs, body]
   Letting _ left typ value body -> left :: maybe [] (\a -> [a]) typ ++ [value, body]
   Seeing _ _ xs body -> [xs, body]
+  Changing _ _ cs -> List.concatMap (\(field, value) -> [field, value]) cs
   _ -> []
 
 wordsIn : Piece -> List String
@@ -116,6 +117,11 @@ isExplicitBinder : Piece -> Bool
 isExplicitBinder t = case t of
   Grouped _ _ _ -> isBinder t
   _ -> False
+
+fieldIn : Int -> List Piece -> Result String
+fieldIn row ts = case ts of
+  [Leaf _ w] | isField w -> pure (String.trimPrefix "." w)
+  _ -> bad row "a field, as .Element, is wanted"
 
 nameIn : Piece -> Result String
 nameIn t = case t of
@@ -646,6 +652,8 @@ mutual
       es <- all (expression f p.row) (piecesAt (isLeaf ",") ts)
       pure (At p (Listed es))
     Squared p _ -> bad p.row "↦ is out of place"
+    Changing p w _ ->
+      bad p.row "\(w) [ … ] stands last after a record, as in Monoid ℓ with [ .Element => A ]"
     Taken p w u -> do
       let (blanks, us) = blanked f [u]
       e <- case us of
@@ -665,10 +673,19 @@ mutual
 
   applied : Fixities -> List Piece -> Result Expression
   applied _ [] = refuse "an empty application"
-  applied f (h :: args) = case h of
-    Leaf p w -> special p.row w
+  applied f (h :: args) = case (List.reverse args, h) of
+    (Changing p "with" changes :: before, _) -> do
+      e <- applied f (h :: List.reverse before)
+      fields <- all (change p.row) changes
+      pure (At (placeIn 0 (h :: args)) (Fixing e fields))
+    (_, Leaf p w) -> special p.row w
     _ -> plain
     where
+    change : Int -> (List Piece, List Piece) -> Result (String, Expression)
+    change row (field, value) = do
+      x <- fieldIn row field
+      e <- expression f row value
+      pure (x, e)
     before : List Piece -> Position
     before rest = placeIn 0 (h :: List.take (List.length args - List.length rest) args)
     plain : Result Expression
@@ -1335,6 +1352,7 @@ mutual
           Just q -> single (Accelerate name q)
           Nothing -> bad row "no primitive \(p)"
       ("accelerate", _) -> bad row "accelerate x PRIMITIVE is wanted"
+      ("include", _) -> bad row "include stands among the fields of a record"
       _ -> case importing line of
         Just read_ ->
           if space /= "" then bad row "an import stands outside every namespace"
@@ -1346,6 +1364,34 @@ mutual
     isLevel t = case t of
       Leaf _ w -> isLevelName w
       _ -> False
+    renamedBy : Int -> (List Piece, List Piece) -> Result (String, String)
+    renamedBy r (field, new) = do
+      x <- fieldIn r field
+      case new of
+        [t] -> do
+          y <- nameIn t
+          pure (x, y)
+        _ -> bad r "renaming [ .OLD => NEW , … ] is wanted"
+    calledAs : List Piece -> (List Piece, List Piece)
+    calledAs backwards = case backwards of
+      x :: Leaf _ "as" :: before -> ([x], before)
+      _ -> ([], backwards)
+    renamings : List Piece -> (List (List Piece, List Piece), List Piece)
+    renamings backwards = case backwards of
+      Changing _ "renaming" changes :: before -> (changes, List.reverse before)
+      _ -> ([], List.reverse backwards)
+    included : Fixities -> Position -> List Piece -> Result Inclusion
+    included g place ts = do
+      let (named, front) = calledAs (List.reverse ts)
+      called <- all nameIn named
+      let (changes, before) = renamings front
+      let (early, _) = calledAs (List.reverse before)
+      require
+          (List.null early)
+          "line \(place.row): renaming [ … ] stands before as"
+      renamed <- all (renamedBy place.row) changes
+      e <- expression g place.row before
+      pure { position = place, record = e, renamed = renamed, called = List.head called }
     fieldsOf : Fixities -> Line -> Result (List FieldSyntax)
     fieldsOf g fieldLine = do
       let r = fieldLine.position.row
@@ -1361,6 +1407,14 @@ mutual
           (x, ps, typ) <- signature g fieldLine
           a <- expression g r typ
           pure [field (List.foldr (\(p : Parameter) b -> Function p.icit p.name p.typ b) a ps) x]
+    membersIn : Fixities -> Line -> Result (List Member)
+    membersIn g l = case l.stated of
+      Commanding "include" ts -> do
+        i <- included g l.position ts
+        pure [Included i]
+      _ -> do
+        fields <- fieldsOf g l
+        pure (List.map Single fields)
     sortOf : String -> List Piece -> Result LevelSyntax
     sortOf wanted typ = case typ of
       [Leaf _ "Type", l] -> level row [l]
@@ -1374,8 +1428,8 @@ mutual
       levels <- all nameIn names
       sort <- sortOf wanted typ
       let inner = qualified space x
-      fields <- all (fieldsOf (opening inner f)) (List.dropIf isFixity lines)
-      pure (Record x levels ps sort (List.concat fields))
+      members <- all (membersIn (opening inner f)) (List.dropIf isFixity lines)
+      pure (Record x levels ps sort (List.concat members))
     inductive : List Piece -> List Piece -> List Line -> Result Statement
     inductive left typ lines = do
       (x, ps) <- headIn f row left
@@ -1465,6 +1519,7 @@ operatorsIn_ ts = List.concatMap within_ ts
     Leaf _ _ -> []
     Grouped _ names (Just typ) -> operatorsHeading names ++ operatorsIn_ typ
     Braced _ names (Just typ) -> operatorsHeading names ++ operatorsIn_ typ
+    Changing _ "renaming" changes -> List.concatMap (\(_, new) -> operatorsHeading new) changes
     _ -> List.concatMap operatorsIn_ (partsOf t)
 
 operatorsNamed : List Piece -> List Piece -> List String
@@ -1505,14 +1560,38 @@ introduced space f line = case line.stated of
   introducing : Bool -> String -> Fixities -> List String -> Fixities
   introducing isConstructor home = List.foldl (\h x -> introduce isConstructor home x h)
 
+enclosing : String -> List String
+enclosing space = case space of
+  "" -> [""]
+  _ ->
+    space
+    :: enclosing
+      (String.join "." (List.reverse (List.drop 1 (List.reverse (String.split "." space)))))
+
 placed : String -> Fixities -> List Line -> Result Fixities
 placed space f lines = folded one (List.foldl (introduced space) f lines) lines
   where
+  fieldsChanged : List Piece -> List String
+  fieldsChanged =
+    List.concatMap (\t -> case t of
+      Changing _ _ changes ->
+        List.concatMap
+          (\(field, _) -> List.map (String.trimPrefix ".") (List.concatMap wordsIn field))
+          changes
+      _ -> [])
+  including : String -> Fixities -> Line -> Fixities
+  including inner g line = case line.stated of
+    Commanding "include" ts@(Leaf _ record :: _) ->
+      List.foldl
+        (\h around -> bringing (qualified around record) (fieldsChanged ts) inner h)
+        g
+        (enclosing space)
+    _ -> g
   within_ : Fixities -> Piece -> List Line -> Result Fixities
   within_ g x inside = do
     name <- nameIn x
     let inner = qualified space name
-    h <- placed inner (opening inner g) inside
+    h <- placed inner (List.foldl (including inner) (opening inner g) inside) inside
     pure { h | operators = g.operators, words = g.words, orders = g.orders }
   one : Fixities -> Line -> Result Fixities
   one g line = case line.stated of
@@ -1524,17 +1603,20 @@ placed space f lines = folded one (List.foldl (introduced space) f lines) lines
         pure (opening name g)
     s -> maybe (pure g) (declared space g) (fixityIn s)
 
-namesDefined : String -> List Located -> List String
-namesDefined space =
+namesDefined : Fixities -> String -> List Located -> List String
+namesDefined f space =
   List.concatMap (\(l : Located) -> case l.statement of
     Define _ x _ _ _ -> [qualified space x]
     Assume x _ -> [qualified space x]
     Inductively x _ _ cs -> qualified space x :: List.map (\(c : ConstructorSyntax) -> c.name) cs
-    Record x _ _ _ fields ->
+    Record x _ _ _ members ->
       qualified space x
-      :: List.map (\(field : FieldSyntax) -> qualified (qualified space x) field.name) fields
+      :: List.map
+        (qualified (qualified space x))
+        (List.concatMap namesWritten members ++ List.map fst (membersOf (qualified space x) f))
     Namespace name ls ->
       namesDefined
+        f
         (qualified space name)
         (List.map
            (\(p, s) -> ({ position = p, statement = s } : Located))
@@ -1568,7 +1650,7 @@ read home imported outline = do
          then Just (Fixity.opened i g)
          else Nothing)
       imported
-  pure (ls, topmost f, exported (namesDefined "" ls) public f)
+  pure (ls, topmost f, exported (namesDefined f "" ls) public f)
 
 expressionIn : Fixities -> String -> Result Expression
 expressionIn f text = do

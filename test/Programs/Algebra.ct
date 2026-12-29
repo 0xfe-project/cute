@@ -3,6 +3,7 @@ open import Cute.Equiv
 open import Cute.Data.Nat
 open import Cute.Data.Int
 open import Cute.Data.Integer
+open import Cute.Data.IntegerLaws
 open import Cute.Data.List
 open import Cute.Data.Discrete
 open import Cute.HITs.Circle
@@ -18,10 +19,10 @@ open import Cute.Algebra.Circle
 open import Cute.Algebra.Cayley
 open import Cute.Algebra.Modulo
 
-open Ring
+open Arithmetic
 
 -- the ring of the integers computes
-#normal ◌*◌ {integers .ring} (-3) (◌+◌ {integers .ring} 5 (one integers .ring))
+#normal ◌*◌ {integers .ring} (-3) (◌+◌ {integers .ring} 5 integers .one)
 
 -- the sum and the product of a list are the homomorphisms that keep its elements
 #normal (undo (lists-are-free isSet-Nat nat-sum) (λ n → n)).1 [ 2 , 3 , 4 ]
@@ -44,5 +45,11 @@ open Ring
 #refuse
   no-group : Group 0
   no-group <= split
-    .monoid => nat-sum
+    .Element => ℕ
+    .isSet-Element => isSet-Nat
+    .◌·◌ => ℕ.◌+◌
+    .unit => 0
+    .assoc => add-assoc
+    .unit-left n => refl
+    .unit-right => add-zero
     .inverses => left-inverses (λ n → n) (λ n → refl)

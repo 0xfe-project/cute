@@ -1,4 +1,4 @@
-module cute.elab.key (keyOf)
+module cute.elab.key (keyOf, fixings)
 
 import cute.elab.monad
 import cute.kernel.syntax
@@ -9,7 +9,7 @@ import cute.version
 import std.ordmap as OrdMap
 import string as String
 
-data Piece = Mark String | Mention String | Opens String | Library
+data Piece = Mark String | Mention String | Opens String | Fixes String (List String) | Library
 
 icitPiece : Icit -> Piece
 icitPiece i = Mark (if i == Implicit then "implicit" else "explicit")
@@ -69,6 +69,10 @@ mutual
     FirstOf u -> Mark "first" :: pieces u
     SecondOf u -> Mark "second" :: pieces u
     FieldOf x u -> Mark "field of" :: Mark x :: pieces u
+    Fixing u changes ->
+      Mark "fixing"
+      :: Fixes (nameLeading u) (List.map fst changes)
+      :: pieces u ++ listed (\(x, v) -> Mark x :: pieces v) changes
     Path u v -> Mark "path" :: pieces u ++ pieces v
     PathOver x a u v -> Mark "path over" :: Mention x :: List.concatMap pieces [a, u, v]
     Meet u v -> Mark "meet" :: pieces u ++ pieces v
@@ -146,16 +150,54 @@ statementPieces st = case st of
   Assume _ a -> Mark "postulate" :: pieces a
   Inductively _ ps level cs ->
     Mark "data" :: listed parameterPieces ps ++ levelPieces level ++ listed constructorPieces cs
-  Record _ levels ps level fields ->
+  Record _ levels ps level members ->
     Mark "record"
     :: listed (\x -> [Mark x]) levels
        ++ listed parameterPieces ps
        ++ levelPieces level
-       ++ listed (\(field : FieldSyntax) -> Mention field.name :: pieces field.typ) fields
+       ++ listed memberPieces members
+  Evaluate e -> pieces e
+  Write e _ -> pieces e
   _ -> []
+  where
+  memberPieces : Member -> List Piece
+  memberPieces m = case m of
+    Single field -> Mark "field" :: Mention field.name :: pieces field.typ
+    Included i ->
+      Mark "include"
+      :: pieces i.record
+         ++ listed (\(old, new) -> [Mark old, Mention new]) i.renamed
+         ++ optional mentioned i.called
 
 library : String
 library = "Cute.Data."
+
+fixings : State -> Statement -> List (String, List String)
+fixings s st = List.unique (List.concatMap fixing these)
+  where
+  these : List Piece
+  these = statementPieces st
+  spaces : List String
+  spaces =
+    List.concatMap
+      (\piece -> case piece of
+       Opens w -> [w]
+       _ -> [])
+      these
+    ++ spacesOf s.frames
+  fixing : Piece -> List (String, List String)
+  fixing piece = case piece of
+    Fixes x fields ->
+      List.concatMap
+        (\w ->
+           List.mapMaybe
+             (\global ->
+                maybeMap
+                  (\r -> (global, List.keepIf (\y -> List.elem y fields) (fieldsIn r)))
+                  (OrdMap.lookup global s.records))
+             (at_ w s.scope))
+        (x :: List.map (\space -> qualified space x) spaces)
+    _ -> []
 
 keyOf : State -> Statement -> String -> String
 keyOf s st x =
@@ -178,6 +220,7 @@ keyOf s st x =
     Mark w -> "." ^ w
     Mention w -> "'" ^ w
     Opens w -> "/" ^ w
+    Fixes x fields -> "=" ^ String.join " " (x :: fields)
     Library -> "*"
   isLibrary : Piece -> Bool
   isLibrary piece = case piece of

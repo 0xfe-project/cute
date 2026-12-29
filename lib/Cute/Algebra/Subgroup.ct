@@ -12,7 +12,7 @@ open import Cute.Algebra.Homomorphism
 record Subgroup ℓ ℓ' (G : Group ℓ) : Type (ℓ ⊔ (ℓ' + 1)) where
   member : Element G .monoid → Type ℓ'
   isProp-member : (x : Element G .monoid) → isProp (member x)
-  has-unit : member (unit G .monoid)
+  has-unit : member G .unit
   has-products : (x y : Element G .monoid) → member x → member y → member (x · y)
   has-inverses : (x : Element G .monoid) → member x → member (inverse x)
 
@@ -33,14 +33,13 @@ member-path i =>
 -- The elements of a subgroup make a group.
 subgroup {G : Group ℓ} (S : Subgroup ℓ ℓ' G) : Group (ℓ ⊔ ℓ')
 subgroup <= split
-  .monoid <= split
-    .monoid .Element => (x : Element G .monoid) × x ∈ S
-    .monoid .isSet-Element => isSet-subtype (isSet-Element G .monoid) (isProp-member S)
-    .monoid .◌·◌ x y => (x.1 · y.1 , S .has-products x.1 y.1 x.2 y.2)
-    .monoid .unit => (unit G .monoid , S .has-unit)
-    .monoid .assoc x y z => member-path S (assoc x.1 y.1 z.1)
-    .monoid .unit-left x => member-path S (unit-left x.1)
-    .monoid .unit-right x => member-path S (unit-right x.1)
+  .Element => (x : Element G .monoid) × x ∈ S
+  .isSet-Element => isSet-subtype G .isSet-Element (isProp-member S)
+  .◌·◌ x y => (x.1 · y.1 , S .has-products x.1 y.1 x.2 y.2)
+  .unit => (G .unit , S .has-unit)
+  .assoc x y z => member-path S (assoc x.1 y.1 z.1)
+  .unit-left x => member-path S (unit-left x.1)
+  .unit-right x => member-path S (unit-right x.1)
   .inverses =>
     left-inverses (λ x → (inverse x.1 , S .has-inverses x.1 x.2))
       (λ x → member-path S (inverse-left x.1))
@@ -51,10 +50,10 @@ inclusion => ((◌.1) , refl , λ x y → refl)
 -- What a homomorphism takes to the unit.
 kernel {G : Group ℓ} {H : Group ℓ'} (f : Homomorphism G .monoid H .monoid) : Subgroup ℓ ℓ' G
 kernel <= split
-  .member x => f.1 x ≡ unit H .monoid
-  .isProp-member x => isSet-Element H .monoid (f.1 x) (unit H .monoid)
+  .member x => f.1 x ≡ H .unit
+  .isProp-member x => H .isSet-Element (f.1 x) H .unit
   .has-unit => f.2.1
-  .has-products x y p q => f.2.2 x y ∙ (λ i → p i · q i) ∙ unit-left (unit H .monoid)
+  .has-products x y p q => f.2.2 x y ∙ (λ i → p i · q i) ∙ unit-left H .unit
   .has-inverses x p => preserves-inverse f x ∙ ap (inverse {H}) p ∙ inverse-unit H
 
 -- What a homomorphism takes some element to.
@@ -62,7 +61,7 @@ image {G : Group ℓ} {H : Group ℓ'} (f : Homomorphism G .monoid H .monoid) : 
 image <= split
   .member y => Trunc (fiber f.1 y)
   .isProp-member y => squash
-  .has-unit => inc (unit G .monoid , f.2.1)
+  .has-unit => inc (G .unit , f.2.1)
   .has-products x y p q =>
     rec squash
       (λ (a : fiber f.1 x) →
@@ -94,7 +93,7 @@ same-in-kernel =>
 
 -- So one that takes nothing but the unit to the unit takes no two to the same.
 trivial-kernel {G : Group ℓ} {H : Group ℓ'} (f : Homomorphism G .monoid H .monoid)
-  (trivial : (x : Element G .monoid) → x ∈ kernel f → x ≡ unit G .monoid)
+  (trivial : (x : Element G .monoid) → x ∈ kernel f → x ≡ G .unit)
   (x y : Element G .monoid)
   (p : f.1 x ≡ f.1 y)
   : x ≡ y

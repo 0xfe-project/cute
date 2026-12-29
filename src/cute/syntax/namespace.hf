@@ -9,6 +9,10 @@ module cute.syntax.namespace
   , plainly
   , covers
   , seenThrough
+  , fixedName
+  , wholeOf
+  , bareOf
+  , isConversion
   )
 
 import string as String
@@ -64,6 +68,16 @@ shortest exists spaces x =
     (List.find
        (\y -> meaning exists spaces y == x)
        (List.mapMaybe (\space -> memberOf space x) spaces))
+
+fixedName : String -> List String -> String
+fixedName record fields = "\(record) with \(String.join " " fields)"
+
+wholeOf, bareOf : String -> String
+wholeOf fixed = fixed ^ " whole"
+bareOf fixed = fixed ^ " bare"
+
+isConversion : String -> Bool
+isConversion x = String.endsWith " whole" x || String.endsWith " bare" x
 
 covers : String -> String -> Bool
 covers x y = x == y || String.startsWith (x ^ ".") y

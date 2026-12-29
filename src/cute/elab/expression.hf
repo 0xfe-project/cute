@@ -61,12 +61,6 @@ resultAfter s count function = do
       else go (extend ctx) (left - 1) (Eval.instantiate b (extend ctx) (fresh ctx))
     _ -> if left == 0 then result ctx ty else pure Nothing
 
-spineHead : Expression -> Expression
-spineHead e = case e of
-  At _ f -> spineHead f
-  Application _ f _ -> spineHead f
-  _ -> e
-
 tacticIn : Scope -> Expression -> Elab (Maybe (String, List Expression))
 tacticIn s e = go e []
   where
@@ -461,9 +455,10 @@ mutual
     Framed frame u -> within frame (check s u goal)
     _ -> do
       (t, got) <- inferredAs s (Just goal) e
+      (u, a) <- converted s t got goal
       ctx <- context s
-      unify ctx got goal
-      pure t
+      unify ctx a goal
+      pure u
 
   listed : Scope -> List Expression -> Value -> Elab Term
   listed s es ty = do
@@ -735,6 +730,7 @@ mutual
           shown <- display s a
           fail ".\(x) is wanted of what is of no record:\n  \(shown)"
         Just r -> fieldTaken s r x t
+    Fixing u changes -> fixed_ s u changes
     Path a b -> do
       attempted <- attempt (inferred s a)
       (t, u, c) <- case attempted of
@@ -852,23 +848,93 @@ mutual
   fieldTaken : Scope -> Known -> String -> Term -> Elab (Term, Value)
   fieldTaken s r x t = do
     st <- look
+    require (List.elem x (readableIn r.recorded)) "\(recordCalled st r.name) has no field .\(x)"
+    ofRecord s (qualified r.name x) r.levels r.parameters t
+
+  ofRecord : Scope -> String -> List Level -> List Value -> Term -> Elab (Term, Value)
+  ofRecord s global ls parameters t = do
+    st <- look
     ctx <- context s
-    require (List.elem x r.fields) "\(calledIn st r.name) has no field .\(x)"
     v <- evaluate s t
-    ps <- traverse (readIn s) r.parameters
-    let global = qualified r.name x
+    ps <- traverse (readIn s) parameters
     case OrdMap.lookup global st.globals of
       Just (Defined _ _ a _ _) ->
         pure
-          ( App Explicit (List.foldl (App Implicit) (Const global r.levels) ps) t
-          , List.foldl (appliedTo ctx) (closed ctx r.levels a) (r.parameters ++ [v])
+          ( App Explicit (List.foldl (App Implicit) (Const global ls) ps) t
+          , List.foldl (resultOf ctx) (closed ctx ls a) (parameters ++ [v])
           )
-      _ -> fail "no field .\(x)"
+      _ -> fail "no definition \(global)"
+
+  resultOf : Context -> Value -> Value -> Value
+  resultOf ctx a u = case Eval.whnf ctx a of
+    VPi _ _ b -> Eval.instantiate b ctx u
+    other -> other
+
+  converted : Scope -> Term -> Value -> Value -> Elab (Term, Value)
+  converted s t got goal = do
+    wanted <- recordSeen s goal
+    given <- maybe (pure Nothing) (\_ -> recordSeen s got) wanted
+    case (given, wanted) of
+      (Just r, Just q)
+        | r.name /= q.name && baseOf r == baseOf q -> do
+          let ps =
+            List.take (List.length r.parameters - List.length (fixedIn r.recorded)) r.parameters
+          (u, a) <-
+            if List.null (fixedIn r.recorded) then pure (t, got)
+            else ofRecord s (wholeOf r.name) r.levels r.parameters t
+          if List.null (fixedIn q.recorded) then pure (u, a)
+          else ofRecord s (bareOf q.name) r.levels ps u
+      _ -> pure (t, got)
     where
-    appliedTo : Context -> Value -> Value -> Value
-    appliedTo ctx a u = case Eval.whnf ctx a of
-      VPi _ _ b -> Eval.instantiate b ctx u
-      other -> other
+    baseOf : Known -> String
+    baseOf r = maybe r.name (\(f : Fixed) -> f.record) r.recorded.fixed
+
+  fixed_ : Scope -> Expression -> List (String, Expression) -> Elab (Term, Value)
+  fixed_ s e changes = do
+    st <- look
+    (t, _) <- typeOf s e
+    v <- evaluate s t
+    known <- recordAt s v
+    r <- case known of
+      Just r
+        | List.elem r.name (meaningsIn st (nameLeading e)) -> pure r
+      _ -> fail "with [ … ] stands after the name of a record and its arguments"
+    let name = calledIn st r.name
+    each
+        (\(x, _) -> do
+         require (List.elem x (fieldsIn r.recorded)) "\(name) has no field .\(x)"
+         require
+             (List.length (List.keepIf (\(y, _) -> x == y) changes) == 1)
+             ".\(x) is fixed twice")
+        changes
+    let given =
+      List.mapMaybe (\x -> maybeMap (\u -> (x, u)) (List.lookup x changes)) (fieldsIn r.recorded)
+    let global = fixedName r.name (List.map fst given)
+    ctx <- context s
+    case OrdMap.lookup global st.globals of
+      Just (Defined _ _ a _ _) -> do
+        ps <- traverse (readIn s) r.parameters
+        let own = List.map (\(x, _) -> x.icit) (bindersOf a)
+        let begun : Term =
+          List.foldl (\f (i, p) -> App i f p) (Const global r.levels) (List.zip own ps)
+        values s begun (List.foldl (resultOf ctx) (closed ctx r.levels a) r.parameters) given
+      _ ->
+        lifted (case fixing r.recorded (List.map fst given) of
+          Left why -> Left why
+          Right _ -> Left "no definition \(global)")
+    where
+    values : Scope -> Term -> Value -> List (String, Expression) -> Elab (Term, Value)
+    values s f a given = case given of
+      [] -> pure (f, a)
+      (_, u) :: rest -> do
+        ctx <- context s
+        case Eval.whnf ctx a of
+          VPi _ c d -> do
+            t <- check s u c
+            v <- evaluate s t
+            now <- context s
+            values s (App Explicit f t) (Eval.instantiate d now v) rest
+          _ -> fail "a field more than the record has"
 
   former : Scope
          -> Binder

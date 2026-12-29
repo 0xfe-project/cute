@@ -27,3 +27,7 @@
 (def origin () Point by (<= () split ((.x) 0) ((.y) (helped 3))))
 (def height ((p : Point)) ℕ (field y p))
 (normal (height origin))
+(record Marked (ℓ) () (+ ℓ 1) (include (Carrier ℓ) ((unit one)) whole) (mark E))
+(def marked () (Marked 0) by (<= () split ((.E) ℕ) ((.one) 1) ((.mark) 2)))
+(def fixed () (with (Carrier 0) (E ℕ)) (field whole marked))
+(normal (field unit fixed))

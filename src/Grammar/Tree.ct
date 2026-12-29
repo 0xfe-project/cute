@@ -19,6 +19,7 @@ data Expression : Type 0 where
   let-in : (left type value e : Expression) → Expression
   framed : (how : Token) (names e : Expression) → Expression
   boxed : (directions storeys : Expression) → Expression
+  changed : (how : Token) (changes : Expression) → Expression
 
 placed : Span × Expression → Expression
 placed (where-read , e) => at where-read e
@@ -41,6 +42,12 @@ with-type (e , just type) => typed e type
 with-face : Expression × Maybe Expression → Expression
 with-face (e , none) => e
 with-face (face , just e) => wall face e
+
+change-of : Token × List Expression → Expression
+change-of (field , es) => wall (one field) (in-a-row es)
+
+changing : Token × List Expression → Expression
+changing (how , cs) => changed how (in-a-row cs)
 
 some-of : Maybe Expression × List (Maybe Expression) → Expression
 some-of (e , es) => row (or-nothing e) (in-a-row (each or-nothing es))
