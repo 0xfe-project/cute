@@ -14,6 +14,7 @@ open import Cute.Parsing.Checked
 open import Cute.Parsing.Unambiguous
 open import Cute.Parsing.Readers
 open import Cute.Parsing.Accepted
+open import Cute.Parsing.Texts
 
 -- A grammar written as data. What it describes is a type, and that no text is read in two ways follows
 -- from the check alone
@@ -57,6 +58,30 @@ nothing-else-is-read (ts : List Token) (told : Every (Role-told (lexis-in sum)) 
   (clean : done-mistakes (read-tokens sums nil ts) ≡ nil)
   : (a : Sum) × describes sum no-languages ts a × Reads-as sums nil ts a
 nothing-else-is-read => describes-what-is-accepted sum no-lexis refl refl sums (_ , _ , _ , refl) nil ts told clean
+
+name : Rule Token
+name => token "a name" (many1 letter)
+
+space : Rule Token
+space => token "spaces" (many1 (char ' '))
+
+-- with a rule for the characters of a name it reads texts
+texts : Parser Sum
+texts => parser nearest space (written-with (kinds-in (lexis-of name)) sum)
+
+no-fault-in-texts : Checked-text sum (lexis-of space) (kinds-in (lexis-of name)) texts
+no-fault-in-texts <= split
+  .rule => refl
+  .faultless => refl
+  .used => right (left refl) , ⋆
+  .of-it => nearest , refl
+
+-- a text that is read with no mistake is a sum by the grammar
+read-is-a-sum (text : String) (clean : done-mistakes (read texts (λ ts → ts) text) ≡ nil)
+  : mistakes-in (tokens-of texts text) ≡ nil
+    × (a : Sum) × describes sum no-languages (tokens-in (tokens-of texts text)) a
+    × done-value (read texts (λ ts → ts) text) ≡ just a
+read-is-a-sum => texts-read-are-described sum (lexis-of space) (kinds-in (lexis-of name)) texts no-fault-in-texts text clean
 
 -- names one after another with nothing between them, and a name behind: here the check finds fault
 names : Shape no-holes (List Token × Token)
