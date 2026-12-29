@@ -50,6 +50,8 @@
   name means.
 - `cute serve` reads requests by a grammar written in cute, as it reads files,
   and says what is wanted where one is wrong.
+- `tokens-after` in `Cute.Parsing` goes on with a token that was not finished
+  where an earlier text ended.
 - The pages of `cute doc` tell constructors of one name apart, such as `and`
   of a test and `and` of a claim: each links to its own type.
 - `λ i → ?hole` where a path is wanted leaves a hole, and is no longer

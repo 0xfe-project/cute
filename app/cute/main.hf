@@ -248,7 +248,7 @@ served = do
   result <-
     handle
       (attempted FileError e)
-      (Port.withStdin (\input -> asking input begun ""))
+      (Port.withStdin (\input -> asking input begun noLines))
   case result of
     Left _ -> failed "the input cannot be read"
     Right _ -> pure ()
@@ -260,31 +260,30 @@ served = do
   asking : {{ex : exception FileError <: (exception FileError <+> e)}}
          -> Port
          -> Session
-         -> String
+         -> Gathered
          -> Co (exception FileError <+> e) Unit
   asking input session before = do
     next <- Port.readLine input
     case next of
       Nothing -> pure ()
       Just line_ -> do
-        let request = before ^ line_ ^ "\n"
-        if String.trim request == "" || unfinished request
-        then asking input session request
-        else case answer session request of
+        let request = withLine line_ before
+        if goesOn request then asking input session request
+        else case answer session (requestOf request) of
           Leaves -> pure ()
           Says after said -> do
             replied said
-            asking input after ""
+            asking input after noLines
           Reads after path -> do
             loaded <- loadGiven after.texts [path]
             case loaded of
               Left why -> do
                 replied (unread path why)
-                asking input after ""
+                asking input after noLines
               Right sources -> do
                 let (whole, said) = files after (elaborateAfter after.modules sources) path
                 replied said
-                asking input whole ""
+                asking input whole noLines
 
 main : Co (stdio <+> process <+> filesystem <+> custodian <+> time) Unit
 main = do

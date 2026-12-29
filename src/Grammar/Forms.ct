@@ -1,4 +1,7 @@
+open import Cute.Data.Bool
+open import Cute.Data.If
 open import Cute.Data.List
+open import Cute.Data.Rune
 open import Cute.Data.String
 open import Cute.Parsing.Signs
 open import Cute.Parsing.Reading
@@ -32,9 +35,12 @@ remark => token "a remark" (char ';' ⨟ many (any-but "\n"))
 form-word : Rule Token
 form-word => token "a word" (many1 (visible-but "()[]{};\""))
 
+end-of-text : Rule Rune
+end-of-text => many (any-but "\"\\" ∣ char '\\' *> any-but "") *> char '"'
+
 -- a text may go on over several lines
 form-text : Rule Token
-form-text => token "a text" (char '"' ⨟ many (any-but "\"\\" ∣ char '\\' *> any-but "") ⨟ char '"')
+form-text => token "a text" (char '"' *> end-of-text)
 
 placed-as (f : Span → Form → Form) : Span × Form → Form
 placed-as (at , within) => f at within
@@ -52,3 +58,10 @@ many-forms => rec "forms" λ within → all-forms <$> many1 (form within)
 
 forms : Parser Form
 forms => parser nearest (space ∣ remark) (or-none <$> maybe many-forms)
+
+rest-of-text : Parser Token
+rest-of-text => parser nearest (nothing-but ⋆) (token "a text" end-of-text)
+
+-- the tokens of a line that begins within a text, or not
+tokens-of-line (within-text : Bool) (line : String) : Tokens
+tokens-of-line => if within-text then tokens-after rest-of-text forms line else tokens-of forms line

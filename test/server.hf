@@ -212,10 +212,14 @@ misread =
     , "(a\n  [b)\n"
     , "(holes))"
     , "\n\n)"
+    , "(try 1 \"a (\n b\") ; c"
+    , "(try 1 \"a (\n b\" \"c"
+    , "(try 1 \"a\\\n\" b\n\")"
     ]
   readAs : String -> String
   readAs request =
-    if unfinished request then "goes on"
+    if goesOn (List.foldl (\g line -> withLine line g) noLines (String.split "\n" request))
+    then "goes on"
     else case parse request of
       Left why -> why
       Right forms -> String.join " " (List.map rendered forms)
