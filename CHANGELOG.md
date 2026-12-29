@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `≃` is weaker than `×`: `A × B ≃ B × A` needs no brackets.
 - `a ≡⟨ p ⟩ b ≡⟨ q ⟩ c ∎`, in `Cute.Path`, joins paths and says what stands
   between them. `A ≃⟨ d ⟩ B ≃⟨ e ⟩ C ≃∎`, in `Cute.Equiv`, does so for
   equivalences.

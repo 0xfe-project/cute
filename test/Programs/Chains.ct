@@ -59,10 +59,10 @@ either-way A => ?neither
 one-of-two : (A B : Type 0) → A × B & B
 one-of-two A B => ?neither
 
-swapped (A B : Type 0) : (A × B) ≃ (B × A)
+swapped (A B : Type 0) : A × B ≃ B × A
 swapped => isoToEquiv (λ (a , b) → (b , a)) (λ (b , a) → (a , b)) (λ _ → refl) (λ _ → refl)
 
-in-steps {A A' B : Type 0} (p : A ≡ A') : (A × B) ≃ (B × A')
+in-steps {A A' B : Type 0} (p : A ≡ A') : A × B ≃ B × A'
 in-steps =>
   A × B  ≃⟨ swapped A B ⟩
   B × A  ≃⟨ pathToEquiv (ap (B ×◌) p) ⟩
