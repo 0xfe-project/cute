@@ -13,7 +13,6 @@ on:
       - ci/doc-moved.mjs
       - ci/doc-versions.mjs
       - .github/workflows/docs.yml
-      - .github/actions/heff/**
   workflow_dispatch:
 
 permissions:
@@ -82,7 +81,7 @@ jobs:
           path: docs/api
           key: cute-docs-api-${{ steps.ref.outputs.sha }}
       - if: steps.api.outputs.cache-hit != 'true'
-        uses: ./.github/actions/heff
+        uses: 0xfe-project/setup-heff@v1
       - if: steps.api.outputs.cache-hit != 'true'
         run: |
           if [ -x ci/api.sh ]; then ci/api.sh
