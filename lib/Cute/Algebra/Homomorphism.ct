@@ -3,6 +3,7 @@ open import Cute.HLevel
 open import Cute.HITs.Groupoid
 open import Cute.Algebra.Monoid
 open import Cute.Algebra.Group
+open import Cute.Tactic.Ext
 
 -- `f` takes the unit to the unit and products to products.
 Preserves (M : Monoid ℓ) (N : Monoid ℓ') (f : Element M → Element N) : Type (ℓ ⊔ ℓ')
@@ -23,8 +24,9 @@ isProp-Preserves =>
 homomorphism-path {M : Monoid ℓ} {N : Monoid ℓ'} {f g : Homomorphism M N}
   (p : (x : Element M) → f.1 x ≡ g.1 x)
   : f ≡ g
-homomorphism-path i =>
-  (funExt p i , isProp-over (isProp-Preserves M N) (funExt p) f.2 g.2 i)
+homomorphism-path <= ext
+  .1 => funExt p
+  .2 => isProp-over (isProp-Preserves M N) (funExt p) f.2 g.2
 
 identity (M : Monoid ℓ) : Homomorphism M M
 identity => ((◌) , refl , λ x y → refl)

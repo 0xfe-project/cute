@@ -91,6 +91,12 @@
 - `tactic f : List Given → Tactic` makes a tactic of a function in cute. It
   asks about the goal and what is in scope, and gives a proof as data. See
   `Cute.Tactic`, and `Cute.Tactic.Assumption` for a small one.
+- A tactic may stand after `<=`, and what it leaves to show is shown by the
+  clauses below it. `ext`, in `Cute.Tactic.Ext`, shows an equation of
+  functions, pairs, records or equivalences by their parts. A tactic can ask
+  for the `fields-of` a record.
+- Where a lemma after `<=` leaves only one thing to show, its clauses may go
+  without the name.
 - `linear` is a tactic written in cute, and no longer a keyword: import
   `Cute.Tactic.Linear` where it is used. It says when it leaves out numbers
   of 300 digits or more.
