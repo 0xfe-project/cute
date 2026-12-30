@@ -1,0 +1,146 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Data.List
+open import Cute.Reasoning.Path
+open import Kernel.Level
+open import Kernel.Core
+
+-- Changes of variables and substitutions that agree everywhere do the same.
+
+under-under (r s : ℕ → ℕ) : (λ n → under r (under s n)) ≡ under (λ n → r (s n))
+under-under => funExt each
+  where
+    each : (n : ℕ) → under r (under s n) ≡ under (λ n → r (s n)) n
+    each n <= elim n
+      zero => refl
+      (suc n) => refl
+
+rename-rename : (t : Term) (r s : ℕ → ℕ) → rename r (rename s t) ≡ rename (λ n → r (s n)) t
+rename-rename t r s <= elim t
+  (var n) r s => refl
+  (universe l) r s => refl
+  (pi a b) r s => λ i → pi (rename-rename a r s i) ((rename-rename b (under r) (under s) ∙ ap (λ q → rename q b) (under-under r s)) i)
+  (lam a b) r s => λ i → lam (rename-rename a r s i) ((rename-rename b (under r) (under s) ∙ ap (λ q → rename q b) (under-under r s)) i)
+  (app a b) r s => λ i → app (rename-rename a r s i) (rename-rename b r s i)
+  (sigma a b) r s => λ i → sigma (rename-rename a r s i) ((rename-rename b (under r) (under s) ∙ ap (λ q → rename q b) (under-under r s)) i)
+  (pair a b u v) r s => λ i → pair (rename-rename a r s i) ((rename-rename b (under r) (under s) ∙ ap (λ q → rename q b) (under-under r s)) i) (rename-rename u r s i) (rename-rename v r s i)
+  (first p) r s => ap first (rename-rename p r s)
+  (second p) r s => ap second (rename-rename p r s)
+
+beneath-under (s : ℕ → Term) (r : ℕ → ℕ) : (λ n → beneath s (under r n)) ≡ beneath (λ n → s (r n))
+beneath-under => funExt each
+  where
+    each : (n : ℕ) → beneath s (under r n) ≡ beneath (λ n → s (r n)) n
+    each n <= elim n
+      zero => refl
+      (suc n) => refl
+
+substitute-rename : (t : Term) (s : ℕ → Term) (r : ℕ → ℕ) → substitute s (rename r t) ≡ substitute (λ n → s (r n)) t
+substitute-rename t s r <= elim t
+  (var n) s r => refl
+  (universe l) s r => refl
+  (pi a b) s r => λ i → pi (substitute-rename a s r i) ((substitute-rename b (beneath s) (under r) ∙ ap (λ q → substitute q b) (beneath-under s r)) i)
+  (lam a b) s r => λ i → lam (substitute-rename a s r i) ((substitute-rename b (beneath s) (under r) ∙ ap (λ q → substitute q b) (beneath-under s r)) i)
+  (app a b) s r => λ i → app (substitute-rename a s r i) (substitute-rename b s r i)
+  (sigma a b) s r => λ i → sigma (substitute-rename a s r i) ((substitute-rename b (beneath s) (under r) ∙ ap (λ q → substitute q b) (beneath-under s r)) i)
+  (pair a b u v) s r => λ i → pair (substitute-rename a s r i) ((substitute-rename b (beneath s) (under r) ∙ ap (λ q → substitute q b) (beneath-under s r)) i) (substitute-rename u s r i) (substitute-rename v s r i)
+  (first p) s r => ap first (substitute-rename p s r)
+  (second p) s r => ap second (substitute-rename p s r)
+
+under-beneath (r : ℕ → ℕ) (s : ℕ → Term)
+  : (λ n → rename (under r) (beneath s n)) ≡ beneath (λ n → rename r (s n))
+under-beneath => funExt each
+  where
+    each : (n : ℕ) → rename (under r) (beneath s n) ≡ beneath (λ n → rename r (s n)) n
+    each n <= elim n
+      zero => refl
+      (suc n) => rename-rename (s n) (under r) suc ∙ rename-rename (s n) suc r ⁻¹
+
+rename-substitute : (t : Term) (r : ℕ → ℕ) (s : ℕ → Term) → rename r (substitute s t) ≡ substitute (λ n → rename r (s n)) t
+rename-substitute t r s <= elim t
+  (var n) r s => refl
+  (universe l) r s => refl
+  (pi a b) r s => λ i → pi (rename-substitute a r s i) ((rename-substitute b (under r) (beneath s) ∙ ap (λ q → substitute q b) (under-beneath r s)) i)
+  (lam a b) r s => λ i → lam (rename-substitute a r s i) ((rename-substitute b (under r) (beneath s) ∙ ap (λ q → substitute q b) (under-beneath r s)) i)
+  (app a b) r s => λ i → app (rename-substitute a r s i) (rename-substitute b r s i)
+  (sigma a b) r s => λ i → sigma (rename-substitute a r s i) ((rename-substitute b (under r) (beneath s) ∙ ap (λ q → substitute q b) (under-beneath r s)) i)
+  (pair a b u v) r s => λ i → pair (rename-substitute a r s i) ((rename-substitute b (under r) (beneath s) ∙ ap (λ q → substitute q b) (under-beneath r s)) i) (rename-substitute u r s i) (rename-substitute v r s i)
+  (first p) r s => ap first (rename-substitute p r s)
+  (second p) r s => ap second (rename-substitute p r s)
+
+beneath-beneath (s u : ℕ → Term)
+  : (λ n → substitute (beneath s) (beneath u n)) ≡ beneath (λ n → substitute s (u n))
+beneath-beneath => funExt each
+  where
+    each : (n : ℕ) → substitute (beneath s) (beneath u n) ≡ beneath (λ n → substitute s (u n)) n
+    each n <= elim n
+      zero => refl
+      (suc n) => substitute-rename (u n) (beneath s) suc ∙ rename-substitute (u n) suc s ⁻¹
+
+substitute-substitute : (t : Term) (s w : ℕ → Term) → substitute s (substitute w t) ≡ substitute (λ n → substitute s (w n)) t
+substitute-substitute t s w <= elim t
+  (var n) s w => refl
+  (universe l) s w => refl
+  (pi a b) s w => λ i → pi (substitute-substitute a s w i) ((substitute-substitute b (beneath s) (beneath w) ∙ ap (λ q → substitute q b) (beneath-beneath s w)) i)
+  (lam a b) s w => λ i → lam (substitute-substitute a s w i) ((substitute-substitute b (beneath s) (beneath w) ∙ ap (λ q → substitute q b) (beneath-beneath s w)) i)
+  (app a b) s w => λ i → app (substitute-substitute a s w i) (substitute-substitute b s w i)
+  (sigma a b) s w => λ i → sigma (substitute-substitute a s w i) ((substitute-substitute b (beneath s) (beneath w) ∙ ap (λ q → substitute q b) (beneath-beneath s w)) i)
+  (pair a b u v) s w => λ i → pair (substitute-substitute a s w i) ((substitute-substitute b (beneath s) (beneath w) ∙ ap (λ q → substitute q b) (beneath-beneath s w)) i) (substitute-substitute u s w i) (substitute-substitute v s w i)
+  (first p) s w => ap first (substitute-substitute p s w)
+  (second p) s w => ap second (substitute-substitute p s w)
+
+beneath-var : beneath var ≡ var
+beneath-var => funExt each
+  where
+    each : (n : ℕ) → beneath var n ≡ var n
+    each n <= elim n
+      zero => refl
+      (suc n) => refl
+
+-- Replacing every variable by itself changes nothing.
+substitute-var : (t : Term) → substitute var t ≡ t
+substitute-var t <= elim t
+  (var n) => refl
+  (universe l) => refl
+  (pi a b) => λ i → pi (substitute-var a i) ((ap (λ q → substitute q b) beneath-var ∙ substitute-var b) i)
+  (lam a b) => λ i → lam (substitute-var a i) ((ap (λ q → substitute q b) beneath-var ∙ substitute-var b) i)
+  (app a b) => λ i → app (substitute-var a i) (substitute-var b i)
+  (sigma a b) => λ i → sigma (substitute-var a i) ((ap (λ q → substitute q b) beneath-var ∙ substitute-var b) i)
+  (pair a b u v) => λ i →
+    pair (substitute-var a i) ((ap (λ q → substitute q b) beneath-var ∙ substitute-var b) i) (substitute-var u i)
+      (substitute-var v i)
+  (first p) => ap first (substitute-var p)
+  (second p) => ap second (substitute-var p)
+
+-- Weakening and then replacing the new variable changes nothing.
+weaken-at (t u : Term) : at (weaken t) u ≡ t
+weaken-at => substitute-rename t (only-newest u) suc ∙ substitute-var t
+
+rename-at (r : ℕ → ℕ) (t u : Term) : rename r (at t u) ≡ at (rename (under r) t) (rename r u)
+rename-at =>
+  rename-substitute t r (only-newest u)
+    ∙ ap (λ q → substitute q t) (funExt each)
+    ∙ substitute-rename t (only-newest (rename r u)) (under r) ⁻¹
+  where
+    each : (n : ℕ) → rename r (only-newest u n) ≡ only-newest (rename r u) (under r n)
+    each n <= elim n
+      zero => refl
+      (suc n) => refl
+
+substitute-at (s : ℕ → Term) (t u : Term)
+  : substitute s (at t u) ≡ at (substitute (beneath s) t) (substitute s u)
+substitute-at =>
+  substitute-substitute t s (only-newest u)
+    ∙ ap (λ q → substitute q t) (funExt each)
+    ∙ substitute-substitute t (only-newest (substitute s u)) (beneath s) ⁻¹
+  where
+    each : (n : ℕ) → substitute s (only-newest u n) ≡ at (beneath s n) (substitute s u)
+    each n <= elim n
+      zero => refl
+      (suc n) => weaken-at (s n) (substitute s u) ⁻¹
+
+rename-weaken (r : ℕ → ℕ) (t : Term) : rename (under r) (weaken t) ≡ weaken (rename r t)
+rename-weaken => rename-rename t (under r) suc ∙ rename-rename t suc r ⁻¹
+
+substitute-weaken (s : ℕ → Term) (t : Term) : substitute (beneath s) (weaken t) ≡ weaken (substitute s t)
+substitute-weaken => substitute-rename t (beneath s) suc ∙ rename-substitute t suc s ⁻¹

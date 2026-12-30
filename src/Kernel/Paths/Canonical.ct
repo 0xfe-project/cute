@@ -1,0 +1,112 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Data.Maybe
+open import Cute.Data.Unit
+open import Cute.Data.Empty
+open import Cute.Data.List
+open import Kernel.Paths.Place
+open import Kernel.Paths.Term
+open import Kernel.Paths.Rules
+open import Kernel.Paths.Compute
+open import Kernel.Paths.Meaning
+open import Kernel.Paths.Meant
+open import Kernel.Paths.Fundamental
+
+open ℕ
+
+unchanged : Assignment
+unchanged => (dim , var)
+
+filled-nothing (Q : Type 0) (g : Context) (from : g ≡ nil) (W : Assignment) : Filled Q g W W
+filled-nothing =>
+  ((λ n → agree-self (W.1 n)) , (λ n a h → absurd (nothing-holds (subst (λ g → Holds g n a) from h))))
+
+-- Stuck terms are elements of every type if they count.
+stuck-fills : (g : Context) → Formed g → (W : Assignment) → ((n : ℕ) → IsStuck (W.2 n)) → Filled Unit g W W
+stuck-fills g f W k <= elim f
+  g (nothing-assumed from) W k => filled-nothing Unit g from W
+  g (assumed h a from f d) W k =>
+    subst (λ g → Filled Unit g W W) (from ⁻¹)
+      (last h a d W (k 0) (stuck-fills h f (W.1 , (λ n → W.2 (suc n))) (λ n → k (suc n))))
+  where
+    last (h : Context) (a : Term) (d : IsType h a) (W : Assignment) (k : IsStuck (W.2 0))
+      (w : Filled Unit h (W.1 , (λ n → W.2 (suc n))) (W.1 , (λ n → W.2 (suc n))))
+      : Filled Unit (a ∷ h) W W
+    last =>
+      let V = ((W.1 , (λ n → W.2 (suc n))) : Assignment) in
+      let t = meant Unit h a a type d V V w in
+      let R = means-good Unit (by V a) t.1 t.2.1 in
+      subst (λ z → Filled Unit (a ∷ h) (W.1 , z) (W.1 , z)) (funExt each)
+        (filled-term Unit h V V w a (W.2 0) (W.2 0) (t , (t.1 , (t.2.1 , R.stuck (W.2 0) (W.2 0) ⋆ k k))))
+      where
+        each : (n : ℕ) → extended (λ n → W.2 (suc n)) (W.2 0) n ≡ W.2 n
+        each n <= elim n
+          zero => refl
+          (suc n) => refl
+
+-- Every typed term can be computed until its outermost form is final.
+settles (g : Context) (t a : Term) (f : Formed g) (d : Typed g t a) : Settles t
+settles =>
+  subst Settles (substitute-var t)
+    (among-settles Unit (meant Unit g t t (of a) d unchanged unchanged (stuck-fills g f unchanged (λ n → ⋆))).2)
+
+type-settles (g : Context) (a : Term) (f : Formed g) (d : IsType g a) : Settles a
+type-settles =>
+  let h = meant Unit g a a type d unchanged unchanged (stuck-fills g f unchanged (λ n → ⋆)) in
+  subst Settles (substitute-var a) (means-settles (all-types Unit) (by unchanged a) h.1 h.2.1)
+
+-- `t` computes to the number `n`.
+Counts : ℕ → Term → Type 0
+Counts n t <= elim n
+  zero t => Reaches t nat-zero
+  (suc n) t => (s : Term) × (Reaches t (nat-suc s) × Counts n s)
+
+count : (s t : Term) → Numbers Empty s t → (n : ℕ) × (Counts n s × Counts n t)
+count s t h <= elim h
+  s t (both-zero r r') => (0 , (r , r'))
+  s t (both-suc m n r r' d) =>
+    let i = count m n d in
+    (suc i.1 , ((m , (r , i.2.1)) , (n , (r' , i.2.2))))
+  s t (both-stuck k) => absurd k.1
+
+-- Without assumptions, equal numbers compute to the same number.
+equal-numbers (s t : Term) (d : Equal nil s t (of nat)) : (n : ℕ) × (Counts n s × Counts n t)
+equal-numbers =>
+  let h = meant Empty nil s t (of nat) d unchanged unchanged (filled-nothing Empty nil refl unchanged) in
+  let i = count (by unchanged s) (by unchanged t) (numbers Empty h.2) in
+  (i.1 , (subst (Counts i.1) (substitute-var s) i.2.1 , subst (Counts i.1) (substitute-var t) i.2.2))
+
+-- Without assumptions, every number computes to zero or to the successor of such a number.
+canonical (t : Term) (d : Typed nil t nat) : (n : ℕ) × Counts n t
+canonical =>
+  let i = equal-numbers t t d in
+  (i.1 , i.2.1)
+
+IsZero : Term → Type 0
+IsZero t <= elim t
+  nat-zero => Unit
+  _ => Empty
+
+-- The theory is consistent: zero is not equal to one,
+zero-is-not-one (d : Equal nil nat-zero (nat-suc nat-zero) (of nat)) : Empty
+zero-is-not-one => refute i.1 i.2.1 i.2.2
+  where
+    i : (n : ℕ) × (Counts n nat-zero × Counts n (nat-suc nat-zero))
+    i => equal-numbers nat-zero (nat-suc nat-zero) d
+    refute : (n : ℕ) → Counts n nat-zero → Counts n (nat-suc nat-zero) → Empty
+    refute n p q <= elim n
+      zero p q => subst IsZero (same-end nat-zero (nat-suc nat-zero) refl refl (nat-suc nat-zero) q (arrived refl)) ⋆
+      (suc n) p q => subst IsZero (same-end nat-zero (nat-suc p.1) refl refl nat-zero (arrived refl) p.2.1) ⋆
+
+-- and no term gives an element of every small type.
+nonsense : Term
+nonsense => pi universe (var 0)
+
+consistent (t : Term) (d : Typed nil t nonsense) : Empty
+consistent =>
+  let h = meant Empty nil t t (of nonsense) d unchanged unchanged (filled-nothing Empty nil refl unchanged) in
+  let m = means-stuck (var 0) (arrived refl) ⋆ (same-self (Stuck Empty)) in
+  let u = to-universe Empty ((Stuck Empty , (m , m)) : Types (lower-types Empty) (var 0) (var 0)) in
+  let e = among-app Empty h.2 u in
+  (((insides (all-types Empty) (var 0) e.1 e.2.1 (var 0) (arrived refl) refl).2
+    (app (by unchanged t) (var 0)) (app (by unchanged t) (var 0))).1 e.2.2).1

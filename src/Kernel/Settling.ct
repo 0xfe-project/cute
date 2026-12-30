@@ -1,0 +1,358 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Data.Sum
+open import Cute.Data.Unit
+open import Cute.Data.Empty
+open import Cute.Data.List
+open import Cute.Reasoning.Path
+open import Kernel.Level
+open import Kernel.LevelCorrect
+open import Kernel.Core
+open import Kernel.Substitution
+open import Kernel.Sound
+open import Kernel.Reduction
+open import Kernel.Confluence
+open import Kernel.Preserved
+open import Kernel.Consistent
+open import Kernel.TypeMeaning
+
+open ℕ
+
+-- The only universe that the derivation mentions as a term is the one of small types.
+-- In a conversion, the derivation that the new type is a type does not matter.
+OneUniverse : (g : Context) (t a : Term) → Typed g t a → Type 0
+OneUniverse g t a d <= elim d
+  g t a (of-variable n from q) => Unit
+  g t a (of-universe l from to) => l ≡ fixed 0
+  g t a (of-pi b c l m from to d e) => OneUniverse g b (universe l) d × OneUniverse (b ∷ g) c (universe m) e
+  g t a (of-lam b c s l from to d e) => OneUniverse g b (universe l) d × OneUniverse (b ∷ g) s c e
+  g t a (of-app b c f s from to d e) => OneUniverse g f (pi b c) d × OneUniverse g s b e
+  g t a (of-sigma b c l m from to d e) => OneUniverse g b (universe l) d × OneUniverse (b ∷ g) c (universe m) e
+  g t a (of-pair b c u v l m from to d e f h) =>
+    (OneUniverse g b (universe l) d × OneUniverse (b ∷ g) c (universe m) e) × (OneUniverse g u b f × OneUniverse g v (at c u) h)
+  g t a (of-first b c p from to d) => OneUniverse g p (sigma b c) d
+  g t a (of-second b c p from to d) => OneUniverse g p (sigma b c) d
+  g t a (converted b l d w e) => OneUniverse g t b d
+
+-- No universe; the one of small types; and that one with the next, which contains it.
+none-yet : Universes 0
+none-yet => ((λ l → Empty) , (λ l t → Empty))
+
+small-only : Universes 1
+small-only => ((λ l → l ≡ fixed 0) , (λ l t → IsTypeIn none-yet t))
+
+small-and-next : Universes 2
+small-and-next =>
+  ((λ l → (l ≡ fixed 0) ⊎ (l ≡ fixed 1)) ,
+    (λ l t → ((l ≡ fixed 0) × IsTypeIn none-yet t) ⊎ ((l ≡ fixed 1) × IsTypeIn small-only t)))
+
+IsZero : ℕ → Type 0
+IsZero n <= elim n
+  zero => Unit
+  (suc n) => Empty
+
+not-both {l : Level} (p : l ≡ fixed 0) (q : l ≡ fixed 1) : Empty
+not-both => subst (λ l → IsZero (least-of l)) (p ⁻¹ ∙ q) ⋆
+
+none-in-small : Includes none-yet small-only
+none-in-small l h => absurd h
+
+small-in-next : Includes small-only small-and-next
+small-in-next l p => (left p , (λ t → ((λ h → left (p , h)) , (λ h → back t h))))
+  where
+    back : (t : Term) → small-and-next.2 l t → IsTypeIn none-yet t
+    back t h <= elim h
+      t (left k) => k.2
+      t (right k) => absurd (not-both p k.1)
+
+good-in-next : (l : Level) → small-and-next.1 l → Good (small-and-next.2 l)
+good-in-next l w =>
+  ((λ s t d h → before s t d h) , ((λ t j → stuck t j w) , (λ t h → settles t h)))
+  where
+    before : (s t : Term) → Step s t → small-and-next.2 l t → small-and-next.2 l s
+    before s t d h <= elim h
+      s t d (left k) => left (k.1 , (good-types none-yet).1 s t d k.2)
+      s t d (right k) => right (k.1 , (good-types small-only).1 s t d k.2)
+    stuck : (t : Term) → IsStuck t → small-and-next.1 l → small-and-next.2 l t
+    stuck t j w <= elim w
+      t j (left p) => left (p , stuck-is-type none-yet t j)
+      t j (right p) => right (p , stuck-is-type small-only t j)
+    settles : (t : Term) → small-and-next.2 l t → Settles t
+    settles t h <= elim h
+      t (left k) => (good-types none-yet).2.2 t k.2
+      t (right k) => (good-types small-only).2.2 t k.2
+
+-- `a` is a type and `t` is one of its elements.
+Member (a t : Term) : Type 3
+Member => (P : Term → Type 2) × (Means small-and-next a P × P t)
+
+good-meaning (a : Term) (P : Term → Type 2) (m : Means small-and-next a P) : Good P
+good-meaning => good small-and-next good-in-next a P m
+
+belongs {a b t : Term} (h : Member a t) (P : Term → Type 2) (m : Means small-and-next b P) (e : Equal a b) : P t
+belongs => (one-meaning small-and-next b h.1 (means-equal small-and-next a h.1 h.2.1 b e) P m t).1 h.2.2
+
+member-equal {a b t : Term} (h : Member a t) (e : Equal a b) : Member b t
+member-equal => (h.1 , (means-equal small-and-next a h.1 h.2.1 b e , h.2.2))
+
+member-at {a b s t : Term} (p : a ≡ b) (q : s ≡ t) (h : Member b t) : Member a s
+member-at => subst (λ x → Member x s) (p ⁻¹) (subst (Member b) (q ⁻¹) h)
+
+member-settles {a t : Term} (h : Member a t) : Settles t
+member-settles => (good-meaning a h.1 h.2.1).2.2 t h.2.2
+
+in-small {b : Term} {l : Level} (p : l ≡ fixed 0) (h : small-and-next.2 l b) : IsTypeIn none-yet b
+in-small => ((small-in-next l p).2 b).2 h
+
+one-up {b : Term} (h : IsTypeIn none-yet b) : (Q : Term → Type 1) × (Means small-only b Q × Same h.1 Q)
+one-up => with-more none-yet small-only none-in-small b h.1 h.2
+
+in-next {b : Term} (l : Level) (h : small-and-next.2 l b) : IsTypeIn small-only b
+in-next <= elim h
+  | left k => ((one-up k.2).1 , (one-up k.2).2.1)
+  | right k => k.2
+
+next-member {b u : Term} (Q : Term → Type 1) (n : Means small-only b Q) (h : Q u) : Member b u
+next-member =>
+  let r = with-more small-only small-and-next small-in-next b Q n in
+  (r.1 , (r.2.1 , (r.2.2 u).1 h))
+
+small-member {b u : Term} (P : Term → Type 0) (m : Means none-yet b P) (h : P u) : Member b u
+small-member =>
+  let q = one-up (P , m) in
+  next-member q.1 q.2.1 ((q.2.2 u).1 h)
+
+any-type {b : Term} (l : Level) (h : small-and-next.2 l b) : IsTypeIn small-and-next b
+any-type =>
+  let q = in-next l h in
+  let r = with-more small-only small-and-next small-in-next b q.1 q.2 in
+  (r.1 , r.2.1)
+
+-- What it takes to be in a universe, for a term that is an element of it.
+sort-of {l : Level} {b : Term} (h : Member (universe l) b) : small-and-next.1 l × small-and-next.2 l b
+sort-of =>
+  let i = as-universe small-and-next (universe l) h.1 h.2.1 l (same-term refl) in
+  (i.1 , (i.2 b).1 h.2.2)
+
+highest-is-next {l m : Level} (a b : ℕ) (p : l ≡ fixed a) (q : m ≡ fixed b) (r : highest (fixed a) (fixed b) ≡ fixed 1)
+  : highest l m ≡ fixed 1
+highest-is-next => (λ i → highest (p i) (q i)) ∙ r
+
+pi-in-universe (b c : Term) (l m : Level) (wl : small-and-next.1 l) (wm : small-and-next.1 m) (h : small-and-next.2 l b)
+  (k : (u : Term) → Member b u → small-and-next.2 m (at c u))
+  : small-and-next.2 (highest l m) (pi b c)
+pi-in-universe <= elim wl wm
+  | left p | left q =>
+    let i = in-small p h in
+    left ((λ j → highest (p j) (q j)) , pi-is-type none-yet b c i (λ u x → in-small q (k u (small-member i.1 i.2 x))))
+  | left p | right q => right (highest-is-next 0 1 p q refl , above)
+  | right p | left q => right (highest-is-next 1 0 p q refl , above)
+  | right p | right q => right (highest-is-next 1 1 p q refl , above)
+  where
+    above : IsTypeIn small-only (pi b c)
+    above =>
+      let i = in-next l h in
+      pi-is-type small-only b c i (λ u x → in-next m (k u (next-member i.1 i.2 x)))
+
+sigma-in-universe (b c : Term) (l m : Level) (wl : small-and-next.1 l) (wm : small-and-next.1 m) (h : small-and-next.2 l b)
+  (k : (u : Term) → Member b u → small-and-next.2 m (at c u))
+  : small-and-next.2 (highest l m) (sigma b c)
+sigma-in-universe <= elim wl wm
+  | left p | left q =>
+    let i = in-small p h in
+    left ((λ j → highest (p j) (q j)) , sigma-is-type none-yet b c i (λ u x → in-small q (k u (small-member i.1 i.2 x))))
+  | left p | right q => right (highest-is-next 0 1 p q refl , above)
+  | right p | left q => right (highest-is-next 1 0 p q refl , above)
+  | right p | right q => right (highest-is-next 1 1 p q refl , above)
+  where
+    above : IsTypeIn small-only (sigma b c)
+    above =>
+      let i = in-next l h in
+      sigma-is-type small-only b c i (λ u x → in-next m (k u (next-member i.1 i.2 x)))
+
+universe-member {l : Level} {b : Term} (w : small-and-next.1 l) (h : small-and-next.2 l b) : Member (universe l) b
+universe-member =>
+  (small-and-next.2 l , (means-universe l (arrived refl) w (same-self (small-and-next.2 l)) , h))
+
+highest-exists (l m : Level) (wl : small-and-next.1 l) (wm : small-and-next.1 m) : small-and-next.1 (highest l m)
+highest-exists <= elim wl wm
+  | left p | left q => left (λ j → highest (p j) (q j))
+  | left p | right q => right (highest-is-next 0 1 p q refl)
+  | right p | left q => right (highest-is-next 1 0 p q refl)
+  | right p | right q => right (highest-is-next 1 1 p q refl)
+
+-- `z` with one more variable, which it replaces by `u`.
+extended : (ℕ → Term) → Term → ℕ → Term
+extended z u n <= elim n
+  z u zero => u
+  z u (suc n) => z n
+
+at-extended (z : ℕ → Term) (u t : Term) : at (substitute (beneath z) t) u ≡ substitute (extended z u) t
+at-extended => substitute-substitute t (only-newest u) (beneath z) ∙ ap (λ q → substitute q t) (funExt each)
+  where
+    each : (n : ℕ) → at (beneath z n) u ≡ extended z u n
+    each n <= elim n
+      zero => refl
+      (suc n) => weaken-at (z n) u
+
+-- `z` replaces each variable of `g` by an element of its type.
+Fills : Context → (ℕ → Term) → Type 3
+Fills g z => (n : ℕ) (a : Term) → Holds g n a → Member (substitute z a) (z n)
+
+fills-extended (g : Context) (z : ℕ → Term) (b u : Term) (k : Fills g z) (h : Member (substitute z b) u)
+  : Fills (b ∷ g) (extended z u)
+fills-extended n a q <= elim q
+  n a (newest g' c from which to) =>
+    member-at (ap (substitute (extended z u)) (to ∙ ap weaken (ap (head-of b) (from ⁻¹))) ∙ substitute-rename b (extended z u) suc)
+      (ap (extended z u) which) h
+  n a (older g' c e m from which rest to) =>
+    member-at (ap (substitute (extended z u)) to ∙ substitute-rename e (extended z u) suc)
+      (ap (extended z u) which) (k m e (subst (λ x → Holds x m e) (ap tail-of (from ⁻¹)) rest))
+
+some-member {b : Term} (l : Level) (h : small-and-next.2 l b) : Member b (var 0)
+some-member =>
+  let q = any-type l h in
+  (q.1 , (q.2 , (good-meaning b q.1 q.2).2.1 (var 0) ⋆))
+
+-- Every term has the property that its type stands for.
+meant : (g : Context) (t a : Term) (d : Typed g t a) → OneUniverse g t a d → (z : ℕ → Term) → Fills g z
+  → Member (substitute z a) (substitute z t)
+meant g t a d o z k <= elim d
+  g t a (of-variable n from q) o z k => member-at refl (ap (substitute z) from) (k n a q)
+  g t a (of-universe l from to) o z k =>
+    member-at (ap (substitute z) (to ∙ ap (λ l → universe (raised 1 l)) o)) (ap (substitute z) (from ∙ ap universe o))
+      (universe-member (right refl)
+        (right (refl , (small-only.2 (fixed 0) , means-universe (fixed 0) (arrived refl) refl (same-self (small-only.2 (fixed 0)))))))
+  g t a (of-pi b c l m from to d e) o z k =>
+    let b' = substitute z b in
+    let c' = substitute (beneath z) c in
+    let i = sort-of (meant g b (universe l) d o.1 z k) in
+    let j = λ (u : Term) (h : Member b' u) →
+              sort-of (member-at refl (at-extended z u c)
+                (meant (b ∷ g) c (universe m) e o.2 (extended z u) (fills-extended g z b u k h))) in
+    let w = (j (var 0) (some-member l i.2)).1 in
+    member-at (ap (substitute z) to) (ap (substitute z) from)
+      (universe-member (highest-exists l m i.1 w) (pi-in-universe b' c' l m i.1 w i.2 (λ u h → (j u h).2)))
+  g t a (of-sigma b c l m from to d e) o z k =>
+    let b' = substitute z b in
+    let c' = substitute (beneath z) c in
+    let i = sort-of (meant g b (universe l) d o.1 z k) in
+    let j = λ (u : Term) (h : Member b' u) →
+              sort-of (member-at refl (at-extended z u c)
+                (meant (b ∷ g) c (universe m) e o.2 (extended z u) (fills-extended g z b u k h))) in
+    let w = (j (var 0) (some-member l i.2)).1 in
+    member-at (ap (substitute z) to) (ap (substitute z) from)
+      (universe-member (highest-exists l m i.1 w) (sigma-in-universe b' c' l m i.1 w i.2 (λ u h → (j u h).2)))
+  g t a (of-lam b c s l from to d e) o z k =>
+    let b' = substitute z b in
+    let c' = substitute (beneath z) c in
+    let s' = substitute (beneath z) s in
+    let i = any-type l (sort-of (meant g b (universe l) d o.1 z k)).2 in
+    let j = λ (u : Term) (h : i.1 u) →
+              member-at (at-extended z u c) (at-extended z u s)
+                (meant (b ∷ g) s c e o.2 (extended z u) (fills-extended g z b u k (i.1 , (i.2 , h)))) in
+    let C = λ (u : Term) (h : i.1 u) → (j u h).1 in
+    member-at (ap (substitute z) to) (ap (substitute z) from)
+      (Functions i.1 C ,
+        (means-pi b' c' (arrived refl) i.1 C i.2 (λ u h → (j u h).2.1) (same-self (Functions i.1 C)) ,
+          ((lam b' s' , (arrived refl , ⋆)) ,
+            (λ u h →
+              (good-meaning (at c' u) (C u h) (j u h).2.1).1 (app (lam b' s') u) (at s' u)
+                (applied b' s' s' u u refl refl (no-step s') (no-step u)) (j u h).2.2))))
+  g t a (of-app b c f s from to d e) o z k =>
+    let b' = substitute z b in
+    let c' = substitute (beneath z) c in
+    let s' = substitute z s in
+    let x = meant g f (pi b c) d o.1 z k in
+    let i = as-pi small-and-next (pi b' c') x.1 x.2.1 b' c' (same-term refl) in
+    let h = belongs (meant g s b e o.2 z k) i.1 i.2.2.1 (same-term refl) in
+    member-at (ap (substitute z) to ∙ substitute-at z c s) (ap (substitute z) from)
+      (i.2.1 s' h , (i.2.2.2.1 s' h , ((i.2.2.2.2 (substitute z f)).1 x.2.2).2 s' h))
+  g t a (of-pair b c u v l m from to d e f q) o z k =>
+    let b' = substitute z b in
+    let c' = substitute (beneath z) c in
+    let u' = substitute z u in
+    let v' = substitute z v in
+    let p' = pair b' c' u' v' in
+    let i = any-type l (sort-of (meant g b (universe l) d o.1.1 z k)).2 in
+    let j = λ (u : Term) (h : i.1 u) →
+              any-type m (sort-of (member-at refl (at-extended z u c)
+                (meant (b ∷ g) c (universe m) e o.1.2 (extended z u) (fills-extended g z b u k (i.1 , (i.2 , h)))))).2 in
+    let C = λ (u : Term) (h : i.1 u) → (j u h).1 in
+    let to-u = first-taken b' c' u' u' v' refl refl (no-step u') in
+    let to-v = second-taken b' c' u' v' v' refl refl (no-step v') in
+    let hu = (good-meaning b' i.1 i.2).1 (first p') u' to-u
+               (belongs (meant g u b f o.2.1 z k) i.1 i.2 (same-term refl)) in
+    let hv = (good-meaning (at c' (first p')) (C (first p') hu) (j (first p') hu).2).1 (second p') v' to-v
+               (belongs (meant g v (at c u) q o.2.2 z k) (C (first p') hu) (j (first p') hu).2
+                 (through (at c' u') (same-term (substitute-at z c u)) (equal-at c' to-u))) in
+    member-at (ap (substitute z) to) (ap (substitute z) from)
+      (Pairs i.1 C ,
+        (means-sigma b' c' (arrived refl) i.1 C i.2 (λ u h → (j u h).2) (same-self (Pairs i.1 C)) ,
+          ((p' , (arrived refl , ⋆)) , (hu , hv))))
+  g t a (of-first b c p from to d) o z k =>
+    let b' = substitute z b in
+    let c' = substitute (beneath z) c in
+    let x = meant g p (sigma b c) d o z k in
+    let i = as-sigma small-and-next (sigma b' c') x.1 x.2.1 b' c' (same-term refl) in
+    member-at (ap (substitute z) to) (ap (substitute z) from)
+      (i.1 , (i.2.2.1 , ((i.2.2.2.2 (substitute z p)).1 x.2.2).2.1))
+  g t a (of-second b c p from to d) o z k =>
+    let b' = substitute z b in
+    let c' = substitute (beneath z) c in
+    let p' = first (substitute z p) in
+    let x = meant g p (sigma b c) d o z k in
+    let i = as-sigma small-and-next (sigma b' c') x.1 x.2.1 b' c' (same-term refl) in
+    let h = (i.2.2.2.2 (substitute z p)).1 x.2.2 in
+    member-at (ap (substitute z) to ∙ substitute-at z c (first p)) (ap (substitute z) from)
+      (i.2.1 p' h.2.1 , (i.2.2.2.1 p' h.2.1 , h.2.2))
+  g t a (converted b l d w e) o z k => member-equal (meant g t b d o z k) (substitute-equal b a e z)
+
+OneUniverseBelow : (g : Context) → Formed g → Type 0
+OneUniverseBelow g f <= elim f
+  g (nothing-assumed from) => Unit
+  g (assumed h a l from f d) => OneUniverseBelow h f × OneUniverse h a (universe l) d
+
+-- Stuck terms are elements of every type.
+stuck-fills : (g : Context) (f : Formed g) → OneUniverseBelow g f → (z : ℕ → Term) → ((n : ℕ) → IsStuck (z n)) → Fills g z
+stuck-fills g f o z s n a q <= elim f
+  g (nothing-assumed from) o z s n a q => absurd (nothing-holds g n a q from)
+  g (assumed h b l from f d) o z s n a q =>
+    fills-from h b l d o.2 z (s 0) (λ m c r → stuck-fills h f o.1 (λ n → z (suc n)) (λ n → s (suc n)) m c r) n a
+      (subst (λ x → Holds x n a) from q)
+  where
+    split (z : ℕ → Term) : extended (λ n → z (suc n)) (z 0) ≡ z
+    split => funExt each
+      where
+        each : (n : ℕ) → extended (λ n → z (suc n)) (z 0) n ≡ z n
+        each n <= elim n
+          zero => refl
+          (suc n) => refl
+    fills-from (h : Context) (b : Term) (l : Level) (d : Typed h b (universe l)) (o : OneUniverse h b (universe l) d)
+      (z : ℕ → Term) (s : IsStuck (z 0)) (k : Fills h (λ n → z (suc n)))
+      : Fills (b ∷ h) z
+    fills-from =>
+      let y = λ (n : ℕ) → z (suc n) in
+      let q = any-type l (sort-of (meant h b (universe l) d o y k)).2 in
+      subst (Fills (b ∷ h)) (split z)
+        (fills-extended h y b (z 0) k (q.1 , (q.2 , (good-meaning (substitute y b) q.1 q.2).2.1 (z 0) s)))
+
+-- With one universe, every typed term settles.
+settles (g : Context) (t a : Term) (f : Formed g) (p : OneUniverseBelow g f) (d : Typed g t a) (o : OneUniverse g t a d)
+  : Settles t
+settles =>
+  subst Settles (substitute-var t) (member-settles (meant g t a d o var (stuck-fills g f p var (λ n → ⋆))))
+
+-- With one universe, no term gives an element of every small type.
+consistent-with-one-universe (t : Term) (d : Typed nil t nonsense) (o : OneUniverse nil t nonsense d) : Empty
+consistent-with-one-universe =>
+  let z = λ (n : ℕ) → var (suc n) in
+  let x = meant nil t nonsense d o z (λ n a q → absurd (nothing-holds nil n a q refl)) in
+  let i = as-pi small-and-next nonsense x.1 x.2.1 small (var 0) (same-term refl) in
+  let h = (good-meaning small i.1 i.2.2.1).2.1 (var 0) ⋆ in
+  let k = ((i.2.2.2.2 (substitute z t)).1 x.2.2).2 (var 0) h in
+  let e = (good-meaning (var 0) (i.2.1 (var 0) h) (i.2.2.2.1 (var 0) h)).2.2 (app (substitute z t) (var 0)) k in
+  settled-no-element (app (weaken t) (var 0))
+    (of-app small (var 0) (weaken t) (var 0) refl refl (typed-weaken nil small t nonsense d)
+      (of-variable 0 refl (newest nil small refl refl refl)))
+    (subst (λ x → Settles (app x (var 0))) (substitute-rename t var suc ⁻¹ ∙ substitute-var (weaken t)) e)

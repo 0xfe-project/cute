@@ -1,0 +1,37 @@
+open import Cute.Data.Nat
+open import Cute.Data.Bool
+open import Cute.Data.Empty
+open import Cute.Data.List
+open import Cute.Data.Maybe
+open import Cute.Path
+open import Kernel.Level
+open import Kernel.Core
+open import Kernel.Checker
+open import Kernel.Sound
+
+check-context (n : ℕ) : (g : Context) → Maybe (Formed g)
+check-context g <= elim g
+  nil => some (nothing-assumed refl)
+  (a ∷ g) =>
+    given (check-context n g) (λ f →
+      given (sort n (infer n) g a) (λ s → some (assumed g a s.1 refl f s.2)))
+
+-- What an accepted judgment comes with: every type in the context is a type, so is `a`,
+-- and `t` has the type `a`.
+Sound (g : Context) (t a : Term) : Type 0
+Sound => Formed g × (IsType g a × Typed g t a)
+
+judge (n : ℕ) (g : Context) (t a : Term) : Maybe (Formed g × Typed g t a)
+judge =>
+  given (check-context n g) (λ f → given (check n g t a) (λ d → some (f , d)))
+
+accepts (n : ℕ) (g : Context) (t a : Term) : Bool
+accepts <= elim (judge n g t a)
+  | none => false
+  | some d => true
+
+-- If the checker accepts, there is a derivation.
+accepted (n : ℕ) (g : Context) (t a : Term) (p : isTrue (accepts n g t a)) : Sound g t a
+accepted <= elim (judge n g t a)
+  | none => absurd p
+  | some d => (d.1 , (type-is-type g t a d.2 d.1 , d.2))

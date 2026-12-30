@@ -1,0 +1,164 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Data.Integer
+open import Cute.Data.Bool
+open import Cute.Data.Empty
+open import Cute.Data.Unit
+open import Cute.Data.If
+open import Cute.Data.Int
+open import Cute.Data.List
+open import Cute.Data.Maybe
+open import Cute.Data.Order
+open import Cute.Data.Sum
+open import Cute.Reasoning.Path
+open import Kernel.DeMorgan
+open import Kernel.Interval
+
+open ℕ
+
+-- What a literal, a face and an interval mean, when `v` gives each variable a point.
+literal (open M : DeMorgan ℓ) (v : ℕ → Point) (l : ℕ) : Point
+literal => if l % 2 ≟ 1 then v (l / 2) else (flip (v (l / 2)))
+
+face (open M : DeMorgan ℓ) (v : ℕ → Point) : Face → Point
+face f <= elim f
+  nil => top
+  (l ∷ f) => literal M v l ∩ face M v f
+
+faces (open M : DeMorgan ℓ) (v : ℕ → Point) : List Face → Point
+faces fs <= elim fs
+  nil => bottom
+  (f ∷ fs) => face M v f ∪ faces M v fs
+
+meaning (open M : DeMorgan ℓ) (v : ℕ → Point) : Interval → Point
+meaning (join-of fs) => faces M v fs
+
+-- Comparison
+
+order-is : Order → Order → Type 0
+order-is o p <= elim o p
+  less less => Unit
+  same same => Unit
+  more more => Unit
+  less same => Empty
+  less more => Empty
+  same less => Empty
+  same more => Empty
+  more less => Empty
+  more same => Empty
+
+compare-same (a b : ℕ) (p : compare a b ≡ same) : a ≡ b
+compare-same <= elim (decide (a ≟ b))
+  | left q => eqNat-path a b q
+  | right q =>
+    absurd
+      (by-cases (λ o → o ≡ same → Empty) (a ≤? b) (λ _ r → subst (order-is less) r ⋆)
+         (λ _ r → subst (order-is more) r ⋆)
+         (if-false (a ≟ b) q ⁻¹ ∙ p))
+
+compare-faces-same : (f g : Face) → compare-faces f g ≡ same → f ≡ g
+compare-faces-same f g p <= elim f g
+  nil nil p => refl
+  nil (b ∷ g) p => absurd (subst (order-is less) p ⋆)
+  (a ∷ f) nil p => absurd (subst (order-is more) p ⋆)
+  (a ∷ f) (b ∷ g) p <= elim (compare a b) in e
+    (a ∷ f) (b ∷ g) p | less => absurd (subst (order-is less) p ⋆)
+    (a ∷ f) (b ∷ g) p | same => λ i → compare-same a b e i ∷ compare-faces-same f g p i
+    (a ∷ f) (b ∷ g) p | more => absurd (subst (order-is more) p ⋆)
+
+-- Faces
+
+merge-means (open M : DeMorgan ℓ) (v : ℕ → Point)
+  : (f g : Face) → face M v (merge f g) ≡ face M v f ∩ face M v g
+merge-means f g <= elim f g
+  nil g => top-meet M (face M v g) ⁻¹
+  (a ∷ f) nil => meet-top (literal M v a ∩ face M v f) ⁻¹
+  (a ∷ f) (b ∷ g) <= elim (compare a b) in e
+    (a ∷ f) (b ∷ g) | less =>
+      ap (literal M v a ∩◌) (merge-means M v f (b ∷ g))
+        ∙ meet-assoc (literal M v a) (face M v f) (face M v (b ∷ g)) ⁻¹
+    (a ∷ f) (b ∷ g) | same =>
+      ap (literal M v a ∩◌) (merge-means M v f g)
+        ∙ meet-shared M (literal M v a) (face M v f) (face M v g)
+        ∙ ap (λ c → (literal M v a ∩ face M v f) ∩ (literal M v c ∩ face M v g)) (compare-same a b e)
+    (a ∷ f) (b ∷ g) | more =>
+      ap (literal M v b ∩◌) (merge-means M v (a ∷ f) g)
+        ∙ meet-swap M (literal M v b) (face M v (a ∷ f)) (face M v g)
+
+entails-means (open M : DeMorgan ℓ) (v : ℕ → Point)
+  : (f g : Face) → isTrue (entails f g) → face M v f ∩ face M v g ≡ face M v f
+entails-means f g p <= elim f g
+  f nil p => meet-top (face M v f)
+  nil (b ∷ g) p => absurd p
+  (a ∷ f) (b ∷ g) p <= elim (compare a b) in e
+    (a ∷ f) (b ∷ g) p | less =>
+      meet-assoc (literal M v a) (face M v f) (face M v (b ∷ g))
+        ∙ ap (literal M v a ∩◌) (entails-means M v f (b ∷ g) p)
+    (a ∷ f) (b ∷ g) p | same =>
+      ap (λ c → (literal M v a ∩ face M v f) ∩ (literal M v c ∩ face M v g)) (compare-same a b e ⁻¹)
+        ∙ meet-shared M (literal M v a) (face M v f) (face M v g) ⁻¹
+        ∙ ap (literal M v a ∩◌) (entails-means M v f g p)
+    (a ∷ f) (b ∷ g) p | more => absurd p
+
+-- Lists of faces
+
+insert-means (open M : DeMorgan ℓ) (v : ℕ → Point) (f : Face)
+  : (gs : List Face) → faces M v (insert f gs) ≡ face M v f ∪ faces M v gs
+insert-means gs <= elim gs
+  nil => refl
+  (g ∷ gs) <= elim (compare-faces f g) in e
+    (g ∷ gs) | less => refl
+    (g ∷ gs) | same =>
+      ap (◌∪ faces M v gs) (join-self M (face M v g) ⁻¹)
+        ∙ join-assoc (face M v g) (face M v g) (faces M v gs)
+        ∙ ap (λ h → face M v h ∪ (face M v g ∪ faces M v gs)) (compare-faces-same f g e ⁻¹)
+    (g ∷ gs) | more =>
+      ap (face M v g ∪◌) (insert-means M v f gs)
+        ∙ join-swap M (face M v g) (face M v f) (faces M v gs)
+
+entails-any-means (open M : DeMorgan ℓ) (v : ℕ → Point) (f : Face)
+  : (gs : List Face) → isTrue (entails-any f gs) → face M v f ∪ faces M v gs ≡ faces M v gs
+entails-any-means gs p <= elim gs
+  nil p => absurd p
+  (g ∷ gs) p <= elim (entails f g) in e
+    (g ∷ gs) p | true =>
+      join-assoc (face M v f) (face M v g) (faces M v gs) ⁻¹
+        ∙ ap (◌∪ faces M v gs)
+            (join-below M (face M v f) (face M v g) (entails-means M v f g (subst isTrue (e ⁻¹) ⋆)))
+    (g ∷ gs) p | false =>
+      join-swap M (face M v f) (face M v g) (faces M v gs)
+        ∙ ap (face M v g ∪◌) (entails-any-means M v f gs p)
+
+without-means (open M : DeMorgan ℓ) (v : ℕ → Point) (f : Face)
+  : (gs : List Face)
+    → face M v f ∪ faces M v (without-entailing f gs) ≡ face M v f ∪ faces M v gs
+without-means gs <= elim gs
+  nil => refl
+  (g ∷ gs) <= elim (entails g f) in e
+    (g ∷ gs) | true =>
+      without-means M v f gs
+        ∙ ap (◌∪ faces M v gs)
+            (join-below M (face M v g) (face M v f) (entails-means M v g f (subst isTrue (e ⁻¹) ⋆)) ⁻¹
+               ∙ join-comm (face M v g) (face M v f))
+        ∙ join-assoc (face M v f) (face M v g) (faces M v gs)
+    (g ∷ gs) | false =>
+      join-swap M (face M v f) (face M v g) (faces M v (without-entailing f gs))
+        ∙ ap (face M v g ∪◌) (without-means M v f gs)
+        ∙ join-swap M (face M v g) (face M v f) (faces M v gs)
+
+add-face-means (open M : DeMorgan ℓ) (v : ℕ → Point) (fs : List Face) (f : Face)
+  : faces M v (add-face fs f) ≡ face M v f ∪ faces M v fs
+add-face-means =>
+  by-cases (λ gs → faces M v gs ≡ face M v f ∪ faces M v fs) (entails-any f fs)
+    (λ p → entails-any-means M v f fs p ⁻¹)
+    (λ _ → insert-means M v f (without-entailing f fs) ∙ without-means M v f fs)
+
+add-faces-means (open M : DeMorgan ℓ) (v : ℕ → Point)
+  : (new fs : List Face) → faces M v (add-faces new fs) ≡ faces M v new ∪ faces M v fs
+add-faces-means new fs <= elim new
+  nil fs => bottom-join M (faces M v fs) ⁻¹
+  (f ∷ new) fs =>
+    add-faces-means M v new (add-face fs f)
+      ∙ ap (faces M v new ∪◌) (add-face-means M v fs f)
+      ∙ join-swap M (faces M v new) (face M v f) (faces M v fs)
+      ∙ join-assoc (face M v f) (faces M v new) (faces M v fs) ⁻¹

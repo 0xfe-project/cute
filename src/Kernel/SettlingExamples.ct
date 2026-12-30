@@ -1,0 +1,67 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Data.Bool
+open import Cute.Data.Unit
+open import Cute.Data.Empty
+open import Cute.Data.List
+open import Cute.Data.Maybe
+open import Kernel.Level
+open import Kernel.LevelCorrect
+open import Kernel.Core
+open import Kernel.Checker
+open import Kernel.Judge
+open import Kernel.CoreExamples hiding (small)
+open import Kernel.Consistent
+open import Kernel.Settling
+
+both-hold {A : Type ℓ} {B : Type ℓ'} (m : Maybe A) (n : Maybe B) : Maybe (A × B)
+both-hold => given m (λ a → given n (λ b → some (a , b)))
+
+-- Looks through a derivation for universes other than the one of small types.
+one-universe : (g : Context) (t a : Term) (d : Typed g t a) → Maybe (OneUniverse g t a d)
+one-universe g t a d <= elim d
+  g t a (of-variable n from q) => some ⋆
+  g t a (of-universe l from to) => when (same-level l (fixed 0)) (same-level-path l (fixed 0))
+  g t a (of-pi b c l m from to d e) => both-hold (one-universe g b (universe l) d) (one-universe (b ∷ g) c (universe m) e)
+  g t a (of-lam b c s l from to d e) => both-hold (one-universe g b (universe l) d) (one-universe (b ∷ g) s c e)
+  g t a (of-app b c f s from to d e) => both-hold (one-universe g f (pi b c) d) (one-universe g s b e)
+  g t a (of-sigma b c l m from to d e) => both-hold (one-universe g b (universe l) d) (one-universe (b ∷ g) c (universe m) e)
+  g t a (of-pair b c u v l m from to d e f h) =>
+    both-hold (both-hold (one-universe g b (universe l) d) (one-universe (b ∷ g) c (universe m) e))
+      (both-hold (one-universe g u b f) (one-universe g v (at c u) h))
+  g t a (of-first b c p from to d) => one-universe g p (sigma b c) d
+  g t a (of-second b c p from to d) => one-universe g p (sigma b c) d
+  g t a (converted b l d w e) => one-universe g t b d
+
+-- A derivation of `t : a` without assumptions that uses one universe.
+Closed (t a : Term) : Type 0
+Closed => (d : Typed nil t a) × OneUniverse nil t a d
+
+closed (n : ℕ) (t a : Term) : Maybe (Closed t a)
+closed => given (check n nil t a) (λ d → given (one-universe nil t a d) (λ o → some (d , o)))
+
+found {A : Type ℓ} (m : Maybe A) : Bool
+found <= elim m
+  | none => false
+  | some a => true
+
+the {A : Type ℓ} (m : Maybe A) (p : isTrue (found m)) : A
+the <= elim m
+  | none => absurd p
+  | some a => a
+
+closed-settles {t a : Term} (c : Closed t a) : Settles t
+closed-settles => settles nil t a (nothing-assumed refl) ⋆ c.1 c.2
+
+swap-settles : Settles swap
+swap-settles => closed-settles (the (closed 9 swap swap-type) ⋆)
+
+sum-settles : Settles two-and-two
+sum-settles => closed-settles (the (closed 20 two-and-two number) ⋆)
+
+proof-settles : Settles (by-computation (numeral 4))
+proof-settles => closed-settles (the (closed 20 (by-computation (numeral 4)) (equals two-and-two (numeral 4))) ⋆)
+
+-- The universe of small types is itself not small, so this uses a second universe.
+second-universe-is-refused : isTrue (not (found (closed 9 (universe (fixed 1)) (universe (fixed 2)))))
+second-universe-is-refused => ⋆

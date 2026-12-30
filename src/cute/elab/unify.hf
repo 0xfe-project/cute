@@ -120,10 +120,10 @@ data Slot = Variable Int | Ignored | Unknown
 slotOf : Context -> Value -> Slot
 slotOf ctx v = case foldedNow ctx v of
   VNeutral (NVar l) _ -> Variable l
-  VDim r -> case restrict ctx.faces r of
-    Join [[l]] -> if l % 2 == 1 then Variable (levelOf l) else Unknown
-    Join [] -> Ignored
-    Join [[]] -> Ignored
+  VDim r -> case facesOf (restrict ctx.faces r) of
+    [[l]] -> if l % 2 == 1 then Variable (levelOf l) else Unknown
+    [] -> Ignored
+    [[]] -> Ignored
     _ -> Unknown
   _ -> Unknown
 

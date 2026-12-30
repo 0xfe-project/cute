@@ -1,0 +1,222 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Data.Int
+open import Cute.Data.Integer
+open import Cute.Data.Bool
+open import Cute.Data.Unit
+open import Cute.Data.If
+open import Cute.Data.List
+open import Cute.Data.Maybe
+open import Cute.Data.Order
+open import Cute.Data.Sum
+open import Kernel.Level
+open import Kernel.LevelCorrect
+open import Kernel.Core
+
+open ℕ
+
+given {A : Type ℓ} {B : Type ℓ'} (m : Maybe A) (f : A → Maybe B) : Maybe B
+given <= elim m
+  | none => none
+  | some a => f a
+
+-- What a term computes to, as far as `n` steps show it, and why the two are equal.
+Computed (t : Term) : Type 0
+Computed => (u : Term) × Equal t u
+
+unchanged (t : Term) : Computed t
+unchanged => (t , same-term refl)
+
+further {s t : Term} (e : Equal s t) (c : Computed t) : Computed s
+further => (c.1 , through t e c.2)
+
+apply-head (self : (t : Term) → Computed t) (u : Term) : (f : Term) → Computed (app f u)
+apply-head f <= elim f
+  (lam a b) => further (applying a b u refl refl) (self (at b u))
+  (var n) => unchanged (app (var n) u)
+  (universe l) => unchanged (app (universe l) u)
+  (pi a b) => unchanged (app (pi a b) u)
+  (app f t) => unchanged (app (app f t) u)
+  (sigma a b) => unchanged (app (sigma a b) u)
+  (pair a b s t) => unchanged (app (pair a b s t) u)
+  (first p) => unchanged (app (first p) u)
+  (second p) => unchanged (app (second p) u)
+
+first-head (self : (t : Term) → Computed t) : (p : Term) → Computed (first p)
+first-head p <= elim p
+  (pair a b s t) => further (taking-first a b s t refl refl) (self s)
+  (var n) => unchanged (first (var n))
+  (universe l) => unchanged (first (universe l))
+  (pi a b) => unchanged (first (pi a b))
+  (lam a t) => unchanged (first (lam a t))
+  (app f t) => unchanged (first (app f t))
+  (sigma a b) => unchanged (first (sigma a b))
+  (first p) => unchanged (first (first p))
+  (second p) => unchanged (first (second p))
+
+second-head (self : (t : Term) → Computed t) : (p : Term) → Computed (second p)
+second-head p <= elim p
+  (pair a b s t) => further (taking-second a b s t refl refl) (self t)
+  (var n) => unchanged (second (var n))
+  (universe l) => unchanged (second (universe l))
+  (pi a b) => unchanged (second (pi a b))
+  (lam a t) => unchanged (second (lam a t))
+  (app f t) => unchanged (second (app f t))
+  (sigma a b) => unchanged (second (sigma a b))
+  (first p) => unchanged (second (first p))
+  (second p) => unchanged (second (second p))
+
+-- Computes until the outermost form of the term is known, in at most `n` nested steps.
+head : ℕ → (t : Term) → Computed t
+head n t <= elim n t
+  zero t => unchanged t
+  (suc n) (app f u) =>
+    let g = head n f in
+    further (in-app f g.1 u u refl refl g.2 (same-term refl)) (apply-head (head n) u g.1)
+  (suc n) (first p) =>
+    let q = head n p in
+    further (in-first p q.1 refl refl q.2) (first-head (head n) q.1)
+  (suc n) (second p) =>
+    let q = head n p in
+    further (in-second p q.1 refl refl q.2) (second-head (head n) q.1)
+  (suc n) (var k) => unchanged (var k)
+  (suc n) (universe l) => unchanged (universe l)
+  (suc n) (pi a b) => unchanged (pi a b)
+  (suc n) (lam a t) => unchanged (lam a t)
+  (suc n) (sigma a b) => unchanged (sigma a b)
+  (suc n) (pair a b s t) => unchanged (pair a b s t)
+
+when {A : Type ℓ} (b : Bool) (f : isTrue b → A) : Maybe A
+when <= elim b
+  | true => some (f ⋆)
+  | false => none
+
+-- Compares two terms whose outermost forms are known, and their parts with `self`.
+alike (self : (s t : Term) → Maybe (Equal s t)) : (s t : Term) → Maybe (Equal s t)
+alike s t <= elim s t
+  (var m) (var n) => when (m ≟ n) (λ p → same-term (ap var (eqNat-path m n p)))
+  (universe l) (universe m) => when (same-level l m) (λ p → same-term (ap universe (same-level-path l m p)))
+  (pi a b) (pi a' b') =>
+    given (self a a') (λ d → given (self b b') (λ e → some (in-pi a a' b b' refl refl d e)))
+  (lam a b) (lam a' b') =>
+    given (self a a') (λ d → given (self b b') (λ e → some (in-lam a a' b b' refl refl d e)))
+  (app a b) (app a' b') =>
+    given (self a a') (λ d → given (self b b') (λ e → some (in-app a a' b b' refl refl d e)))
+  (sigma a b) (sigma a' b') =>
+    given (self a a') (λ d → given (self b b') (λ e → some (in-sigma a a' b b' refl refl d e)))
+  (pair a b u v) (pair a' b' u' v') =>
+    given (self a a') (λ d → given (self b b') (λ e → given (self u u') (λ f → given (self v v') (λ g →
+      some (in-pair a a' b b' u u' v v' refl refl d e f g)))))
+  (first p) (first p') => given (self p p') (λ d → some (in-first p p' refl refl d))
+  (second p) (second p') => given (self p p') (λ d → some (in-second p p' refl refl d))
+  _ _ => none
+
+-- `none` says that no reason for the two to be equal was found, not that they differ.
+equal : ℕ → (s t : Term) → Maybe (Equal s t)
+equal n s t <= elim n
+  zero s t => none
+  (suc n) s t =>
+    let u = head n s in
+    let v = head n t in
+    given (alike (equal n) u.1 v.1) (λ e → some (through u.1 u.2 (through v.1 e (backwards v.2))))
+
+find : (g : Context) (n : ℕ) → Maybe ((a : Term) × Holds g n a)
+find g n <= elim g n
+  nil n => none
+  (a ∷ g) zero => some (weaken a , newest g a refl refl refl)
+  (a ∷ g) (suc n) =>
+    given (find g n) (λ h → some (weaken h.1 , older g a h.1 n refl refl h.2 refl))
+
+Inferred (g : Context) (t : Term) : Type 0
+Inferred => (a : Term) × Typed g t a
+
+Sorted (g : Context) (a : Term) : Type 0
+Sorted => (l : Level) × Typed g a (universe l)
+
+-- If a type of `a` is a universe after computation, `a` is a type.
+in-universe (g : Context) (a w : Term) (d : Typed g a w) : (u : Term) → Equal w u → Maybe (Sorted g a)
+in-universe u e <= elim u
+  (universe l) e => some (l , converted w (raised 1 l) d (of-universe l refl refl) e)
+  _ e => none
+
+sort (n : ℕ) (self : (g : Context) (t : Term) → Maybe (Inferred g t)) (g : Context) (a : Term) : Maybe (Sorted g a)
+sort =>
+  given (self g a) (λ i →
+    let u = head n i.1 in
+    in-universe g a i.1 i.2 u.1 u.2)
+
+check-type (n : ℕ) (self : (g : Context) (t : Term) → Maybe (Inferred g t)) (g : Context) (t a : Term)
+  : Maybe (Typed g t a)
+check-type =>
+  given (self g t) (λ i →
+    given (sort n self g a) (λ s →
+      given (equal n i.1 a) (λ e → some (converted i.1 s.1 i.2 s.2 e))))
+
+apply-type (n : ℕ) (self : (g : Context) (t : Term) → Maybe (Inferred g t)) (g : Context) (f s w : Term)
+  (d : Typed g f w)
+  : (u : Term) → Equal w u → Maybe (Inferred g (app f s))
+apply-type u e <= elim u
+  (pi b c) e =>
+    given (sort n self g (pi b c)) (λ v →
+      given (check-type n self g s b) (λ h →
+        some (at c s , of-app b c f s refl refl (converted w v.1 d v.2 e) h)))
+  _ e => none
+
+first-type (n : ℕ) (self : (g : Context) (t : Term) → Maybe (Inferred g t)) (g : Context) (p w : Term)
+  (d : Typed g p w)
+  : (u : Term) → Equal w u → Maybe (Inferred g (first p))
+first-type u e <= elim u
+  (sigma b c) e =>
+    given (sort n self g (sigma b c)) (λ v →
+      some (b , of-first b c p refl refl (converted w v.1 d v.2 e)))
+  _ e => none
+
+second-type (n : ℕ) (self : (g : Context) (t : Term) → Maybe (Inferred g t)) (g : Context) (p w : Term)
+  (d : Typed g p w)
+  : (u : Term) → Equal w u → Maybe (Inferred g (second p))
+second-type u e <= elim u
+  (sigma b c) e =>
+    given (sort n self g (sigma b c)) (λ v →
+      some (at c (first p) , of-second b c p refl refl (converted w v.1 d v.2 e)))
+  _ e => none
+
+-- A type of `t`, with its derivation. `none` says that none was found in `n` nested steps.
+infer : ℕ → (g : Context) (t : Term) → Maybe (Inferred g t)
+infer n g t <= elim n t
+  zero g t => none
+  (suc n) g (var k) => given (find g k) (λ h → some (h.1 , of-variable k refl h.2))
+  (suc n) g (universe l) => some (universe (raised 1 l) , of-universe l refl refl)
+  (suc n) g (pi b c) =>
+    given (sort n (infer n) g b) (λ d →
+      given (sort n (infer n) (b ∷ g) c) (λ e →
+        some (universe (highest d.1 e.1) , of-pi b c d.1 e.1 refl refl d.2 e.2)))
+  (suc n) g (lam b s) =>
+    given (sort n (infer n) g b) (λ d →
+      given (infer n (b ∷ g) s) (λ e →
+        some (pi b e.1 , of-lam b e.1 s d.1 refl refl d.2 e.2)))
+  (suc n) g (app f s) =>
+    given (infer n g f) (λ d →
+      let u = head n d.1 in
+      apply-type n (infer n) g f s d.1 d.2 u.1 u.2)
+  (suc n) g (sigma b c) =>
+    given (sort n (infer n) g b) (λ d →
+      given (sort n (infer n) (b ∷ g) c) (λ e →
+        some (universe (highest d.1 e.1) , of-sigma b c d.1 e.1 refl refl d.2 e.2)))
+  (suc n) g (pair b c u v) =>
+    given (sort n (infer n) g b) (λ d →
+      given (sort n (infer n) (b ∷ g) c) (λ e →
+        given (check-type n (infer n) g u b) (λ f →
+          given (check-type n (infer n) g v (at c u)) (λ h →
+            some (sigma b c , of-pair b c u v d.1 e.1 refl refl d.2 e.2 f h)))))
+  (suc n) g (first p) =>
+    given (infer n g p) (λ d →
+      let u = head n d.1 in
+      first-type n (infer n) g p d.1 d.2 u.1 u.2)
+  (suc n) g (second p) =>
+    given (infer n g p) (λ d →
+      let u = head n d.1 in
+      second-type n (infer n) g p d.1 d.2 u.1 u.2)
+
+-- Checks that `t` has the type `a`. An answer is a derivation, so it cannot be wrong.
+check : ℕ → (g : Context) (t a : Term) → Maybe (Typed g t a)
+check n => check-type n (infer n)

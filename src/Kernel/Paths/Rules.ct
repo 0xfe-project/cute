@@ -1,0 +1,121 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Data.List
+open import Kernel.Paths.Place
+open import Kernel.Paths.Term
+
+open ℕ
+
+Context : Type 0
+Context => List Term
+
+lift-each : Context → Context
+lift-each g <= elim g
+  nil => nil
+  (a ∷ g) => lifted a ∷ lift-each g
+
+-- `Holds g n a` says that the variable `n` of the context `g` has the type `a`.
+data Holds (g : Context) (n : ℕ) (a : Term) : Type 0 where
+  newest : (h : Context) (b : Term) (from : g ≡ b ∷ h) (which : n ≡ 0) (to : a ≡ weaken b) → Holds g n a
+  older : (h : Context) (b c : Term) (m : ℕ) (from : g ≡ b ∷ h) (which : n ≡ suc m)
+          (rest : Holds h m c) (to : a ≡ weaken c) → Holds g n a
+
+-- What a judgment is about: a type, or an element of a type.
+data Subject : Type 0 where
+  type : Subject
+  of : (a : Term) → Subject
+
+-- A type is small if it is an element of the universe.
+data Size : Type 0 where
+  small large : Size
+
+sized : Size → Subject
+sized l <= elim l
+  small => of universe
+  large => type
+
+-- `Equal g s t type` says that `s` and `t` are equal types in the context `g`, and
+-- `Equal g s t (of a)` that they are equal elements of the type `a`.
+-- That `s` is a type, or an element of `a`, is `s` being equal to itself.
+data Equal (g : Context) (s t : Term) (k : Subject) : Type 0 where
+  backwards : (d : Equal g t s k) → Equal g s t k
+  through : (m : Term) (d : Equal g s m k) (e : Equal g m t k) → Equal g s t k
+  converted : (a b : Term) (about : k ≡ of b) (d : Equal g s t (of a)) (e : Equal g a b type) → Equal g s t k
+  included : (about : k ≡ type) (d : Equal g s t (of universe)) → Equal g s t k
+
+  on-variable : (n : ℕ) (a : Term) (from : s ≡ var n) (to : t ≡ var n) (about : k ≡ of a) (h : Holds g n a) → Equal g s t k
+  on-universe : (from : s ≡ universe) (to : t ≡ universe) (about : k ≡ type) → Equal g s t k
+  on-nat : (from : s ≡ nat) (to : t ≡ nat) (about : k ≡ of universe) → Equal g s t k
+  on-zero : (from : s ≡ nat-zero) (to : t ≡ nat-zero) (about : k ≡ of nat) → Equal g s t k
+  on-suc : (n n' : Term) (from : s ≡ nat-suc n) (to : t ≡ nat-suc n') (about : k ≡ of nat)
+           (d : Equal g n n' (of nat)) → Equal g s t k
+  on-recur : (c c' z z' f f' n n' : Term) (from : s ≡ recur c z f n) (to : t ≡ recur c' z' f' n') (about : k ≡ of (at c n))
+             (dc : Equal (nat ∷ g) c c' type) (dz : Equal g z z' (of (at c nat-zero)))
+             (df : Equal g f f' (of (pi nat (pi c (next c))))) (dn : Equal g n n' (of nat)) → Equal g s t k
+  on-pi : (l : Size) (a a' b b' : Term) (from : s ≡ pi a b) (to : t ≡ pi a' b') (about : k ≡ sized l)
+          (d : Equal g a a' (sized l)) (e : Equal (a ∷ g) b b' (sized l)) → Equal g s t k
+  on-lam : (a a' b u u' : Term) (from : s ≡ lam a u) (to : t ≡ lam a' u') (about : k ≡ of (pi a b))
+           (d : Equal g a a' type) (e : Equal (a ∷ g) u u' (of b)) → Equal g s t k
+  on-app : (a b f f' u u' : Term) (from : s ≡ app f u) (to : t ≡ app f' u') (about : k ≡ of (at b u))
+           (tb : Equal (a ∷ g) b b type) (d : Equal g f f' (of (pi a b))) (e : Equal g u u' (of a)) → Equal g s t k
+  on-sigma : (l : Size) (a a' b b' : Term) (from : s ≡ sigma a b) (to : t ≡ sigma a' b') (about : k ≡ sized l)
+             (d : Equal g a a' (sized l)) (e : Equal (a ∷ g) b b' (sized l)) → Equal g s t k
+  on-pair : (a a' b b' u u' v v' : Term) (from : s ≡ pair a b u v) (to : t ≡ pair a' b' u' v') (about : k ≡ of (sigma a b))
+            (d : Equal g a a' type) (e : Equal (a ∷ g) b b' type)
+            (du : Equal g u u' (of a)) (dv : Equal g v v' (of (at b u))) → Equal g s t k
+  on-first : (a b p p' : Term) (from : s ≡ first p) (to : t ≡ first p') (about : k ≡ of a)
+             (ta : Equal g a a type) (d : Equal g p p' (of (sigma a b))) → Equal g s t k
+  on-second : (a b p p' : Term) (from : s ≡ second p) (to : t ≡ second p') (about : k ≡ of (at b (first p)))
+              (ta : Equal g a a type) (tb : Equal (a ∷ g) b b type) (d : Equal g p p' (of (sigma a b))) → Equal g s t k
+  on-path : (l : Size) (e e' x x' y y' : Term) (from : s ≡ path e x y) (to : t ≡ path e' x' y') (about : k ≡ sized l)
+            (d : Equal (lift-each g) e e' (sized l))
+            (dx : Equal g x x' (of (at-place e start))) (dy : Equal g y y' (of (at-place e finish))) → Equal g s t k
+  on-along : (e u u' : Term) (from : s ≡ along u) (to : t ≡ along u')
+             (about : k ≡ of (path e (at-place u start) (at-place u finish)))
+             (d : Equal (lift-each g) u u' (of e)) → Equal g s t k
+  on-point : (e x x' y y' p p' : Term) (r r' : Place) (from : s ≡ point x y p r) (to : t ≡ point x' y' p' r')
+             (about : k ≡ of (at-place e r)) (same : Agree r r') (te : Equal (lift-each g) e e type)
+             (dx : Equal g x x' (of (at-place e start))) (dy : Equal g y y' (of (at-place e finish)))
+             (d : Equal g p p' (of (path e x y))) → Equal g s t k
+
+  -- Computation.
+  applying : (a b f u : Term) (from : s ≡ app (lam a f) u) (to : t ≡ at f u) (about : k ≡ of (at b u))
+             (d : Equal (a ∷ g) f f (of b)) (e : Equal g u u (of a)) → Equal g s t k
+  taking-first : (a b u v : Term) (from : s ≡ first (pair a b u v)) (to : t ≡ u) (about : k ≡ of a)
+                 (d : Equal g u u (of a)) → Equal g s t k
+  taking-second : (a b u v : Term) (from : s ≡ second (pair a b u v)) (to : t ≡ v) (about : k ≡ of (at b u))
+                  (d : Equal g v v (of (at b u))) → Equal g s t k
+  at-zero : (c z f : Term) (from : s ≡ recur c z f nat-zero) (to : t ≡ z) (about : k ≡ of (at c nat-zero))
+            (d : Equal g z z (of (at c nat-zero))) → Equal g s t k
+  at-suc : (c z f n : Term) (from : s ≡ recur c z f (nat-suc n)) (to : t ≡ app (app f n) (recur c z f n))
+           (about : k ≡ of (at c (nat-suc n)))
+           (dc : Equal (nat ∷ g) c c type) (dz : Equal g z z (of (at c nat-zero)))
+           (df : Equal g f f (of (pi nat (pi c (next c))))) (dn : Equal g n n (of nat)) → Equal g s t k
+  going-along : (e u : Term) (r : Place)
+                (from : s ≡ point (at-place u start) (at-place u finish) (along u) r) (to : t ≡ at-place u r)
+                (about : k ≡ of (at-place e r)) (d : Equal (lift-each g) u u (of e)) → Equal g s t k
+  -- A path starts and finishes at its ends, even if nothing else is known about it.
+  at-the-start : (e x y p : Term) (from : s ≡ point x y p start) (to : t ≡ x) (about : k ≡ of (at-place e start))
+                 (dx : Equal g x x (of (at-place e start))) (d : Equal g p p (of (path e x y))) → Equal g s t k
+  at-the-finish : (e x y p : Term) (from : s ≡ point x y p finish) (to : t ≡ y) (about : k ≡ of (at-place e finish))
+                  (dy : Equal g y y (of (at-place e finish))) (d : Equal g p p (of (path e x y))) → Equal g s t k
+
+  -- Functions, pairs and paths are equal if all that can be seen of them is.
+  by-values : (a b : Term) (about : k ≡ of (pi a b)) (ta : Equal g a a type) (ds : Equal g s s (of (pi a b))) (dt : Equal g t t (of (pi a b)))
+              (d : Equal (a ∷ g) (app (weaken s) (var 0)) (app (weaken t) (var 0)) (of b)) → Equal g s t k
+  by-parts : (a b : Term) (about : k ≡ of (sigma a b)) (ds : Equal g s s (of (sigma a b))) (dt : Equal g t t (of (sigma a b)))
+             (d : Equal g (first s) (first t) (of a)) (e : Equal g (second s) (second t) (of (at b (first s)))) → Equal g s t k
+  by-points : (e x y : Term) (about : k ≡ of (path e x y)) (ds : Equal g s s (of (path e x y))) (dt : Equal g t t (of (path e x y)))
+              (d : Equal (lift-each g) (point (lifted x) (lifted y) (lifted s) (dim 0)) (point (lifted x) (lifted y) (lifted t) (dim 0)) (of e))
+              → Equal g s t k
+
+Typed (g : Context) (t a : Term) : Type 0
+Typed => Equal g t t (of a)
+
+IsType (g : Context) (a : Term) : Type 0
+IsType => Equal g a a type
+
+-- Contexts in which every type is a type in the context below it.
+data Formed (g : Context) : Type 0 where
+  nothing-assumed : (from : g ≡ nil) → Formed g
+  assumed : (h : Context) (a : Term) (from : g ≡ a ∷ h) (f : Formed h) (d : IsType h a) → Formed g

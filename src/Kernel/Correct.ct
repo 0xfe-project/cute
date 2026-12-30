@@ -1,0 +1,419 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Data.Integer
+open import Cute.Data.Bool
+open import Cute.Data.Empty
+open import Cute.Data.Unit
+open import Cute.Data.If
+open import Cute.Data.Int
+open import Cute.Data.List
+open import Cute.Data.Maybe
+open import Cute.Data.Order
+open import Cute.Data.Sum
+open import Cute.Reasoning.Path
+open import Kernel.DeMorgan
+open import Kernel.Interval
+open import Kernel.Meaning
+
+open ℕ
+
+joined-means (open M : DeMorgan ℓ) (v : ℕ → Point)
+  : (r s : Interval) → meaning M v (joined r s) ≡ meaning M v r ∪ meaning M v s
+joined-means (join-of xs) (join-of ys) =>
+  add-faces-means M v ys xs ∙ join-comm (faces M v ys) (faces M v xs)
+
+from-faces-means (open M : DeMorgan ℓ) (v : ℕ → Point) (fs : List Face)
+  : meaning M v (from-faces fs) ≡ faces M v fs
+from-faces-means => add-faces-means M v fs nil ∙ join-bottom (faces M v fs)
+
+append-means (open M : DeMorgan ℓ) (v : ℕ → Point)
+  : (fs gs : List Face) → faces M v (fs ++ gs) ≡ faces M v fs ∪ faces M v gs
+append-means fs gs <= elim fs
+  nil gs => bottom-join M (faces M v gs) ⁻¹
+  (f ∷ fs) gs =>
+    ap (face M v f ∪◌) (append-means M v fs gs)
+      ∙ join-assoc (face M v f) (faces M v fs) (faces M v gs) ⁻¹
+
+merge-each-means (open M : DeMorgan ℓ) (v : ℕ → Point) (f : Face)
+  : (gs : List Face) → faces M v (merge-each f gs) ≡ face M v f ∩ faces M v gs
+merge-each-means gs <= elim gs
+  nil => bottom-meet M (face M v f) ⁻¹ ∙ meet-comm bottom (face M v f)
+  (g ∷ gs) =>
+    (λ i → merge-means M v f g i ∪ merge-each-means M v f gs i)
+      ∙ distributes (face M v f) (face M v g) (faces M v gs) ⁻¹
+
+merge-all-means (open M : DeMorgan ℓ) (v : ℕ → Point) (gs : List Face)
+  : (fs : List Face) → faces M v (merge-all gs fs) ≡ faces M v fs ∩ faces M v gs
+merge-all-means fs <= elim fs
+  nil => bottom-meet M (faces M v gs) ⁻¹
+  (f ∷ fs) =>
+    append-means M v (merge-each f gs) (merge-all gs fs)
+      ∙ (λ i → merge-each-means M v f gs i ∪ merge-all-means M v gs fs i)
+      ∙ distributes-right M (face M v f) (faces M v fs) (faces M v gs) ⁻¹
+
+met-means (open M : DeMorgan ℓ) (v : ℕ → Point)
+  : (r s : Interval) → meaning M v (met r s) ≡ meaning M v r ∩ meaning M v s
+met-means (join-of xs) (join-of ys) =>
+  from-faces-means M v (merge-all ys xs) ∙ merge-all-means M v ys xs
+
+-- Literals
+
+divide-shift (m : ℕ) : (k n j : ℕ) → divideFrom (suc k) m n j ≡ suc (divideFrom k m n j)
+divide-shift k n j <= elim n j
+  k zero j => refl
+  k (suc n) zero => divide-shift m (suc k) n m
+  k (suc n) (suc j) => divide-shift m k n j
+
+literal-later (open M : DeMorgan ℓ) (v : ℕ → Point) (l : ℕ)
+  : literal M v (suc (suc l)) ≡ literal M (λ n → v (suc n)) l
+literal-later i =>
+  if l % 2 ≟ 1 then v (divide-shift 1 0 l 1 i) else (flip (v (divide-shift 1 0 l 1 i)))
+
+opposite-later : (l : ℕ) → opposite (suc (suc l)) ≡ suc (suc (opposite l))
+opposite-later l <= elim l
+  zero => refl
+  (suc l) =>
+    by-cases (λ n → n ≡ suc (suc (opposite (suc l)))) (suc l % 2 ≟ 0)
+      (λ p → ap (λ n → suc (suc n)) (if-true (suc l % 2 ≟ 0) p ⁻¹))
+      (λ p → ap (λ n → suc (suc n)) (if-false (suc l % 2 ≟ 0) p ⁻¹))
+
+opposite-means (open M : DeMorgan ℓ) : (l : ℕ) (v : ℕ → Point)
+  → literal M v (opposite l) ≡ flip (literal M v l)
+opposite-means l v <= elim l
+  zero v => flip-flip (v 0) ⁻¹
+  (suc zero) v => refl
+  (suc (suc l)) v =>
+    ap (literal M v) (opposite-later l)
+      ∙ literal-later M v (opposite l)
+      ∙ opposite-means M l (λ n → v (suc n))
+      ∙ ap flip (literal-later M v l ⁻¹)
+
+dimension-means (open M : DeMorgan ℓ) (v : ℕ → Point) (n : ℕ)
+  : meaning M v (dimension n) ≡ v n
+dimension-means =>
+  join-bottom (literal M v (2 * n + 1) ∩ top) ∙ meet-top (literal M v (2 * n + 1)) ∙ odd v n
+  where
+    odd : (v : ℕ → Point) (n : ℕ) → literal M v (2 * n + 1) ≡ v n
+    odd v n <= elim n
+      v zero => refl
+      v (suc n) =>
+        ap (literal M v) (ap (λ m → suc m + 1) (add-suc n (n + 0)))
+          ∙ literal-later M v (2 * n + 1)
+          ∙ odd (λ m → v (suc m)) n
+
+-- Negation
+
+opposites-mean (open M : DeMorgan ℓ) (v : ℕ → Point)
+  : (f : Face) → faces M v (opposites f) ≡ flip (face M v f)
+opposites-mean f <= elim f
+  nil => flip-top M ⁻¹
+  (l ∷ f) =>
+    (λ i → (meet-top (literal M v (opposite l)) ∙ opposite-means M l v) i ∪ opposites-mean M v f i)
+      ∙ flip-meet M (literal M v l) (face M v f) ⁻¹
+
+negate-face-means (open M : DeMorgan ℓ) (v : ℕ → Point) (f : Face)
+  : meaning M v (negate-face f) ≡ flip (face M v f)
+negate-face-means => from-faces-means M v (opposites f) ∙ opposites-mean M v f
+
+negate-faces-means (open M : DeMorgan ℓ) (v : ℕ → Point)
+  : (fs : List Face) (r : Interval)
+    → meaning M v (negate-faces fs r) ≡ meaning M v r ∩ flip (faces M v fs)
+negate-faces-means fs r <= elim fs
+  nil r => meet-top (meaning M v r) ⁻¹ ∙ ap (meaning M v r ∩◌) (flip-bottom M ⁻¹)
+  (f ∷ fs) r =>
+    negate-faces-means M v fs (met r (negate-face f))
+      ∙ ap (◌∩ flip (faces M v fs))
+          (met-means M v r (negate-face f) ∙ ap (meaning M v r ∩◌) (negate-face-means M v f))
+      ∙ meet-assoc (meaning M v r) (flip (face M v f)) (flip (faces M v fs))
+      ∙ ap (meaning M v r ∩◌) (flip-join (face M v f) (faces M v fs) ⁻¹)
+
+whole-means (open M : DeMorgan ℓ) (v : ℕ → Point) : meaning M v whole ≡ top
+whole-means => join-bottom top
+
+negate-means (open M : DeMorgan ℓ) (v : ℕ → Point)
+  : (r : Interval) → meaning M v (negate r) ≡ flip (meaning M v r)
+negate-means (join-of fs) =>
+  negate-faces-means M v fs whole
+    ∙ ap (◌∩ flip (faces M v fs)) (whole-means M v)
+    ∙ top-meet M (flip (faces M v fs))
+
+-- Restriction to a face on which the literals of `known` hold
+
+-- If a meet is `top`, so are both of its sides.
+left-top (open M : DeMorgan ℓ) (x y : Point) (p : x ∩ y ≡ top) : x ≡ top
+left-top => join-absorbs x y ⁻¹ ∙ ap (x ∪◌) p ∙ join-comm x top ∙ top-join M x
+
+right-top (open M : DeMorgan ℓ) (x y : Point) (p : x ∩ y ≡ top) : y ≡ top
+right-top => left-top M y x (meet-comm y x ∙ p)
+
+has-means (open M : DeMorgan ℓ) (v : ℕ → Point) (l : ℕ)
+  : (known : Face) → face M v known ≡ top → isTrue (has l known) → literal M v l ≡ top
+has-means known t p <= elim known
+  nil t p => absurd p
+  (k ∷ known) t p <= elim (l ≟ k) in e
+    (k ∷ known) t p | true =>
+      ap (literal M v) (eqNat-path l k (subst isTrue (e ⁻¹) ⋆))
+        ∙ left-top M (literal M v k) (face M v known) t
+    (k ∷ known) t p | false =>
+      has-means M v l known (right-top M (literal M v k) (face M v known) t) p
+
+refuted (open M : DeMorgan ℓ) (v : ℕ → Point) (known : Face) (t : face M v known ≡ top) (l : ℕ)
+  (p : isTrue (has (opposite l) known))
+  : literal M v l ≡ bottom
+refuted =>
+  flip-flip (literal M v l) ⁻¹
+    ∙ ap flip (opposite-means M l v ⁻¹ ∙ has-means M v (opposite l) known t p)
+    ∙ flip-top M
+
+any-opposite-means (open M : DeMorgan ℓ) (v : ℕ → Point) (known : Face)
+  (t : face M v known ≡ top)
+  : (f : Face) → isTrue (any-opposite known f) → face M v f ≡ bottom
+any-opposite-means f p <= elim f
+  nil p => absurd p
+  (l ∷ f) p <= elim (has (opposite l) known) in e
+    (l ∷ f) p | true =>
+      ap (◌∩ face M v f) (refuted M v known t l (subst isTrue (e ⁻¹) ⋆))
+        ∙ bottom-meet M (face M v f)
+    (l ∷ f) p | false =>
+      ap (literal M v l ∩◌) (any-opposite-means M v known t f p)
+        ∙ meet-comm (literal M v l) bottom
+        ∙ bottom-meet M (literal M v l)
+
+unknown-means (open M : DeMorgan ℓ) (v : ℕ → Point) (known : Face) (t : face M v known ≡ top)
+  : (f : Face) → face M v (unknown known f) ≡ face M v f
+unknown-means f <= elim f
+  nil => refl
+  (l ∷ f) <= elim (has l known) in e
+    (l ∷ f) | true =>
+      unknown-means M v known t f
+        ∙ top-meet M (face M v f) ⁻¹
+        ∙ ap (◌∩ face M v f) (has-means M v l known t (subst isTrue (e ⁻¹) ⋆) ⁻¹)
+    (l ∷ f) | false => ap (literal M v l ∩◌) (unknown-means M v known t f)
+
+restrict-each-means (open M : DeMorgan ℓ) (v : ℕ → Point) (known : Face)
+  (t : face M v known ≡ top)
+  : (fs : List Face) → faces M v (restrict-each known fs) ≡ faces M v fs
+restrict-each-means fs <= elim fs
+  nil => refl
+  (f ∷ fs) <= elim (any-opposite known f) in e
+    (f ∷ fs) | true =>
+      restrict-each-means M v known t fs
+        ∙ bottom-join M (faces M v fs) ⁻¹
+        ∙ ap (◌∪ faces M v fs) (any-opposite-means M v known t f (subst isTrue (e ⁻¹) ⋆) ⁻¹)
+    (f ∷ fs) | false =>
+      λ i → unknown-means M v known t f i ∪ restrict-each-means M v known t fs i
+
+-- Where the face `known` holds, restricting to it changes nothing.
+restrict-means (open M : DeMorgan ℓ) (v : ℕ → Point)
+  : (known : Face) (r : Interval) → face M v known ≡ top
+    → meaning M v (restrict known r) ≡ meaning M v r
+restrict-means known r t <= elim known r
+  nil r t => refl
+  (l ∷ ls) (join-of fs) t =>
+    from-faces-means M v (restrict-each (l ∷ ls) fs) ∙ restrict-each-means M v (l ∷ ls) t fs
+
+-- A face that holds somewhere is consistent, unless all points are equal.
+holding-is-consistent (open M : DeMorgan ℓ) (v : ℕ → Point) (apart : top ≢ bottom) (f : Face)
+  (t : face M v f ≡ top)
+  : isTrue (consistent f)
+holding-is-consistent <= elim (decide (any-opposite f f))
+  | left p => absurd (apart (t ⁻¹ ∙ any-opposite-means M v f t f p))
+  | right p => p
+
+is-top-means (open M : DeMorgan ℓ) (v : ℕ → Point)
+  : (fs : List Face) → isTrue (is-top fs) → faces M v fs ≡ top
+is-top-means fs p <= elim fs
+  nil p => absurd p
+  (f ∷ fs) p <= elim f fs
+    (nil ∷ nil) p => join-bottom top
+    (nil ∷ g ∷ gs) p => absurd p
+    ((l ∷ f) ∷ fs) p => absurd p
+
+is-one-means (open M : DeMorgan ℓ) (v : ℕ → Point)
+  : (r : Interval) → isTrue (is-one r) → meaning M v r ≡ top
+is-one-means (join-of fs) p => is-top-means M v fs p
+
+-- Substitution
+
+-- The points that the variables have after the substitution `s`.
+substituted (open M : DeMorgan ℓ) (v : ℕ → Point) (s : Substitution) (n : ℕ) : Point
+substituted <= elim s
+  | nil => v n
+  | (k , r) ∷ s => if k ≟ n then meaning M v r else (substituted M v s n)
+
+image-means (open M : DeMorgan ℓ) (v : ℕ → Point) (l : ℕ)
+  : (s : Substitution) → meaning M v (image-of s l) ≡ literal M (substituted M v s) l
+image-means s <= elim s
+  nil => join-bottom (literal M v l ∩ top) ∙ meet-top (literal M v l)
+  ((k , r) ∷ s) <= elim (k ≟ level-of l)
+    ((k , r) ∷ s) | true <= elim (l % 2 ≟ 1)
+      ((k , r) ∷ s) | true | true => refl
+      ((k , r) ∷ s) | true | false => negate-means M v r
+    ((k , r) ∷ s) | false => image-means M v l s
+
+image-face-means (open M : DeMorgan ℓ) (v : ℕ → Point) (s : Substitution)
+  : (f : Face) (r : Interval)
+    → meaning M v (image-of-face s f r) ≡ meaning M v r ∩ face M (substituted M v s) f
+image-face-means f r <= elim f
+  nil r => meet-top (meaning M v r) ⁻¹
+  (l ∷ f) r =>
+    image-face-means M v s f (met r (image-of s l))
+      ∙ ap (◌∩ face M (substituted M v s) f)
+          (met-means M v r (image-of s l) ∙ ap (meaning M v r ∩◌) (image-means M v l s))
+      ∙ meet-assoc (meaning M v r) (literal M (substituted M v s) l) (face M (substituted M v s) f)
+
+image-faces-means (open M : DeMorgan ℓ) (v : ℕ → Point) (s : Substitution)
+  : (fs : List Face) (r : Interval)
+    → meaning M v (image-of-faces s fs r) ≡ meaning M v r ∪ faces M (substituted M v s) fs
+image-faces-means fs r <= elim fs
+  nil r => join-bottom (meaning M v r) ⁻¹
+  (f ∷ fs) r =>
+    let w = substituted M v s in
+    image-faces-means M v s fs (joined r (image-of-face s f whole))
+      ∙ ap (◌∪ faces M w fs)
+          (joined-means M v r (image-of-face s f whole)
+             ∙ ap (meaning M v r ∪◌)
+                 (image-face-means M v s f whole ∙ ap (◌∩ face M w f) (whole-means M v)
+                    ∙ top-meet M (face M w f)))
+      ∙ join-assoc (meaning M v r) (face M w f) (faces M w fs)
+
+-- Substituting first and then evaluating is evaluating at the substituted points.
+substitute-means (open M : DeMorgan ℓ) (v : ℕ → Point)
+  : (s : Substitution) (r : Interval)
+    → meaning M v (substitute s r) ≡ meaning M (substituted M v s) r
+substitute-means s r <= elim s r
+  nil r => refl
+  (p ∷ ps) (join-of fs) =>
+    image-faces-means M v (p ∷ ps) fs nought ∙ bottom-join M (faces M (substituted M v (p ∷ ps)) fs)
+
+substitute-each-means (open M : DeMorgan ℓ) (v : ℕ → Point) (t : Substitution) (n : ℕ)
+  : (s : Substitution)
+    → substituted M v (substitute-each t s ++ t) n ≡ substituted M (substituted M v t) s n
+substitute-each-means s <= elim s
+  nil => refl
+  ((k , r) ∷ s) i =>
+    if k ≟ n then substitute-means M v t r i else (substitute-each-means M v t n s i)
+
+-- `and-then s t` does what `s` does, and then what `t` does.
+and-then-means (open M : DeMorgan ℓ) (v : ℕ → Point) (s : Substitution) (n : ℕ)
+  : (t : Substitution)
+    → substituted M v (and-then s t) n ≡ substituted M (substituted M v t) s n
+and-then-means t <= elim t
+  nil => refl
+  (p ∷ ps) => substitute-each-means M v (p ∷ ps) n s
+
+-- Comparison, and which variables a face depends on
+
+same-face-path : (f g : Face) → isTrue (same-face f g) → f ≡ g
+same-face-path f g p <= elim f g
+  nil nil p => refl
+  nil (b ∷ g) p => absurd p
+  (a ∷ f) nil p => absurd p
+  (a ∷ f) (b ∷ g) p <= elim (a ≟ b) in e
+    (a ∷ f) (b ∷ g) p | true => λ i → eqNat-path a b (subst isTrue (e ⁻¹) ⋆) i ∷ same-face-path f g p i
+    (a ∷ f) (b ∷ g) p | false => absurd p
+
+same-faces-path : (fs gs : List Face) → isTrue (same-faces fs gs) → fs ≡ gs
+same-faces-path fs gs p <= elim fs gs
+  nil nil p => refl
+  nil (g ∷ gs) p => absurd p
+  (f ∷ fs) nil p => absurd p
+  (f ∷ fs) (g ∷ gs) p <= elim (same-face f g) in e
+    (f ∷ fs) (g ∷ gs) p | true =>
+      λ i → same-face-path f g (subst isTrue (e ⁻¹) ⋆) i ∷ same-faces-path fs gs p i
+    (f ∷ fs) (g ∷ gs) p | false => absurd p
+
+same-interval-means (open M : DeMorgan ℓ) (v : ℕ → Point)
+  : (r s : Interval) → isTrue (same-interval r s) → meaning M v r ≡ meaning M v s
+same-interval-means (join-of fs) (join-of gs) p => ap (faces M v) (same-faces-path fs gs p)
+
+is-nought-means (open M : DeMorgan ℓ) (v : ℕ → Point)
+  : (r : Interval) → isTrue (is-nought r) → meaning M v r ≡ bottom
+is-nought-means (join-of fs) p => none-means fs p
+  where
+    none-means : (fs : List Face) → isTrue (no-faces fs) → faces M v fs ≡ bottom
+    none-means fs p <= elim fs
+      nil p => refl
+      (f ∷ fs) p => absurd p
+
+of-face-means (open M : DeMorgan ℓ) (v : ℕ → Point) (f : Face)
+  : meaning M v (of-face f) ≡ face M v f
+of-face-means => join-bottom (face M v f)
+
+-- A face does not depend on a variable that it does not mention.
+unmentioned (open M : DeMorgan ℓ) (v w : ℕ → Point) (level : ℕ)
+  (agree : (n : ℕ) → isTrue (not (n ≟ level)) → v n ≡ w n)
+  : (f : Face) → isTrue (not (mentions level f)) → face M v f ≡ face M w f
+unmentioned f p <= elim f
+  nil p => refl
+  (l ∷ f) p <= elim (level-of l ≟ level) in e
+    (l ∷ f) p | true => absurd p
+    (l ∷ f) p | false => λ i →
+      (if l % 2 ≟ 1 then agree (l / 2) (subst (λ b → isTrue (not b)) (e ⁻¹) ⋆) i
+       else (flip (agree (l / 2) (subst (λ b → isTrue (not b)) (e ⁻¹) ⋆) i)))
+        ∩ unmentioned M v w level agree f p i
+
+-- `restrict-face` answers `none` only for a face that nowhere holds together with `known`.
+Restricted (open M : DeMorgan ℓ) (v : ℕ → Point) (f : Face) : Maybe Face → Type ℓ
+Restricted m <= elim m
+  none => face M v f ≡ bottom
+  (some g) => face M v g ≡ face M v f
+
+restrict-face-means (open M : DeMorgan ℓ) (v : ℕ → Point) (known : Face) (f : Face)
+  (t : face M v known ≡ top)
+  : Restricted M v f (restrict-face known f)
+restrict-face-means =>
+  by-cases (Restricted M v f) (any-opposite known f) (λ p → any-opposite-means M v known t f p)
+    (λ _ → unknown-means M v known t f)
+
+-- Where `x` and `~ x` never hold together, an inconsistent face never holds,
+-- and an interval is the join of its solutions.
+contradicted (open M : DeMorgan ℓ) (v : ℕ → Point) (exclusive : (x : Point) → x ∩ flip x ≡ bottom)
+  (l : ℕ)
+  : (f : Face) → isTrue (has (opposite l) f) → literal M v l ∩ face M v f ≡ bottom
+contradicted f p <= elim f
+  nil p => absurd p
+  (k ∷ f) p <= elim (opposite l ≟ k) in e
+    (k ∷ f) p | true =>
+      meet-assoc (literal M v l) (literal M v k) (face M v f) ⁻¹
+        ∙ ap (◌∩ face M v f)
+            (ap (λ n → literal M v l ∩ literal M v n) (eqNat-path (opposite l) k (subst isTrue (e ⁻¹) ⋆) ⁻¹)
+               ∙ ap (literal M v l ∩◌) (opposite-means M l v)
+               ∙ exclusive (literal M v l))
+        ∙ bottom-meet M (face M v f)
+    (k ∷ f) p | false =>
+      meet-swap M (literal M v l) (literal M v k) (face M v f)
+        ∙ ap (literal M v k ∩◌) (contradicted M v exclusive l f p)
+        ∙ meet-comm (literal M v k) bottom
+        ∙ bottom-meet M (literal M v k)
+
+both-contradicted (open M : DeMorgan ℓ) (v : ℕ → Point)
+  (exclusive : (x : Point) → x ∩ flip x ≡ bottom)
+  (known : Face)
+  : (f : Face) → isTrue (any-opposite known f) → face M v f ∩ face M v known ≡ bottom
+both-contradicted f p <= elim f
+  nil p => absurd p
+  (l ∷ f) p <= elim (has (opposite l) known) in e
+    (l ∷ f) p | true =>
+      ap (◌∩ face M v known) (meet-comm (literal M v l) (face M v f))
+        ∙ meet-assoc (face M v f) (literal M v l) (face M v known)
+        ∙ ap (face M v f ∩◌) (contradicted M v exclusive l known (subst isTrue (e ⁻¹) ⋆))
+        ∙ meet-comm (face M v f) bottom
+        ∙ bottom-meet M (face M v f)
+    (l ∷ f) p | false =>
+      meet-assoc (literal M v l) (face M v f) (face M v known)
+        ∙ ap (literal M v l ∩◌) (both-contradicted M v exclusive known f p)
+        ∙ meet-comm (literal M v l) bottom
+        ∙ bottom-meet M (literal M v l)
+
+solving-means (open M : DeMorgan ℓ) (v : ℕ → Point) (exclusive : (x : Point) → x ∩ flip x ≡ bottom)
+  : (fs : List Face) → faces M v (solving fs) ≡ faces M v fs
+solving-means fs <= elim fs
+  nil => refl
+  (f ∷ fs) <= elim (any-opposite f f) in e
+    (f ∷ fs) | true =>
+      solving-means M v exclusive fs
+        ∙ bottom-join M (faces M v fs) ⁻¹
+        ∙ ap (◌∪ faces M v fs)
+            (both-contradicted M v exclusive f f (subst isTrue (e ⁻¹) ⋆) ⁻¹ ∙ meet-self M (face M v f))
+    (f ∷ fs) | false => ap (face M v f ∪◌) (solving-means M v exclusive fs)

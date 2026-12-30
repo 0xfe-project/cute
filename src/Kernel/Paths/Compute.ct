@@ -1,0 +1,182 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Data.Maybe
+open import Cute.Data.Empty
+open import Cute.Data.Unit
+open import Cute.Data.Sum
+open import Kernel.Paths.Place
+open import Kernel.Paths.Term
+
+open ℕ
+
+inside (f : Term → Term) : Maybe Term → Maybe Term
+inside m <= elim m
+  none => none
+  (some t) => some (f t)
+
+app-step (m : Maybe Term) (u : Term) : Term → Maybe Term
+app-step f <= elim f
+  (lam a t) => some (at t u)
+  _ => inside (λ f → app f u) m
+
+first-step (m : Maybe Term) : Term → Maybe Term
+first-step p <= elim p
+  (pair a b u v) => some u
+  _ => inside first m
+
+second-step (m : Maybe Term) : Term → Maybe Term
+second-step p <= elim p
+  (pair a b u v) => some v
+  _ => inside second m
+
+recur-step (m : Maybe Term) (c z f : Term) : Term → Maybe Term
+recur-step n <= elim n
+  nat-zero => some z
+  (nat-suc n) => some (app (app f n) (recur c z f n))
+  _ => inside (recur c z f) m
+
+point-step (m : Maybe Term) (x y : Term) (r : Place) : Kind → Term → Maybe Term
+point-step k p <= elim k p
+  at-start p => some x
+  at-finish p => some y
+  between (along t) => some (at-place t r)
+  between _ => inside (λ p → point x y p r) m
+
+-- One step of the computation that finds the outermost form of a term.
+step : Term → Maybe Term
+step t <= elim t
+  (app f u) => app-step (step f) u f
+  (first p) => first-step (step p) p
+  (second p) => second-step (step p) p
+  (recur c z f n) => recur-step (step n) c z f n
+  (point x y p r) => point-step (step p) x y r (kind r) p
+  _ => none
+
+IsNone : Maybe Term → Type 0
+IsNone m <= elim m
+  none => Unit
+  (some t) => Empty
+
+some-is-not-none {t : Term} (p : some t ≡ none) : Empty
+some-is-not-none => subst IsNone (p ⁻¹) ⋆
+
+inner (t : Term) : Maybe Term → Term
+inner m <= elim m
+  none => t
+  (some u) => u
+
+some-same {s t : Term} (p : some s ≡ some t) : s ≡ t
+some-same => ap (inner s) p
+
+-- A step of the part that has to be known first is a step of the whole.
+
+step-app (u : Term) : (f g : Term) → step f ≡ some g → step (app f u) ≡ some (app g u)
+step-app f g p <= elim f
+  (lam a t) g p => absurd (some-is-not-none (p ⁻¹))
+  _ g p => ap (inside (λ f → app f u)) p
+
+step-first : (f g : Term) → step f ≡ some g → step (first f) ≡ some (first g)
+step-first f g p <= elim f
+  (pair a b u v) g p => absurd (some-is-not-none (p ⁻¹))
+  _ g p => ap (inside first) p
+
+step-second : (f g : Term) → step f ≡ some g → step (second f) ≡ some (second g)
+step-second f g p <= elim f
+  (pair a b u v) g p => absurd (some-is-not-none (p ⁻¹))
+  _ g p => ap (inside second) p
+
+step-recur (c z s : Term) : (f g : Term) → step f ≡ some g → step (recur c z s f) ≡ some (recur c z s g)
+step-recur f g p <= elim f
+  nat-zero g p => absurd (some-is-not-none (p ⁻¹))
+  (nat-suc n) g p => absurd (some-is-not-none (p ⁻¹))
+  _ g p => ap (inside (recur c z s)) p
+
+step-point (x y : Term) (r : Place) (k : kind r ≡ between) (f g : Term) (p : step f ≡ some g)
+  : step (point x y f r) ≡ some (point x y g r)
+step-point => ap (λ k → point-step (step f) x y r k f) k ∙ inner-step f g p
+  where
+    inner-step : (f g : Term) → step f ≡ some g → point-step (step f) x y r between f ≡ some (point x y g r)
+    inner-step f g p <= elim f
+      (along t) g p => absurd (some-is-not-none (p ⁻¹))
+      _ g p => ap (inside (λ p → point x y p r)) p
+
+step-start (x y f : Term) (r : Place) (k : kind r ≡ at-start) : step (point x y f r) ≡ some x
+step-start => ap (λ k → point-step (step f) x y r k f) k
+
+step-finish (x y f : Term) (r : Place) (k : kind r ≡ at-finish) : step (point x y f r) ≡ some y
+step-finish => ap (λ k → point-step (step f) x y r k f) k
+
+step-along (x y t : Term) (r : Place) (k : kind r ≡ between) : step (point x y (along t) r) ≡ some (at-place t r)
+step-along => ap (λ k → point-step none x y r k (along t)) k
+
+-- A variable with some arguments, projections and so on, which cannot compute.
+IsStuck : Term → Type 0
+IsStuck t <= elim t
+  (var n) => Unit
+  (app f u) => IsStuck f
+  (first p) => IsStuck p
+  (second p) => IsStuck p
+  (recur c z f n) => IsStuck n
+  (point x y p r) => IsStuck p × (kind r ≡ between)
+  _ => Empty
+
+stuck-stops : (t : Term) → IsStuck t → step t ≡ none
+stuck-stops t k <= elim t
+  (var n) k => refl
+  (app f u) k => stuck-app f k (stuck-stops f k)
+  (first p) k => stuck-first p k (stuck-stops p k)
+  (second p) k => stuck-second p k (stuck-stops p k)
+  (recur c z f n) k => stuck-recur c z f n k (stuck-stops n k)
+  (point x y p r) k => ap (λ k → point-step (step p) x y r k p) k.2 ∙ stuck-point x y r p k.1 (stuck-stops p k.1)
+  universe k => refl
+  nat k => refl
+  nat-zero k => refl
+  (nat-suc t) k => refl
+  (pi a b) k => refl
+  (lam a b) k => refl
+  (sigma a b) k => refl
+  (pair a b u v) k => refl
+  (path e x y) k => refl
+  (along t) k => refl
+  where
+    stuck-app {u : Term} : (f : Term) → IsStuck f → step f ≡ none → step (app f u) ≡ none
+    stuck-app f k p <= elim f
+      (lam a t) k p => absurd k
+      _ k p => ap (inside (λ f → app f u)) p
+    stuck-first : (f : Term) → IsStuck f → step f ≡ none → step (first f) ≡ none
+    stuck-first f k p <= elim f
+      (pair a b u v) k p => absurd k
+      _ k p => ap (inside first) p
+    stuck-second : (f : Term) → IsStuck f → step f ≡ none → step (second f) ≡ none
+    stuck-second f k p <= elim f
+      (pair a b u v) k p => absurd k
+      _ k p => ap (inside second) p
+    stuck-recur (c z s : Term) : (f : Term) → IsStuck f → step f ≡ none → step (recur c z s f) ≡ none
+    stuck-recur f k p <= elim f
+      nat-zero k p => absurd k
+      (nat-suc n) k p => absurd k
+      _ k p => ap (inside (recur c z s)) p
+    stuck-point (x y : Term) (r : Place) : (f : Term) → IsStuck f → step f ≡ none → point-step (step f) x y r between f ≡ none
+    stuck-point f k p <= elim f
+      (along t) k p => absurd k
+      _ k p => ap (inside (λ p → point x y p r)) p
+
+-- Any number of steps.
+data Reaches (s t : Term) : Type 0 where
+  arrived : (p : s ≡ t) → Reaches s t
+  after : (m : Term) (d : step s ≡ some m) (r : Reaches m t) → Reaches s t
+
+-- A term reaches only one term that cannot compute further.
+same-end (a b : Term) (p : step a ≡ none) (q : step b ≡ none) : (s : Term) → Reaches s a → Reaches s b → a ≡ b
+same-end s r r' <= elim r r'
+  s (arrived e) (arrived e') => e ⁻¹ ∙ e'
+  s (arrived e) (after m d r) => absurd (some-is-not-none (d ⁻¹ ∙ ap step e ∙ p))
+  s (after m d r) (arrived e) => absurd (some-is-not-none (d ⁻¹ ∙ ap step e ∙ q))
+  s (after m d r) (after n e r') => same-end a b p q m r (subst (λ x → Reaches x b) (some-same (e ⁻¹ ∙ d)) r')
+
+-- `t` can be computed until its outermost form is final.
+Settles (t : Term) : Type 0
+Settles => (u : Term) × (Reaches t u × (step u ≡ none))
+
+settles-before {s t : Term} (d : step s ≡ some t) (h : Settles t) : Settles s
+settles-before => (h.1 , (after t d h.2.1 , h.2.2))

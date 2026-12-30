@@ -109,7 +109,7 @@ faceTerm variable [l] = literalTerm variable l
 faceTerm variable (l :: ls) = DimMeet (literalTerm variable l) (faceTerm variable ls)
 
 intervalTerm : (Int -> Term) -> Interval -> Term
-intervalTerm variable (Join fs) = joined fs
+intervalTerm variable r = joined (facesOf r)
   where
   joined : List Face -> Term
   joined [] = DimZero

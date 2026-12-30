@@ -1,0 +1,81 @@
+open import Cute.Data.Nat
+open import Cute.Data.Integer
+open import Cute.Data.Int
+open import Cute.Data.Bool
+open import Cute.Data.If
+open import Cute.Data.List
+
+open ℕ
+
+larger (m n : ℕ) : ℕ
+larger => if m ≤? n then n else m
+
+-- `v , k` stands for the level variable `v` plus `k`. The variables are in increasing order.
+Offsets : Type 0
+Offsets => List (ℕ × ℕ)
+
+-- The largest of a number and some variables with offsets.
+data Level : Type 0 where
+  level-of : (least : ℕ) (offsets : Offsets) → Level
+
+reaches (least : ℕ) : Offsets → Bool
+reaches os <= elim os
+  nil => false
+  ((v , k) ∷ os) => if least ≤? k then true else reaches least os
+
+normal (least : ℕ) (os : Offsets) : Level
+normal => level-of (if reaches least os then 0 else least) os
+
+fixed (n : ℕ) : Level
+fixed => level-of n nil
+
+variable (v : ℕ) : Level
+variable => level-of 0 ((v , 0) ∷ nil)
+
+raise-each (by : ℕ) : Offsets → Offsets
+raise-each os <= elim os
+  nil => nil
+  ((v , k) ∷ os) => (v , k + by) ∷ raise-each by os
+
+raised (by : ℕ) : Level → Level
+raised (level-of least os) => normal (least + by) (raise-each by os)
+
+both : Offsets → Offsets → Offsets
+both os ps <= elim os ps
+  nil ps => ps
+  ((v , j) ∷ os) nil => (v , j) ∷ os
+  ((v , j) ∷ os) ((w , k) ∷ ps) <= elim (v ≟ w)
+    ((v , j) ∷ os) ((w , k) ∷ ps) | true => (v , larger j k) ∷ both os ps
+    ((v , j) ∷ os) ((w , k) ∷ ps) | false <= elim (v ≤? w)
+      ((v , j) ∷ os) ((w , k) ∷ ps) | false | true => (v , j) ∷ both os ((w , k) ∷ ps)
+      ((v , j) ∷ os) ((w , k) ∷ ps) | false | false => (w , k) ∷ both ((v , j) ∷ os) ps
+
+highest : Level → Level → Level
+highest (level-of m os) (level-of n ps) => normal (larger m n) (both os ps)
+
+same-offsets : Offsets → Offsets → Bool
+same-offsets os ps <= elim os ps
+  nil nil => true
+  nil (p ∷ ps) => false
+  (o ∷ os) nil => false
+  ((v , j) ∷ os) ((w , k) ∷ ps) => if v ≟ w then (if j ≟ k then same-offsets os ps else false) else false
+
+same-level : Level → Level → Bool
+same-level (level-of m os) (level-of n ps) => if m ≟ n then same-offsets os ps else false
+
+fits-in (small large : Level) : Bool
+fits-in => same-level (highest small large) large
+
+place-each (f : ℕ → Level) : Offsets → Level → Level
+place-each os l <= elim os
+  nil l => l
+  ((v , k) ∷ os) l => place-each f os (highest l (raised k (f v)))
+
+instantiated (f : ℕ → Level) : Level → Level
+instantiated (level-of least os) => place-each f os (fixed least)
+
+least-of : Level → ℕ
+least-of (level-of least os) => least
+
+offsets-of : Level → Offsets
+offsets-of (level-of least os) => os

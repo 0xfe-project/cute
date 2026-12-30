@@ -1,0 +1,102 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Data.Bool
+open import Cute.Data.Unit
+open import Cute.Data.List
+open import Kernel.Level
+open import Kernel.Core
+open import Kernel.Judge
+
+-- The universe of small types.
+small : Term
+small => universe (fixed 0)
+
+right ◌⇒◌
+
+-- Functions whose result type does not depend on the argument.
+◌⇒◌ (a b : Term) : Term
+◌⇒◌ => pi a (weaken b)
+
+-- (A : Type) → A → A
+identity-type : Term
+identity-type => pi small (var 0 ⇒ var 0)
+
+identity : Term
+identity => lam small (lam (var 0) (var 0))
+
+-- (A B : Type) → A × B → B × A
+swap-type : Term
+swap-type => pi small (pi small (sigma (var 1) (var 1) ⇒ sigma (var 0) (var 2)))
+
+swap : Term
+swap =>
+  lam small
+    (lam small
+       (lam (sigma (var 1) (var 1)) (pair (var 1) (var 3) (second (var 0)) (first (var 0)))))
+
+-- Church numerals: (A : Type) → (A → A) → A → A
+number : Term
+number => pi small ((var 0 ⇒ var 0) ⇒ (var 0 ⇒ var 0))
+
+times-applied : ℕ → Term
+times-applied n <= elim n
+  zero => var 0
+  (suc n) => app (var 1) (times-applied n)
+
+numeral (n : ℕ) : Term
+numeral => lam small (lam (var 0 ⇒ var 0) (lam (var 1) (times-applied n)))
+
+-- λ m n A s z → m A s (n A s z)
+add : Term
+add =>
+  lam number
+    (lam number
+       (lam small
+          (lam (var 0 ⇒ var 0)
+             (lam (var 1)
+                (app (app (app (var 4) (var 2)) (var 1))
+                   (app (app (app (var 3) (var 2)) (var 1)) (var 0)))))))
+
+-- (P : number → Type) → P x → P y
+equals (x y : Term) : Term
+equals => pi (number ⇒ small) (app (var 0) (weaken x) ⇒ app (var 0) (weaken y))
+
+by-computation (x : Term) : Term
+by-computation => lam (number ⇒ small) (lam (app (var 0) (weaken x)) (var 0))
+
+two-and-two : Term
+two-and-two => app (app add (numeral 2)) (numeral 2)
+
+accepts-identity : isTrue (accepts 9 nil identity identity-type)
+accepts-identity => ⋆
+
+accepts-swap : isTrue (accepts 9 nil swap swap-type)
+accepts-swap => ⋆
+
+-- The derivation that the checker finds, as an element of the type of derivations.
+swap-is-typed : Typed nil swap swap-type
+swap-is-typed => (accepted 9 nil swap swap-type accepts-swap).2.2
+
+-- Accepted only because both sides compute to the same numeral.
+accepts-sum : isTrue (accepts 20 nil (by-computation (numeral 4)) (equals two-and-two (numeral 4)))
+accepts-sum => ⋆
+
+refuses-wrong-sum : isTrue (not (accepts 20 nil (by-computation (numeral 4)) (equals two-and-two (numeral 5))))
+refuses-wrong-sum => ⋆
+
+accepts-universe : isTrue (accepts 9 nil small (universe (fixed 1)))
+accepts-universe => ⋆
+
+refuses-type-in-type : isTrue (not (accepts 9 nil small small))
+refuses-type-in-type => ⋆
+
+-- `identity` works only for small types, and its own type is not small.
+refuses-self-application : isTrue (not (accepts 20 nil (app (app identity identity-type) identity) identity-type))
+refuses-self-application => ⋆
+
+-- In a context with A : Type and x : A.
+accepts-variable : isTrue (accepts 9 (var 0 ∷ small ∷ nil) (var 0) (var 1))
+accepts-variable => ⋆
+
+refuses-unformed-context : isTrue (not (accepts 9 (var 5 ∷ nil) (var 0) (var 6)))
+refuses-unformed-context => ⋆

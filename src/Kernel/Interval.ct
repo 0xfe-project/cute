@@ -1,0 +1,248 @@
+open import Cute.Data.Nat
+open import Cute.Data.Int
+open import Cute.Data.Integer
+open import Cute.Data.Bool
+open import Cute.Data.If
+open import Cute.Data.List
+open import Cute.Data.Maybe
+open import Cute.Data.Sum
+
+open ℕ
+
+-- The point `i` with number `n` is the literal `2n + 1`, and `~ i` is `2n`.
+-- A face is the meet of its literals, in increasing order.
+Face : Type 0
+Face => List ℕ
+
+-- The join of its faces, none of which entails another.
+data Interval : Type 0 where
+  join-of : (faces : List Face) → Interval
+
+nought : Interval
+nought => join-of nil
+
+whole : Interval
+whole => join-of (nil ∷ nil)
+
+dimension (level : ℕ) : Interval
+dimension => join-of ((2 * level + 1 ∷ nil) ∷ nil)
+
+opposite (l : ℕ) : ℕ
+opposite => if l % 2 ≟ 0 then (l + 1) else (l ∸ 1)
+
+level-of (l : ℕ) : ℕ
+level-of => l / 2
+
+data Order : Type 0 where
+  less same more : Order
+
+compare (a b : ℕ) : Order
+compare => if a ≟ b then same else if a ≤? b then less else more
+
+compare-faces : Face → Face → Order
+compare-faces f g <= elim f g
+  nil nil => same
+  nil (b ∷ g) => less
+  (a ∷ f) nil => more
+  (a ∷ f) (b ∷ g) <= elim (compare a b)
+    (a ∷ f) (b ∷ g) | less => less
+    (a ∷ f) (b ∷ g) | same => compare-faces f g
+    (a ∷ f) (b ∷ g) | more => more
+
+merge : Face → Face → Face
+merge f g <= elim f g
+  nil g => g
+  (a ∷ f) nil => a ∷ f
+  (a ∷ f) (b ∷ g) <= elim (compare a b)
+    (a ∷ f) (b ∷ g) | less => a ∷ merge f (b ∷ g)
+    (a ∷ f) (b ∷ g) | same => a ∷ merge f g
+    (a ∷ f) (b ∷ g) | more => b ∷ merge (a ∷ f) g
+
+entails : Face → Face → Bool
+entails f g <= elim f g
+  f nil => true
+  nil (b ∷ g) => false
+  (a ∷ f) (b ∷ g) <= elim (compare a b)
+    (a ∷ f) (b ∷ g) | less => entails f (b ∷ g)
+    (a ∷ f) (b ∷ g) | same => entails f g
+    (a ∷ f) (b ∷ g) | more => false
+
+insert (f : Face) : List Face → List Face
+insert fs <= elim fs
+  nil => f ∷ nil
+  (g ∷ gs) <= elim (compare-faces f g)
+    (g ∷ gs) | less => f ∷ g ∷ gs
+    (g ∷ gs) | same => g ∷ gs
+    (g ∷ gs) | more => g ∷ insert f gs
+
+entails-any (f : Face) : List Face → Bool
+entails-any fs <= elim fs
+  nil => false
+  (g ∷ gs) => if entails f g then true else entails-any f gs
+
+without-entailing (f : Face) : List Face → List Face
+without-entailing fs <= elim fs
+  nil => nil
+  (g ∷ gs) => if entails g f then without-entailing f gs else (g ∷ without-entailing f gs)
+
+add-face (fs : List Face) (f : Face) : List Face
+add-face => if entails-any f fs then fs else insert f (without-entailing f fs)
+
+add-faces : List Face → List Face → List Face
+add-faces new fs <= elim new
+  nil fs => fs
+  (f ∷ new) fs => add-faces new (add-face fs f)
+
+joined : Interval → Interval → Interval
+joined (join-of xs) (join-of ys) => join-of (add-faces ys xs)
+
+merge-each (f : Face) : List Face → List Face
+merge-each gs <= elim gs
+  nil => nil
+  (g ∷ gs) => merge f g ∷ merge-each f gs
+
+merge-all (gs : List Face) : List Face → List Face
+merge-all fs <= elim fs
+  nil => nil
+  (f ∷ fs) => merge-each f gs ++ merge-all gs fs
+
+from-faces (fs : List Face) : Interval
+from-faces => join-of (add-faces fs nil)
+
+met : Interval → Interval → Interval
+met (join-of xs) (join-of ys) => from-faces (merge-all ys xs)
+
+opposites : Face → List Face
+opposites f <= elim f
+  nil => nil
+  (l ∷ f) => (opposite l ∷ nil) ∷ opposites f
+
+negate-face (f : Face) : Interval
+negate-face => from-faces (opposites f)
+
+negate-faces : List Face → Interval → Interval
+negate-faces fs r <= elim fs
+  nil r => r
+  (f ∷ fs) r => negate-faces fs (met r (negate-face f))
+
+negate : Interval → Interval
+negate (join-of fs) => negate-faces fs whole
+
+has : ℕ → Face → Bool
+has l f <= elim f
+  l nil => false
+  l (k ∷ f) => if l ≟ k then true else has l f
+
+any-opposite (known : Face) : Face → Bool
+any-opposite f <= elim f
+  nil => false
+  (l ∷ f) => if has (opposite l) known then true else any-opposite known f
+
+unknown (known : Face) : Face → Face
+unknown f <= elim f
+  nil => nil
+  (l ∷ f) => if has l known then unknown known f else (l ∷ unknown known f)
+
+consistent (f : Face) : Bool
+consistent => not (any-opposite f f)
+
+restrict-face (known f : Face) : Maybe Face
+restrict-face => if any-opposite known f then none else some (unknown known f)
+
+restrict-each (known : Face) : List Face → List Face
+restrict-each fs <= elim fs
+  nil => nil
+  (f ∷ fs) => if any-opposite known f then restrict-each known fs else (unknown known f ∷ restrict-each known fs)
+
+restrict : Face → Interval → Interval
+restrict known r <= elim known
+  nil r => r
+  (l ∷ ls) (join-of fs) => from-faces (restrict-each (l ∷ ls) fs)
+
+is-top : List Face → Bool
+is-top fs <= elim fs
+  nil => false
+  (f ∷ fs) <= elim f fs
+    (nil ∷ nil) => true
+    (nil ∷ g ∷ gs) => false
+    ((l ∷ f) ∷ fs) => false
+
+is-one : Interval → Bool
+is-one (join-of fs) => is-top fs
+
+Substitution : Type 0
+Substitution => List (ℕ × Interval)
+
+image-of : Substitution → ℕ → Interval
+image-of s l <= elim s
+  nil l => join-of ((l ∷ nil) ∷ nil)
+  ((k , r) ∷ s) l => if k ≟ level-of l then (if l % 2 ≟ 1 then r else negate r) else image-of s l
+
+image-of-face (s : Substitution) : Face → Interval → Interval
+image-of-face f r <= elim f
+  nil r => r
+  (l ∷ f) r => image-of-face s f (met r (image-of s l))
+
+image-of-faces (s : Substitution) : List Face → Interval → Interval
+image-of-faces fs r <= elim fs
+  nil r => r
+  (f ∷ fs) r => image-of-faces s fs (joined r (image-of-face s f whole))
+
+substitute : Substitution → Interval → Interval
+substitute s r <= elim s
+  nil r => r
+  (p ∷ ps) (join-of fs) => image-of-faces (p ∷ ps) fs nought
+
+solving : List Face → List Face
+solving fs <= elim fs
+  nil => nil
+  (f ∷ fs) => if consistent f then (f ∷ solving fs) else solving fs
+
+solutions : Interval → List Face
+solutions (join-of fs) => solving fs
+
+substitute-each (t : Substitution) : Substitution → Substitution
+substitute-each s <= elim s
+  nil => nil
+  ((k , r) ∷ s) => (k , substitute t r) ∷ substitute-each t s
+
+and-then (s t : Substitution) : Substitution
+and-then <= elim t
+  | nil => s
+  | p ∷ ps => substitute-each (p ∷ ps) s ++ (p ∷ ps)
+
+faces-of : Interval → List Face
+faces-of (join-of fs) => fs
+
+of-face (f : Face) : Interval
+of-face => join-of (f ∷ nil)
+
+no-faces : List Face → Bool
+no-faces fs <= elim fs
+  nil => true
+  (f ∷ fs) => false
+
+is-nought : Interval → Bool
+is-nought (join-of fs) => no-faces fs
+
+same-face : Face → Face → Bool
+same-face f g <= elim f g
+  nil nil => true
+  nil (b ∷ g) => false
+  (a ∷ f) nil => false
+  (a ∷ f) (b ∷ g) => if a ≟ b then same-face f g else false
+
+same-faces : List Face → List Face → Bool
+same-faces fs gs <= elim fs gs
+  nil nil => true
+  nil (g ∷ gs) => false
+  (f ∷ fs) nil => false
+  (f ∷ fs) (g ∷ gs) => if same-face f g then same-faces fs gs else false
+
+same-interval : Interval → Interval → Bool
+same-interval (join-of fs) (join-of gs) => same-faces fs gs
+
+mentions (level : ℕ) : Face → Bool
+mentions f <= elim f
+  nil => false
+  (l ∷ f) => if level-of l ≟ level then true else mentions level f

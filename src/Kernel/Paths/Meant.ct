@@ -1,0 +1,296 @@
+open import Cute.Path
+open import Cute.Raise
+open import Cute.Data.Nat
+open import Cute.Data.Maybe
+open import Cute.Data.Unit
+open import Cute.Data.Empty
+open import Cute.Data.List
+open import Cute.Reasoning.Path
+open import Kernel.Paths.Place
+open import Kernel.Paths.Term
+open import Kernel.Paths.Rules
+open import Kernel.Paths.Compute
+open import Kernel.Paths.Meaning
+
+open ℕ
+
+-- The types that are elements of the universe, and all types.
+lower-types (Q : Type 0) : Setting 0
+lower-types => (Q , (Empty , (λ s t → Empty)))
+
+all-types (Q : Type 0) : Setting 1
+all-types => (Q , (Unit , Types (lower-types Q)))
+
+good-lower (Q : Type 0) (e : Empty) : Good Q (λ s t → Empty)
+good-lower => absurd e
+
+good-universe (Q : Type 0) (u : Unit) : Good Q (Types (lower-types Q))
+good-universe => good-types (lower-types Q)
+
+means-good (Q : Type 0) (a : Term) (R : Relation 1) (m : Means (all-types Q) a R) : Good Q R
+means-good => good (all-types Q) (good-universe Q) a R m
+
+lower-in-all (Q : Type 0) : Extends (lower-types Q) (all-types Q)
+lower-in-all => (((λ x → x) , (λ x → x)) , (λ e → absurd e))
+
+-- `s` and `t` are equal elements of the type `a`.
+Among (Q : Type 0) (a s t : Term) : Type 2
+Among => (R : Relation 1) × (Means (all-types Q) a R × R s t)
+
+AllTypes (Q : Type 0) (a b : Term) : Type 2
+AllTypes => Types (all-types Q) a b
+
+-- They are, and `a` is equal to `b`.
+Member (Q : Type 0) (a b s t : Term) : Type 2
+Member => AllTypes Q a b × Among Q a s t
+
+within (Q : Type 0) {a s t : Term} (h : Among Q a s t) (R : Relation 1) (m : Means (all-types Q) a R) : R s t
+within => (one-meaning (all-types Q) a h.1 h.2.1 R m s t).1 h.2.2
+
+types-turn (Q : Type 0) {a b : Term} (h : AllTypes Q a b) : AllTypes Q b a
+types-turn => (good-types (all-types Q)).turn a b h
+
+types-join (Q : Type 0) {a b c : Term} (h : AllTypes Q a b) (k : AllTypes Q b c) : AllTypes Q a c
+types-join => (good-types (all-types Q)).join a b c h k
+
+among-as (Q : Type 0) {a b s t : Term} (h : Among Q a s t) (e : AllTypes Q a b) : Among Q b s t
+among-as => (e.1 , (e.2.2 , within Q h e.1 e.2.1))
+
+among-turn (Q : Type 0) {a s t : Term} (h : Among Q a s t) : Among Q a t s
+among-turn => (h.1 , (h.2.1 , (means-good Q a h.1 h.2.1).turn s t h.2.2))
+
+among-join (Q : Type 0) {a s m t : Term} (h : Among Q a s m) (k : Among Q a m t) : Among Q a s t
+among-join => (h.1 , (h.2.1 , (means-good Q a h.1 h.2.1).join s m t h.2.2 (within Q k h.1 h.2.1)))
+
+among-left (Q : Type 0) {a s t : Term} (h : Among Q a s t) : Among Q a s s
+among-left => among-join Q h (among-turn Q h)
+
+among-right (Q : Type 0) {a s t : Term} (h : Among Q a s t) : Among Q a t t
+among-right => among-join Q (among-turn Q h) h
+
+among-before (Q : Type 0) {a s s' t : Term} (d : step s ≡ some s') (h : Among Q a s' t) : Among Q a s t
+among-before => (h.1 , (h.2.1 , (means-good Q a h.1 h.2.1).before s s' t d h.2.2))
+
+among-before-right (Q : Type 0) {a s t t' : Term} (d : step t ≡ some t') (h : Among Q a s t') : Among Q a s t
+among-before-right => among-turn Q (among-before Q d (among-turn Q h))
+
+among-settles (Q : Type 0) {a s t : Term} (h : Among Q a s t) : Settles s
+among-settles => (means-good Q a h.1 h.2.1).settles s t h.2.2
+
+among-paths (Q : Type 0) {a a' s s' t t' : Term} (p : a ≡ a') (q : s ≡ s') (r : t ≡ t') (h : Among Q a' s' t') : Among Q a s t
+among-paths => transp (λ i → Among Q (p (~ i)) (q (~ i)) (r (~ i))) 0 h
+
+types-paths (Q : Type 0) {a a' b b' : Term} (p : a ≡ a') (q : b ≡ b') (h : AllTypes Q a' b') : AllTypes Q a b
+types-paths => transp (λ i → AllTypes Q (p (~ i)) (q (~ i))) 0 h
+
+member-paths (Q : Type 0) {a a' b b' s s' t t' : Term} (o : a ≡ a') (p : b ≡ b') (q : s ≡ s') (r : t ≡ t') (h : Member Q a' b' s' t')
+  : Member Q a b s t
+member-paths => transp (λ i → Member Q (o (~ i)) (p (~ i)) (q (~ i)) (r (~ i))) 0 h
+
+-- Small types
+
+raise-types (Q : Type 0) {a b : Term} (h : Types (lower-types Q) a b)
+  : (S : Relation 1) × ((Means (all-types Q) a S × Means (all-types Q) b S) × Same h.1 S)
+raise-types =>
+  let x = with-more (lower-types Q) (all-types Q) (lower-in-all Q) a h.1 h.2.1 in
+  let y = with-more (lower-types Q) (all-types Q) (lower-in-all Q) b h.1 h.2.2 in
+  (x.1 , ((x.2.1 , means-same (all-types Q) b y.1 x.1 (same-through (same-back x.2.2) y.2.2) y.2.1) , x.2.2))
+
+small-type (Q : Type 0) {a b : Term} (h : Types (lower-types Q) a b) : AllTypes Q a b
+small-type => ((raise-types Q h).1 , (raise-types Q h).2.1)
+
+small-among (Q : Type 0) {a b s t : Term} (h : Types (lower-types Q) a b) (k : h.1 s t) : Among Q a s t
+small-among =>
+  let r = raise-types Q h in
+  (r.1 , (r.2.1.1 , (r.2.2 s t).1 k))
+
+universe-type (Q : Type 0) : AllTypes Q universe universe
+universe-type =>
+  let m = means-universe (arrived refl) ⋆ (same-self (Types (lower-types Q))) in
+  (Types (lower-types Q) , (m , m))
+
+in-universe (Q : Type 0) {a b : Term} (h : Among Q universe a b) : Types (lower-types Q) a b
+in-universe =>
+  ((insides (all-types Q) universe h.1 h.2.1 universe (arrived refl) refl).2 a b).1 h.2.2
+
+to-universe (Q : Type 0) {a b : Term} (h : Types (lower-types Q) a b) : Among Q universe a b
+to-universe => ((universe-type Q).1 , ((universe-type Q).2.1 , h))
+
+nat-type (Q : Type 0) : AllTypes Q nat nat
+nat-type => nat-types (all-types Q)
+
+among-nat (Q : Type 0) {m n : Term} (h : Numbers Q m n) : Among Q nat m n
+among-nat => ((nat-type Q).1 , ((nat-type Q).2.1 , raise h))
+
+numbers (Q : Type 0) {m n : Term} (h : Among Q nat m n) : Numbers Q m n
+numbers => ((insides (all-types Q) nat h.1 h.2.1 nat (arrived refl) refl).2 m n).1 h.2.2
+
+-- What equal functions, pairs and paths do.
+
+among-app (Q : Type 0) {a b f g u v : Term} (h : Among Q (pi a b) f g) (k : Among Q a u v) : Among Q (at b u) (app f u) (app g v)
+among-app =>
+  let i = insides (all-types Q) (pi a b) h.1 h.2.1 (pi a b) (arrived refl) refl in
+  let e = within Q k i.1 i.2.2.1 in
+  let j = itself (means-good Q a i.1 i.2.2.1) e in
+  (i.2.1 u j , (i.2.2.2.1 u j , ((i.2.2.2.2.2 f g).1 h.2.2).2 u v e j))
+
+among-first (Q : Type 0) {a b p q : Term} (h : Among Q (sigma a b) p q) : Among Q a (first p) (first q)
+among-first =>
+  let i = insides (all-types Q) (sigma a b) h.1 h.2.1 (sigma a b) (arrived refl) refl in
+  (i.1 , (i.2.2.1 , ((i.2.2.2.2.2 p q).1 h.2.2).2.1))
+
+among-second (Q : Type 0) {a b p q : Term} (h : Among Q (sigma a b) p q) : Among Q (at b (first p)) (second p) (second q)
+among-second =>
+  let i = insides (all-types Q) (sigma a b) h.1 h.2.1 (sigma a b) (arrived refl) refl in
+  let k = (i.2.2.2.2.2 p q).1 h.2.2 in
+  let j = itself (means-good Q a i.1 i.2.2.1) k.2.1 in
+  (i.2.1 (first p) j , (i.2.2.2.1 (first p) j , k.2.2 j))
+
+among-point (Q : Type 0) {e x y p q x1 x2 y1 y2 : Term} (h : Among Q (path e x y) p q)
+  (a : Among Q (at-place e start) x x1) (b : Among Q (at-place e start) x x2)
+  (c : Among Q (at-place e finish) y y1) (d : Among Q (at-place e finish) y y2)
+  (r s : Place) (k : Agree r s)
+  : Among Q (at-place e r) (point x1 y1 p r) (point x2 y2 q s)
+among-point =>
+  let i = insides (all-types Q) (path e x y) h.1 h.2.1 (path e x y) (arrived refl) refl in
+  let ms = i.2.1 start in
+  let mf = i.2.1 finish in
+  (i.1 r , (i.2.1 r ,
+    ((i.2.2.2.2 p q).1 h.2.2).2 x1 x2 y1 y2 (within Q a (i.1 start) ms) (within Q b (i.1 start) ms)
+      (within Q c (i.1 finish) mf) (within Q d (i.1 finish) mf) r s k))
+
+-- Recursion
+
+reaches-recur (Q : Type 0) {a c z f t : Term} : (m n : Term) → Reaches m n → Among Q a (recur c z f n) t → Among Q a (recur c z f m) t
+reaches-recur m n r h <= elim r
+  m n (arrived p) h => subst (λ x → Among Q a (recur c z f x) t) (p ⁻¹) h
+  m n (after o d r) h => among-before Q (step-recur c z f m o d) (reaches-recur Q o n r h)
+
+reaches-recur-both (Q : Type 0) {a c z f c' z' f' : Term} (m m' n n' : Term) (r : Reaches m m') (r' : Reaches n n')
+  (h : Among Q a (recur c z f m') (recur c' z' f' n'))
+  : Among Q a (recur c z f m) (recur c' z' f' n)
+reaches-recur-both => reaches-recur Q m m' r (among-turn Q (reaches-recur Q n n' r' (among-turn Q h)))
+
+suc-step (Q : Type 0) {c z f c' z' f' : Term} (hf : Among Q (pi nat (pi c (next c))) f f') (m n : Term) (d : Numbers Q m n)
+  (h : Among Q (at c m) (recur c z f m) (recur c' z' f' n))
+  : Among Q (at c (nat-suc m)) (app (app f m) (recur c z f m)) (app (app f' n) (recur c' z' f' n))
+suc-step =>
+  subst (λ a → Among Q a (app (app f m) (recur c z f m)) (app (app f' n) (recur c' z' f' n))) (next-at c m (recur c z f m))
+    (among-app Q (among-app Q hf (among-nat Q d)) h)
+
+among-recur (Q : Type 0) (c z f c' z' f' : Term) (hc : (m n : Term) → Numbers Q m n → AllTypes Q (at c m) (at c' n))
+  (hz : Among Q (at c nat-zero) z z') (hf : Among Q (pi nat (pi c (next c))) f f')
+  : (m n : Term) → Numbers Q m n → Among Q (at c m) (recur c z f m) (recur c' z' f' n)
+among-recur m n h <= elim h
+  m n (both-zero r r') =>
+    reaches-recur-both Q m nat-zero n nat-zero r r'
+      (among-as Q (among-before Q refl (among-before-right Q refl hz))
+        (same-type nat-zero m (both-zero (arrived refl) r)))
+  m n (both-suc m1 n1 r r' d) =>
+    reaches-recur-both Q m (nat-suc m1) n (nat-suc n1) r r'
+      (among-as Q
+        (among-before Q refl (among-before-right Q refl
+          (suc-step Q hf m1 n1 d (among-recur Q c z f c' z' f' hc hz hf m1 n1 d))))
+        (same-type (nat-suc m1) m (both-suc m1 m1 (arrived refl) r (itself (good-numbers Q) d))))
+  m n (both-stuck k) =>
+    let e = hc m n (both-stuck k) in
+    let m1 = k.2.1 in
+    let n1 = k.2.2 in
+    reaches-recur-both Q m m1.1 n n1.1 m1.2.1 n1.2.1
+      (e.1 , (e.2.1 , (means-good Q (at c m) e.1 e.2.1).stuck (recur c z f m1.1) (recur c' z' f' n1.1) k.1 m1.2.2 n1.2.2))
+  where
+    same-type (m n : Term) (h : Numbers Q m n) : AllTypes Q (at c m) (at c n)
+    same-type => types-join Q (hc m n h) (types-turn Q (hc n n (itself-right (good-numbers Q) h)))
+
+-- Substitutions
+
+-- `q` and `z` replace the variables of `g` by elements of their types, and `q'` and `z'` by equal ones.
+Fills (Q : Type 0) (g : Context) (q : ℕ → Place) (z : ℕ → Term) (q' : ℕ → Place) (z' : ℕ → Term) : Type 2
+Fills =>
+  ((n : ℕ) → Agree (q n) (q' n))
+    × ((n : ℕ) (a : Term) → Holds g n a → Member Q (substitute q z a) (substitute q' z' a) (z n) (z' n))
+
+member-turn (Q : Type 0) {a b s t : Term} (h : Member Q a b s t) : Member Q b a t s
+member-turn => (types-turn Q h.1 , among-as Q (among-turn Q h.2) h.1)
+
+member-join (Q : Type 0) {a b c s m t : Term} (h : Member Q a b s m) (k : Member Q b c m t) : Member Q a c s t
+member-join => (types-join Q h.1 k.1 , among-join Q h.2 (among-as Q k.2 (types-turn Q h.1)))
+
+fills-turn (Q : Type 0) (g : Context) (q : ℕ → Place) (z : ℕ → Term) (q' : ℕ → Place) (z' : ℕ → Term) (k : Fills Q g q z q' z')
+  : Fills Q g q' z' q z
+fills-turn => ((λ n → agree-back (k.1 n)) , (λ n a h → member-turn Q (k.2 n a h)))
+
+fills-join (Q : Type 0) (g : Context) (q : ℕ → Place) (z : ℕ → Term) (q' : ℕ → Place) (z' : ℕ → Term)
+  (q'' : ℕ → Place) (z'' : ℕ → Term) (k : Fills Q g q z q' z') (j : Fills Q g q' z' q'' z'')
+  : Fills Q g q z q'' z''
+fills-join => ((λ n → agree-through (k.1 n) (j.1 n)) , (λ n a h → member-join Q (k.2 n a h) (j.2 n a h)))
+
+head-of : Term → Context → Term
+head-of b g <= elim g
+  b nil => b
+  b (a ∷ g) => a
+
+tail-of : Context → Context
+tail-of g <= elim g
+  nil => nil
+  (a ∷ g) => g
+
+fills-extended (Q : Type 0) (g : Context) (q : ℕ → Place) (z : ℕ → Term) (q' : ℕ → Place) (z' : ℕ → Term) (k : Fills Q g q z q' z')
+  (b u v : Term) (h : Member Q (substitute q z b) (substitute q' z' b) u v)
+  : Fills Q (b ∷ g) q (extended z u) q' (extended z' v)
+fills-extended => (k.1 , (λ n a j → each n a j))
+  where
+    each (n : ℕ) (a : Term) (j : Holds (b ∷ g) n a)
+      : Member Q (substitute q (extended z u) a) (substitute q' (extended z' v) a) (extended z u n) (extended z' v n)
+    each <= elim j
+      | newest g' c from which to =>
+        let e = to ∙ ap weaken (ap (head-of b) (from ⁻¹)) in
+        member-paths Q (ap (substitute q (extended z u)) e ∙ extended-weaken q z u b)
+          (ap (substitute q' (extended z' v)) e ∙ extended-weaken q' z' v b)
+          (ap (extended z u) which) (ap (extended z' v) which) h
+      | older g' c e m from which rest to =>
+        member-paths Q (ap (substitute q (extended z u)) to ∙ extended-weaken q z u e)
+          (ap (substitute q' (extended z' v)) to ∙ extended-weaken q' z' v e)
+          (ap (extended z u) which) (ap (extended z' v) which)
+          (k.2 m e (subst (λ x → Holds x m e) (ap tail-of (from ⁻¹)) rest))
+
+-- The type of a variable below a binder for a place.
+nothing-holds {n : ℕ} {a : Term} (h : Holds nil n a) : Empty
+nothing-holds <= elim h
+  | newest g b from which to => nil-is-not-cons from
+  | older g b c m from which rest to => nil-is-not-cons from
+  where
+    nil-is-not-cons {b : Term} {h : Context} (p : nil ≡ b ∷ h) : Empty
+    nil-is-not-cons => subst IsNil p ⋆
+      where
+        IsNil : Context → Type 0
+        IsNil g <= elim g
+          nil => Unit
+          (a ∷ g) => Empty
+
+holds-lifted : (g : Context) (n : ℕ) (a : Term) → Holds (lift-each g) n a → (b : Term) × (Holds g n b × (a ≡ lifted b))
+holds-lifted g n a h <= elim g
+  nil n a h => absurd (nothing-holds h)
+  (c ∷ g) n a h <= elim h
+    (c ∷ g) n a (newest g' b from which to) =>
+      (weaken c , (newest g c refl which refl , to ∙ ap weaken (ap (head-of b) (from ⁻¹)) ∙ weaken-lifted c))
+    (c ∷ g) n a (older g' b e m from which rest to) =>
+      let i = holds-lifted g m e (subst (λ x → Holds x m e) (ap tail-of (from ⁻¹)) rest) in
+      (weaken i.1 , (older g c i.1 m refl which i.2.1 refl , to ∙ ap weaken i.2.2 ∙ weaken-lifted i.1))
+  where
+    weaken-lifted (t : Term) : weaken (lifted t) ≡ lifted (weaken t)
+    weaken-lifted => rename-rename t dim suc next-dim same-variable ∙ rename-rename t next-dim same-variable dim suc ⁻¹
+
+fills-placing (Q : Type 0) (g : Context) (q : ℕ → Place) (z : ℕ → Term) (q' : ℕ → Place) (z' : ℕ → Term) (k : Fills Q g q z q' z')
+  (r s : Place) (e : Agree r s)
+  : Fills Q (lift-each g) (placing q r) z (placing q' s) z'
+fills-placing =>
+  ((λ n → each n) , (λ n a h →
+    let i = holds-lifted g n a h in
+    member-paths Q (ap (substitute (placing q r) z) i.2.2 ∙ placing-lifted q z r i.1)
+      (ap (substitute (placing q' s) z') i.2.2 ∙ placing-lifted q' z' s i.1) refl refl (k.2 n i.1 i.2.1)))
+  where
+    each : (n : ℕ) → Agree (placing q r n) (placing q' s n)
+    each n <= elim n
+      zero => e
+      (suc n) => k.1 n

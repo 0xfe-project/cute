@@ -1,0 +1,482 @@
+open import Cute.Path
+open import Cute.Data.Nat
+open import Cute.Data.Maybe
+open import Cute.Data.Unit
+open import Cute.Data.Empty
+open import Cute.Data.List
+open import Cute.Reasoning.Path
+open import Kernel.Paths.Place
+open import Kernel.Paths.Term
+open import Kernel.Paths.Rules
+open import Kernel.Paths.Compute
+open import Kernel.Paths.Meaning
+open import Kernel.Paths.Meant
+
+open ℕ
+
+-- What replaces the variables for places, and what replaces those for terms.
+Assignment : Type 0
+Assignment => (ℕ → Place) × (ℕ → Term)
+
+by : Assignment → Term → Term
+by W t => substitute W.1 W.2 t
+
+with-term : Assignment → Term → Assignment
+with-term W u => (W.1 , extended W.2 u)
+
+with-place : Assignment → Place → Assignment
+with-place W r => (placing W.1 r , W.2)
+
+-- `t` below one more binder for a term, and below one more for a place.
+by-below : Assignment → Term → Term
+by-below W t => substitute W.1 (beneath W.2) t
+
+by-beside : Assignment → Term → Term
+by-beside W t => substitute (below W.1) (beside W.2) t
+
+Filled (Q : Type 0) (g : Context) (W V : Assignment) : Type 2
+Filled => Fills Q g W.1 W.2 V.1 V.2
+
+filled-right (Q : Type 0) (g : Context) (W V : Assignment) (w : Filled Q g W V) : Filled Q g V V
+filled-right => fills-join Q g V.1 V.2 W.1 W.2 V.1 V.2 (fills-turn Q g W.1 W.2 V.1 V.2 w) w
+
+filled-left (Q : Type 0) (g : Context) (W V : Assignment) (w : Filled Q g W V) : Filled Q g W W
+filled-left => fills-join Q g W.1 W.2 V.1 V.2 W.1 W.2 w (fills-turn Q g W.1 W.2 V.1 V.2 w)
+
+filled-term (Q : Type 0) (g : Context) (W V : Assignment) (w : Filled Q g W V) (a u v : Term) (h : Member Q (by W a) (by V a) u v)
+  : Filled Q (a ∷ g) (with-term W u) (with-term V v)
+filled-term => fills-extended Q g W.1 W.2 V.1 V.2 w a u v h
+
+filled-place (Q : Type 0) (g : Context) (W V : Assignment) (w : Filled Q g W V) (r s : Place) (e : Agree r s)
+  : Filled Q (lift-each g) (with-place W r) (with-place V s)
+filled-place => fills-placing Q g W.1 W.2 V.1 V.2 w r s e
+
+at-term (W : Assignment) (u t : Term) : at (by-below W t) u ≡ by (with-term W u) t
+at-term => at-extended W.1 W.2 u t
+
+by-at (W : Assignment) (t u : Term) : by W (at t u) ≡ at (by-below W t) (by W u)
+by-at => substitute-at W.1 W.2 t u
+
+at-the-place (W : Assignment) (r : Place) (t : Term) : at-place (by-beside W t) r ≡ by (with-place W r) t
+at-the-place => at-placing W.1 W.2 r t
+
+by-at-place (W : Assignment) (t : Term) (r : Place) : by W (at-place t r) ≡ at-place (by-beside W t) (placed W.1 r)
+by-at-place => substitute-at-place W.1 W.2 t r
+
+-- What a judgment about `k` says once its variables are replaced.
+Said (Q : Type 0) (W V : Assignment) (s t : Term) : Subject → Type 2
+Said k <= elim k
+  type => AllTypes Q s t
+  (of a) => Member Q (by W a) (by V a) s t
+
+said (Q : Type 0) (W V : Assignment) {k k' : Subject} {s s' t t' : Term} (about : k ≡ k') (from : s ≡ s') (to : t ≡ t')
+  (h : Said Q W V (by W s') (by V t') k')
+  : Said Q W V (by W s) (by V t) k
+said => transp (λ i → Said Q W V (by W (from (~ i))) (by V (to (~ i))) (about (~ i))) 0 h
+
+said-turn (Q : Type 0) (W V : Assignment) (s t : Term) : (k : Subject) → Said Q W V s t k → Said Q V W t s k
+said-turn k h <= elim k
+  type h => types-turn Q h
+  (of a) h => member-turn Q h
+
+said-join (Q : Type 0) (W V U : Assignment) (s m t : Term) : (k : Subject) → Said Q W V s m k → Said Q V U m t k → Said Q W U s t k
+said-join k h j <= elim k
+  type h j => types-join Q h j
+  (of a) h j => member-join Q h j
+
+-- If `s` and `t` are equal under both assignments, `s` is equal to itself under them.
+said-left (Q : Type 0) (W V : Assignment) (s t t' : Term) (k : Subject) (h : Said Q W V s t' k) (j : Said Q V V t t' k)
+  : Said Q W V s t k
+said-left => said-join Q W V V s t' t k h (said-turn Q V V t t' k j)
+
+-- Types of either size.
+Sized (Q : Type 0) (s t : Term) : Size → Type 2
+Sized l <= elim l
+  small => Among Q universe s t
+  large => AllTypes Q s t
+
+to-sized (Q : Type 0) (W V : Assignment) (s t : Term) : (l : Size) → Said Q W V s t (sized l) → Sized Q s t l
+to-sized l h <= elim l
+  small h => h.2
+  large h => h
+
+from-sized (Q : Type 0) (W V : Assignment) (s t : Term) : (l : Size) → Sized Q s t l → Said Q W V s t (sized l)
+from-sized l h <= elim l
+  small h => (universe-type Q , h)
+  large h => h
+
+sized-type (Q : Type 0) (s t : Term) : (l : Size) → Sized Q s t l → AllTypes Q s t
+sized-type l h <= elim l
+  small h => small-type Q (in-universe Q h)
+  large h => h
+
+pi-sized (Q : Type 0) (b b' c c' : Term)
+  : (l : Size) → Sized Q b b' l → ((u v : Term) → Among Q b u v → Sized Q (at c u) (at c' v) l) → Sized Q (pi b c) (pi b' c') l
+pi-sized l h k <= elim l
+  small h k =>
+    let t = in-universe Q h in
+    to-universe Q (pi-types (lower-types Q) (good-lower Q) b b' c c' t (λ u v j → in-universe Q (k u v (small-among Q t j))))
+  large h k => pi-types (all-types Q) (good-universe Q) b b' c c' h (λ u v j → k u v (h.1 , (h.2.1 , j)))
+
+sigma-sized (Q : Type 0) (b b' c c' : Term)
+  : (l : Size) → Sized Q b b' l → ((u v : Term) → Among Q b u v → Sized Q (at c u) (at c' v) l) → Sized Q (sigma b c) (sigma b' c') l
+sigma-sized l h k <= elim l
+  small h k =>
+    let t = in-universe Q h in
+    to-universe Q (sigma-types (lower-types Q) (good-lower Q) b b' c c' t (λ u v j → in-universe Q (k u v (small-among Q t j))))
+  large h k => sigma-types (all-types Q) (good-universe Q) b b' c c' h (λ u v j → k u v (h.1 , (h.2.1 , j)))
+
+path-sized (Q : Type 0) (e e' x x' y y' : Term)
+  : (l : Size) → ((r s : Place) → Agree r s → Sized Q (at-place e r) (at-place e' s) l)
+    → Among Q (at-place e start) x x' → Among Q (at-place e finish) y y' → Sized Q (path e x y) (path e' x' y') l
+path-sized l k hx hy <= elim l
+  small k hx hy =>
+    let t = λ (r s : Place) (a : Agree r s) → in-universe Q (k r s a) in
+    let ts = raise-types Q (t start start (agree-self start)) in
+    let tf = raise-types Q (t finish finish (agree-self finish)) in
+    to-universe Q
+      (path-types (lower-types Q) (good-lower Q) e e' x x' y y' t ((ts.2.2 x x').2 (within Q hx ts.1 ts.2.1.1))
+        ((tf.2.2 y y').2 (within Q hy tf.1 tf.2.1.1)))
+  large k hx hy =>
+    path-types (all-types Q) (good-universe Q) e e' x x' y y' k (within Q hx (k start start (agree-self start)).1 (k start start (agree-self start)).2.1)
+      (within Q hy (k finish finish (agree-self finish)).1 (k finish finish (agree-self finish)).2.1)
+
+-- Functions, pairs and paths that are written out
+
+among-lam (Q : Type 0) (a a' b b' c f f' : Term) (ha : AllTypes Q a c)
+  (hf : (u v : Term) → Among Q a u v → Member Q (at b u) (at b' v) (at f u) (at f' v))
+  : Member Q (pi a b) (pi c b') (lam a f) (lam a' f')
+among-lam =>
+  let k = λ (u v : Term) (j : ha.1 u v) → hf u v (ha.1 , (ha.2.1 , j)) in
+  let t = pi-types (all-types Q) (good-universe Q) a c b b' ha (λ u v j → (k u v j).1) in
+  (t , (t.1 , (t.2.1 ,
+    (((lam a f , (arrived refl , refl)) , (lam a' f' , (arrived refl , refl))) , (λ u v j h →
+      within Q (among-before Q refl (among-before-right Q refl (k u v j).2)) (k u u h).1.1 (k u u h).1.2.1)))))
+
+among-pair (Q : Type 0) (a c b b' a2 b2 u u' v v' : Term) (ha : AllTypes Q a c)
+  (hb : (u v : Term) → Among Q a u v → AllTypes Q (at b u) (at b' v))
+  (hu : Among Q a u u') (hv : Among Q (at b u) v v')
+  : Member Q (sigma a b) (sigma c b') (pair a b u v) (pair a2 b2 u' v')
+among-pair =>
+  let p = pair a b u v in
+  let q = pair a2 b2 u' v' in
+  let k = λ (u v : Term) (j : ha.1 u v) → hb u v (ha.1 , (ha.2.1 , j)) in
+  let t = sigma-types (all-types Q) (good-universe Q) a c b b' ha k in
+  let pu = among-before Q refl (among-left Q hu) in
+  let e = types-join Q (hb u u (among-left Q hu)) (types-turn Q (hb (first p) u pu)) in
+  (t , (t.1 , (t.2.1 ,
+    (((p , (arrived refl , refl)) , (q , (arrived refl , refl))) ,
+      (within Q (among-before Q refl (among-before-right Q refl hu)) ha.1 ha.2.1 , (λ h →
+        within Q (among-as Q (among-before Q refl (among-before-right Q refl hv)) e) (k (first p) (first p) h).1
+          (k (first p) (first p) h).2.1))))))
+
+among-along (Q : Type 0) (e e' u u' : Term)
+  (h : (r s : Place) → Agree r s → Member Q (at-place e r) (at-place e' s) (at-place u r) (at-place u' s))
+  (v : Term) (hv : (r s : Place) → Agree r s → Among Q (at-place e r) (at-place u r) (at-place v s))
+  : Member Q (path e (at-place u start) (at-place u finish)) (path e' (at-place u' start) (at-place u' finish)) (along u) (along v)
+among-along =>
+  let k = λ (r s : Place) (a : Agree r s) → (h r s a).1 in
+  let js = h start start (agree-self start) in
+  let jf = h finish finish (agree-self finish) in
+  let t = path-types (all-types Q) (good-universe Q) e e' (at-place u start) (at-place u' start) (at-place u finish) (at-place u' finish) k
+            (within Q js.2 js.1.1 js.1.2.1) (within Q jf.2 jf.1.1 jf.1.2.1) in
+  let E = λ (r : Place) → (k r r (agree-self r)).1 in
+  let me = λ (r : Place) → (k r r (agree-self r)).2.1 in
+  let resp = λ (r s : Place) (a : Agree r s) →
+               same-through (one-meaning (all-types Q) (at-place e r) (E r) (me r) (k r s a).1 (k r s a).2.1)
+                 (one-meaning (all-types Q) (at-place e' s) (k r s a).1 (k r s a).2.2 (E s) (k s s (agree-self s)).2.2) in
+  (t , (t.1 , (t.2.1 ,
+    (((along u , (arrived refl , refl)) , (along v , (arrived refl , refl))) , (λ x1 x2 y1 y2 a b c d r s i →
+      by-place Q E (λ r → means-good Q (at-place e r) (E r) (me r)) resp (at-place u start) x1 x2 (at-place u finish) y1 y2 (along u) (along v)
+        a b c d r s i (λ m m' →
+          within Q (among-before Q (step-along x1 y1 u r m) (among-before-right Q (step-along x2 y2 v s m') (hv r s i)))
+            (E r) (me r)))))))
+
+-- Functions, pairs and paths of which only the values are known to be equal
+
+among-by-values (Q : Type 0) (a b f g : Term) (hf : Among Q (pi a b) f f) (hg : Among Q (pi a b) g g)
+  (h : (u v : Term) → Among Q a u v → Among Q (at b u) (app f u) (app g v))
+  : Among Q (pi a b) f g
+among-by-values =>
+  let i = insides (all-types Q) (pi a b) hf.1 hf.2.1 (pi a b) (arrived refl) refl in
+  (hf.1 , (hf.2.1 , (i.2.2.2.2.2 f g).2
+    ((among-settles Q hf , among-settles Q hg) , (λ u v k j →
+      within Q (h u v (i.1 , (i.2.2.1 , k))) (i.2.1 u j) (i.2.2.2.1 u j)))))
+
+among-by-parts (Q : Type 0) (a b p q : Term) (hp : Among Q (sigma a b) p p) (hq : Among Q (sigma a b) q q)
+  (h : Among Q a (first p) (first q)) (k : Among Q (at b (first p)) (second p) (second q))
+  : Among Q (sigma a b) p q
+among-by-parts =>
+  let i = insides (all-types Q) (sigma a b) hp.1 hp.2.1 (sigma a b) (arrived refl) refl in
+  (hp.1 , (hp.2.1 , (i.2.2.2.2.2 p q).2
+    ((among-settles Q hp , among-settles Q hq) ,
+      (within Q h i.1 i.2.2.1 , (λ j → within Q k (i.2.1 (first p) j) (i.2.2.2.1 (first p) j))))))
+
+among-by-points (Q : Type 0) (e x y p q : Term) (hp : Among Q (path e x y) p p) (hq : Among Q (path e x y) q q)
+  (h : (r : Place) → Among Q (at-place e r) (point x y p r) (point x y q r))
+  : Among Q (path e x y) p q
+among-by-points =>
+  let i = insides (all-types Q) (path e x y) hp.1 hp.2.1 (path e x y) (arrived refl) refl in
+  let hx = ((i.1 start , (i.2.1 start , i.2.2.2.1.1)) : Among Q (at-place e start) x x) in
+  let hy = ((i.1 finish , (i.2.1 finish , i.2.2.2.1.2)) : Among Q (at-place e finish) y y) in
+  (hp.1 , (hp.2.1 , (i.2.2.2.2 p q).2
+    ((among-settles Q hp , among-settles Q hq) , (λ x1 x2 y1 y2 a b c d r s j →
+      let a' = ((i.1 start , (i.2.1 start , a)) : Among Q (at-place e start) x x1) in
+      let b' = ((i.1 start , (i.2.1 start , b)) : Among Q (at-place e start) x x2) in
+      let c' = ((i.1 finish , (i.2.1 finish , c)) : Among Q (at-place e finish) y y1) in
+      let d' = ((i.1 finish , (i.2.1 finish , d)) : Among Q (at-place e finish) y y2) in
+      within Q
+        (among-join Q (among-point Q hp a' hx c' hy r r (agree-self r))
+          (among-join Q (h r) (among-point Q hq hx b' hy d' r s j)))
+        (i.1 r) (i.2.1 r)))))
+
+-- What a judgment about something below a binder says for equal elements.
+types-over (Q : Type 0) (g : Context) (a c c' : Term) (W V : Assignment) (w : Filled Q g W V) (ta : AllTypes Q (by W a) (by V a))
+  (h : (u v : Term) → Filled Q (a ∷ g) (with-term W u) (with-term V v) → AllTypes Q (by (with-term W u) c) (by (with-term V v) c'))
+  (u v : Term) (j : Among Q (by W a) u v)
+  : AllTypes Q (at (by-below W c) u) (at (by-below V c') v)
+types-over => types-paths Q (at-term W u c) (at-term V v c') (h u v (filled-term Q g W V w a u v (ta , j)))
+
+recur-over (Q : Type 0) (W V : Assignment) (c z f c' z' f' : Term)
+  (hc : (m n : Term) → Numbers Q m n → AllTypes Q (at (by-below W c) m) (at (by-below V c') n))
+  (hz : Among Q (by W (at c nat-zero)) (by W z) (by V z')) (hf : Among Q (by W (pi nat (pi c (next c)))) (by W f) (by V f'))
+  (m n : Term) (h : Numbers Q m n)
+  : Among Q (at (by-below W c) m) (recur (by-below W c) (by W z) (by W f) m) (recur (by-below V c') (by V z') (by V f') n)
+recur-over =>
+  among-recur Q (by-below W c) (by W z) (by W f) (by-below V c') (by V z') (by V f') hc
+    (among-paths Q (by-at W c nat-zero ⁻¹) refl refl hz)
+    (among-paths Q (λ i → pi nat (pi (by-below W c) (substitute-next W.1 W.2 c (~ i)))) refl refl hf) m n h
+
+type-at-place (Q : Type 0) (g : Context) (e : Term) (W V : Assignment) (w : Filled Q g W V) (r : Place)
+  (h : (W V : Assignment) → Filled Q (lift-each g) W V → AllTypes Q (by W e) (by V e))
+  : AllTypes Q (by W (at-place e r)) (by V (at-place e r))
+type-at-place =>
+  let a = placed W.1 r in
+  let b = placed V.1 r in
+  types-paths Q (by-at-place W e r ∙ at-the-place W a e) (by-at-place V e r ∙ at-the-place V b e)
+    (h (with-place W a) (with-place V b) (filled-place Q g W V w a b (agree-placed W.1 V.1 w.1 (agree-self r))))
+
+-- A path that is written out, at a place.
+along-point (Q : Type 0) (g : Context) (e u : Term) (r : Place) (W V : Assignment) (w : Filled Q g W V)
+  (h : (W V : Assignment) → Filled Q (lift-each g) W V → Member Q (by W e) (by V e) (by W u) (by V u))
+  : Member Q (by W (at-place e r)) (by V (at-place e r)) (by W (point (at-place u start) (at-place u finish) (along u) r)) (by V (at-place u r))
+along-point =>
+  member-paths Q (by-at-place W e r) (by-at-place V e r)
+    (λ i → point (by-at-place W u start i) (by-at-place W u finish i) (along (by-beside W u)) a) (by-at-place V u r)
+    (cases (kind a) refl)
+  where
+    a : Place
+    a => placed W.1 r
+    b : Place
+    b => placed V.1 r
+    same : Agree a b
+    same => agree-placed W.1 V.1 w.1 (agree-self r)
+    over (W V : Assignment) (w : Filled Q g W V) (r s : Place) (i : Agree r s)
+      : Member Q (at-place (by-beside W e) r) (at-place (by-beside V e) s) (at-place (by-beside W u) r) (at-place (by-beside V u) s)
+    over =>
+      member-paths Q (at-the-place W r e) (at-the-place V s e) (at-the-place W r u) (at-the-place V s u)
+        (h (with-place W r) (with-place V s) (filled-place Q g W V w r s i))
+    from-end (r : Place) (i : Agree a r) (d : step (point (at-place (by-beside W u) start) (at-place (by-beside W u) finish) (along (by-beside W u)) a) ≡ some (at-place (by-beside W u) r))
+      : Member Q (at-place (by-beside W e) a) (at-place (by-beside V e) b)
+          (point (at-place (by-beside W u) start) (at-place (by-beside W u) finish) (along (by-beside W u)) a) (at-place (by-beside V u) b)
+    from-end =>
+      let l = filled-left Q g W V w in
+      let x = over W V w r b (agree-through (agree-back i) same) in
+      let y = over W W l r a (agree-back i) in
+      ((over W V w a b same).1 , among-before Q d (among-as Q x.2 y.1))
+    cases : (k : Kind) → kind a ≡ k
+      → Member Q (at-place (by-beside W e) a) (at-place (by-beside V e) b)
+          (point (at-place (by-beside W u) start) (at-place (by-beside W u) finish) (along (by-beside W u)) a) (at-place (by-beside V u) b)
+    cases k i <= elim k
+      at-start i =>
+        from-end start (kind-start a i) (step-start (at-place (by-beside W u) start) (at-place (by-beside W u) finish) (along (by-beside W u)) a i)
+      at-finish i =>
+        from-end finish (kind-finish a i) (step-finish (at-place (by-beside W u) start) (at-place (by-beside W u) finish) (along (by-beside W u)) a i)
+      between i =>
+        from-end a (agree-self a) (step-along (at-place (by-beside W u) start) (at-place (by-beside W u) finish) (by-beside W u) a i)
+
+-- Every judgment that can be derived is true of the meanings.
+meant (Q : Type 0) : (g : Context) (s t : Term) (k : Subject) → Equal g s t k → (W V : Assignment) → Filled Q g W V
+  → Said Q W V (by W s) (by V t) k
+meant g s t k d W V w <= elim d
+  g s t k (backwards d) W V w =>
+    said-turn Q V W (by V t) (by W s) k (meant Q g t s k d V W (fills-turn Q g W.1 W.2 V.1 V.2 w))
+  g s t k (through m d e) W V w =>
+    said-join Q W V V (by W s) (by V m) (by V t) k (meant Q g s m k d W V w) (meant Q g m t k e V V (filled-right Q g W V w))
+  g s t k (converted a b about d e) W V w =>
+    let h = meant Q g s t (of a) d W V w in
+    let j = meant Q g a b type e W V w in
+    let i = meant Q g a b type e W W (filled-left Q g W V w) in
+    said Q W V about refl refl (types-join Q (types-turn Q i) j , among-as Q h.2 i)
+  g s t k (included about d) W V w =>
+    said Q W V about refl refl (small-type Q (in-universe Q (meant Q g s t (of universe) d W V w).2))
+  g s t k (on-variable n a from to about h) W V w => said Q W V about from to (w.2 n a h)
+  g s t k (on-universe from to about) W V w => said Q W V about from to (universe-type Q)
+  g s t k (on-nat from to about) W V w => said Q W V about from to (universe-type Q , to-universe Q (nat-types (lower-types Q)))
+  g s t k (on-zero from to about) W V w =>
+    said Q W V about from to (nat-type Q , among-nat Q (both-zero (arrived refl) (arrived refl)))
+  g s t k (on-suc n n' from to about d) W V w =>
+    said Q W V about from to
+      (nat-type Q , among-nat Q (both-suc (by W n) (by V n') (arrived refl) (arrived refl) (numbers Q (meant Q g n n' (of nat) d W V w).2)))
+  g s t k (on-recur c c' z z' f f' n n' from to about dc dz df dn) W V w =>
+    let hn = meant Q g n n' (of nat) dn W V w in
+    let tc = types-over Q g nat c c' W V w (nat-type Q) (λ u v → meant Q (nat ∷ g) c c' type dc (with-term W u) (with-term V v)) in
+    let tc' = types-over Q g nat c c' V V (filled-right Q g W V w) (nat-type Q)
+                (λ u v → meant Q (nat ∷ g) c c' type dc (with-term V u) (with-term V v)) in
+    let hr = meant Q g n n' (of nat) dn V V (filled-right Q g W V w) in
+    said Q W V about from to
+      (types-paths Q (by-at W c n) (by-at V c n)
+        (types-join Q (tc (by W n) (by V n') hn.2) (types-turn Q (tc' (by V n) (by V n') hr.2))) ,
+        among-paths Q (by-at W c n) refl refl
+          (recur-over Q W V c z f c' z' f' (λ m n h → tc m n (among-nat Q h)) (meant Q g z z' (of (at c nat-zero)) dz W V w).2
+            (meant Q g f f' (of (pi nat (pi c (next c)))) df W V w).2 (by W n) (by V n') (numbers Q hn.2)))
+  g s t k (on-pi l a a' b b' from to about d e) W V w =>
+    let h = to-sized Q W V (by W a) (by V a') l (meant Q g a a' (sized l) d W V w) in
+    let h' = to-sized Q V V (by V a) (by V a') l (meant Q g a a' (sized l) d V V (filled-right Q g W V w)) in
+    let ta = types-join Q (sized-type Q (by W a) (by V a') l h) (types-turn Q (sized-type Q (by V a) (by V a') l h')) in
+    said Q W V about from to
+      (from-sized Q W V (pi (by W a) (by-below W b)) (pi (by V a') (by-below V b')) l
+        (pi-sized Q (by W a) (by V a') (by-below W b) (by-below V b') l h (λ u v j →
+          transp (λ i → Sized Q (at-term W u b (~ i)) (at-term V v b' (~ i)) l) 0
+            (to-sized Q (with-term W u) (with-term V v) (by (with-term W u) b) (by (with-term V v) b') l
+              (meant Q (a ∷ g) b b' (sized l) e (with-term W u) (with-term V v) (filled-term Q g W V w a u v (ta , j)))))))
+  g s t k (on-sigma l a a' b b' from to about d e) W V w =>
+    let h = to-sized Q W V (by W a) (by V a') l (meant Q g a a' (sized l) d W V w) in
+    let h' = to-sized Q V V (by V a) (by V a') l (meant Q g a a' (sized l) d V V (filled-right Q g W V w)) in
+    let ta = types-join Q (sized-type Q (by W a) (by V a') l h) (types-turn Q (sized-type Q (by V a) (by V a') l h')) in
+    said Q W V about from to
+      (from-sized Q W V (sigma (by W a) (by-below W b)) (sigma (by V a') (by-below V b')) l
+        (sigma-sized Q (by W a) (by V a') (by-below W b) (by-below V b') l h (λ u v j →
+          transp (λ i → Sized Q (at-term W u b (~ i)) (at-term V v b' (~ i)) l) 0
+            (to-sized Q (with-term W u) (with-term V v) (by (with-term W u) b) (by (with-term V v) b') l
+              (meant Q (a ∷ g) b b' (sized l) e (with-term W u) (with-term V v) (filled-term Q g W V w a u v (ta , j)))))))
+  g s t k (on-lam a a' b u u' from to about d e) W V w =>
+    let ta = said-left Q W V (by W a) (by V a) (by V a') type (meant Q g a a' type d W V w)
+               (meant Q g a a' type d V V (filled-right Q g W V w)) in
+    said Q W V about from to
+      (among-lam Q (by W a) (by V a') (by-below W b) (by-below V b) (by V a) (by-below W u) (by-below V u') ta (λ x y j →
+        member-paths Q (at-term W x b) (at-term V y b) (at-term W x u) (at-term V y u')
+          (meant Q (a ∷ g) u u' (of b) e (with-term W x) (with-term V y) (filled-term Q g W V w a x y (ta , j)))))
+  g s t k (on-app a b f f' u u' from to about tb d e) W V w =>
+    let hu = meant Q g u u' (of a) e W V w in
+    let hl = said-left Q W V (by W u) (by V u) (by V u') (of a) hu (meant Q g u u' (of a) e V V (filled-right Q g W V w)) in
+    said Q W V about from to
+      (types-paths Q (by-at W b u ∙ at-term W (by W u) b) (by-at V b u ∙ at-term V (by V u) b)
+        (meant Q (a ∷ g) b b type tb (with-term W (by W u)) (with-term V (by V u)) (filled-term Q g W V w a (by W u) (by V u) hl)) ,
+        among-paths Q (by-at W b u) refl refl (among-app Q (meant Q g f f' (of (pi a b)) d W V w).2 hu.2))
+  g s t k (on-pair a a' b b' u u' v v' from to about d e du dv) W V w =>
+    let r = filled-right Q g W V w in
+    let ta = said-left Q W V (by W a) (by V a) (by V a') type (meant Q g a a' type d W V w) (meant Q g a a' type d V V r) in
+    let ta' = types-join Q (types-turn Q ta) ta in
+    let tb = types-over Q g a b b' W V w ta (λ x y → meant Q (a ∷ g) b b' type e (with-term W x) (with-term V y)) in
+    let tb' = types-over Q g a b b' V V r ta' (λ x y → meant Q (a ∷ g) b b' type e (with-term V x) (with-term V y)) in
+    said Q W V about from to
+      (among-pair Q (by W a) (by V a) (by-below W b) (by-below V b) (by V a') (by-below V b') (by W u) (by V u') (by W v) (by V v') ta
+        (λ x y j → types-join Q (tb x y j) (types-turn Q (tb' y y (among-as Q (among-right Q j) ta))))
+        (meant Q g u u' (of a) du W V w).2
+        (among-paths Q (by-at W b u ⁻¹) refl refl (meant Q g v v' (of (at b u)) dv W V w).2))
+  g s t k (on-first a b p p' from to about ta d) W V w =>
+    said Q W V about from to (meant Q g a a type ta W V w , among-first Q (meant Q g p p' (of (sigma a b)) d W V w).2)
+  g s t k (on-second a b p p' from to about ta tb d) W V w =>
+    let h = meant Q g p p' (of (sigma a b)) d W V w in
+    let hl = said-left Q W V (by W p) (by V p) (by V p') (of (sigma a b)) h
+               (meant Q g p p' (of (sigma a b)) d V V (filled-right Q g W V w)) in
+    let u = first (by W p) in
+    let v = first (by V p) in
+    said Q W V about from to
+      (types-paths Q (by-at W b (first p) ∙ at-term W u b) (by-at V b (first p) ∙ at-term V v b)
+        (meant Q (a ∷ g) b b type tb (with-term W u) (with-term V v)
+          (filled-term Q g W V w a u v (meant Q g a a type ta W V w , among-first Q hl.2))) ,
+        among-paths Q (by-at W b (first p)) refl refl (among-second Q h.2))
+  g s t k (on-path l e e' x x' y y' from to about d dx dy) W V w =>
+    said Q W V about from to
+      (from-sized Q W V (path (by-beside W e) (by W x) (by W y)) (path (by-beside V e') (by V x') (by V y')) l
+        (path-sized Q (by-beside W e) (by-beside V e') (by W x) (by V x') (by W y) (by V y') l
+          (λ r s i →
+            transp (λ j → Sized Q (at-the-place W r e (~ j)) (at-the-place V s e' (~ j)) l) 0
+              (to-sized Q (with-place W r) (with-place V s) (by (with-place W r) e) (by (with-place V s) e') l
+                (meant Q (lift-each g) e e' (sized l) d (with-place W r) (with-place V s) (filled-place Q g W V w r s i))))
+          (among-paths Q (by-at-place W e start ⁻¹) refl refl (meant Q g x x' (of (at-place e start)) dx W V w).2)
+          (among-paths Q (by-at-place W e finish ⁻¹) refl refl (meant Q g y y' (of (at-place e finish)) dy W V w).2)))
+  g s t k (on-along e u u' from to about d) W V w =>
+    let h = λ (W V : Assignment) (w : Filled Q g W V) (r s : Place) (i : Agree r s) →
+              member-paths Q (at-the-place W r e) (at-the-place V s e) (at-the-place W r u) (at-the-place V s u')
+                (meant Q (lift-each g) u u' (of e) d (with-place W r) (with-place V s) (filled-place Q g W V w r s i)) in
+    let r' = filled-right Q g W V w in
+    let hl = λ (r s : Place) (i : Agree r s) →
+               member-join Q (h W V w r s i) (member-turn Q (h V V r' s s (agree-self s))) in
+    said Q W V about from to
+      (member-paths Q (λ i → path (by-beside W e) (by-at-place W u start i) (by-at-place W u finish i))
+        (λ i → path (by-beside V e) (by-at-place V u start i) (by-at-place V u finish i)) refl refl
+        (among-along Q (by-beside W e) (by-beside V e) (by-beside W u) (by-beside V u) hl (by-beside V u') (λ r s i → (h W V w r s i).2)))
+  g s t k (on-point e x x' y y' p p' r r' from to about same te dx dy d) W V w =>
+    let hx = among-paths Q (by-at-place W e start ⁻¹) refl refl (meant Q g x x' (of (at-place e start)) dx W V w).2 in
+    let hy = among-paths Q (by-at-place W e finish ⁻¹) refl refl (meant Q g y y' (of (at-place e finish)) dy W V w).2 in
+    said Q W V about from to
+      (type-at-place Q g e W V w r (λ W V → meant Q (lift-each g) e e type te W V) ,
+        among-paths Q (by-at-place W e r) refl refl
+          (among-point Q (meant Q g p p' (of (path e x y)) d W V w).2 (among-left Q hx) hx (among-left Q hy) hy
+            (placed W.1 r) (placed V.1 r') (agree-placed W.1 V.1 w.1 same)))
+  g s t k (applying a b f u from to about d e) W V w =>
+    let h = meant Q (a ∷ g) f f (of b) d (with-term W (by W u)) (with-term V (by V u))
+              (filled-term Q g W V w a (by W u) (by V u) (meant Q g u u (of a) e W V w)) in
+    let j = member-paths Q (by-at W b u ∙ at-term W (by W u) b) (by-at V b u ∙ at-term V (by V u) b) (at-term W (by W u) f)
+              (by-at V f u ∙ at-term V (by V u) f) h in
+    said Q W V about from to (j.1 , among-before Q refl j.2)
+  g s t k (taking-first a b u v from to about d) W V w =>
+    let h = meant Q g u u (of a) d W V w in
+    said Q W V about from to (h.1 , among-before Q refl h.2)
+  g s t k (taking-second a b u v from to about d) W V w =>
+    let h = meant Q g v v (of (at b u)) d W V w in
+    said Q W V about from to (h.1 , among-before Q refl h.2)
+  g s t k (at-zero c z f from to about d) W V w =>
+    let h = meant Q g z z (of (at c nat-zero)) d W V w in
+    said Q W V about from to (h.1 , among-before Q refl h.2)
+  g s t k (at-suc c z f n from to about dc dz df dn) W V w =>
+    let hn = meant Q g n n (of nat) dn W V w in
+    let i = numbers Q hn.2 in
+    let j = both-suc (by W n) (by V n) (arrived refl) (arrived refl) i in
+    let tc = types-over Q g nat c c W V w (nat-type Q) (λ u v → meant Q (nat ∷ g) c c type dc (with-term W u) (with-term V v)) in
+    let hf = among-paths Q (λ i → pi nat (pi (by-below W c) (substitute-next W.1 W.2 c (~ i)))) refl refl
+               (meant Q g f f (of (pi nat (pi c (next c)))) df W V w).2 in
+    let h = recur-over Q W V c z f c z f (λ m n h → tc m n (among-nat Q h)) (meant Q g z z (of (at c nat-zero)) dz W V w).2
+              (meant Q g f f (of (pi nat (pi c (next c)))) df W V w).2 (by W n) (by V n) i in
+    said Q W V about from to
+      (types-paths Q (by-at W c (nat-suc n)) (by-at V c (nat-suc n)) (tc (nat-suc (by W n)) (nat-suc (by V n)) (among-nat Q j)) ,
+        among-paths Q (by-at W c (nat-suc n)) refl refl (among-before Q refl (suc-step Q hf (by W n) (by V n) i h)))
+  g s t k (going-along e u r from to about d) W V w =>
+    said Q W V about from to (along-point Q g e u r W V w (λ W V → meant Q (lift-each g) u u (of e) d W V))
+  g s t k (at-the-start e x y p from to about dx d) W V w =>
+    let h = meant Q g x x (of (at-place e start)) dx W V w in
+    said Q W V about from to (h.1 , among-before Q refl h.2)
+  g s t k (at-the-finish e x y p from to about dy d) W V w =>
+    let h = meant Q g y y (of (at-place e finish)) dy W V w in
+    said Q W V about from to (h.1 , among-before Q refl h.2)
+  g s t k (by-values a b about ta ds dt d) W V w =>
+    let hs = meant Q g s s (of (pi a b)) ds W V w in
+    let ht = meant Q g t t (of (pi a b)) dt W V w in
+    let tl = meant Q g a a type ta W V w in
+    said Q W V about refl refl
+      (hs.1 , among-by-values Q (by W a) (by-below W b) (by W s) (by V t) (among-left Q hs.2) (among-right Q ht.2) (λ u v j →
+        among-paths Q (at-term W u b) (ap (λ x → app x u) (extended-weaken W.1 W.2 u s ⁻¹)) (ap (λ x → app x v) (extended-weaken V.1 V.2 v t ⁻¹))
+          (meant Q (a ∷ g) (app (weaken s) (var 0)) (app (weaken t) (var 0)) (of b) d (with-term W u) (with-term V v)
+            (filled-term Q g W V w a u v (tl , j))).2))
+  g s t k (by-parts a b about ds dt d e) W V w =>
+    let hs = meant Q g s s (of (sigma a b)) ds W V w in
+    let ht = meant Q g t t (of (sigma a b)) dt W V w in
+    said Q W V about refl refl
+      (hs.1 , among-by-parts Q (by W a) (by-below W b) (by W s) (by V t) (among-left Q hs.2) (among-right Q ht.2)
+        (meant Q g (first s) (first t) (of a) d W V w).2
+        (among-paths Q (by-at W b (first s) ⁻¹) refl refl (meant Q g (second s) (second t) (of (at b (first s))) e W V w).2))
+  g s t k (by-points e x y about ds dt d) W V w =>
+    let l = filled-left Q g W V w in
+    let hs = meant Q g s s (of (path e x y)) ds W V w in
+    let hw = meant Q g s s (of (path e x y)) ds W W l in
+    let ht = meant Q g t t (of (path e x y)) dt W V w in
+    let hj = among-by-points Q (by-beside W e) (by W x) (by W y) (by W s) (by W t) hw.2 (among-left Q ht.2) (λ r →
+               among-paths Q (at-the-place W r e)
+                 (λ i → point (placing-lifted W.1 W.2 r x (~ i)) (placing-lifted W.1 W.2 r y (~ i)) (placing-lifted W.1 W.2 r s (~ i)) r)
+                 (λ i → point (placing-lifted W.1 W.2 r x (~ i)) (placing-lifted W.1 W.2 r y (~ i)) (placing-lifted W.1 W.2 r t (~ i)) r)
+                 (meant Q (lift-each g) (point (lifted x) (lifted y) (lifted s) (dim 0)) (point (lifted x) (lifted y) (lifted t) (dim 0)) (of e) d
+                   (with-place W r) (with-place W r) (filled-place Q g W W l r r (agree-self r))).2) in
+    said Q W V about refl refl (hs.1 , among-join Q hj ht.2)

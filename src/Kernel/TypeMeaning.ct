@@ -1,0 +1,321 @@
+open import Cute.Path
+open import Cute.Raise
+open import Cute.Data.Nat
+open import Cute.Data.Sum
+open import Cute.Data.Unit
+open import Cute.Data.Empty
+open import Kernel.Level
+open import Kernel.Core
+open import Kernel.Substitution
+open import Kernel.Sound
+open import Kernel.Reduction
+open import Kernel.Confluence
+open import Kernel.Preserved
+open import Kernel.Consistent
+
+stuck-is-settled : (t : Term) → IsStuck t → IsSettled t
+stuck-is-settled t k <= elim t
+  (var n) k => ⋆
+  (app f u) k => k
+  (first p) k => k
+  (second p) k => k
+  (universe l) k => absurd k
+  (pi a b) k => absurd k
+  (lam a b) k => absurd k
+  (sigma a b) k => absurd k
+  (pair a b u v) k => absurd k
+
+stuck-settles {t : Term} (k : IsStuck t) : Settles t
+stuck-settles => (t , (arrived refl , stuck-is-settled t k))
+
+settles-before {s t : Term} (d : Step s t) (h : Settles t) : Settles s
+settles-before => (h.1 , (after t d h.2.1 , h.2.2))
+
+stuck-step : (s t : Term) → Step s t → IsStuck s → IsStuck t
+stuck-step s t d k <= elim d
+  s t (on-variable n from to) k => subst IsStuck (to ⁻¹) ⋆
+  s t (on-universe l from to) k => absurd (subst IsStuck from k)
+  s t (on-pi a a' b b' from to d e) k => absurd (subst IsStuck from k)
+  s t (on-lam a a' b b' from to d e) k => absurd (subst IsStuck from k)
+  s t (on-app a a' b b' from to d e) k =>
+    let h = subst IsStuck from k in
+    let j = stuck-step a a' d h in
+    subst IsStuck (to ⁻¹) j
+  s t (on-sigma a a' b b' from to d e) k => absurd (subst IsStuck from k)
+  s t (on-pair a a' b b' u u' v v' from to d e f g) k => absurd (subst IsStuck from k)
+  s t (on-first p p' from to d) k =>
+    let h = subst IsStuck from k in
+    let j = stuck-step p p' d h in
+    subst IsStuck (to ⁻¹) j
+  s t (on-second p p' from to d) k =>
+    let h = subst IsStuck from k in
+    let j = stuck-step p p' d h in
+    subst IsStuck (to ⁻¹) j
+  s t (applied a b b' u u' from to d e) k => absurd (subst IsStuck from k)
+  s t (first-taken a b u u' v from to d) k => absurd (subst IsStuck from k)
+  s t (second-taken a b u v v' from to d) k => absurd (subst IsStuck from k)
+
+stuck-reaches : (s t : Term) → Reaches s t → IsStuck s → IsStuck t
+stuck-reaches s t r k <= elim r
+  s t (arrived p) k => subst IsStuck p k
+  s t (after m d r) k => stuck-reaches m t r (stuck-step s m d k)
+
+-- A stuck term is not equal to a type that is written out.
+stuck-is-not-pi {s a b : Term} (k : IsStuck s) (e : Equal s (pi a b)) : Empty
+stuck-is-not-pi =>
+  let m = equal-meets s (pi a b) e in
+  subst IsStuck (pi-reaches (pi a b) m.1 m.2.2 a b refl).2.2.1 (stuck-reaches s m.1 m.2.1 k)
+
+stuck-is-not-sigma {s a b : Term} (k : IsStuck s) (e : Equal s (sigma a b)) : Empty
+stuck-is-not-sigma =>
+  let m = equal-meets s (sigma a b) e in
+  subst IsStuck (sigma-reaches (sigma a b) m.1 m.2.2 a b refl).2.2.1 (stuck-reaches s m.1 m.2.1 k)
+
+stuck-is-not-universe {s : Term} {l : Level} (k : IsStuck s) (e : Equal s (universe l)) : Empty
+stuck-is-not-universe =>
+  let m = equal-meets s (universe l) e in
+  subst IsStuck (universe-reaches (universe l) m.1 m.2.2 l refl) (stuck-reaches s m.1 m.2.1 k)
+
+-- Two properties of terms that hold for the same terms.
+Same (P : Term → Type ℓ) (Q : Term → Type ℓ') : Type (ℓ ⊔ ℓ')
+Same => (t : Term) → (P t → Q t) × (Q t → P t)
+
+same-self (P : Term → Type ℓ) : Same P P
+same-self t => ((λ x → x) , (λ x → x))
+
+same-back {P : Term → Type ℓ} {Q : Term → Type ℓ'} (s : Same P Q) : Same Q P
+same-back t => ((s t).2 , (s t).1)
+
+same-through {P : Term → Type ℓ} {Q : Term → Type ℓ'} {R : Term → Type ℓ''} (s : Same P Q) (r : Same Q R) : Same P R
+same-through t => ((λ x → (r t).1 ((s t).1 x)) , (λ x → (s t).2 ((r t).2 x)))
+
+-- Which universes there are, and which terms are types in each of them.
+Universes : Type (ℓ + 1)
+Universes => (Level → Type 0) × (Level → Term → Type ℓ)
+
+-- What a function has to do when `B` says what its arguments do and `C` what its results do.
+Functions (B : Term → Type ℓ) (C : (u : Term) → B u → Term → Type ℓ) (f : Term) : Type ℓ
+Functions => Settles f × ((u : Term) (h : B u) → C u h (app f u))
+
+Pairs (B : Term → Type ℓ) (C : (u : Term) → B u → Term → Type ℓ) (p : Term) : Type ℓ
+Pairs => Settles p × ((h : B (first p)) × C (first p) h (second p))
+
+functions-same {B : Term → Type ℓ} {C : (u : Term) → B u → Term → Type ℓ}
+  {B' : Term → Type ℓ'} {C' : (u : Term) → B' u → Term → Type ℓ'}
+  (sb : Same B B') (sc : (u : Term) (h : B u) (h' : B' u) → Same (C u h) (C' u h'))
+  : Same (Functions B C) (Functions B' C')
+functions-same f =>
+  ((λ k → (k.1 , (λ u h' → let h = (sb u).2 h' in (sc u h h' (app f u)).1 (k.2 u h)))) ,
+    (λ k → (k.1 , (λ u h → let h' = (sb u).1 h in (sc u h h' (app f u)).2 (k.2 u h')))))
+
+pairs-same {B : Term → Type ℓ} {C : (u : Term) → B u → Term → Type ℓ}
+  {B' : Term → Type ℓ'} {C' : (u : Term) → B' u → Term → Type ℓ'}
+  (sb : Same B B') (sc : (u : Term) (h : B u) (h' : B' u) → Same (C u h) (C' u h'))
+  : Same (Pairs B C) (Pairs B' C')
+pairs-same p =>
+  ((λ k → let h' = (sb (first p)).1 k.2.1 in (k.1 , (h' , (sc (first p) k.2.1 h' (second p)).1 k.2.2))) ,
+    (λ k → let h = (sb (first p)).2 k.2.1 in (k.1 , (h , (sc (first p) h k.2.1 (second p)).2 k.2.2))))
+
+-- `Means W a P` says that `a` is a type and that its elements are the terms with the property `P`.
+data Means (W : Universes ℓ) (a : Term) (P : Term → Type ℓ) : Type (ℓ + 1) where
+  means-stuck : (s : Term) (r : Reaches a s) (k : IsStuck s) (same : Same P Settles) → Means W a P
+  means-pi : (b c : Term) (r : Reaches a (pi b c)) (B : Term → Type ℓ) (C : (u : Term) → B u → Term → Type ℓ)
+             (mb : Means W b B) (mc : (u : Term) (h : B u) → Means W (at c u) (C u h))
+             (same : Same P (Functions B C)) → Means W a P
+  means-sigma : (b c : Term) (r : Reaches a (sigma b c)) (B : Term → Type ℓ) (C : (u : Term) → B u → Term → Type ℓ)
+                (mb : Means W b B) (mc : (u : Term) (h : B u) → Means W (at c u) (C u h))
+                (same : Same P (Pairs B C)) → Means W a P
+  means-universe : (l : Level) (r : Reaches a (universe l)) (h : W.1 l) (same : Same P (W.2 l)) → Means W a P
+
+-- Equal types have the same elements.
+means-equal (W : Universes ℓ) : (a : Term) (P : Term → Type ℓ) → Means W a P → (a' : Term) → Equal a a' → Means W a' P
+means-equal a P m a' e <= elim m
+  a P (means-stuck s r k same) a' e =>
+    let j = equal-meets s a' (through a (backwards (reaches-equal a s r)) e) in
+    means-stuck j.1 j.2.2 (stuck-reaches s j.1 j.2.1 k) same
+  a P (means-pi b c r B C mb mc same) a' e =>
+    let j = equal-meets (pi b c) a' (through a (backwards (reaches-equal a (pi b c) r)) e) in
+    let i = pi-reaches (pi b c) j.1 j.2.1 b c refl in
+    means-pi i.1 i.2.1 (subst (Reaches a') i.2.2.1 j.2.2) B C
+      (means-equal W b B mb i.1 (reaches-equal b i.1 i.2.2.2.1))
+      (λ u h → means-equal W (at c u) (C u h) (mc u h) (at i.2.1 u)
+         (substitute-equal c i.2.1 (reaches-equal c i.2.1 i.2.2.2.2) (only-newest u)))
+      same
+  a P (means-sigma b c r B C mb mc same) a' e =>
+    let j = equal-meets (sigma b c) a' (through a (backwards (reaches-equal a (sigma b c) r)) e) in
+    let i = sigma-reaches (sigma b c) j.1 j.2.1 b c refl in
+    means-sigma i.1 i.2.1 (subst (Reaches a') i.2.2.1 j.2.2) B C
+      (means-equal W b B mb i.1 (reaches-equal b i.1 i.2.2.2.1))
+      (λ u h → means-equal W (at c u) (C u h) (mc u h) (at i.2.1 u)
+         (substitute-equal c i.2.1 (reaches-equal c i.2.1 i.2.2.2.2) (only-newest u)))
+      same
+  a P (means-universe l r h same) a' e =>
+    let j = equal-meets (universe l) a' (through a (backwards (reaches-equal a (universe l) r)) e) in
+    means-universe l (subst (Reaches a') (universe-reaches (universe l) j.1 j.2.1 l refl) j.2.2) h same
+
+-- What the meaning of a type contains, once the type is known to be equal to one that is written out.
+Inside (W : Universes ℓ) (F : (B : Term → Type ℓ) → ((u : Term) → B u → Term → Type ℓ) → Term → Type ℓ)
+  (b c : Term) (P : Term → Type ℓ) : Type (ℓ + 1)
+Inside =>
+  (B : Term → Type ℓ) × ((C : (u : Term) → B u → Term → Type ℓ) ×
+    (Means W b B × (((u : Term) (h : B u) → Means W (at c u) (C u h)) × Same P (F B C))))
+
+as-stuck (W : Universes ℓ) (a : Term) (P : Term → Type ℓ) (m : Means W a P) (s : Term) (k : IsStuck s) (e : Equal a s)
+  : Same P Settles
+as-stuck <= elim m
+  | means-stuck t r j same => same
+  | means-pi b c r B C mb mc same => absurd (stuck-is-not-pi k (through a (backwards e) (reaches-equal a (pi b c) r)))
+  | means-sigma b c r B C mb mc same => absurd (stuck-is-not-sigma k (through a (backwards e) (reaches-equal a (sigma b c) r)))
+  | means-universe l r h same => absurd (stuck-is-not-universe k (through a (backwards e) (reaches-equal a (universe l) r)))
+
+as-pi (W : Universes ℓ) (a : Term) (P : Term → Type ℓ) (m : Means W a P) (x y : Term) (e : Equal a (pi x y))
+  : Inside W Functions x y P
+as-pi <= elim m
+  | means-stuck t r j same => absurd (stuck-is-not-pi j (through a (backwards (reaches-equal a t r)) e))
+  | means-pi b c r B C mb mc same =>
+    let q = pi-parts (through a (backwards (reaches-equal a (pi b c) r)) e) in
+    (B , (C , (means-equal W b B mb x q.1 ,
+      ((λ u h → means-equal W (at c u) (C u h) (mc u h) (at y u) (substitute-equal c y q.2 (only-newest u))) , same))))
+  | means-sigma b c r B C mb mc same => absurd (pi-is-not-sigma (through a (backwards e) (reaches-equal a (sigma b c) r)))
+  | means-universe l r h same => absurd (pi-is-not-universe (through a (backwards e) (reaches-equal a (universe l) r)))
+
+as-sigma (W : Universes ℓ) (a : Term) (P : Term → Type ℓ) (m : Means W a P) (x y : Term) (e : Equal a (sigma x y))
+  : Inside W Pairs x y P
+as-sigma <= elim m
+  | means-stuck t r j same => absurd (stuck-is-not-sigma j (through a (backwards (reaches-equal a t r)) e))
+  | means-pi b c r B C mb mc same => absurd (pi-is-not-sigma (through a (backwards (reaches-equal a (pi b c) r)) e))
+  | means-sigma b c r B C mb mc same =>
+    let q = sigma-parts (through a (backwards (reaches-equal a (sigma b c) r)) e) in
+    (B , (C , (means-equal W b B mb x q.1 ,
+      ((λ u h → means-equal W (at c u) (C u h) (mc u h) (at y u) (substitute-equal c y q.2 (only-newest u))) , same))))
+  | means-universe l r h same => absurd (sigma-is-not-universe (through a (backwards e) (reaches-equal a (universe l) r)))
+
+as-universe (W : Universes ℓ) (a : Term) (P : Term → Type ℓ) (m : Means W a P) (l : Level) (e : Equal a (universe l))
+  : W.1 l × Same P (W.2 l)
+as-universe <= elim m
+  | means-stuck t r j same => absurd (stuck-is-not-universe j (through a (backwards (reaches-equal a t r)) e))
+  | means-pi b c r B C mb mc same => absurd (pi-is-not-universe (through a (backwards (reaches-equal a (pi b c) r)) e))
+  | means-sigma b c r B C mb mc same => absurd (sigma-is-not-universe (through a (backwards (reaches-equal a (sigma b c) r)) e))
+  | means-universe k r h same =>
+    subst (λ x → W.1 x × Same P (W.2 x)) (universe-level (through a (backwards (reaches-equal a (universe k) r)) e)) (h , same)
+
+-- A type has only one meaning.
+one-meaning (W : Universes ℓ) : (a : Term) (P : Term → Type ℓ) → Means W a P → (Q : Term → Type ℓ) → Means W a Q → Same P Q
+one-meaning a P m Q n <= elim m
+  a P (means-stuck s r k same) Q n => same-through same (same-back (as-stuck W a Q n s k (reaches-equal a s r)))
+  a P (means-pi b c r B C mb mc same) Q n =>
+    let i = as-pi W a Q n b c (reaches-equal a (pi b c) r) in
+    let sb = one-meaning W b B mb i.1 i.2.2.1 in
+    let sc = λ (u : Term) (h : B u) (h' : i.1 u) → one-meaning W (at c u) (C u h) (mc u h) (i.2.1 u h') (i.2.2.2.1 u h') in
+    same-through same (same-through (functions-same sb sc)
+      (same-back i.2.2.2.2))
+  a P (means-sigma b c r B C mb mc same) Q n =>
+    let i = as-sigma W a Q n b c (reaches-equal a (sigma b c) r) in
+    let sb = one-meaning W b B mb i.1 i.2.2.1 in
+    let sc = λ (u : Term) (h : B u) (h' : i.1 u) → one-meaning W (at c u) (C u h) (mc u h) (i.2.1 u h') (i.2.2.2.1 u h') in
+    same-through same (same-through (pairs-same sb sc)
+      (same-back i.2.2.2.2))
+  a P (means-universe l r h same) Q n => same-through same (same-back (as-universe W a Q n l (reaches-equal a (universe l) r)).2)
+
+-- What every meaning has in common: it holds for a term if it holds after a step, it holds for
+-- stuck terms, and the terms for which it holds settle.
+Good (P : Term → Type ℓ) : Type ℓ
+Good => ((s t : Term) → Step s t → P t → P s) × (((t : Term) → IsStuck t → P t) × ((t : Term) → P t → Settles t))
+
+good-same {P : Term → Type ℓ} {Q : Term → Type ℓ'} (s : Same P Q) (g : Good Q) : Good P
+good-same =>
+  ((λ x y d h → (s x).2 (g.1 x y d ((s y).1 h))) , ((λ t k → (s t).2 (g.2.1 t k)) , (λ t h → g.2.2 t ((s t).1 h))))
+
+good-settles : Good Settles
+good-settles => ((λ s t d h → settles-before d h) , ((λ t k → stuck-settles k) , (λ t h → h)))
+
+good (W : Universes ℓ) (gw : (l : Level) → W.1 l → Good (W.2 l)) : (a : Term) (P : Term → Type ℓ) → Means W a P → Good P
+good a P m <= elim m
+  a P (means-stuck s r k same) => good-same same good-settles
+  a P (means-pi b c r B C mb mc same) =>
+    let gb = good W gw b B mb in
+    let gc = λ (u : Term) (h : B u) → good W gw (at c u) (C u h) (mc u h) in
+    good-same same
+      ((λ s t d k → (settles-before d k.1 , (λ u h → (gc u h).1 (app s u) (app t u) (on-app s t u u refl refl d (no-step u)) (k.2 u h)))) ,
+        ((λ t k → (stuck-settles k , (λ u h → (gc u h).2.1 (app t u) k))) , (λ t k → k.1)))
+  a P (means-sigma b c r B C mb mc same) =>
+    let gb = good W gw b B mb in
+    let gc = λ (u : Term) (h : B u) → good W gw (at c u) (C u h) (mc u h) in
+    good-same same
+      ((λ s t d k →
+        let q = on-first s t refl refl d in
+        let h = gb.1 (first s) (first t) q k.2.1 in
+        let e = one-meaning W (at c (first s)) (C (first s) h) (mc (first s) h) (C (first t) k.2.1)
+                  (means-equal W (at c (first t)) (C (first t) k.2.1) (mc (first t) k.2.1) (at c (first s)) (equal-at c q)) in
+        (settles-before d k.1 ,
+          (h , (gc (first s) h).1 (second s) (second t) (on-second s t refl refl d) ((e (second t)).2 k.2.2)))) ,
+        ((λ t k → let h = gb.2.1 (first t) k in (stuck-settles k , (h , (gc (first t) h).2.1 (second t) k))) ,
+          (λ t k → k.1)))
+  a P (means-universe l r h same) => good-same same (gw l h)
+
+-- The terms that are types when `W` are the universes.
+IsTypeIn (W : Universes ℓ) (a : Term) : Type (ℓ + 1)
+IsTypeIn => (P : Term → Type ℓ) × Means W a P
+
+means-settles (W : Universes ℓ) (a : Term) (P : Term → Type ℓ) (m : Means W a P) : Settles a
+means-settles <= elim m
+  | means-stuck s r k same => (s , (r , stuck-is-settled s k))
+  | means-pi b c r B C mb mc same => (pi b c , (r , ⋆))
+  | means-sigma b c r B C mb mc same => (sigma b c , (r , ⋆))
+  | means-universe l r h same => (universe l , (r , ⋆))
+
+raise-same (P : Term → Type 0) : Same (λ t → Raise 0 ℓ (P t)) P
+raise-same t => ((λ x → lowered x) , (λ x → raise x))
+
+stuck-is-type (W : Universes ℓ) (a : Term) (k : IsStuck a) : IsTypeIn W a
+stuck-is-type => ((λ t → Raise 0 ℓ (Settles t)) , means-stuck a (arrived refl) k (raise-same ℓ Settles))
+
+good-types (W : Universes ℓ) : Good (IsTypeIn W)
+good-types =>
+  ((λ s t d h → (h.1 , means-equal W t h.1 h.2 s (backwards (step-equal s t d)))) ,
+    ((λ t k → stuck-is-type W t k) , (λ t h → means-settles W t h.1 h.2)))
+
+pi-is-type (W : Universes ℓ) (b c : Term) (h : IsTypeIn W b) (k : (u : Term) → h.1 u → IsTypeIn W (at c u))
+  : IsTypeIn W (pi b c)
+pi-is-type =>
+  let C = λ (u : Term) (x : h.1 u) → (k u x).1 in
+  (Functions h.1 C , means-pi b c (arrived refl) h.1 C h.2 (λ u x → (k u x).2) (same-self (Functions h.1 C)))
+
+sigma-is-type (W : Universes ℓ) (b c : Term) (h : IsTypeIn W b) (k : (u : Term) → h.1 u → IsTypeIn W (at c u))
+  : IsTypeIn W (sigma b c)
+sigma-is-type =>
+  let C = λ (u : Term) (x : h.1 u) → (k u x).1 in
+  (Pairs h.1 C , means-sigma b c (arrived refl) h.1 C h.2 (λ u x → (k u x).2) (same-self (Pairs h.1 C)))
+
+-- A type keeps its elements when there are more universes.
+Includes (W : Universes ℓ) (W' : Universes ℓ') : Type (ℓ ⊔ ℓ')
+Includes => (l : Level) → W.1 l → W'.1 l × Same (W.2 l) (W'.2 l)
+
+with-more (W : Universes ℓ) (W' : Universes ℓ') (i : Includes W W')
+  : (a : Term) (P : Term → Type ℓ) → Means W a P → (Q : Term → Type ℓ') × (Means W' a Q × Same P Q)
+with-more a P m <= elim m
+  a P (means-stuck s r k same) =>
+    ((λ t → Raise 0 ℓ' (Settles t)) ,
+      (means-stuck s r k (raise-same ℓ' Settles) , same-through same (same-back (raise-same ℓ' Settles))))
+  a P (means-pi b c r B C mb mc same) =>
+    let x = with-more W W' i b B mb in
+    let y = λ (u : Term) (h : B u) → with-more W W' i (at c u) (C u h) (mc u h) in
+    let D = λ (u : Term) (h : x.1 u) → (y u ((x.2.2 u).2 h)).1 in
+    let sc = λ (u : Term) (h : B u) (h' : x.1 u) →
+               let k = (x.2.2 u).2 h' in
+               same-through (one-meaning W (at c u) (C u h) (mc u h) (C u k) (mc u k)) (y u k).2.2 in
+    (Functions x.1 D ,
+      (means-pi b c r x.1 D x.2.1 (λ u h → (y u ((x.2.2 u).2 h)).2.1) (same-self (Functions x.1 D)) ,
+        same-through same (functions-same x.2.2 sc)))
+  a P (means-sigma b c r B C mb mc same) =>
+    let x = with-more W W' i b B mb in
+    let y = λ (u : Term) (h : B u) → with-more W W' i (at c u) (C u h) (mc u h) in
+    let D = λ (u : Term) (h : x.1 u) → (y u ((x.2.2 u).2 h)).1 in
+    let sc = λ (u : Term) (h : B u) (h' : x.1 u) →
+               let k = (x.2.2 u).2 h' in
+               same-through (one-meaning W (at c u) (C u h) (mc u h) (C u k) (mc u k)) (y u k).2.2 in
+    (Pairs x.1 D ,
+      (means-sigma b c r x.1 D x.2.1 (λ u h → (y u ((x.2.2 u).2 h)).2.1) (same-self (Pairs x.1 D)) ,
+        same-through same (pairs-same x.2.2 sc)))
+  a P (means-universe l r h same) =>
+    (W'.2 l , (means-universe l r (i l h).1 (same-self (W'.2 l)) , same-through same (i l h).2))
