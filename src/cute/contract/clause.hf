@@ -139,7 +139,7 @@ mutual
     Variable r "\\result" -> case s.results of
       [(h, e)] -> pure (meant h e)
       [] -> bad r "\\result cannot be used when nothing is returned"
-      _ -> bad r "one of the results is wanted, as \\result.1"
+      _ -> bad r "expected one of the results, as in \\result.1"
     Part r k -> case List.index (k - 1) s.results of
       Just (h, e) -> pure (meant h e)
       Nothing -> bad r "there is no \\result.\(k)"
@@ -375,7 +375,7 @@ assigned s c = case c.says of
       Element _ _ _ -> do
         (_, es) <- extentOf s n
         pure (apply (contract "range") es)
-      _ -> bad (placeOf n) "elements of an argument are wanted, as p[0 .. n - 1]"
+      _ -> bad (placeOf n) "expected elements of an argument, as in p[0 .. n - 1]"
     case rest of
       [] -> pure [p]
       Mark _ "," :: more -> do

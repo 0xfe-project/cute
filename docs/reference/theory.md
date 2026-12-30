@@ -2,8 +2,7 @@
 title: Theory
 ---
 
-cute implements De Morgan cubical type theory with `transp` and `hcomp`, as
-Cubical Agda does.
+cute implements De Morgan cubical type theory with `transp` and `hcomp`.
 
 - **Higher inductive types** can have parameters and indices. A constructor
   can take any number of points of `𝕀` and have a boundary. The kernel
@@ -13,8 +12,8 @@ Cubical Agda does.
   `n ≡ suc m`.
 - **Universes** are not cumulative. To move a type to a higher universe,
   use [`Raise A`](../api/Cute/Raise.md), which is an ordinary `data` type.
-- **Levels** are variables, as in Agda, and a level name in a type becomes
-  a parameter of the definition. A level is written as `ℓ`, a number,
+- **Levels** can be variables. A level name in a type becomes a parameter
+  of the definition. A level is written as `ℓ`, a number,
   `ℓ + 1`, `ℓ ⊔ ℓ'` or `_`. Levels that you leave out are inferred. If a
   level cannot be inferred, you get an error and have to write it.
 - **`hcomp` in the universe** is a separate type. It is connected to the

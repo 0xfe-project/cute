@@ -345,7 +345,7 @@ mutual
   parameters s = case s of
     Nested _ Round xs -> declared Explicit xs
     Nested _ Curly xs -> declared Implicit xs
-    _ -> bad s "a binder (x : A) is wanted"
+    _ -> bad s "expected a binder (x : A)"
     where
     declared : Icit -> List Sexp -> Result (List Parameter)
     declared icit xs = case binderParts [] xs of
@@ -360,7 +360,7 @@ mutual
             (List.map
                (\n -> ({ icit = icit, name = n, typ = t, opened = record } : Parameter))
                ns)
-      _ -> bad s "a binder (x : A) is wanted"
+      _ -> bad s "expected a binder (x : A)"
 
   side : Sexp -> Result Side
   side s = case s of

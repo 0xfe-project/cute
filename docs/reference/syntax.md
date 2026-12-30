@@ -2,7 +2,9 @@
 title: Syntax
 ---
 
-The syntax of cute follows Agda. This page describes what is different.
+This page describes how definitions, modules, proofs and types are written in
+cute. If you are new to cute, start with [A first
+proof](../tutorial/first-proof.md).
 
 ## Definitions
 
@@ -132,9 +134,23 @@ for it in `lib/`, `examples/`, `test/` and `src/` of the current
 [package](packages.md), and in `lib/` of each package it requires. It is
 an error if two of these places contain the same module.
 
-`import M`, `import M as N` and `open import M` mean the same as in Agda,
-and so do `using (a; b)`, `hiding (a)`, `renaming (a to b)` and `public`
-after an `open import`. Every definition has a full name that includes its
+There are three ways to import a module:
+
+- `import M` lets you use a definition `x` of `M` as `M.x`;
+- `import M as N` lets you use it as `N.x`;
+- `open import M` lets you use it as `x`.
+
+Constructors are the exception: they are always written without the module,
+as in `zero`, whichever way you import it.
+
+After an `open import` you can choose which names it brings in:
+
+- `using (a; b)` brings in only `a` and `b`;
+- `hiding (a)` brings in everything except `a`;
+- `renaming (a to b)` brings in `a` under the name `b`;
+- `public` also passes the names on to every file that imports this one.
+
+Every definition has a full name that includes its
 module, such as `Cute.Path.ap`. Two open modules can therefore define the
 same name, and it is an error only if you use that name. There are more
 examples in [`test/Programs/Modules.ct`](test/Programs/Modules.ct).
