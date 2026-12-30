@@ -2,10 +2,11 @@
 title: Verified programs
 ---
 
-[`Cute.Program`](../api/Cute/Program.md) is a library for imperative
-programs: variables that change, arrays written in place, loops, and a
-`return` from anywhere. Its syntax is ordinary cute operators; cute
-itself knows nothing of it. From
+[`Cute.Program`](../api/Cute/Program.md) is a library for writing and
+verifying imperative programs. It supports mutable variables, arrays that are
+modified in place, loops, and early `return`. The syntax consists of ordinary
+operators defined in the library, and cute has no special support for it.
+This example is from
 [`examples/Search.ct`](https://github.com/0xfe-project/cute/blob/main/examples/Search.ct):
 
 ```cute fragment
@@ -30,43 +31,49 @@ searching =>
     return -1
 ```
 
-- `requires` and `ensures` are the contract. `ensures` takes the result.
-- `var e as λ x → …` is a variable that starts at `e`. `x ≔ e` changes
-  it, and `xs ! i ≔ e` changes an array.
-- `return` may stand anywhere, also inside a loop.
-- `/` and `%` round toward 0, as in C: they mean `quot` and `rem`.
-- `every λ k → …` in a contract is about all integers.
-- `xs !old i` in a contract or an invariant is what `xs ! i` was when the
-  method started, as in
+- `requires` and `ensures` are the contract of the method. `ensures` is
+  applied to the result.
+- `var e as λ x → …` declares a variable `x` with the initial value `e`.
+  `x ≔ e` assigns to a variable, and `xs ! i ≔ e` assigns to an element of an
+  array.
+- `return` is allowed anywhere, including inside a loop.
+- `/` and `%` round toward 0, as in C. They correspond to `quot` and `rem`.
+- `every λ k → …` in a contract quantifies over all integers.
+- `xs !old i` is the value that `xs ! i` had when the method started, as in
   [`examples/Cap.ct`](https://github.com/0xfe-project/cute/blob/main/examples/Cap.ct).
-  A program cannot read it.
-- A loop states its `invariant` and what it `decreases`.
-- `while p invariant i do c done` says nothing of `decreases`, and need
-  not end, as in
+  It is only available in contracts and invariants, not in the program
+  itself.
+- A loop needs an `invariant`, and a `decreases` expression that shows that it
+  terminates.
+- A loop that might not terminate is written
+  `while p invariant i do c done`, without `decreases`, as in
   [`examples/Collatz.ct`](https://github.com/0xfe-project/cute/blob/main/examples/Collatz.ct).
 
 ## What is proven
 
-`Verified ks r` is a method, its arguments `ks` and its result `r`, with
-proofs of two things:
+`Verified ks r` is the type of verified methods with arguments `ks` and
+result `r`. It contains the method and two proofs:
 
-- `Meaningful`: the contract itself reads no array out of range and
-  divides by no zero.
-- `Correct`: started where `requires` holds, the method reads and writes
-  in range, divides by no zero, keeps each number in its type, ends, and
-  returns what `ensures` says.
+- `Meaningful`: evaluating the contract itself never reads an array out of
+  bounds and never divides by zero.
+- `Correct`: if `requires` holds at the start, the method stays within the
+  bounds of its arrays, does not divide by zero, and keeps every number
+  within the range of its type. It also terminates and returns a result that
+  satisfies `ensures`.
 
-The conditions are computed from the method, and `linear` settles most
-of them. [`returns`](../api/Cute/Program/Verified.md) is the theorem
-that they are enough: running the method gives a result, and `ensures`
-holds of it. A method with a loop that need not end may instead still be
-running, however long it is run; it never faults, and what it returns is
-what it promises.
+cute computes the conditions to prove from the method, and `linear` can prove
+most of them. The theorem [`returns`](../api/Cute/Program/Verified.md) shows
+that these conditions are sufficient: running the method gives a result, and
+the result satisfies `ensures`.
+
+If the method contains a loop without `decreases`, the guarantee is weaker.
+The method might run forever, but it never fails, and if it returns, the
+result satisfies `ensures`.
 
 ## Calls
 
-A method calls another verified one with `call`, and gives a name to
-what it returns. From
+A method can call another verified method with `call`, which binds the result
+to a name. This example is from
 [`examples/Replace.ct`](https://github.com/0xfe-project/cute/blob/main/examples/Replace.ct):
 
 ```cute fragment
@@ -76,20 +83,23 @@ do
   return at
 ```
 
-- `"search"` is the name the other method is written to C under. The C of
-  `replace` includes `search.h`.
-- What is to be proved of a call is that `requires` of the other method
-  holds, that the arguments are of their types, and that no array is
-  given twice. What is known after it is `ensures`, and that arrays the
-  other method does not write to are as they were.
-- A method calls only those verified before it, so none calls itself.
+- `"search"` is the name of the called method in the generated C code. The C
+  file for `replace` includes `search.h`.
+- To verify a call, you have to prove that the `requires` of the called
+  method holds, that the arguments are within the range of their types, and
+  that the same array is not passed twice.
+- After the call, you can use its `ensures`. You also know that arrays which
+  the called method does not write to are unchanged.
+- A method can only call methods that were verified before it, so recursion is
+  not possible.
 
 ## Writing C
 
-[`Cute.Program.C`](../api/Cute/Program/C.md) turns a verified method
-into the text of C, with its contract and invariants as ACSL. It is a
-cute function like any other; `#write STRING to "FILE"` writes what it
-computes to a file, beside the one that says so. From
+[`Cute.Program.C`](../api/Cute/Program/C.md) turns a verified method into C
+source code, with its contract and invariants as ACSL annotations. It is an
+ordinary cute function that returns the text. `#write STRING to "FILE"` then
+writes the text to a file, relative to the file that contains the `#write`.
+This example is from
 [`examples/C.ct`](https://github.com/0xfe-project/cute/blob/main/examples/C.ct):
 
 ```cute fragment
@@ -100,9 +110,10 @@ searched => [ "xs" , "key" , "lo" , "hi" , "mid" ]
 #write to-source "search" searched search to "c/search.c"
 ```
 
-The list names the arguments and then the variables, outermost first; a
-variable without a name gets one. The names are used as given: they have
-to be names in C, and to differ.
+The list gives the names of the arguments, followed by the names of the
+variables from the outermost to the innermost. If the list is too short, the
+remaining variables get generated names. Names are used as they are, so they
+must be valid in C and different from each other.
 
 ```c
 int64_t search(const int64_t *xs, int64_t xs_length, int64_t key)
@@ -122,9 +133,11 @@ int64_t search(const int64_t *xs, int64_t xs_length, int64_t key)
       …
 ```
 
-- An array comes with its length, as `xs` and `xs_length`. It is `const`
-  where the method does not write to it. The caller sees to it that the
-  length is right and that arrays do not overlap.
-- That the C does what the method does is not proven. Frama-C proves the
-  contract of the C again in CI, and the C is run under ASan and UBSan.
-- Only files named to `cute check` write; those they import do not.
+- An array is passed together with its length, as `xs` and `xs_length`. It is
+  `const` if the method does not write to it. The caller must pass the correct
+  length and arrays that do not overlap.
+- There is no proof that the C code behaves like the method. Instead, CI uses
+  Frama-C to verify the contract of the C code again, and runs the code with
+  ASan and UBSan.
+- `cute check` only writes the output of files named on the command line, not
+  of the files they import.

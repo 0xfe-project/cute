@@ -2,9 +2,9 @@
 title: Functions as heff
 ---
 
-`#extract` writes a function as a module of
-[heff](https://github.com/0xfe-project/heff), so that a function proved
-right in cute can be run as an ordinary program.
+`#extract` translates a function to
+[heff](https://github.com/0xfe-project/heff). You can prove a function
+correct in cute and then run it as part of an ordinary program.
 
 ```cute fragment
 below : ℕ → List ℕ
@@ -24,68 +24,76 @@ below n =
   else (n - 1) :: (below (n - 1))
 ```
 
-Several names may stand before `as`. All that they call is written too.
-The file goes beside the one that says so, and only files named to
-`cute check` write.
+You can list several names before `as`. All functions that they call are
+included in the output. The output path is relative to the file that contains
+the `#extract`. `cute check` only writes the output of files named on the
+command line, not of the files they import.
 
 ## Whether it is up to date
 
-What is written starts with a stamp: the version of cute that wrote it,
-and the SHA-256 of the text below.
+An output file starts with a header. It contains the version of cute that
+wrote the file, and the SHA-256 hash of the text below the header:
 
 ```heff
 -- Written by cute 0.3.0; to change it, change what it is written from.
 -- sha256 e90a10cc2e7f0ce02a5a1f3c34605862093712d3d4216377d34df13c62d5b74f
 ```
 
-`cute check --kept FILE...` writes nothing. It makes the text again and
-fails when the one kept is another, saying why:
+`cute check --kept FILE...` checks that the output files are up to date,
+without writing anything. It generates the text again and compares it with
+the existing file. If they differ, it fails and tells you why:
 
-- it is behind what it is written from;
-- it was written by another cute, and this one writes it otherwise;
-- it was changed by hand;
-- it is not written yet.
+- the source has changed since the file was written;
+- a different version of cute wrote the file, and this version generates
+  different text;
+- the file was edited by hand;
+- the file does not exist yet.
 
-Run it in CI wherever such a text is kept in a repository. A change that
-leaves the text as it was, as to a remark, does not make it old, and
-`cute check` then leaves the file alone. A copy kept elsewhere is up to
-date when its `sha256` line is that of the original.
+If you commit output files to a repository, run this command in CI. A change
+that does not affect the output, such as a change to a comment, does not make
+the file out of date, and `cute check` then leaves the file as it is. If you
+keep a copy of an output file somewhere else, compare the `sha256` lines to
+see whether the copy is up to date.
 
-## What becomes of each thing
+## How cute is translated
 
 | cute                                   | heff                                       |
 | -------------------------------------- | ------------------------------------------ |
-| `ℕ`, `ℤ`                               | `Int`, which has no bound                  |
-| `Bool`, `List`, `Unit`, pairs          | the same of heff                           |
-| `String`, `Rune`                       | the same of heff                           |
-| what `Cute.Data.String` defines        | heff's own, such as `strRuneAt`            |
-| another data type                      | a `data` of its own                        |
-| a record                               | a record type, without the fields that are proofs; with a single field, that field |
-| a type that is an argument             | an implicit argument                       |
-| a recursive definition after `where`    | a function of its own                      |
-| a proof                                | left out, or `()` inside a value           |
+| `ℕ`, `ℤ`                               | `Int`, which is unbounded                  |
+| `Bool`, `List`, `Unit`, pairs          | the corresponding types of heff            |
+| `String`, `Rune`                       | the corresponding types of heff            |
+| the functions of `Cute.Data.String`    | the corresponding functions of heff, such as `strRuneAt` |
+| any other data type                    | a new `data` type                          |
+| a record                               | a record type without the fields that are proofs; if only one field remains, just the type of that field |
+| an argument that is a type             | an implicit argument                       |
+| a recursive definition in a `where`    | a separate function                        |
+| a proof                                | removed, or `()` inside a value            |
 | `accelerate`d functions                | the operations of `Int`                    |
-| an argument only some branches need    | a lazy one, `~T`, if it may take long      |
-| what no result depends on: a field of a constructor, an argument | left out, unless the functions named take or give that type |
-| a name heff cannot spell               | one close to it: `◌<?◌` is `below`         |
+| an argument that only some branches use | a lazy argument, `~T`, if computing it may take long |
+| an argument or constructor field that no result depends on | removed, unless the listed functions take or return that type |
+| a name that is not valid in heff       | a similar name: `◌<?◌` becomes `below`     |
 
-- A record that holds a type, as a `Monoid` does, cannot be written. One
-  with that type fixed can: `Monoid with [ .Element => ℕ ]`.
-- cute computes an argument when it is needed, and heff before the call.
-  The lazy arguments keep a function from computing what cute would not.
-- A caller in heff has to keep what the types said in cute: a number that
-  was a `ℕ` is not negative, and what a proof said of the arguments holds.
-- That the heff does what the function does is not proven. The tests run
-  both and compare them.
+- A record that contains a type, such as `Monoid`, cannot be translated. It
+  can be if the type is fixed, as in `Monoid with [ .Element => ℕ ]`.
+- cute evaluates an argument when it is needed, but heff evaluates it before
+  the call. Lazy arguments prevent the heff code from computing values that
+  cute would not compute.
+- heff does not check the conditions that the types expressed in cute. The
+  caller must make sure that they hold: an `Int` that was a `ℕ` must not be
+  negative, and the arguments must satisfy the conditions whose proofs were
+  removed.
+- There is no proof that the heff code behaves like the original function. The
+  tests run both and compare the results.
 
 ## What is refused
 
-`#extract` says why it cannot write a function:
+`#extract` reports an error with the reason if a function cannot be
+translated. This happens if the function:
 
-- it computes with paths, as `transp` does, or takes apart a type with
-  paths among its constructors;
-- it takes apart a type with indices;
-- it holds a type as a value, or its type depends on a value;
-- it uses something postulated;
-- it looks at the number inside a `String`;
-- it is a type or a proof, and has nothing to compute.
+- computes with paths, for example with `transp`, or matches on a type with
+  path constructors;
+- matches on an indexed type;
+- uses a type as a value, or has a type that depends on a value;
+- uses a postulate;
+- accesses the number that represents a `String`;
+- is a type or a proof, so there is nothing to compute.

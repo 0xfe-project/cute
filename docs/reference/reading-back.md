@@ -2,15 +2,19 @@
 title: Reading a goal back
 ---
 
-A lemma can say what it shows through a function: `meaning xs p` in place
-of any one goal. Where such a lemma is used, `p` is not written. cute finds
-it by reading the goal back through the clauses of `meaning`.
+Some lemmas work on a description of a goal instead of the goal itself. Such
+a lemma describes goals as data `p`, and a function `meaning` turns `p` into
+the actual term. The type of the lemma is then stated in terms of
+`meaning xs p`. When you use the lemma, you do not write `p`: cute infers it
+by running the clauses of `meaning` backwards on the goal. This is called
+reading the goal back.
 
 ## Regrouping a product
 
-In every monoid two products of the same factors in the same order are
-equal, whatever the brackets and units. `meaning` says which product a
-`Product` stands for:
+As an example, take products in a monoid. Two products of the same factors in
+the same order are equal, however they are bracketed and wherever units
+occur. The data type `Product` describes such a product, and `meaning` turns a
+description into an element of the monoid:
 
 ```cute
 open import Cute.Path
@@ -36,7 +40,8 @@ meaning p <= elim p
   (factor k) => pick M xs k
 ```
 
-The factors, one after the other, have the same product:
+The next definitions list the factors of a product, and prove that every
+product is equal to the product of that list:
 
 ```cute
 factors : Product → List ℕ
@@ -68,7 +73,8 @@ as-row p <= elim p
   (factor k) => unit-right (pick M xs k) ⁻¹
 ```
 
-So it is enough that the factors are the same, which `refl` shows:
+Two products are therefore equal if they have the same list of factors. In
+the example below, `refl` proves that they do:
 
 ```cute
 regroup (M : Monoid ℓ) {xs : List (Element M)} {p q : Product} (h : factors p ≡ factors q)
@@ -80,37 +86,40 @@ example (M : Monoid ℓ) (a b c d : Element M)
 example => regroup M refl
 ```
 
-Here `p` is found to be
+Here cute infers that `p` is
 `both (both (both (factor 0) (factor 1)) one) (both (factor 2) (factor 3))`,
-and `xs` to be `[ a , b , c , d ]`.
+and that `xs` is `[ a , b , c , d ]`.
 
 ## The rule
 
-What stands on the other side of `meaning xs p` is compared with the right
-side of each clause.
+cute reads back when it has to unify `meaning xs p` with a term, and nothing
+else determines `p`. It compares the term with the right-hand side of each
+clause of `meaning`:
 
-- If one clause fits, `p` is its constructor, and the parts are read the
-  same way. If none fits, the definition at the head of what is read is
-  unfolded, and the clauses are tried again.
-- If two clauses fit, that is a mistake, and the message names both.
-- The last clause is for what no other clause reads. It is tried when all
-  the others have failed, also after unfolding. Above it is `factor`, which
-  takes any element: one that is in `xs` already, or else a new one at its
-  end.
-- If nothing fits, the message says what could not be read.
+- If exactly one clause matches, `p` starts with the constructor of that
+  clause. Its arguments are then read back in the same way.
+- If no clause matches, cute unfolds the definition at the head of the term
+  and tries the clauses again.
+- If two clauses match, cute reports an error that names both.
+- The last clause is a fallback. cute only tries it after all other clauses
+  have failed, even after unfolding. In the example this is `factor`, which
+  accepts any element. If the element is already in `xs`, cute uses its
+  position. Otherwise it adds the element to the end of `xs`.
+- If the fallback does not match either, the message shows the term that
+  could not be read.
 
-This happens only when nothing else says what `p` is.
+## Conditions
 
-## When it does not hold
+A lemma can require a condition that is computed from the description. The
+condition is an implicit argument, whose type is computed from `p`:
 
-A lemma may have a condition that is computed from what was read, as a
-hidden argument. If the condition comes out as `Unit`, cute fills it in.
-If it comes out as [`Refused why`](../api/Cute/Refusal.md), the use is
-refused with the message `why`: a list of `words` and of `shown p`, which
-is printed as what `p` was read from.
+- If the type computes to `Unit`, cute fills in the argument.
+- If it computes to [`Refused why`](../api/Cute/Refusal.md), cute rejects the
+  use of the lemma with the message `why`. The message is a list of `words`
+  and `shown p`. `shown p` is printed as the term that `p` was read from.
 
-A plain argument of a clause, such as `n` in `exactly n`, then has to be a
-number or another value without variables, for the condition is computed
-from it.
+To compute the condition, cute needs to know the plain arguments in the
+description, such as `n` in `exactly n`. These must therefore be numerals or
+other values without variables.
 
-[`linear`](reasoning.md#linear-arithmetic) is made this way.
+[`linear`](reasoning.md#linear-arithmetic) is implemented this way.

@@ -2,9 +2,12 @@
 title: Packages
 ---
 
-A package is a directory with a `cute.mod`. Its modules are in `lib/`,
-and what others do not get is in `examples/`, `test/` and `src/`. A file
-that imports only what comes with cute needs no package.
+A package is a directory with a `cute.mod` file. Other packages can import
+the modules in its `lib/` directory, but not those in `examples/`, `test/`
+and `src/`. You do not need a package for a file that imports only the
+library that comes with cute.
+
+This is a `cute.mod` file:
 
 ```
 package example.org/middle
@@ -15,18 +18,18 @@ require example.org/bottom 0.1.0
 replace example.org/bottom ../bottom
 ```
 
-| Line                     | What it says                                                       |
-| ------------------------ | ------------------------------------------------------------------ |
-| `package PATH`           | the path of this package: where git finds it, without `https://`   |
-| `cute VERSION`           | the oldest cute it is for                                          |
-| `require PATH VERSION`   | a package it imports from, at this version or a newer one          |
-| `replace PATH DIRECTORY` | takes that package from a directory, to work on both at once       |
+| Line                     | Meaning                                                                             |
+| ------------------------ | ----------------------------------------------------------------------------------- |
+| `package PATH`           | the path of this package, which is its git URL without `https://`                   |
+| `cute VERSION`           | the oldest version of cute that the package supports                                |
+| `require PATH VERSION`   | a package that this one imports from, at this version or a newer one                |
+| `replace PATH DIRECTORY` | uses a local directory for that package, so that you can work on both at once       |
 
-`package` and `cute` have to be there, once each. From `--` on, a line is
-a remark. Only the `replace` lines of the package you are in count, not
-those of the packages it requires.
+The `package` and `cute` lines are required and can appear only once. A
+comment starts with `--`. `replace` lines have an effect only in the
+package you are working in. They are ignored in the packages it requires.
 
-An older cute refuses the package, and says which one is wanted:
+If your version of cute is too old for the package, you get an error:
 
 ```
 cute.mod: this package is for cute 0.3.0 or newer, and this is cute 0.2.0
@@ -34,26 +37,30 @@ cute.mod: this package is for cute 0.3.0 or newer, and this is cute 0.2.0
 
 ## Fetching what a package requires
 
+`cute get` downloads the required packages:
+
 ```sh
 cute get                            # what cute.mod requires
 cute get example.org/bottom         # require the newest version, and fetch it
 cute get example.org/bottom@0.1.0   # require this version, and fetch it
 ```
 
-Packages are fetched with git, which has to be installed. Version `0.1.0`
-of a package is its tag `v0.1.0`. When two packages require different
-versions of a third, all get the newer of the two. `check` fetches
-nothing: it says what is missing.
+You need git, because cute uses it to download packages. Version `0.1.0` of
+a package is the git tag `v0.1.0`. If two packages require different
+versions of a third one, the newer version is used for both. `cute check`
+does not download anything; it only reports which packages are missing.
 
-`cute get` writes `cute.sum`, which records what was in each version.
-Keep it in git beside `cute.mod`. A version whose tag was moved since is
-refused.
+`cute get` also writes `cute.sum`, which records the contents of each
+version. Commit it together with `cute.mod`. If someone later moves the tag
+of a version to different contents, `cute get` reports an error.
 
-What is fetched is kept in `~/.cache/cute/mod`, or where `CUTE_MODCACHE`
-says, and is never fetched again. The server is asked for one version
-at a time, without its history, and for nothing when all is there. A job
-that starts on an empty machine, as in GitHub Actions, fetches it all
-each time, so let it keep that directory:
+Downloaded packages are stored in `~/.cache/cute/mod`, or in the directory
+given by `CUTE_MODCACHE`. Each version is downloaded only once, and without
+its git history. If everything is already there, cute does not contact the
+server at all.
+
+A CI job usually starts on an empty machine and would download everything
+again each time. To avoid this, cache the directory. In GitHub Actions:
 
 ```yaml
 - uses: actions/cache@v4

@@ -2,28 +2,28 @@
 title: The interval
 ---
 
-How to combine places on the interval `𝕀`, and which path or square each
-combination gives. What a path is, and `PathP`, are explained in
-[Paths and shapes](../tutorial/paths.md).
+This page describes how to combine points of the interval `𝕀`, and which path
+or square each combination gives. [Paths and shapes](../tutorial/paths.md)
+explains what a path is and how `PathP` works.
 
-Besides the ends `0` and `1` there are three operations:
+The interval has two endpoints, `0` and `1`, and three operations:
 
-| Written | Is                    | At the ends                    |
-| ------- | --------------------- | ------------------------------ |
-| `~ i`   | the place opposite    | `~ 0` is `1`, `~ 1` is `0`     |
-| `i ∧ j` | the lesser of the two | `0 ∧ i` is `0`, `1 ∧ i` is `i` |
-| `i ∨ j` | the greater           | `0 ∨ i` is `i`, `1 ∨ i` is `1` |
+| Written | Meaning                     | At the endpoints               |
+| ------- | --------------------------- | ------------------------------ |
+| `~ i`   | the opposite point          | `~ 0` is `1`, `~ 1` is `0`     |
+| `i ∧ j` | the smaller of the two      | `0 ∧ i` is `0`, `1 ∧ i` is `i` |
+| `i ∨ j` | the larger of the two       | `0 ∨ i` is `i`, `1 ∨ i` is `1` |
 
-There is no way to ask whether a place is `0`, or to take half of it.
+You cannot test whether a point is `0`, and you cannot halve it.
 
 ## Squares from one path
 
-A point for each `i` and `j` fills a square. In the drawings `i` goes to
-the right and `j` goes up, so the left edge is where `i` is `0` and the
-bottom edge is where `j` is `0`.
+An expression that depends on two points `i` and `j` describes a square. In
+the drawings `i` goes to the right and `j` goes up, so the left edge is where
+`i` is `0`, and the bottom edge is where `j` is `0`.
 
-`p (i ∧ j)` stays at `a` along the bottom and is all of `p` along the
-top:
+`p (i ∧ j)` is constantly `a` along the bottom edge, and it is `p` along the
+top edge:
 
 ```tikzcd
 [sep=large]
@@ -40,14 +40,14 @@ growing {A : Type ℓ} {a b : A} (p : a ≡ b)
 growing j i => p (i ∧ j)
 ```
 
-As a `PathP` it leads from the bottom edge, `refl`, to the top edge,
-`p`. At height `j` the path from left to right goes from `a` to `p j`,
-so its type is `a ≡ p j`. `(a ≡ p ◌)` is short for `(λ j → a ≡ p j)`.
-`j` is the first argument because it chooses the path, and `i` is then a
-place on that path.
+This `PathP` goes from the bottom edge, `refl`, to the top edge, `p`. At
+height `j`, the path from left to right goes from `a` to `p j`, so its type
+is `a ≡ p j`. `(a ≡ p ◌)` is short for `(λ j → a ≡ p j)`. The first argument
+is `j` because it selects one of these paths. The second argument `i` is then
+a point on that path.
 
-`p (i ∨ j)` is all of `p` along the bottom and stays at `b` along the
-top:
+`p (i ∨ j)` is `p` along the bottom edge, and it is constantly `b` along the
+top edge:
 
 ```tikzcd
 [sep=large]
@@ -64,7 +64,7 @@ shrinking j i => p (i ∨ j)
 
 ## Finding a square by its edges
 
-Work out what each edge has to be, and look for the row that has them:
+If you know which edges a square needs, look for them in this table:
 
 |               | left, `i = 0` | right, `i = 1` | bottom, `j = 0` | top, `j = 1` |
 | ------------- | ------------- | -------------- | --------------- | ------------ |
@@ -73,29 +73,30 @@ Work out what each edge has to be, and look for the row that has them:
 | `p (~ i ∧ j)` | `p j`         | `a`            | `a`             | `p (~ i)`    |
 | `p (~ i ∨ j)` | `b`           | `p j`          | `p (~ i)`       | `b`          |
 
-A square whose edges come from different paths is not among these. Build
-it with a [box](../tutorial/paths.md#boxes).
+The table only covers squares made from a single path. If the edges come from
+different paths, build the square with a [box](../tutorial/paths.md#boxes).
 
 ## Laws
 
-These hold by computing, along with those in the first table:
+These equations hold by computation, like those in the first table:
 
 - `~ (~ i)` is `i`.
 - `~ (i ∧ j)` is `~ i ∨ ~ j`, and `~ (i ∨ j)` is `~ i ∧ ~ j`.
 
-`i ∧ ~ i` is not `0`. It is `0` at both ends, but not in between, so
-`p (i ∧ ~ i)` leaves `a` and comes back:
+However, `i ∧ ~ i` is not equal to `0`. It is `0` at both endpoints, but not
+in between. The path `p (i ∧ ~ i)` therefore leaves `a` and comes back to it:
 
 ```cute
 out-and-back {A : Type ℓ} {a b : A} (p : a ≡ b) : a ≡ a
 out-and-back i => p (i ∧ ~ i)
 ```
 
-## Conditions on a place
+## Conditions on a point
 
-`i = 0 ↦ u` says that something is `u` where `i` is `0`. The sides of a
-[box](../tutorial/paths.md#boxes) and the ends of a path in a
-[data type](../tutorial/paths.md#shapes) are given this way.
+`i = 0 ↦ u` means that something is equal to `u` when `i` is `0`. This
+notation gives the sides of a [box](../tutorial/paths.md#boxes), and the
+endpoints of a path constructor in a
+[data type](../tutorial/paths.md#shapes).
 
-`transp A r a` carries `a` along the types `A`, and where `r` is `1` it
-leaves `a` as it is. [Built in](../api/Built-in.md) has a drawing.
+`transp A r a` transports `a` along the line of types `A`. When `r` is `1`,
+the result is `a` itself. [Built in](../api/Built-in.md) has a drawing.

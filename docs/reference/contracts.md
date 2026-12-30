@@ -2,34 +2,42 @@
 title: Contracts of C and heff
 ---
 
-A contract is a comment in the source file. cute reads it, and never the
-body.
+A contract states what a function written in C or heff requires and what it
+guarantees. You write it as a comment in the source file of the function.
+When you import that file, cute reads the contracts but not the function
+bodies.
 
 ## C
 
-`import Contracts.Bounds` finds `Contracts/bounds.h`, or
-`Contracts/bounds.c` if there is no such header, as `BinarySearch` finds
-`binary_search.h`. Each function with a contract in ACSL becomes a
-[`Contract`](../api/Cute/Contract.md) of its own name.
+`import Contracts.Bounds` looks for `Contracts/bounds.h`, and then for
+`Contracts/bounds.c`. For a module name of several words, such as
+`BinarySearch`, the file is `binary_search.h`. Each function with a contract
+in ACSL becomes a [`Contract`](../api/Cute/Contract.md) with the name of the
+function.
 
-- Read: `requires`, `assigns` and `ensures`, with `\result`, `\old`,
-  `\at(…, Pre)`, `\valid`, `\valid_read`, `\separated`, `\forall`,
-  `\exists` and `\let` over `integer`. `decreases` is passed over:
-  nothing is claimed of ending.
-- A contract without `assigns` is refused, and so is anything else, with
-  its line.
-- The types are those of `<stdint.h>` of 32 and 64 bits, `int` as 32
-  bits and `size_t` as 64, as Frama-C takes them. Included files are not
-  read, and macros and conditions are refused but for an include guard.
-- Memory is blocks of numbers of one type each. Pointers may point into
-  the same block; `\separated` says that they do not overlap.
-- `/` and `%` round toward 0, as in C, and are read as `quot` and `rem`.
-- A function that returns nothing gives `⋆`.
+- **Clauses:** cute reads `requires`, `assigns` and `ensures`. They can use
+  `\result`, `\old`, `\at(…, Pre)`, `\valid`, `\valid_read`, `\separated`,
+  `\let`, and `\forall` and `\exists` over `integer`. `decreases` is ignored,
+  so the contract does not say that the function terminates.
+- **Errors:** A contract must have an `assigns` clause. If it does not, or if
+  it uses anything else that cute does not support, cute reports an error
+  with the line.
+- **Types:** The supported types are the 32-bit and 64-bit types of
+  `<stdint.h>`, `int` with 32 bits, and `size_t` with 64 bits. Frama-C uses
+  the same sizes.
+- **Preprocessor:** Included files are not read. Macros and conditionals are
+  errors, except for an include guard.
+- **Memory:** Memory is a collection of blocks, each containing numbers of
+  one type. Two pointers can point into the same block. `\separated` states
+  that they do not overlap.
+- **Division:** `/` and `%` round toward 0, as in C. In cute they become
+  `quot` and `rem`.
+- **Results:** The result of a `void` function is `⋆`.
 
 ## heff
 
-In heff the comment is `{-@ … -}`, with the same clauses, above the type
-of the function:
+In heff, a contract is a comment `{-@ … -}` above the type of the function.
+It uses the same clauses:
 
 ```haskell
 {-@ requires 0 < \length(xs);
@@ -38,34 +46,40 @@ of the function:
 extremes : (xs : Array Int32) -> (Int32, Int32)
 ```
 
-- `import Contracts.Ranges` finds `Contracts/ranges.hf`. A header or a C
-  file of the same name beside it is an error.
-- Arrays are values and nothing is written to: there is no `assigns`,
-  `\old` or `\valid`, and `\length(xs)` is how long an array is. Of
-  several results, `\result.1` is the first.
-- `/` and `%` round down, as cute's own do.
-- Read: functions of `Int32`, `Int64`, `UInt32`, `UInt64`, `Int`, and
-  `Array` of these. The arguments are named in the type, or else by the
-  clause below it.
+- **Files:** `import Contracts.Ranges` looks for `Contracts/ranges.hf`. It is
+  an error if a header or a C file with the same name exists next to it.
+- **Arrays:** An array is a value, and functions do not modify memory. There
+  is therefore no `assigns`, `\old` or `\valid`. `\length(xs)` is the length
+  of an array.
+- **Results:** If a function returns several results, `\result.1` is the
+  first one.
+- **Division:** `/` and `%` round down, like `/` and `%` in cute.
+- **Types:** The supported types are `Int32`, `Int64`, `UInt32`, `UInt64`,
+  `Int`, and `Array` of these.
+- **Argument names:** cute takes the names of the arguments from the type. If
+  the type does not name them, it takes them from the clause below the type.
 
 ## Fitting calls together
 
-How functions fit is said in cute, as the calls a body makes:
-`call f arguments (λ result → …)` and `give result`.
-`Fits contract body` asks that each call meets the `requires` of what it
-calls, and that the `ensures` of the calls give that of the whole.
+Given the contracts of some functions, you can prove that calling them in a
+certain order satisfies another contract. You describe the calls in cute with
+`call f arguments (λ result → …)` and `give result`. `Fits contract body`
+states two things: each call satisfies the `requires` of the function it
+calls, and the `ensures` of all calls together imply the `ensures` of
+`contract`.
 
-`fits-is-honest` proves what this is worth: if what is called keeps its
-contract, so do these calls.
+The theorem `fits-is-honest` shows why this is useful: if every function that
+is called satisfies its contract, then the calls together satisfy `contract`.
 
-[`linear`](reasoning.md#linear-arithmetic) proves what is about numbers in it, from the parts
-of `requires` and `ensures` that it is given. For a longer proof see
-`level-fits` in
-[`examples/Compose.ct`](examples/Compose.ct), which writes to memory,
-and [`examples/ComposeHeff.ct`](examples/ComposeHeff.ct), which calls
-functions of both languages.
+[`linear`](reasoning.md#linear-arithmetic) can prove the arithmetic parts of
+`Fits`. You pass it the parts of `requires` and `ensures` that it needs. For
+longer proofs, see `level-fits` in
+[`examples/Compose.ct`](examples/Compose.ct), which writes to memory, and
+[`examples/ComposeHeff.ct`](examples/ComposeHeff.ct), which calls functions
+from both languages.
 
 ## What is believed
 
-That each body meets its contract, and that the body of the whole makes
-these calls. `cute check` lists the contracts a file rests on.
+cute does not verify two things: that each function body satisfies its
+contract, and that the real code makes the calls you described. `cute check`
+lists the contracts that each file depends on.

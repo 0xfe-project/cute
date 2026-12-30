@@ -2,7 +2,7 @@
 title: Strings
 ---
 
-A `String` of cute is a `String` of heff, and a `Rune` a `Rune`.
+cute has the same `String` and `Rune` types as heff.
 
 ```cute
 open import Cute.Data.List
@@ -24,82 +24,99 @@ first-two => [ 'h' , 'é' ]
 
 ## What a string is
 
-- **A string is bytes.** A literal is UTF-8, but `\xNN` puts in any byte.
-  A file or a socket gives bytes, and nothing is lost by calling them a
-  string. `valid` says whether they are UTF-8. The encoding is always
-  UTF-8, whatever the system says.
-- **It is no list.** Nothing takes it apart by `nil` and `◌∷◌`. `runes`
-  gives the list, and `from-runes` a string of one. Programs do without
-  the list; proofs go through it.
-- **There is one type.** Not a lazy one, a fast one, or another for bytes.
-- **`"…"` is always a `String`** and `'…'` always a `Rune`.
+- **A string is a sequence of bytes.** A literal is encoded as UTF-8, and
+  `\xNN` inserts any single byte. The contents of a file or a socket can
+  therefore be a `String` without losing anything. `valid` tells you whether
+  the bytes are valid UTF-8. The encoding is always UTF-8, regardless of the
+  system's settings.
+- **A string is not a list.** You cannot pattern match on it with `nil` and
+  `◌∷◌`. `runes` converts a string to a list of runes, and `from-runes`
+  converts such a list back. Programs usually work on the string directly,
+  while proofs usually go through the list.
+- **There is only one string type.** cute does not have separate types for
+  lazy strings or byte strings.
+- **`"…"` is always a `String`**, and `'…'` is always a `Rune`.
 
 ## Runes
 
-A `Rune` is a Unicode scalar value: a code point up to U+10FFFF that is no
-surrogate. So each has a form in UTF-8. `Rune.from-code n` is `some` rune,
-or `none` where `n` is the number of none.
+A `Rune` is a Unicode scalar value: a code point up to U+10FFFF that is not a
+surrogate. Every rune can therefore be encoded in UTF-8. `Rune.from-code n`
+returns the rune with code point `n` wrapped in `some`, or `none` if `n` is
+not a scalar value.
 
-Here cute and heff differ: `Rune.fromInt` of heff makes a rune of any
-number. No string ever gives such a rune.
+This differs from heff, where `Rune.fromInt` makes a rune from any number.
+Reading a string never produces such an invalid rune.
 
-`runes` reads what is not UTF-8 as U+FFFD, one for each longest start of a
-rune's bytes, or a byte that starts none. The string keeps its bytes.
-[`Cute.Data.StringLaws`](../api/Cute/Data/StringLaws.md) shows that
-`runes (from-runes cs)` is `cs`, and `from-runes (runes s)` is `s` where
+If a string contains invalid UTF-8, `runes` replaces the invalid parts with
+U+FFFD. An incomplete encoding of a rune gives one U+FFFD, and so does each
+byte that cannot start a rune. The string itself is not changed.
+[`Cute.Data.StringLaws`](../api/Cute/Data/StringLaws.md) proves that
+`runes (from-runes cs)` is `cs`, and that `from-runes (runes s)` is `s` when
 `s` is valid.
 
 ## Reading along
 
-A place in a string is a number of bytes from its start.
+A position in a string is a number of bytes from its start.
 
 | | |
 | --- | --- |
-| `rune-at i s` | the rune whose bytes start at `i`, and how many they are; 0 of them at the end |
-| `byte-at i s` | the byte at `i`, or -1 at the end |
-| `slice i j s` | the bytes from `i` up to `j`, as many as there are |
+| `rune-at i s` | the rune whose bytes start at `i`, paired with its width in bytes; the width is 0 at the end of the string |
+| `byte-at i s` | the byte at `i`, or -1 at the end of the string |
+| `slice i j s` | the bytes from `i` up to but not including `j`, or fewer if the string ends first |
 
-The next rune is at `i` plus the width that `rune-at` gave. So a program
-written by `#extract` reads a whole string in linear time. There is no
-`s ! n` for the `n`-th rune: it would have to walk there from the start.
+To move to the next rune, add the width that `rune-at` returned to `i`. A
+program written by `#extract` can read a whole string this way in linear
+time. There is no `s ! n` for the `n`-th rune, because it would have to scan
+the string from the start each time.
 
 ## Counting
 
-There is no `length`. `count-bytes` counts bytes and `count-runes` runes.
-Neither counts what a reader sees as one character: `e\u{301}` is two
-runes and looks like `é`.
+There is no function called `length`, because it would be unclear what it
+counts. `count-bytes` counts bytes, and `count-runes` counts runes. Neither
+counts the characters a reader sees: `e\u{301}` looks like the single
+character `é`, but it is two runes.
 
 ## Equality and order
 
-`◌≟◌` says whether the bytes are the same. Nothing is normalized, so `"é"`
-and `"e\u{301}"` differ. `◌<?◌` compares byte by byte, which for UTF-8 is
-the order of the code points.
+`◌≟◌` tests whether two strings have the same bytes. Strings are not
+normalized first, so `"é"` and `"e\u{301}"` are different. `◌<?◌` compares
+byte by byte, which for valid UTF-8 is the same as comparing code points.
 
-## Putting together
+## Joining strings
 
-`s ++ t` copies. For many pieces there is `joined between pieces`, which
-as heff takes time linear in what comes out; `joined "" pieces` puts
-nothing between.
+`s ++ t` copies both strings. To join many pieces, use
+`joined separator pieces`, which takes time linear in the length of the
+result, as in heff. `joined "" pieces` joins them without a separator.
 
-`Cute.Data.StringLaws` shows that `◌++◌` is associative, that `""` is its
-unit on both sides, and that `from-runes` takes one list after another to
-one string before another.
+`Cute.Data.StringLaws` proves that `◌++◌` is associative and that `""` is
+its unit on both sides. It also proves that `from-runes` turns
+concatenation of lists into concatenation of strings.
 
 ## Literals
 
-`\n`, `\t` and `\r` are a line feed, a tab and a carriage return,
-`\u{1F600}` a rune by its number, and before any other character `\` is
-that character: `\"`, `\'`, `\\`. `\xNN` is a byte, in strings only.
-Refused are a `\u{…}` that is no scalar value and `\(`, which in heff puts
-a value into a string.
+These escapes are available in literals:
 
-## Inside
+| Escape | Meaning |
+| --- | --- |
+| `\n`, `\t`, `\r` | line feed, tab, carriage return |
+| `\u{1F600}` | the rune with this hexadecimal code point |
+| `\xNN` | a single byte; in strings only |
+| `\"`, `\'`, `\\` | the character after the backslash |
 
-The bytes of a string are held in one number, so that a literal is as
-small as a numeral of ℕ, and two are compared at once. The kernel knows
-nothing of strings. Each step along a string copies that number while
-cute computes, so reading a long one is work for the heff written out.
+A backslash before any other character also stands for that character, except
+for `\(`. In heff `\(` starts string interpolation, which cute does not
+support, so cute reports an error. A `\u{…}` that is not a Unicode scalar
+value is an error too.
 
-`#extract` writes a `String` as heff's, packed, and each function of
-`Cute.Data.String` as heff's own. A test computes them in both, also on
-bytes that are not UTF-8, and compares.
+## Implementation
+
+The bytes of a string are stored as a single number. A string literal is
+therefore as compact as a numeral of `ℕ`, and comparing two strings is a
+single step. The kernel has no special support for strings.
+
+While cute itself computes, each step along a string copies that number, so
+reading a long string is slow. Extract the function to heff for that.
+
+`#extract` turns `String` into heff's packed strings, and each function of
+`Cute.Data.String` into the corresponding heff function. A test runs both
+versions, including on invalid UTF-8, and compares the results.

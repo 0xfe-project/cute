@@ -2,40 +2,46 @@
 title: What is trusted
 ---
 
-| Part                                 | If it is wrong                                                         |
-| ------------------------------------ | ---------------------------------------------------------------------- |
-| `src/cute/kernel/`                   | a false proof may be accepted                                          |
-| `Cute.Program.C`                     | the program written may not be the one proven                          |
-| `src/cute/contract/`                 | the contract proven about may not be the one the C or heff file states |
-| `src/cute/elab/`, `src/cute/syntax/` | something right is refused, or an error is hard to read                |
+A proof is only as reliable as the code that checks it. This table shows
+what a bug in each part of cute can cause:
 
-The kernel rechecks every declaration the elaborator makes from the
-start.
+| Part                                 | Possible effect of a bug                                                             |
+| ------------------------------------ | ------------------------------------------------------------------------------------ |
+| `src/cute/kernel/`                   | cute accepts a wrong proof                                                           |
+| `Cute.Program.C`                     | the generated C program differs from the one that was proven correct                 |
+| `src/cute/contract/`                 | the contract that was proven differs from the one in the C or heff file              |
+| `src/cute/elab/`, `src/cute/syntax/` | cute rejects a correct proof, or gives a confusing error message                     |
+
+The elaborator does not have to be trusted, because the kernel checks every
+declaration it produces again from scratch.
 
 ## The kernel
 
-It has no formal proof of soundness. What stands in for one:
+The kernel has not been formally proven sound. Instead, it is checked in
+these ways:
 
 - independent audits;
-- random terms and their mutants, in `test/fuzz.hf`;
-- substitution commuting with evaluation, in `test/coherence.hf`.
+- tests with random terms and mutations of them, in `test/fuzz.hf`;
+- tests that substitution commutes with evaluation, in `test/coherence.hf`.
 
-The holes audits found had one cause: a shortcut that holds only under a
-condition that was not checked in full. A new shortcut in the kernel
-needs its condition written down, and a case where the condition fails
-in `test/Programs/Refusals.ct` or `test/soundness.hf`.
+All the soundness bugs that the audits found had the same cause: a shortcut
+that is valid only under some condition, which the kernel did not check
+completely. When you add a shortcut to the kernel, write down its
+condition, and add a test in which the condition fails to
+`test/Programs/Refusals.ct` or `test/soundness.hf`.
 
-Two terms that begin with the same definition are equal when what it is
-applied to is equal, so the kernel compares that before it unfolds the
-definition. The other way does not hold: when it fails, both are
-unfolded and compared in full. It is tried four times at most on the way
-into a term, so that unequal terms are not compared again and again. The
-cases are in `test/Programs/Comparing.ct`.
+One such shortcut is used to compare two applications of the same
+definition. If the arguments are equal, so are the applications, and the
+kernel does not have to unfold the definition. If the arguments differ, the
+applications can still be equal, so the kernel unfolds both and compares
+the results. It tries this shortcut at most four times on the way into a
+term, to avoid comparing unequal terms over and over. The tests are in
+`test/Programs/Comparing.ct`.
 
 ## Postulates
 
-`cute check` ends by saying which postulates the definitions of each file
-it is given rest on, those of imported files too:
+At the end of its output, `cute check` lists the postulates that each given
+file depends on, including postulates from imported files:
 
 ```text
 test/Programs/Trusting.ct rests on these postulates:
@@ -44,13 +50,15 @@ test/Programs/Trusting.ct rests on these postulates:
   Thing, test/Programs/Trusting.ct:5
 ```
 
-A postulate that nothing uses is not listed. The contracts that are taken
-on trust are listed [in the same way](contracts.md#what-is-believed). The
-library has no postulates. For one definition, ask
-[`(rests "FILE" "NAME")`](server.md) of `cute serve`.
+Postulates that are not used are not listed. Contracts that are assumed
+without a proof are listed [in the same way](contracts.md#what-is-believed).
+The library does not contain any postulates. To see what a single
+definition depends on, send [`(rests "FILE" "NAME")`](server.md) to
+`cute serve`.
 
-## What is written out
+## Generated C
 
-`Cute.Program.C` is a cute function, yet nothing is proven of the C it
-gives: cute has no semantics of C. Frama-C proves the contracts of that
-C again, and it is tested under ASan and UBSan.
+`Cute.Program.C` is a cute function that generates C code. Nothing is
+proven about the generated code itself, because cute does not have a
+semantics of C. To make up for this, Frama-C proves the contracts of the
+generated code again, and the code is tested with ASan and UBSan.
