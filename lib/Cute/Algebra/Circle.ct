@@ -64,7 +64,11 @@ winding-composite =>
   ap (λ r → winding (p ∙ r)) (decode-encode base q ⁻¹) ∙ winding-turned p (winding q)
 
 winding-isomorphism : Isomorphism (loops base isSet-LoopS1) .monoid integer-sum .monoid
-winding-isomorphism => (loops-are-integers , refl , winding-composite)
+winding-isomorphism <= split
+  .map => winding
+  .preserves-unit => refl
+  .preserves-product => winding-composite
+  .is-equivalence => loops-are-integers.2
 
 -- The fundamental group of the circle is the group of the integers.
 circle-group : fundamental-group base ≡ integer-sum

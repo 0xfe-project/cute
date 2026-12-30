@@ -9,54 +9,78 @@ open import Cute.Algebra.Homomorphism
 
 -- A homomorphism that is an equivalence. For groups, use their monoids:
 -- `Isomorphism G .monoid H .monoid`.
-Isomorphism (M : Monoid ℓ) (N : Monoid ℓ') : Type (ℓ ⊔ ℓ')
-Isomorphism => (e : Element M ≃ Element N) × Preserves M N e.1
+record Isomorphism ℓ ℓ' (M : Monoid ℓ) (N : Monoid ℓ') : Type (ℓ ⊔ ℓ') where
+  include Homomorphism M N as homomorphism
+  is-equivalence : isEquiv map
+
+bijective-homomorphism {M : Monoid ℓ} {N : Monoid ℓ'} (f : Homomorphism M N) (h : isEquiv f .map)
+  : Isomorphism M N
+bijective-homomorphism <= split
+  .map => f .map
+  .preserves-unit => f .preserves-unit
+  .preserves-product => f .preserves-product
+  .is-equivalence => h
+
+-- The equivalence between the types of elements.
+equivalence {M : Monoid ℓ} {N : Monoid ℓ'} (e : Isomorphism M N) : Element M ≃ Element N
+equivalence => (e .map , e .is-equivalence)
+
+identity-isomorphism (M : Monoid ℓ) : Isomorphism M M
+identity-isomorphism => bijective-homomorphism (identity M) (idEquiv (Element M)).2
 
 inverse-isomorphism {M : Monoid ℓ} {N : Monoid ℓ'} (e : Isomorphism M N) : Isomorphism N M
-inverse-isomorphism =>
-  (inverseEquiv e.1
-   , ap (undo e.1) e.2.1 ⁻¹ ∙ undo-do e.1 (unit M)
-   , λ x y →
-       ap (undo e.1)
-         (e.2.2 (undo e.1 x) (undo e.1 y) ∙ (λ i → do-undo e.1 x i · do-undo e.1 y i)) ⁻¹
-         ∙ undo-do e.1 (undo e.1 x · undo e.1 y))
+inverse-isomorphism => bijective-homomorphism back (inverseEquiv (equivalence e)).2
+  where
+    there : Element M ≃ Element N
+    there => equivalence e
+    back : Homomorphism N M
+    back <= split
+      .map => undo there
+      .preserves-unit => ap (undo there) e .preserves-unit ⁻¹ ∙ undo-do there (unit M)
+      .preserves-product x y =>
+        ap (undo there)
+          (e .preserves-product (undo there x) (undo there y)
+            ∙ (λ i → do-undo there x i · do-undo there y i)) ⁻¹
+          ∙ undo-do there (undo there x · undo there y)
 
 compose-isomorphism {L : Monoid ℓ} {M : Monoid ℓ'} {N : Monoid ℓ''} (d : Isomorphism L M)
   (e : Isomorphism M N)
   : Isomorphism L N
-compose-isomorphism => (composeEquiv d.1 e.1 , (◌∘◌ {L} {M} {N} (e.1.1 , e.2) (d.1.1 , d.2)).2)
+compose-isomorphism =>
+  bijective-homomorphism (e .homomorphism ∘ d .homomorphism)
+    (composeEquiv (equivalence d) (equivalence e)).2
 
 isomorphism-path {M : Monoid ℓ} {N : Monoid ℓ'} {d e : Isomorphism M N}
-  (p : d.1.1 ≡ e.1.1)
+  (p : d .map ≡ e .map)
   : d ≡ e
-isomorphism-path i <= split
-  i .1 => equiv-path p i
-  i .2 =>
-    isProp-over (λ (f : Element M ≃ Element N) → isProp-Preserves M N f.1) (equiv-path p) d.2 e.2 i
+isomorphism-path i =>
+  bijective-homomorphism (homomorphism-path {M} {N} {d .homomorphism} {e .homomorphism} p i)
+    (equiv-path {_} {_} {equivalence d} {equivalence e} p i).2
 
 -- The operations of two isomorphic monoids are equal over the path between
 -- their types of elements.
 product-line {M N : Monoid ℓ} (e : Isomorphism M N)
-  : PathP (λ i → ua e.1 i → ua e.1 i → ua e.1 i) (◌·◌ {M}) (◌·◌ {N})
+  : PathP (λ i → ua (equivalence e) i → ua (equivalence e) i → ua (equivalence e) i)
+      (◌·◌ {M}) (◌·◌ {N})
 product-line i x y =>
   glue [ i = 0 ↦ ◌·◌ {M} x y | i = 1 ↦ ◌·◌ {N} x y ] below
   where
     below : Element N
     below <= box
-      i = 0 ↦ e.2.2 x y ⁻¹
+      i = 0 ↦ e .preserves-product x y ⁻¹
       i = 1 ↦ refl
-      ─────────────────────────────
+      ───────────────────────────────────
       ◌·◌ {N} (unglue x) (unglue y)
 
-unit-line {M N : Monoid ℓ} (e : Isomorphism M N) : PathP (ua e.1 ◌) (unit M) (unit N)
+unit-line {M N : Monoid ℓ} (e : Isomorphism M N) : PathP (ua (equivalence e) ◌) (unit M) (unit N)
 unit-line i =>
   glue [ i = 0 ↦ unit M | i = 1 ↦ unit N ] below
   where
     below : Element N
     below <= box
-      i = 0 ↦ e.2.1 ⁻¹
+      i = 0 ↦ e .preserves-unit ⁻¹
       i = 1 ↦ refl
-      ────────────────
+      ────────────────────────────
       unit N
 
 -- The laws of a monoid, for a given operation and unit.
@@ -83,9 +107,9 @@ laws-line =>
 -- Isomorphic monoids are equal.
 monoid-path {M N : Monoid ℓ} (e : Isomorphism M N) : M ≡ N
 monoid-path i <= split
-  i .Element => ua e.1 i
+  i .Element => ua (equivalence e) i
   i .isSet-Element =>
-    isProp-over {Type ℓ} {λ A → isSet A} (λ _ → isProp-isSet) (ua e.1) (isSet-Element M)
+    isProp-over {Type ℓ} {λ A → isSet A} (λ _ → isProp-isSet) (ua (equivalence e)) (isSet-Element M)
       (isSet-Element N)
       i
   i .◌·◌ => product-line e i
@@ -111,16 +135,19 @@ isSet-structure =>
         (λ m → isSet-subtype h (isProp-Lawful h m)))
 
 isomorphism-of {M N : Monoid ℓ} (p : M ≡ N) : Isomorphism M N
-isomorphism-of => subst (Isomorphism M) p (idEquiv (Element M) , refl , λ x y → refl)
+isomorphism-of => subst (Isomorphism M) p (identity-isomorphism M)
 
 isomorphism-of-monoid-path {M N : Monoid ℓ} (e : Isomorphism M N)
   : isomorphism-of (monoid-path e) ≡ e
-isomorphism-of-monoid-path =>
-  isomorphism-path (funExt (λ x → ap (transport (ua e.1)) (transportRefl x) ∙ uaBeta e.1 x))
+isomorphism-of-monoid-path <= unfolding Isomorphism
+  => isomorphism-path
+       (funExt
+          (λ x →
+            ap (transport (ua (equivalence e))) (transportRefl x) ∙ uaBeta (equivalence e) x))
 
 monoid-path-isomorphism-of {M N : Monoid ℓ} (p : M ≡ N)
   : monoid-path (isomorphism-of p) ≡ p
-monoid-path-isomorphism-of <= unfolding Monoid
+monoid-path-isomorphism-of <= unfolding Monoid Isomorphism
   => pair-paths (isSet-structure (isSet-Element M)) (ua-eta (ap Element p))
 
 -- For monoids, equality is equivalent to isomorphism.

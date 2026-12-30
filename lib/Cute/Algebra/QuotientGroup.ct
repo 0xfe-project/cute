@@ -29,13 +29,13 @@ kernel-normal {G : Group ℓ} {H : Group ℓ'} (f : Homomorphism G .monoid H .mo
 kernel-normal =>
   (kernel f
    , λ g x p →
-       f.1 (inverse g · x · g)           ≡⟨ f.2.2 (inverse g · x) g ⟩
-       f.1 (inverse g · x) · f.1 g       ≡⟨ ap (◌· f.1 g) (f.2.2 (inverse g) x) ⟩
-       f.1 (inverse g) · f.1 x · f.1 g   ≡⟨ ap (f.1 (inverse g) · ◌ · f.1 g) p ⟩
-       f.1 (inverse g) · H .unit · f.1 g ≡⟨ ap (◌· f.1 g) (unit-right (f.1 (inverse g))) ⟩
-       f.1 (inverse g) · f.1 g           ≡⟨ f.2.2 (inverse g) g ⁻¹ ⟩
-       f.1 (inverse g · g)               ≡⟨ ap f.1 (inverse-left g) ⟩
-       f.1 G .unit                       ≡⟨ f.2.1 ⟩
+       f .map (inverse g · x · g)           ≡⟨ f .preserves-product (inverse g · x) g ⟩
+       f .map (inverse g · x) · f .map g       ≡⟨ ap (◌· f .map g) (f .preserves-product (inverse g) x) ⟩
+       f .map (inverse g) · f .map x · f .map g   ≡⟨ ap (f .map (inverse g) · ◌ · f .map g) p ⟩
+       f .map (inverse g) · H .unit · f .map g ≡⟨ ap (◌· f .map g) (unit-right (f .map (inverse g))) ⟩
+       f .map (inverse g) · f .map g           ≡⟨ f .preserves-product (inverse g) g ⁻¹ ⟩
+       f .map (inverse g · g)               ≡⟨ ap f .map (inverse-left g) ⟩
+       f .map G .unit                       ≡⟨ f .preserves-unit ⟩
        H .unit                           ∎)
 
 -- `x` and `y` are in the same class if the element that takes one to the other
@@ -98,11 +98,14 @@ quotient-group => group-of classes (quotient-prop isProp-Inverse class-inverse)
 
 projection {G : Group ℓ} (N : NormalSubgroup ℓ ℓ' G)
   : Homomorphism G .monoid (quotient-group G N) .monoid
-projection => (class , refl , λ x y → refl)
+projection <= split
+  .map => class
+  .preserves-unit => refl
+  .preserves-product x y => refl
 
 -- If the projection takes two elements to the same class, they differ by an element of the subgroup.
 same-class-alike {G : Group ℓ} (N : NormalSubgroup ℓ ℓ' G) (x y : Element G .monoid)
-  (p : (projection N).1 x ≡ (projection N).1 y)
+  (p : (projection N) .map x ≡ (projection N) .map y)
   : Alike N x y
 same-class-alike =>
   same-class (λ a b → isProp-member N.1 (inverse a · b))
@@ -119,26 +122,29 @@ same-class-alike =>
 -- quotient by it.
 through-quotient {G : Group ℓ} {H : Group ℓ''} (N : NormalSubgroup ℓ ℓ' G)
   (f : Homomorphism G .monoid H .monoid)
-  (p : (x : Element G .monoid) → x ∈ N.1 → f.1 x ≡ H .unit)
+  (p : (x : Element G .monoid) → x ∈ N.1 → f .map x ≡ H .unit)
   : Homomorphism (quotient-group G N) .monoid H .monoid
-through-quotient =>
-  (quotient-rec H .isSet-Element f.1
-     (λ x y r →
-       cancel-left {H} (f.1 (inverse x))
-         (f.2.2 (inverse x) x ⁻¹
-           ∙ ap f.1 (inverse-left x)
-           ∙ f.2.1
-           ∙ p (inverse x · y) r ⁻¹
-           ∙ f.2.2 (inverse x) y))
-   , f.2.1
-   , quotient-prop (λ x → isProp-pi (λ y → H .isSet-Element _ _))
-       (λ a → quotient-prop (λ y → H .isSet-Element _ _) (f.2.2 a)))
+through-quotient <= split
+  .map =>
+    quotient-rec H .isSet-Element f .map
+      (λ x y r →
+        cancel-left {H} (f .map (inverse x))
+          (f .preserves-product (inverse x) x ⁻¹
+            ∙ ap f .map (inverse-left x)
+            ∙ f .preserves-unit
+            ∙ p (inverse x · y) r ⁻¹
+            ∙ f .preserves-product (inverse x) y))
+  .preserves-unit => f .preserves-unit
+  .preserves-product =>
+    quotient-prop (λ x → isProp-pi (λ y → H .isSet-Element _ _))
+      (λ a → quotient-prop (λ y → H .isSet-Element _ _) (f .preserves-product a))
 
 -- The first isomorphism theorem: the image of a homomorphism is isomorphic to
 -- its domain modulo its kernel.
 first-isomorphism {G : Group ℓ} {H : Group ℓ'} (f : Homomorphism G .monoid H .monoid)
   : Isomorphism (quotient-group G (kernel-normal f)) .monoid (subgroup (image f)) .monoid
-first-isomorphism => ((through.1 , bijection im .isSet-Element through.1 injective onto) , through.2)
+first-isomorphism =>
+  bijective-homomorphism through (bijection im .isSet-Element through .map injective onto)
   where
     im : Group (ℓ ⊔ ℓ')
     im => subgroup (image f)
@@ -146,11 +152,11 @@ first-isomorphism => ((through.1 , bijection im .isSet-Element through.1 injecti
     through =>
       through-quotient {G} {im} (kernel-normal f) (onto-image f)
         (λ x → member-path (image f))
-    injective : (x y : Class (kernel-normal f)) → through.1 x ≡ through.1 y → x ≡ y
+    injective : (x y : Class (kernel-normal f)) → through .map x ≡ through .map y → x ≡ y
     injective =>
       quotient-prop (λ x → isProp-pi (λ y → isProp-pi (λ _ → flat x y)))
         (λ a → quotient-prop (λ y → isProp-pi (λ _ → flat (class a) y))
           (λ b p i → related a b (same-in-kernel f a b (λ j → (p j).1)) i))
-    onto : (y : Element im .monoid) → Trunc (fiber through.1 y)
+    onto : (y : Element im .monoid) → Trunc (fiber through .map y)
     onto y =>
-      rec squash (λ (a : fiber f.1 y.1) → inc (class a.1 , member-path (image f) a.2)) y.2
+      rec squash (λ (a : fiber f .map y.1) → inc (class a.1 , member-path (image f) a.2)) y.2

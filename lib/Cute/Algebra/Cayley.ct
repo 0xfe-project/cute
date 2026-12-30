@@ -12,14 +12,13 @@ open import Cute.Algebra.Automorphism
 -- An injective homomorphism is
 -- an isomorphism onto its image.
 embedding {G : Group ℓ} {H : Group ℓ'} (f : Homomorphism G .monoid H .monoid)
-  (injective : (x y : Element G .monoid) → f.1 x ≡ f.1 y → x ≡ y)
+  (injective : (x y : Element G .monoid) → f .map x ≡ f .map y → x ≡ y)
   : Isomorphism G .monoid (subgroup (image f)) .monoid
 embedding =>
-  (((onto-image f).1
-    , bijection (subgroup (image f)) .isSet-Element (onto-image f).1
-        (λ x y p → injective x y (λ i → (p i).1))
-        (λ y → map (λ (a : fiber f.1 y.1) → (a.1 , member-path (image f) a.2)) y.2))
-   , (onto-image f).2)
+  bijective-homomorphism (onto-image f)
+    (bijection (subgroup (image f)) .isSet-Element (onto-image f) .map
+       (λ x y p → injective x y (λ i → (p i).1))
+       (λ y → map (λ (a : fiber f .map y.1) → (a.1 , member-path (image f) a.2)) y.2))
 
 translation (G : Group ℓ)
   : Homomorphism G .monoid (automorphisms (Element G .monoid) G .isSet-Element) .monoid

@@ -81,19 +81,26 @@ spelled w <= elim w
       (λ k → spelled G f (q k))
       i j
 
+spelling {A : Type ℓ} (G : Group ℓ') (f : A → Element G .monoid)
+  : Homomorphism (free-group A) .monoid G .monoid
+spelling <= split
+  .map => spelled G f
+  .preserves-unit => refl
+  .preserves-product x y => refl
+
 -- The free group: a homomorphism from the group of words over `A` is the same
 -- as a function on `A`.
 words-are-free {A : Type ℓ} (G : Group ℓ')
   : Homomorphism (free-group A) .monoid G .monoid ≃ (A → Element G .monoid)
 words-are-free =>
-  isoToEquiv (λ g a → g.1 (letter a)) (λ f → (spelled G f , refl , λ x y → refl)) (λ f → refl)
-    (λ g → homomorphism-path (only g))
+  isoToEquiv (λ g a → g .map (letter a)) (spelling G) (λ f → refl)
+    (λ g → homomorphism-path (funExt (only g)))
   where
     only : (g : Homomorphism (free-group A) .monoid G .monoid) (x : Word A)
-      → spelled G (λ a → g.1 (letter a)) x ≡ g.1 x
+      → spelled G (λ a → g .map (letter a)) x ≡ g .map x
     only g x <= word-prop x
-      .h g x y => G .isSet-Element _ (g.1 y)
+      .h g x y => G .isSet-Element _ (g .map y)
       g (letter a) => refl
-      g none => g.2.1 ⁻¹
-      g (join x y) | p q => (λ i → p i · q i) ∙ g.2.2 x y ⁻¹
+      g none => g .preserves-unit ⁻¹
+      g (join x y) | p q => (λ i → p i · q i) ∙ g .preserves-product x y ⁻¹
       g (flipped x) | p => ap (inverse {G}) p ∙ preserves-inverse {free-group A} {G} g x ⁻¹

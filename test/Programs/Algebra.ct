@@ -16,6 +16,7 @@ open import Cute.Algebra.Number
 open import Cute.Algebra.FreeMonoid
 open import Cute.Algebra.FreeGroup
 open import Cute.Algebra.Circle
+open import Cute.Algebra.Isomorphism
 open import Cute.Algebra.Cayley
 open import Cute.Algebra.Modulo
 
@@ -25,11 +26,11 @@ open Arithmetic
 #normal ◌*◌ {integers .ring} (-3) (◌+◌ {integers .ring} 5 integers .one)
 
 -- the sum and the product of a list are the homomorphisms that keep its elements
-#normal (undo (lists-are-free isSet-Nat nat-sum) (λ n → n)).1 [ 2 , 3 , 4 ]
-#normal (undo (lists-are-free isSet-Nat nat-product) (λ n → n)).1 [ 2 , 3 , 4 ]
+#normal (undo (lists-are-free isSet-Nat nat-sum) (λ n → n)) .map [ 2 , 3 , 4 ]
+#normal (undo (lists-are-free isSet-Nat nat-product) (λ n → n)) .map [ 2 , 3 , 4 ]
 
 -- a word with 5 for each letter
-#normal (undo (words-are-free integer-sum) (λ (n : ℕ) → 5)).1 (join (flipped (letter 0)) (join (letter 1) (letter 2)))
+#normal (undo (words-are-free integer-sum) (λ (n : ℕ) → 5)) .map (join (flipped (letter 0)) (join (letter 1) (letter 2)))
 
 -- 5 + 4 and - 1 modulo 7
 #normal (undo (remainders 6) (class (pos 5 ℤ.+ 4))).1
@@ -39,7 +40,7 @@ open Arithmetic
 #normal transport (λ i → Element (circle-group i) .monoid) (el (loop ∙ loop ∙ loop ⁻¹ ∙ loop))
 
 -- multiplying by 2, back from the image under Cayley's embedding
-#normal undo (cayley integer-sum).1 ((cayley integer-sum).1.1 2)
+#normal undo (equivalence (cayley integer-sum)) ((cayley integer-sum) .map 2)
 
 -- the natural numbers under addition have no inverses to be a group by
 #refuse

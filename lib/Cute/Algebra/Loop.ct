@@ -50,7 +50,10 @@ fundamental-group <= split
 -- If the loops already form a set, the two groups are isomorphic.
 fundamental-group-of-loops {A : Type ℓ} (a : A) (h : isSet (a ≡ a))
   : Isomorphism (fundamental-group a) .monoid (loops a h) .monoid
-fundamental-group-of-loops =>
-  (isoToEquiv (set-rec h (λ p → p)) el (λ p → refl) (set-prop (λ x → trunc _ _) (λ p → refl))
-   , refl
-   , set-prop (λ x → isProp-pi (λ y → h _ _)) (λ p → set-prop (λ y → h _ _) (λ q → refl)))
+fundamental-group-of-loops <= split
+  .map => set-rec h (λ p → p)
+  .preserves-unit => refl
+  .preserves-product =>
+    set-prop (λ x → isProp-pi (λ y → h _ _)) (λ p → set-prop (λ y → h _ _) (λ q → refl))
+  .is-equivalence =>
+    (isoToEquiv (set-rec h (λ p → p)) el (λ p → refl) (set-prop (λ x → trunc _ _) (λ p → refl))).2
