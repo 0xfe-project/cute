@@ -30,10 +30,10 @@ isPropIsEquiv => λ p q i y → isPropIsContr (p y) (q y) i
 turn : Path (S1 ≃ S1) (idEquiv S1) (idEquiv S1)
 turn =>
   λ i →
-    ((λ x → rotLoop x i)
-     , isPropIsEquiv (λ x → rotLoop x i)
-         (transp (λ k → isEquiv (λ x → rotLoop x (i ∧ k))) (~ i) (idEquiv S1).2)
-         (transp (λ k → isEquiv (λ x → rotLoop x (i ∨ ~ k))) i (idEquiv S1).2)
+    equivalence (λ x → rotLoop x i)
+      (isPropIsEquiv (λ x → rotLoop x i)
+         (transp (λ k → isEquiv (λ x → rotLoop x (i ∧ k))) (~ i) (idEquiv S1) .is-equivalence)
+         (transp (λ k → isEquiv (λ x → rotLoop x (i ∨ ~ k))) i (idEquiv S1) .is-equivalence)
          i)
 
 data S2 : Type 0 where

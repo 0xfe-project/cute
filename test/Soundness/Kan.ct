@@ -20,7 +20,7 @@ glue-gen =>
     λ j →
       unglue
         (transp (λ i → Glue (ua e (i ∨ j)) [ i = 0 ∧ j = 0 ↦ A , idEquiv A ]) 0
-           (glue [ j = 0 ↦ a ] (glue [ j = 0 ↦ a | j = 1 ↦ e.1 a ] (e.1 a)))) in
+           (glue [ j = 0 ↦ a ] (glue [ j = 0 ↦ a | j = 1 ↦ e .map a ] (e .map a)))) in
   ⋆
 
 glue-gen2 {A B : Type 0} (e : A ≃ B) (a : A) : Unit
@@ -28,7 +28,7 @@ glue-gen2 =>
   let x : PathP (λ j → Glue B [ j = 1 ↦ B , idEquiv B ]) _ _ =
     λ j →
       transp (λ i → Glue B [ i = 0 ∧ j = 0 ∨ i = 1 ∧ j = 1 ↦ B , idEquiv B ]) 0
-        (glue [ j = 0 ↦ e.1 a ] (e.1 a)) in
+        (glue [ j = 0 ↦ e .map a ] (e .map a)) in
   ⋆
 
 glue-gen3 {A B : Type 0} (e : A ≃ B) (a : A) : Unit
@@ -40,7 +40,7 @@ glue-gen3 =>
            Glue B
              [ i = 1 ∧ (i = 0 ∧ j = 1) ↦ A , e | i = 0 ∧ (i = 1 ∧ k = 0) ↦ B , idEquiv B ])
         (j ∧ k)
-        (glue [ ] (e.1 a)) in
+        (glue [ ] (e .map a)) in
   ⋆
 
 glue-stay {A B : Type 0} (e : A ≃ B) (P : B ≡ B) (Q : A ≡ A) (E : (r : Type 0) → Type 0)
@@ -50,7 +50,7 @@ glue-stay =>
   let x : PathP (λ j → Glue B [ j = 0 ↦ A , e | j = 1 ↦ B , idEquiv B ]) _ _ =
     λ j →
       transp (λ i → Glue B [ j = 0 ↦ A , e | j = 1 ↦ B , idEquiv B ]) 0
-        (glue [ j = 0 ↦ a | j = 1 ↦ e.1 a ] (e.1 a)) in
+        (glue [ j = 0 ↦ a | j = 1 ↦ e .map a ] (e .map a)) in
   ⋆
 
 glue-family {X : Type 0} (A B : X → Type 0) (e : (x : X) → A x ≃ B x) {x y : X}
@@ -65,7 +65,7 @@ glue-family =>
            Glue (B (p i))
              [ j = 0 ↦ A (p i) , e (p i) | j = 1 ↦ B (p i) , idEquiv (B (p i)) ])
         0
-        (glue [ j = 0 ↦ a | j = 1 ↦ (e x).1 a ] ((e x).1 a)) in
+        (glue [ j = 0 ↦ a | j = 1 ↦ (e x) .map a ] ((e x) .map a)) in
   ⋆
 
 glue-family-r {X : Type 0} (A B : X → Type 0) (e : (x : X) → A x ≃ B x) {x y : X}
@@ -81,7 +81,7 @@ glue-family-r =>
              [ j = 0 ↦ A (p (i ∧ k)) , e (p (i ∧ k))
              | j = 1 ↦ B (p (i ∧ k)) , idEquiv (B (p (i ∧ k))) ])
         (~ k)
-        (glue [ j = 0 ↦ a | j = 1 ↦ (e x).1 a ] ((e x).1 a)) in
+        (glue [ j = 0 ↦ a | j = 1 ↦ (e x) .map a ] ((e x) .map a)) in
   ⋆
 
 glue-mixed {X : Type 0} (A B : X → Type 0) (e : (x : X) → A x ≃ B x) {x y : X}
@@ -98,10 +98,10 @@ glue-hcomp => ⋆
   where
     x : PathP (λ j → Path (ua e j) _ _) _ _
     x j i <= box k
-      i = 0 ↦ glue [ j = 0 ↦ a | j = 1 ↦ e.1 a ] (e.1 a)
-      i = 1 ↦ glue [ j = 0 ↦ q k | j = 1 ↦ e.1 (q k) ] (e.1 (q k))
+      i = 0 ↦ glue [ j = 0 ↦ a | j = 1 ↦ e .map a ] (e .map a)
+      i = 1 ↦ glue [ j = 0 ↦ q k | j = 1 ↦ e .map (q k) ] (e .map (q k))
       ────────────────────────────────────────────────────────────
-      glue [ j = 0 ↦ p i | j = 1 ↦ e.1 (p i) ] (e.1 (p i))
+      glue [ j = 0 ↦ p i | j = 1 ↦ e .map (p i) ] (e .map (p i))
 
 u-hcomp {A B C : Type 0} (p : A ≡ B) (q : B ≡ C) (a : A) : C
 u-hcomp => transp (λ i → (p ∙ q) i) 0 a

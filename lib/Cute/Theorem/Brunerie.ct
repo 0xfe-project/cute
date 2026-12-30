@@ -46,13 +46,13 @@ translate y x <= elim y
 translate-is-equivalence : (a : S2) → isEquiv (translate a)
 translate-is-equivalence a <= sphere-into-sets a
   .h a b => isProp->isSet (isProp-isEquiv (translate b))
-  pole => (idEquiv K2).2
+  pole => (idEquiv K2) .is-equivalence
 
 Code : Susp S2 → Type 0
 Code s <= elim s
   north => K2
   south => K2
-  (merid a i) => ua (translate a , translate-is-equivalence a) i
+  (merid a i) => ua (equivalence (translate a) (translate-is-equivalence a)) i
 
 down-one : (north {S2} ≡ north) → K2
 down-one p => transp (λ i → Code (p i)) 0 (dot pole)
@@ -66,7 +66,7 @@ Hopf2 x <= elim x
       [ i = 0 ↦ S1 , idEquiv S1
       | i = 1 ↦ S1 , idEquiv S1
       | j = 0 ↦ S1 , idEquiv S1
-      | j = 1 ↦ S1 , (times (loop i) , times-is-equivalence (loop i)) ]
+      | j = 1 ↦ S1 , equivalence (times (loop i)) (times-is-equivalence (loop i)) ]
 
 Fibres2 : K2 → GroupoidType 0
 Fibres2 =>

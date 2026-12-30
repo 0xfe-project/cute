@@ -12,9 +12,13 @@
 - `Empty`, `¬◌` and `absurd` moved from `Cute.Data.Bool` to `Cute.Data.Empty`,
   and `Unit` moved to `Cute.Data.Unit`. Import these modules where you use them.
   `x ≢ y` is new, and means `¬ x ≡ y`.
+- `A ≃ B` is a record. Write `e .map` and `e .is-equivalence` for `e.1` and
+  `e.2`, and `equivalence f h` for the pair `(f , h)`. `Glue` takes such a record
+  as well as a pair. To compute with a transport between equivalences, start
+  with `<= unfolding ◌≃◌`.
 - `Homomorphism` and `Isomorphism` are records. Write `f .map`,
   `f .preserves-unit` and `f .preserves-product` for `f.1`, `f.2.1` and `f.2.2`,
-  and `equivalence e` for the `e.1` of an isomorphism. `Preserves` is gone, and
+  and `e .equivalence` for the `e.1` of an isomorphism. `Preserves` is gone, and
   `homomorphism-path` takes a path between the functions.
 - `◌` can be nested in brackets: `ap (suc (suc ◌)) p` means
   `ap (λ x → suc (suc x)) p`. The function begins at the nearest brackets where

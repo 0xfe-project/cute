@@ -8,16 +8,25 @@ isEquiv => (y : B) → isContr (fiber f y)
 
 none ◌≃◌ weaker than ◌×◌, stronger than ◌→◌
 
-◌≃◌ (A : Type ℓ) (B : Type ℓ') : Type (ℓ ⊔ ℓ')
-◌≃◌ => (f : A → B) × isEquiv f
+-- The functions that are equivalences.
+record ◌≃◌ ℓ ℓ' (A : Type ℓ) (B : Type ℓ') : Type (ℓ ⊔ ℓ') where
+  map : A → B
+  is-equivalence : isEquiv map
+
+equivalence {A : Type ℓ} {B : Type ℓ'} (f : A → B) (h : isEquiv f) : A ≃ B
+equivalence <= split
+  .map => f
+  .is-equivalence => h
 
 idEquiv (A : Type ℓ) : A ≃ A
-idEquiv => ((◌) , λ y → ((y , refl) , λ z i → (z.2 (~ i) , λ j → z.2 (~ i ∨ j))))
+idEquiv <= split
+  .map x => x
+  .is-equivalence y => ((y , refl) , λ z i → (z.2 (~ i) , λ j → z.2 (~ i ∨ j)))
 
 ua {A B : Type ℓ} (e : A ≃ B) : A ≡ B
 ua i => Glue B [ i = 0 ↦ A , e | i = 1 ↦ B , idEquiv B ]
 
-uaBeta {A B : Type ℓ} (e : A ≃ B) (a : A) : transport (ua e) a ≡ e.1 a
+uaBeta {A B : Type ℓ} (e : A ≃ B) (a : A) : transport (ua e) a ≡ e .map a
 uaBeta i => unglue (transp (λ j → ua e (~ i ∧ j)) i a)
 
 isoFill {A : Type ℓ} {B : Type ℓ'} (f : A → B) (g : B → A) (t : (a : A) → g (f a) ≡ a) {y : B} (x : A)
@@ -88,7 +97,7 @@ isoToIsEquiv y =>
 isoToEquiv {A : Type ℓ} {B : Type ℓ'} (f : A → B) (g : B → A) (s : (b : B) → f (g b) ≡ b)
   (t : (a : A) → g (f a) ≡ a)
   : A ≃ B
-isoToEquiv => (f , isoToIsEquiv f g s t)
+isoToEquiv => equivalence f (isoToIsEquiv f g s t)
 
 isoToPath {A B : Type ℓ} (f : A → B) (g : B → A) (s : (b : B) → f (g b) ≡ b)
   (t : (a : A) → g (f a) ≡ a)
@@ -97,19 +106,19 @@ isoToPath => ua (isoToEquiv f g s t)
 
 -- The inverse of an equivalence.
 undo {A : Type ℓ} {B : Type ℓ'} (e : A ≃ B) (b : B) : A
-undo => (e.2 b).1.1
+undo => (e .is-equivalence b).1.1
 
-do-undo {A : Type ℓ} {B : Type ℓ'} (e : A ≃ B) (b : B) : e.1 (undo e b) ≡ b
-do-undo => (e.2 b).1.2
+do-undo {A : Type ℓ} {B : Type ℓ'} (e : A ≃ B) (b : B) : e .map (undo e b) ≡ b
+do-undo => (e .is-equivalence b).1.2
 
-undo-do {A : Type ℓ} {B : Type ℓ'} (e : A ≃ B) (a : A) : undo e (e.1 a) ≡ a
-undo-do i => ((e.2 (e.1 a)).2 (a , refl) i).1
+undo-do {A : Type ℓ} {B : Type ℓ'} (e : A ≃ B) (a : A) : undo e (e .map a) ≡ a
+undo-do i => ((e .is-equivalence (e .map a)).2 (a , refl) i).1
 
 inverseEquiv {A : Type ℓ} {B : Type ℓ'} (e : A ≃ B) : B ≃ A
-inverseEquiv => isoToEquiv (undo e) e.1 (undo-do e) (do-undo e)
+inverseEquiv => isoToEquiv (undo e) e .map (undo-do e) (do-undo e)
 
 composeEquiv {A : Type ℓ} {B : Type ℓ'} {C : Type ℓ''} (d : A ≃ B) (e : B ≃ C) : A ≃ C
 composeEquiv =>
-  isoToEquiv (λ a → e.1 (d.1 a)) (λ c → undo d (undo e c))
-    (λ c → ap e.1 (do-undo d (undo e c)) ∙ do-undo e c)
-    (λ a → ap (undo d) (undo-do e (d.1 a)) ∙ undo-do d a)
+  isoToEquiv (λ a → e .map (d .map a)) (λ c → undo d (undo e c))
+    (λ c → ap e .map (do-undo d (undo e c)) ∙ do-undo e c)
+    (λ a → ap (undo d) (undo-do e (d .map a)) ∙ undo-do d a)

@@ -482,7 +482,10 @@ mutual
       attempted <- attempt (typeOf s e)
       case attempted of
         Right _ -> fail LineTaken
-        Left why -> case maybe Nothing (\at -> maybeMap (\w -> (at, w)) (widened at e)) why.escapes of
+        Left why -> case maybe
+            Nothing
+            (\at -> maybeMap (\w -> (at, w)) (widened at e))
+            why.escapes of
           Just (at, w) -> case stripped (w.around w.body) of
             Abstraction _ x Nothing b -> do
               modify (\u -> { u | widenings = (at, placeOf now.place e) :: u.widenings })
@@ -497,14 +500,16 @@ mutual
 
   reaching_ : Scope -> Expression -> Value -> Value -> Elab Term
   reaching_ s e goal ty st = case (takesOne, check s e goal st) of
-    (True, Left why) ->
-      case maybe Nothing (\at -> maybeMap (\w -> (at, w)) (widened at e)) why.escapes of
+    (True, Left why) -> case maybe
+        Nothing
+        (\at -> maybeMap (\w -> (at, w)) (widened at e))
+        why.escapes of
       Nothing -> Left why
       Just (at, w) ->
         (do
-           t <- check s (w.around w.body) goal
-           modify (\u -> { u | widenings = (at, st.place) :: u.widenings })
-           pure t)
+         t <- check s (w.around w.body) goal
+         modify (\u -> { u | widenings = (at, st.place) :: u.widenings })
+         pure t)
           st
     (_, result) -> result
     where
@@ -548,7 +553,7 @@ mutual
       pure (PLam x t)
     _ -> do
       ctx <- context s
-      if blocked ctx ty then functionOf ctx 
+      if blocked ctx ty then functionOf ctx
       else if isBlankName x then escaping (wrong s "a λ" ty)
       else wrong s "a λ" ty
     where
@@ -845,7 +850,7 @@ mutual
            w <- evaluate inner c
            ctx <- context inner
            g <-
-             check
+             equivalenceGiven
                inner
                f
                (Eval.call
@@ -896,6 +901,19 @@ mutual
     Tuple _ _ -> Let (explicit "it") c t (Var 0)
     PLam _ _ -> Let (explicit "it") c t (Var 0)
     _ -> t
+
+  equivalenceGiven : Scope -> Expression -> Value -> Elab Term
+  equivalenceGiven s f pairs = do
+    attempted <- attempt (inferred s f)
+    known <- case attempted of
+      Right (_, a) -> recordAt s a
+      Left _ -> pure Nothing
+    case (attempted, known) of
+      (Right (t, _), Just r) -> do
+        ctx <- context s
+        unify ctx r.pairs pairs
+        pure t
+      _ -> check s f pairs
 
   converted : Scope -> Term -> Value -> Value -> Elab (Term, Value)
   converted s t got goal = do
