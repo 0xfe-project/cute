@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.1
 
 - `Cute.Theorem.FourthGroupModuloTwo` proves that the fourth homotopy group of
   the 3-sphere is the group of the integers modulo 2. On the way there,

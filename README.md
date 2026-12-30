@@ -43,7 +43,7 @@ On macOS with an arm64 processor, run:
 
 ```sh
 mkdir -p ~/.cute
-curl -fsSL https://github.com/0xfe-project/cute/releases/download/v0.4.0/cute-0.4.0-macos-arm64.tar.gz |
+curl -fsSL https://github.com/0xfe-project/cute/releases/download/v0.4.1/cute-0.4.1-macos-arm64.tar.gz |
   tar -xz -C ~/.cute --strip-components 1
 export PATH="$HOME/.cute/bin:$PATH"
 ```

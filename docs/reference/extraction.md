@@ -35,7 +35,7 @@ An output file starts with a header. It contains the version of cute that
 wrote the file, and the SHA-256 hash of the text below the header:
 
 ```heff
--- Written by cute 0.4.0; to change it, change what it is written from.
+-- Written by cute 0.4.1; to change it, change what it is written from.
 -- sha256 e90a10cc2e7f0ce02a5a1f3c34605862093712d3d4216377d34df13c62d5b74f
 ```
 
