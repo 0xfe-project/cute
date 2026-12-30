@@ -5,6 +5,7 @@
 - `(open M : Monoid ℓ)` takes an argument and names its fields, operators among
   them, without `M .` before each, in all that follows. `open Monoid M in e`
   does so in `e` alone.
+- `x M.· y` is `M .◌·◌ x y` for an argument `M` of a record type.
 - `Empty`, `¬◌` and `absurd` are in `Cute.Data.Empty`, and `Unit` in
   `Cute.Data.Unit`, no longer in `Cute.Data.Bool`: import them where they are
   used. `x ≢ y` is new, and is `¬ x ≡ y`.

@@ -518,9 +518,12 @@ products <= split
   .unit-left => add-zero
 
 mixed {A : Type ℓ} (M N : Monoid with [ .Element => A ]) (x : A) : A
-mixed => M .◌·◌ x (N .◌·◌ x x)
+mixed => x M.· (x N.· x)
 ```
 
+- `x M.· y` is `M .◌·◌ x y`, as strong as the operator is in the record.
+  The type of `M` has to begin with the name of the record where `M` is
+  taken.
 - `M .Element` is `A` by computing, and `<= split` asks for the other
   fields.
 - Such an `M` may stand where a `Monoid ℓ` is wanted, and a monoid whose

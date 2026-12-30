@@ -185,6 +185,18 @@ bare e = case e of
   Reaching u -> bare u
   _ -> e
 
+operatorName : Operator -> Expression
+operatorName o =
+  maybe
+    (Name o.name)
+    (\x -> FieldOf (String.trimPrefix (x ^ ".") o.name) (Name x))
+    o.owner
+
+recordNameIn : Expression -> String
+recordNameIn a = case bare a of
+  Fixing u _ -> recordNameIn u
+  _ -> nameLeading a
+
 built : Operator -> List Expression -> Maybe Expression
 built o es = case (o.name, es) of
   ("◌→◌", [a, b]) -> Just (Function Explicit "_" a b)
@@ -198,7 +210,7 @@ built o es = case (o.name, es) of
     Digits 0 -> Just (Negated a)
     Digits 1 -> Just a
     _ -> Nothing
-  _ -> Just (List.foldl (Application Explicit) (Name o.name) es)
+  _ -> Just (List.foldl (Application Explicit) (operatorName o) es)
 
 blanked : Fixities -> List Piece -> (List String, List Piece)
 blanked f ts =
@@ -543,7 +555,11 @@ mutual
     pure (ps ++ others, whole_)
 
   opening_ : Fixities -> List Parameter -> Fixities
-  opening_ f ps = maybe f (\record -> opening record f) (List.head (List.mapMaybe (\p -> p.opened) ps))
+  opening_ f ps =
+    List.foldl
+      (\g (p : Parameter) -> owning p.name (recordNameIn p.typ) g)
+      (maybe f (\record -> opening record f) (List.head (List.mapMaybe (\p -> p.opened) ps)))
+      ps
 
   parameters : Fixities -> Piece -> Result (List Parameter)
   parameters f t = case t of
@@ -552,11 +568,9 @@ mutual
     _ -> bad (rowOf t) "a binder (x : A) is wanted"
     where
     recordLeading : Expression -> Result String
-    recordLeading a = case bare a of
-      Fixing u _ -> recordLeading u
-      _ -> case nameLeading a of
-        "" -> bad (rowOf t) "open M : R wants a record R, as in (open M : Monoid ℓ)"
-        x -> pure x
+    recordLeading a = case recordNameIn a of
+      "" -> bad (rowOf t) "open M : R wants a record R, as in (open M : Monoid ℓ)"
+      x -> pure x
     binding : Icit -> List Piece -> List Piece -> Result (List Parameter)
     binding icit written typ = do
       let (isOpen, names) = openedNames written
@@ -687,7 +701,7 @@ mutual
       then bad p.row "\(w) follows at once what it is taken of, as in p\(w)"
       else if isField w then bad p.row "\(w) follows what it is a field of, as in M \(w)"
       else if List.elem w structural then bad p.row "\(w) is out of place"
-      else pure (At p (wordOf w))
+      else pure (At p (maybe (wordOf w) operatorName (operatorIn f w)))
     Quoted p w -> do
       s <- at p.row (bytesMeant w)
       pure (At p (Letters s))
@@ -1531,7 +1545,7 @@ mutual
       a <- expression inner row typ
       let (mine, others) = List.span (\l -> isClause l || isBrokenClause x l) rest
       require (not (List.null mine)) "line \(row): \(x) has no body"
-      more <- statements space f others
+      more <- statements space (if List.null ps then owning x (recordNameIn a) f else f) others
       let named_ : Position -> Body -> Located = \p b ->
           { position = p, statement = Define manner x ps a b }
       let unreadable : (Position, String) -> Located = \(place, why) ->

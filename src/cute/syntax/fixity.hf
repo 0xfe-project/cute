@@ -13,6 +13,7 @@ module cute.syntax.fixity
   , declareOperators
   , opening
   , bringing
+  , owning
   , membersOf
   , topmost
   , exported
@@ -46,6 +47,7 @@ type Operator =
   , group : String
   , direction : Direction
   , isConstructor : Bool
+  , owner : Maybe String = Nothing
   }
 
 type Relations = List (Relation, String)
@@ -190,6 +192,17 @@ spelledOut : String -> Operator -> Operator
 spelledOut name o = case (String.split o.name name, o.parts) of
   (space :: _, p :: ps) -> { o | name = name, parts = (space ^ p) :: ps }
   _ -> o
+
+owning : String -> String -> Fixities -> Fixities
+owning x record f =
+  if x == "_" || record == "" then f
+  else withOperators
+    (List.map
+       (\(y, o) ->
+          let name = qualified x y in
+          (name, { spelledOut name o | owner = Just x }))
+       (membersOf record f))
+    f
 
 topmost : Fixities -> Fixities
 topmost f =
