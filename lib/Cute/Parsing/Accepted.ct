@@ -100,7 +100,7 @@ reads-further-on <= split
     subst (λ o → Read-as x rest st o) (if-true (may-begin st) (begins-unless-sought st so) ⁻¹)
       ((reads-beginning M good W h) .complete whole stop st so m ro us rest x p a w t)
 
--- each number of tokens has a turn that is right for it
+-- For every number of tokens there is an unfolding that is correct for it.
 reads-enough (M : Token → Type 0) (good : ℕ → Type 0) (W : Around) {A : Type 0} (r : ℕ → Reader A) {L : Language A} {s : Seen}
   (h : (n : ℕ) → Reads-at M (λ k → isTrue (suc k ℕ.≤? n) × good k) W (r n) L s)
   : Reads-at M good W (λ whole stop st → r (suc (remaining st)) whole stop st) L s
@@ -121,7 +121,7 @@ reads-less-often <= split
   .sound whole stop st so m ro => h .sound whole stop st so m (f _ ro)
   .complete whole stop st so m ro => h .complete whole stop st so m (f _ ro)
 
--- the same reader, as it is seen in another way
+-- The same reader, with a different description of what surrounds it.
 reads-seen (M : Token → Type 0) {good : ℕ → Type 0} (W W' : Around) {A : Type 0} {r : Reader A} {L : Language A} (s s' : Seen)
   (starts : (n : ℕ) → Starting W (starts-seen s) n → Starting W' (starts-seen s') n) (goes : (n : ℕ) → Going-on W s n → Going-on W' s' n)
   (h : Reads-at M good W r L s)
@@ -137,7 +137,7 @@ reads-seen <= split
       nil (v ∷ rest) t => λ q → t (starts _ q)
       (u ∷ us) (v ∷ rest) t => λ q → t (goes _ q)
 
--- Where a circle may be read from within itself: where all it starts with may be, and as often as is `enough`
+-- Where a rule may be read inside itself: where all it starts with may be, as long as `enough` holds.
 Itself (room : String → ℕ → Type 0) (name : String) (whole : Seen) (enough : ℕ → Type 0) (n : ℕ) : Type 0
 Itself => enough n × room name n × ((m : String) → Member m (started-by whole) → room m n)
 
@@ -158,7 +158,7 @@ itself <= elim (same-text name name) in q
   | true => r
   | false => absurd (subst isTrue q (string-≟-refl name))
 
--- where the whole of a circle may be read, its inside may be
+-- Where a whole recursive rule may be read, its body may be read.
 room-for-inside (room : String → ℕ → Type 0) (name : String) (s : Seen) (enough enough' : ℕ → Type 0)
   (down : (n k : ℕ) → enough' n → isTrue (suc k ℕ.≤? n) → enough k) (not-first : ¬ isTrue (has same-text name (started-by s))) (n : ℕ)
   (e : enough' n) (ro : Room room (rounded name s) n)
@@ -174,7 +174,7 @@ room-for-inside => (λ m l → at-start m l) , λ m k p → below m k p
       m k p | true => down n k e p , ro.2 name k p , λ m l → ro.2 m k p
       m k p | false => ro.2 m k p
 
--- the whole of a circle is seen in its hole as its name
+-- Inside its own hole, a recursive rule is represented by its name.
 starts-in-hole (W : Around) (name : String) (s : Seen) {n : ℕ} (a : Starting W (starts-seen s) n)
   : Starting (inside-circle W name s) (starts-seen (at-circle name)) n
 starts-in-hole => right (name , left refl , here)
@@ -192,7 +192,7 @@ goes-in-hole => right (name , left refl , here)
       | true => a
       | false => absurd (subst isTrue q (string-≟-refl name))
 
--- one turn of a circle reads what the whole of it describes, where its inside reads what the hole gives
+-- If the body reads what its hole describes, one unfolding reads what the whole rule describes.
 reads-turned (M : Token → Type 0) (room : String → ℕ → Type 0) (W : Around) {A : Type 0} (name : String) (s : Seen)
   (enough enough' : ℕ → Type 0) (down : (n k : ℕ) → enough' n → isTrue (suc k ℕ.≤? n) → enough k)
   (not-first : ¬ isTrue (has same-text name (started-by s))) {r : Reader A} {L L' : Language A} (onto : Included L L')
@@ -204,7 +204,7 @@ reads-turned =>
       (reads-seen M (inside-circle W name (rounded name s)) W s (rounded name s) (λ n → rounded-starts W name s not-first)
         (λ n → rounded-goes W name s) h))
 
--- the whole of a circle, read in its hole
+-- The whole recursive rule, read in its own hole.
 reads-itself (M : Token → Type 0) (room : String → ℕ → Type 0) (W : Around) {A : Type 0} (name : String) (s : Seen)
   (enough : ℕ → Type 0) {r : Reader A} {L : Language A} (h : Reads-at M (λ n → enough n × Room room s n) W r L s)
   : Reads M (room-inside room name s enough) (inside-circle W name s) r L (at-circle name)
@@ -215,7 +215,7 @@ reads-itself =>
       i.1 , i.2.2 , λ m k p → outside-room room name s enough m k (ro.2 m k p))
     (reads-seen M W (inside-circle W name s) s (at-circle name) (λ n → starts-in-hole W name s) (λ n → goes-in-hole W name s) h)
 
--- a circle around, read within another
+-- An outer recursive rule, read inside another one.
 reads-another (M : Token → Type 0) (room : String → ℕ → Type 0) (W : Around) {A : Type 0} (name other : String) (differ : other ≢ name)
   (s : Seen) (enough : ℕ → Type 0) {r : Reader A} {L : Language A} (h : Reads M room W r L (at-circle other))
   : Reads M (room-inside room name s enough) (inside-circle W name s) r L (at-circle other)
@@ -310,7 +310,7 @@ reads-turns =>
         , reads-further-on M (λ k → Unit × Room room whole k) W (signs-in (starts-of first))
           (turned-freely (turns-ahead turn first n) (ahead n).1 (ahead n).2)
 
--- the tokens that `M` lets through have this role where they are of such a sign
+-- All tokens allowed by `M` that match this sign have this role.
 Has-role (M : Token → Type 0) (r : Role) (x : Sign) : Type 0
 Has-role => (t : Token) → M t → number-of-token t ≡ number-of x → role-of-token t ≡ r
 
@@ -376,7 +376,7 @@ says-inside m n r <= elim (same-text name m)
   m n r | true => once n r
   m n r | false => says m n r
 
--- The reader that the library makes of a grammar is right for what the grammar describes
+-- The reader that the library makes from a grammar is correct for the language that the grammar describes.
 reads-right : {Γ : Holes} {A : Type 0} (g : Shape Γ A) (M : Token → Type 0) (room : String → ℕ → Type 0) (W : Around)
   (known : String → Type 0) (seek : Seek) (Ls : Languages Γ) (hs : Sides Γ) → ((m : String) (n : ℕ) → room m n → known m)
   → Checked-in W g Ls → Signs-used Whole-sign g → Roles-told M g → Holes-shown W known Γ Ls hs → Holes-read M room W Γ Ls hs
@@ -427,7 +427,7 @@ reads-right g M room W known seek Ls hs says h v o k r <= elim g
               (q , holes-read-inside M room W name (all-round name b) enough _ Ls hs (circle-fresh W name b Ls h) r))
           1000))
 
--- from what is wrong with the grammar as a whole
+-- Consequences of a complete grammar having no problems
 
 no-signs-out-of-place : (ts : List Sign) → out-of-place ts ≡ nil → All-used Whole-sign ts
 no-signs-out-of-place ts p x m <= elim ts
@@ -479,11 +479,11 @@ same-role-path r r' p <= elim r r'
   stands closes p => absurd p
   stands stands p => refl
 
--- whether a token has this role, where the grammar has a sign for it that has
+-- Whether a token has this role, if the grammar has a matching sign with that role.
 has-the-role (l : Lexis) (t : Token) (r : Role) : Bool
 has-the-role => if is-one-of (number-of-token t) (numbers-of (signs-in-role r l)) then same-role (role-of-token t) r else true
 
--- A token has the role that its sign has in the grammar: what opens a bracket there opens one here
+-- A token has the role that its sign has in the grammar, for example that of an opening bracket.
 Role-told (l : Lexis) (t : Token) : Type 0
 Role-told => isTrue (has-the-role l t opens) × isTrue (has-the-role l t closes) × isTrue (has-the-role l t stands)
 
@@ -552,11 +552,11 @@ all-roles-told g u <= elim g
   (at-hole h) u => ⋆
   (circle name b) u => all-roles-told M b u
 
--- this parser has the reader that the library makes of the grammar
+-- This parser has the reader that the library makes from the grammar.
 Parser-of {A : Type 0} (g : Shape no-holes A) (p : Parser A) : Type 0
 Parser-of => (words : Words) × (kinds : Kinds) × (seek : Seek) × p ≡ grammar (reads-of (made-in seek g no-sides)) words kinds seek
 
--- what was read with no mistake but those that were known is this value
+-- The input is parsed as this value, with no mistakes other than those known before.
 Reads-as {A : Type 0} (p : Parser A) (known : List Mistake) (input : List Token) (x : A) : Type 0
 Reads-as => done-value (read-tokens p known input) ≡ just x × done-mistakes (read-tokens p known input) ≡ known
 
@@ -568,7 +568,7 @@ never-one-more n p <= elim n
 starting (known : List Mistake) (input : List Token) : State input
 starting => state known false nil input (length input) (suc (length input)) refl refl
 
--- a reader that is right for a language, given all of an input
+-- A reader that is correct for a language, applied to a complete input.
 reads-all-described (M : Token → Type 0) (W : Around) {A : Type 0} {r : Reader A} {L : Language A} {s : Seen}
   (h : Reads M (λ m n → Unit) W r L s) (seek : Seek) (known : List Mistake) (input : List Token) (told : Every M input) (x : A) (a : L input x)
   : done-value (completed seek (r input nil (starting known input))) ≡ just x
@@ -613,7 +613,7 @@ whole-reads =>
     (all-roles-told (Role-told (lexis-in g)) g (λ r x m t told q →
         role-is-told (lexis-in g) t told r x (whole-signs-used skipped (lexis-in g) faultless x (used-in-role x r (lexis-in g) m)) m q)) ⋆ ⋆
 
--- What a grammar describes is read, as the value it describes and with no mistake
+-- Everything that a grammar describes is parsed without mistakes, as the value it describes.
 accepts-what-is-described {A : Type 0} (g : Shape no-holes A) (skipped : Lexis) (rule : clashes-in g ≡ nil)
   (faultless : faults skipped (lexis-in g) ≡ nil) (p : Parser A) (of-it : Parser-of g p) (known : List Mistake) (input : List Token)
   (told : Every (Role-told (lexis-in g)) input) (x : A) (a : describes g no-languages input x)
@@ -626,7 +626,7 @@ accepts-what-is-described => subst (λ p → Reads-as p known input x) (of-it.2.
         whole-reads g skipped rule faultless seek in
       reads-all-described (Role-told (lexis-in g)) r.1 r.2 seek known input told x a
 
--- Where nothing was wrong the grammar describes the input, as the value that was read
+-- If the input is parsed without mistakes, the grammar describes it, with the value that was returned.
 describes-what-is-accepted {A : Type 0} (g : Shape no-holes A) (skipped : Lexis) (rule : clashes-in g ≡ nil)
   (faultless : faults skipped (lexis-in g) ≡ nil) (p : Parser A) (of-it : Parser-of g p) (known : List Mistake) (input : List Token)
   (told : Every (Role-told (lexis-in g)) input) (clean : done-mistakes (read-tokens p known input) ≡ known)
@@ -639,7 +639,7 @@ describes-what-is-accepted =>
       (subst (λ p → done-mistakes (read-tokens p known input) ≡ known) of-it.2.2.2 clean) in
   found.1 , found.2 , accepts-what-is-described g skipped rule faultless p of-it known input told found.1 found.2
 
--- A mistake is reported exactly where the grammar does not describe the input
+-- The parser reports a mistake exactly when the grammar does not describe the input.
 mistakes-are-told {A : Type 0} (g : Shape no-holes A) (skipped : Lexis) (rule : clashes-in g ≡ nil)
   (faultless : faults skipped (lexis-in g) ≡ nil) (p : Parser A) (of-it : Parser-of g p) (input : List Token)
   (told : Every (Role-told (lexis-in g)) input)

@@ -12,20 +12,20 @@ open import Cute.Algebra.Group
 open import Cute.Algebra.Homomorphism
 open import Cute.Algebra.Loop
 
--- A space and a point of it.
+-- A space with a chosen point.
 Pointed : Type (ℓ + 1)
 Pointed => (A : Type ℓ) × A
 
 right ◌⇒◌
 
--- The functions that take the point to the point.
+-- The functions that preserve the chosen point.
 ◌⇒◌ (X : Pointed ℓ) (Y : Pointed ℓ') : Type (ℓ ⊔ ℓ')
 ◌⇒◌ => (f : X.1 → Y.1) × f X.2 ≡ Y.2
 
 Loops (X : Pointed ℓ) : Pointed ℓ
 Loops => (X.2 ≡ X.2 , refl)
 
--- The loops of the loops, `n` times.
+-- The loops of the loops, iterated `n` times.
 loops-of (X : Pointed ℓ) : ℕ → Pointed ℓ
 loops-of n <= elim n
   zero => X
@@ -35,7 +35,7 @@ loops-of n <= elim n
 homotopy-group (n : ℕ) (X : Pointed ℓ) : Group ℓ
 homotopy-group => fundamental-group (loops-of X n).2
 
--- From dimension two on, the order does not matter.
+-- From dimension two on, the homotopy groups are commutative.
 homotopy-group-commutes (n : ℕ) (X : Pointed ℓ) : Commutative (homotopy-group (suc n) X) .monoid
 homotopy-group-commutes =>
   set-prop (λ x → isProp-pi (λ y → trunc _ _))
@@ -53,7 +53,7 @@ ap-composite =>
     (ap (ap f) (right-unit p) ⁻¹ ∙ right-unit (ap f p))
     q
 
--- A loop, seen from the other end of `e`.
+-- A loop, moved along `e` to its other end.
 moved {A : Type ℓ} {a b : A} (e : a ≡ b) (p : a ≡ a) : b ≡ b
 moved => e ⁻¹ ∙ p ∙ e
 
@@ -77,7 +77,7 @@ loops-of-map n <= elim n
   zero => f
   (suc n) => loops-map (loops-of-map f n)
 
--- What a function does to the homotopy groups.
+-- The homomorphism that a function induces on homotopy groups.
 homotopy-map {X : Pointed ℓ} {Y : Pointed ℓ'} (n : ℕ) (f : X ⇒ Y)
   : Homomorphism (homotopy-group n X) .monoid (homotopy-group n Y) .monoid
 homotopy-map =>
@@ -87,7 +87,7 @@ homotopy-map =>
        (λ p → set-prop (λ y → trunc _ _)
           (λ q → ap el (loops-map-composite (loops-of-map f n) p q))))
 
--- The loops can be taken first or last.
+-- Taking loops first or last gives the same result.
 loops-first (X : Pointed ℓ) : (n : ℕ) → loops-of (Loops X) n ≡ Loops (loops-of X n)
 loops-first n <= elim n
   zero => refl
@@ -96,11 +96,11 @@ loops-first n <= elim n
 Suspended (X : Pointed ℓ) : Pointed ℓ
 Suspended => (Susp X.1 , north)
 
--- Each point as a loop of the suspension.
+-- Each point gives a loop of the suspension.
 raise (X : Pointed ℓ) : X ⇒ Loops (Suspended X)
 raise => (loop-over X.2 , undone X.2)
 
--- The suspension takes each dimension to the next.
+-- The suspension homomorphism, which raises the dimension by one.
 suspend (X : Pointed ℓ) (n : ℕ)
   : Homomorphism (homotopy-group n X) .monoid (homotopy-group (suc n) (Suspended X)) .monoid
 suspend =>
@@ -109,8 +109,8 @@ suspend =>
        Homomorphism (homotopy-group n X) .monoid (fundamental-group {Y.1} Y.2) .monoid)
     (loops-first (Suspended X) n) (homotopy-map n (raise X))
 
--- The suspension from the third homotopy group of the two-sphere to the
--- fourth of the three-sphere.
+-- The suspension homomorphism from the third homotopy group of the 2-sphere to
+-- the fourth homotopy group of the 3-sphere.
 third-to-fourth
   : let S² : Pointed 0 = Suspended (S1 , base) in
     Homomorphism (homotopy-group 2 S²) .monoid (homotopy-group 3 (Suspended S²)) .monoid

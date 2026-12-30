@@ -11,15 +11,15 @@ open import Cute.Algebra.Isomorphism
 open import Cute.Algebra.Subgroup
 open import Cute.Reasoning.Path
 
--- A subgroup that has with `x` all its conjugates.
+-- A subgroup that contains all conjugates of each of its elements.
 Normal {G : Group ℓ} (S : Subgroup ℓ ℓ' G) : Type (ℓ ⊔ ℓ')
 Normal => (g x : Element G .monoid) → x ∈ S → inverse g · x · g ∈ S
 
--- The normal subgroups of a group. The elements of one are those of `S.1`.
+-- The normal subgroups of a group. The underlying subgroup of `N` is `N.1`.
 NormalSubgroup (G : Group ℓ) : Type (ℓ ⊔ (ℓ' + 1))
 NormalSubgroup => (S : Subgroup ℓ ℓ' G) × Normal S
 
--- In an abelian group a conjugate of `x` is `x`, so every subgroup is normal.
+-- In an abelian group, every conjugate of `x` is `x`, so every subgroup is normal.
 abelian-normal (A : AbelianGroup ℓ) (S : Subgroup ℓ ℓ' A .group) : NormalSubgroup ℓ ℓ' A .group
 abelian-normal =>
   (S , λ g x → subst (◌∈ S) (redo-right x g ⁻¹ ∙ ap (◌· g) (A .commutes x (inverse g))))
@@ -38,8 +38,8 @@ kernel-normal =>
        f.1 G .unit                       ≡⟨ f.2.1 ⟩
        H .unit                           ∎)
 
--- `x` and `y` are in the same class when what leads from one to the other is in
--- the subgroup.
+-- `x` and `y` are in the same class if the element that takes one to the other
+-- is in the subgroup.
 Alike {G : Group ℓ} (N : NormalSubgroup ℓ ℓ' G) (x y : Element G .monoid) : Type ℓ'
 Alike => inverse x · y ∈ N.1
 
@@ -76,7 +76,7 @@ class-product =>
         (quotient-prop (λ _ → flat _ _)
           (λ a i → related (x · a) (y · a) (alike-product-left N x y a p) i)))
 
--- A group with the elements of a normal subgroup taken for the unit.
+-- The quotient of a group by a normal subgroup.
 quotient-group (G : Group ℓ) (N : NormalSubgroup ℓ ℓ' G) : Group (ℓ ⊔ ℓ')
 quotient-group => group-of classes (quotient-prop isProp-Inverse class-inverse)
   where
@@ -100,7 +100,7 @@ projection {G : Group ℓ} (N : NormalSubgroup ℓ ℓ' G)
   : Homomorphism G .monoid (quotient-group G N) .monoid
 projection => (class , refl , λ x y → refl)
 
--- The projection takes nothing else to the same than what is in one class.
+-- If the projection takes two elements to the same class, they differ by an element of the subgroup.
 same-class-alike {G : Group ℓ} (N : NormalSubgroup ℓ ℓ' G) (x y : Element G .monoid)
   (p : (projection N).1 x ≡ (projection N).1 y)
   : Alike N x y
@@ -115,7 +115,7 @@ same-class-alike =>
         (N.1 .has-products (inverse a · b) (inverse b · c) r s))
     x y p
 
--- A homomorphism that takes a normal subgroup to the unit goes through the
+-- A homomorphism that maps a normal subgroup to the unit factors through the
 -- quotient by it.
 through-quotient {G : Group ℓ} {H : Group ℓ''} (N : NormalSubgroup ℓ ℓ' G)
   (f : Homomorphism G .monoid H .monoid)
@@ -134,8 +134,8 @@ through-quotient =>
    , quotient-prop (λ x → isProp-pi (λ y → H .isSet-Element _ _))
        (λ a → quotient-prop (λ y → H .isSet-Element _ _) (f.2.2 a)))
 
--- The first isomorphism theorem: the image of a homomorphism is the group it
--- comes from, by its kernel.
+-- The first isomorphism theorem: the image of a homomorphism is isomorphic to
+-- its domain modulo its kernel.
 first-isomorphism {G : Group ℓ} {H : Group ℓ'} (f : Homomorphism G .monoid H .monoid)
   : Isomorphism (quotient-group G (kernel-normal f)) .monoid (subgroup (image f)) .monoid
 first-isomorphism => ((through.1 , bijection im .isSet-Element through.1 injective onto) , through.2)

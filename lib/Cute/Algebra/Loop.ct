@@ -15,7 +15,7 @@ compPath-assoc =>
     (right-unit (p ∙ q) ⁻¹ ∙ ap (p ∙ ◌) (right-unit q))
     r
 
--- The loops at a point, one after another, where they make a set.
+-- The loops at a point, with composition as the operation, if they form a set.
 loops {A : Type ℓ} (a : A) (h : isSet (a ≡ a)) : Group ℓ
 loops <= split
   .Element => a ≡ a
@@ -31,7 +31,7 @@ set-map-both {A : Type ℓ} {B : Type ℓ'} {C : Type ℓ''} (f : A → B → C)
   : SetTrunc A → SetTrunc B → SetTrunc C
 set-map-both => set-rec (isSet-pi (λ _ → trunc)) (λ a → set-map (f a))
 
--- The loops at a point of any space, where those that a path joins are the same.
+-- The fundamental group: the loops at a point of any space, where homotopic loops are equal.
 fundamental-group {A : Type ℓ} (a : A) : Group ℓ
 fundamental-group <= split
   .Element => SetTrunc (a ≡ a)
@@ -47,7 +47,7 @@ fundamental-group <= split
   .inverses =>
     left-inverses (set-map ◌⁻¹) (set-prop (λ x → trunc _ _) (λ p → ap el (cancel p)))
 
--- Where the loops make a set already, they are the same group.
+-- If the loops already form a set, the two groups are isomorphic.
 fundamental-group-of-loops {A : Type ℓ} (a : A) (h : isSet (a ≡ a))
   : Isomorphism (fundamental-group a) .monoid (loops a h) .monoid
 fundamental-group-of-loops =>

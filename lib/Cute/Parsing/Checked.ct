@@ -12,8 +12,8 @@ open import Cute.Parsing.Rule
 open import Cute.Parsing.Parser
 open import Cute.Parsing.Described
 
--- What `Cute.Parsing.Rule` makes of a grammar: what it sees of it, what clashes in it, the signs it
--- uses, and the reader. Each case is the function of the library for that shape
+-- What `Cute.Parsing.Rule` computes from a grammar: its properties, its clashes, the signs it uses,
+-- and its reader. Each case calls the library function for that constructor
 
 seen-of-hole : (Γ : Holes) {A : Type 0} → In-hole Γ A → Seen
 seen-of-hole Γ h <= elim Γ h
@@ -87,6 +87,6 @@ made-in g hs <= elim g
   (at-hole h) hs => side-in-hole seek _ hs h
   (circle name a) hs => side-turned (λ h → made-in seek a (h , hs))
 
--- the grammar as the library has it
+-- A grammar written as data, turned into a rule of the library.
 written {A : Type 0} (g : Shape no-holes A) : Part A (clashes-in g)
 written => part (seen-in g) (λ u → lexis-in g) (λ seek → made-in seek g no-sides)

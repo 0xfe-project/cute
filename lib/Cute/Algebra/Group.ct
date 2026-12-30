@@ -6,12 +6,12 @@ record Group ℓ : Type (ℓ + 1) where
   include Monoid as monoid
   inverses : Inverses monoid
 
--- A group whose operation does not mind the order.
+-- A group with a commutative operation.
 record AbelianGroup ℓ : Type (ℓ + 1) where
   include Group as group
   commutes : Commutative group .monoid
 
--- The group that a monoid with inverses is.
+-- The group given by a monoid with inverses.
 group-of (M : Monoid ℓ) (p : Inverses M) : Group ℓ
 group-of <= split
   .Element => M .Element
@@ -32,8 +32,8 @@ inverse-left => (G .inverses x).2.1
 inverse-right {G : Group ℓ} (x : Element G .monoid) : x · inverse x ≡ G .unit
 inverse-right => (G .inverses x).2.2
 
--- Inverses on the left are enough: `inv (inv x)` is a left inverse of `inv x`,
--- and `x` a right one, so they are the same.
+-- Left inverses are enough: `inv (inv x)` is a left inverse of `inv x`, and `x`
+-- is a right inverse, so they are equal.
 left-inverses {M : Monoid ℓ} (inv : Element M → Element M)
   (p : (x : Element M) → inv x · x ≡ unit M)
   : Inverses M
@@ -66,7 +66,7 @@ inverse-unit => unit-right (inverse G .unit) ⁻¹ ∙ inverse-left G .unit
 inverse-inverse {G : Group ℓ} (x : Element G .monoid) : inverse (inverse x) ≡ x
 inverse-inverse => inverse-unique (inverse-left (inverse x)) (inverse-left x)
 
--- The inverse of a product is the product of the inverses, in the other order.
+-- The inverse of a product is the product of the inverses, in reverse order.
 inverse-product {G : Group ℓ} (x y : Element G .monoid)
   : inverse (x · y) ≡ inverse y · inverse x
 inverse-product =>

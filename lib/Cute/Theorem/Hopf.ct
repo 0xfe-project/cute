@@ -8,7 +8,7 @@ open import Cute.HITs.Join
 open import Cute.HITs.Flattening
 open import Cute.Univalence
 
--- the circle turns itself: y → x · y
+-- The circle acts on itself by rotation: y ↦ x · y.
 turn : (y : S1) → y ≡ y
 turn y <= elim y
   base => (loop ◌)
@@ -30,7 +30,7 @@ times-base x <= elim x
   base => refl
   (loop i) => refl
 
--- what is a proposition everywhere holds on the circle once it holds at the base
+-- A family of propositions over the circle holds everywhere if it holds at the base point.
 circle-prop {Q : S1 → Type ℓ} (prop : (x : S1) → isProp (Q x)) (b : Q base) : (x : S1) → Q x
 circle-prop x <= elim x
   base => b
@@ -41,7 +41,7 @@ times-is-equivalence x <= circle-prop x
   .prop x y => isProp-isEquiv (times y)
   base => (idEquiv S1).2
 
--- the Hopf fibration: a circle over each point of the sphere, turned along each meridian
+-- The Hopf fibration: a circle over each point of the sphere, rotated along each meridian.
 Hopf : Susp S1 → Type 0
 Hopf s <= elim s
   north => S1
@@ -59,7 +59,7 @@ turned-is-equivalence y <= circle-prop y
   .prop y z => isProp-isEquiv (turned z)
   base => subst isEquiv (funExt (λ x → turned-is-times base x ∙ times-base x) ⁻¹) (idEquiv S1).2
 
--- (x , y) → (y , x · y) takes the pairs of circles to themselves
+-- The map (x , y) ↦ (y , x · y) is an equivalence from pairs of points on the circle to themselves.
 shear : S1 × S1 → S1 × S1
 shear (x , y) => (y , turned y x)
 

@@ -12,8 +12,8 @@ data Term : Type 0 where
 
 left ◌plus◌
 
--- One step: the sum of two numbers is a number, and a step is taken on the
--- left first, then on the right.
+-- One step: a sum of two numbers becomes a number. The left side of a sum takes
+-- its steps first, then the right side.
 data ◌⟶◌ (a b : Term) : Type 0 where
   adds-at : (m n : ℕ) (from : a ≡ number m plus number n) (to : b ≡ number (m + n)) → a ⟶ b
   on-the-left-at : (c c' d : Term) (from : a ≡ c plus d) (step : c ⟶ c') (to : b ≡ c' plus d) → a ⟶ b
@@ -30,7 +30,7 @@ on-the-left => on-the-left-at a b c refl step refl
 on-the-right {m : ℕ} {a b : Term} (step : a ⟶ b) : number m plus a ⟶ number m plus b
 on-the-right => on-the-right-at m a b refl step refl
 
--- A run is any number of steps.
+-- Any number of steps.
 ◌⟶*◌ : Term → Term → Type 0
 ◌⟶*◌ => Run ◌⟶◌
 
@@ -54,7 +54,7 @@ all-on-the-left => run-through (◌plus c) (λ _ _ → on-the-left) r
 all-on-the-right {m : ℕ} {a b : Term} (r : a ⟶* b) : number m plus a ⟶* number m plus b
 all-on-the-right => run-through (number m plus◌) (λ _ _ → on-the-right) r
 
--- Every term runs to the number that is its value.
+-- Every term can be evaluated to the number that is its value.
 runs-to-its-value : (a : Term) → a ⟶* number (value a)
 runs-to-its-value a <= elim a
   (number n) => number n ⟶∎
@@ -64,7 +64,7 @@ runs-to-its-value a <= elim a
     number (value a) plus number (value b) ⟶⟨ adds (value a) (value b) ⟩
     number (value a + value b)             ⟶∎
 
--- A step keeps the value.
+-- A step preserves the value.
 step-keeps-value : (a b : Term) (s : a ⟶ b) → value a ≡ value b
 step-keeps-value a b s <= elim s
   a b (adds-at m n from to) =>
@@ -90,7 +90,7 @@ run-keeps-value a b r <= elim r
     value c ≡⟨ run-keeps-value c b r ⟩
     value b ∎
 
--- So whichever way a term runs, it ends in one number.
+-- So however a term is evaluated, the resulting number is the same.
 one-answer {a : Term} {m n : ℕ} (r : a ⟶* number m) (s : a ⟶* number n) : m ≡ n
 one-answer =>
   m       ≡⟨ run-keeps-value a (number m) r ⁻¹ ⟩

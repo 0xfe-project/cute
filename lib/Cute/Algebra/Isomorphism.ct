@@ -7,8 +7,8 @@ open import Cute.Algebra.Monoid
 open import Cute.Algebra.Group
 open import Cute.Algebra.Homomorphism
 
--- A homomorphism that is an equivalence. The isomorphisms of groups are those
--- of their monoids, `Isomorphism G .monoid H .monoid`.
+-- A homomorphism that is an equivalence. For groups, use their monoids:
+-- `Isomorphism G .monoid H .monoid`.
 Isomorphism (M : Monoid ℓ) (N : Monoid ℓ') : Type (ℓ ⊔ ℓ')
 Isomorphism => (e : Element M ≃ Element N) × Preserves M N e.1
 
@@ -34,8 +34,8 @@ isomorphism-path i <= split
   i .2 =>
     isProp-over (λ (f : Element M ≃ Element N) → isProp-Preserves M N f.1) (equiv-path p) d.2 e.2 i
 
--- The operations of two isomorphic monoids are joined over the path their
--- elements are joined by.
+-- The operations of two isomorphic monoids are equal over the path between
+-- their types of elements.
 product-line {M N : Monoid ℓ} (e : Isomorphism M N)
   : PathP (λ i → ua e.1 i → ua e.1 i → ua e.1 i) (◌·◌ {M}) (◌·◌ {N})
 product-line i x y =>
@@ -59,7 +59,7 @@ unit-line i =>
       ────────────────
       unit N
 
--- The laws of a monoid, as the later parts of one.
+-- The laws of a monoid, for a given operation and unit.
 Lawful {A : Type ℓ} (◌·◌ : A → A → A) (one : A) : Type ℓ
 Lawful =>
   ((x y z : A) → x · y · z ≡ x · (y · z)) × ((x : A) → one · x ≡ x) × ((x : A) → x · one ≡ x)
@@ -123,12 +123,12 @@ monoid-path-isomorphism-of {M N : Monoid ℓ} (p : M ≡ N)
 monoid-path-isomorphism-of <= unfolding Monoid
   => pair-paths (isSet-structure (isSet-Element M)) (ua-eta (ap Element p))
 
--- For monoids, to be equal and to be isomorphic are the same.
+-- For monoids, equality is equivalent to isomorphism.
 monoid-univalence {M N : Monoid ℓ} : (M ≡ N) ≃ Isomorphism M N
 monoid-univalence =>
   isoToEquiv isomorphism-of monoid-path isomorphism-of-monoid-path monoid-path-isomorphism-of
 
--- Two paths between groups are the same where those between their monoids are.
+-- Two paths between groups are equal if the paths between their monoids are.
 group-paths {G H : Group ℓ} {p q : G ≡ H}
   (r : Path (G .monoid ≡ H .monoid) (λ i → (p i) .monoid) (λ i → (q i) .monoid))
   : p ≡ q
@@ -140,7 +140,7 @@ group-paths j i => group-of (both j i).1 (both j i).2
     both : apart p ≡ apart q
     both => pair-paths (isProp->isSet (isProp-Inverses G .monoid)) r
 
--- And for groups.
+-- The same holds for groups.
 group-univalence {G H : Group ℓ} : (G ≡ H) ≃ Isomorphism G .monoid H .monoid
 group-univalence =>
   isoToEquiv (λ p → isomorphism-of (λ i → (p i) .monoid)) (group-path G H)

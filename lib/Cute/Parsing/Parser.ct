@@ -11,7 +11,7 @@ open import Cute.Parsing.Characters
 open import Cute.Parsing.Reading
 open import Cute.Parsing.Rule
 
--- the words of a grammar by their letters, with the number and the role of each
+-- The words of a grammar as a tree of letters, with the number and the role of each word.
 data Words : Type 0 where
   no-words : Words
   branch : (letter : Rune) (here : Maybe (ℕ × Role)) (before inside after : Words) → Words
@@ -32,7 +32,7 @@ with-word ws cs <= elim ws cs
     else if c Rune.≤? d then branch d h (with-word here l (c ∷ cs)) i r
     else branch d h l i (with-word here r (c ∷ cs))
 
--- a word that stands at a place in a text, and where it ends
+-- A word found at a position in a text, and where it ends.
 data Found : Type 0 where
   no-word : Found
   a-word : (upto number : ℕ) (role : Role) → Found
@@ -42,7 +42,7 @@ or-longer p upto before <= elim p
   none upto before => before
   (just (n , r)) upto before => a-word upto n r
 
--- the longest word that goes on at the byte `at`
+-- The longest word that matches at the byte `at`.
 longest-word (whole : String) : Words → (at : ℕ) → Found → Found
 longest-word w at f <= elim w f
   no-words at best => best
@@ -64,7 +64,7 @@ words-of l ts ws <= elim ts
   l (kind n ∷ ts) ws => words-of l ts ws
   l (range a b ∷ ts) ws => words-of l ts ws
 
--- a kind of token made ready: `skips` is whether it says nothing to the grammar
+-- A kind of token, prepared for scanning. `skips` says whether the grammar ignores it.
 data Ready-kind : Type 0 where
   a-kind :
     (name : String) (number : ℕ) (role : Role) (skips : Bool) (first : Group) (skims : Skim)
@@ -73,7 +73,7 @@ data Ready-kind : Type 0 where
 first-of : Ready-kind → Group
 first-of (a-kind name number role skips first skims but) => first
 
--- the kinds of tokens by the code of the character they begin with, so that few are tried at a place
+-- The kinds of tokens, indexed by the code of their first character, so that few are tried each time.
 data Kinds : Type 0 where
   these : (ks : List Ready-kind) → Kinds
   below : (code : ℕ) (before after : Kinds) → Kinds
@@ -88,14 +88,14 @@ power-of-two n <= elim n
   zero => 1
   (suc n) => 2 ℕ.* power-of-two n
 
--- those for each of the 2ⁿ codes from `from` on
+-- The kinds for each of the 2ⁿ codes starting at `from`.
 by-code (ks : List Ready-kind) : (n from : ℕ) → Kinds
 by-code n from <= elim n
   zero from => these (kinds-from from ks)
   (suc n) from =>
     let half : ℕ = from ℕ.+ power-of-two n in below half (by-code ks n from) (by-code ks n half)
 
--- the characters of ASCII have a list each, and all others share one
+-- Each ASCII character has its own list, and all other characters share one.
 arranged-by-code (ks : List Ready-kind) : Kinds
 arranged-by-code => below 128 (by-code ks 7 0) (these ks)
 
@@ -107,8 +107,8 @@ kinds-at ks <= elim ks
 signs-used : Lexis → List Sign
 signs-used (lexis ss os cs ks) => ss ++ os ++ cs
 
--- the kinds of tokens ready to be read. `skipped` is whether they come from what stands between the tokens: they
--- are skipped then, but for those that the grammar asks for
+-- The kinds of tokens, prepared for scanning. `skipped` says whether they come from the rule for
+-- ignored text. If so, they are ignored, except those that the grammar uses itself.
 kinds-of (l : Lexis) (skipped : Bool) : List Lexeme → List Ready-kind
 kinds-of ks <= elim ks
   nil => nil
@@ -137,7 +137,7 @@ out-of-place ts <= elim ts
 signs-of : Start → List Sign
 signs-of (start ts ns) => ts
 
--- two kinds that may begin alike, and neither of them says that it is not the other
+-- Pairs of kinds that can begin with the same character, where neither excludes the other with `but-not`.
 unsettled : Lexeme → List Lexeme → List Clash
 unsettled k ks <= elim ks
   k nil => nil
@@ -153,7 +153,7 @@ all-unsettled ks <= elim ks
   nil => nil
   (k ∷ ks) => unsettled k ks ++ all-unsettled ks
 
--- what is wrong with a grammar as a whole, where nothing in it clashes
+-- The problems of a complete grammar that are not clashes between two of its rules.
 faults : (skipped grammar : Lexis) → List Clash
 faults (lexis ss' os' cs' ks') (lexis ss os cs ks) =>
   each (λ t → is-a-bracket-elsewhere t) (common ss (os ++ cs) ++ common os cs)
@@ -161,7 +161,7 @@ faults (lexis ss' os' cs' ks') (lexis ss os cs ks) =>
     ++ out-of-place ((ss ++ os ++ cs) ++ ss' ++ os' ++ cs')
     ++ all-unsettled (union same-kind ks' ks)
 
--- a whole grammar with what is wrong with it. It is looked at once, here, and serves for many texts
+-- A complete grammar together with its problems. It is checked once, here, and can then parse many texts.
 data Grammar (A : Type 0) (wrong : List Clash) : Type 0 where
   grammar : (reads : Reader A) (words : Words) (kinds : Kinds) (seek : Seek) → Grammar A wrong
 
@@ -177,8 +177,8 @@ lacking-kinds ks others <= elim ks
   (k ∷ ks) others =>
     if has same-kind k others then lacking-kinds ks others else (k ∷ lacking-kinds ks others)
 
--- The parser of a rule. What `skipped` reads stands between the tokens and says nothing to the
--- grammar: spaces and comments. `seek` says where to go on after a mistake
+-- The parser for a rule. `skipped` reads the text between tokens that the grammar ignores, such as
+-- spaces and comments. `seek` decides where to continue after a mistake.
 parser {A B : Type 0} (seek : Seek) (skipped : Rule B) (a : Rule A)
   : Grammar A (faults (lexis-of skipped) (lexis-of a))
 parser =>
@@ -187,7 +187,7 @@ parser =>
   grammar (reads-of (made-of a seek)) (words-of l (signs-used l) no-words)
     (arranged-by-code (kinds-of l true nothings ++ kinds-of l false (lacking-kinds (kinds-in l) nothings))) seek
 
--- the longest token that begins at a place, so far
+-- The longest token found so far at this position.
 data Best : Type 0 where
   no-token : Best
   best : (k : Ready-kind) (upto : ℕ) (lacks : Maybe (List Sign)) → Best
@@ -198,8 +198,8 @@ name-of-kind (a-kind name number role skips first skims but) => name
 but-of : Ready-kind → List String
 but-of (a-kind name number role skips first skims but) => but
 
--- whether the second of two that end at one place is the one: where only it is finished, or both are
--- and the first says that it is not the second
+-- Whether to prefer the second of two tokens of the same length: either only the second is
+-- finished, or both are and the first excludes the second with `but-not`.
 is-second : (first second : Ready-kind) → (lacks lacks' : Maybe (List Sign)) → Bool
 is-second k k' lacks lacks' <= elim lacks lacks'
   k k' (just wanted) lacks' => true
@@ -215,7 +215,7 @@ better-ending b k upto lacks <= elim b
     else if is-second k k' lacks lacks' then best k' upto' lacks'
     else best k upto lacks
 
--- a token ends where its rule could have ended the last time
+-- If a token is unfinished, it ends at the last point where its rule could have ended.
 better : Best → Ready-kind → Skimmed → Best
 better b k s <= elim s
   b k (goes-to end) => better-ending b k (read-before end) none
@@ -231,7 +231,7 @@ longest-kind ks c so-far <= elim ks
   (k ∷ ks) c so-far =>
     longest-kind ks c (if fits-at (first-of k) c then better so-far k (skims-in k c) else so-far)
 
--- what the token at a place is, and where it ends
+-- The token chosen at a position, and where it ends.
 data Chosen : Type 0 where
   chosen :
     (upto number : ℕ) (role : Role) (name : String) (skips : Bool) (lacks : Maybe (List Sign)) → Chosen
@@ -242,7 +242,7 @@ the-kind b c <= elim b
   (best (a-kind name number role skips first skims but) upto lacks) c =>
     chosen upto number role name skips lacks
 
--- a word of the grammar where the longest token is no longer
+-- A word of the grammar, unless some other token is longer.
 word-or-kind : Found → Best → Cursor → Chosen
 word-or-kind f b c <= elim f b
   no-word b c => the-kind b c
@@ -250,14 +250,14 @@ word-or-kind f b c <= elim f b
   (a-word upto n r) (best k upto' lacks) c =>
     if upto' ℕ.≤? upto then chosen upto n r (name-of-kind k) false none else the-kind (best k upto' lacks) c
 
--- a place that was walked to, and the bytes on the way that are no characters
+-- A row and column, with the invalid bytes found on the way there.
 data Walked : Type 0 where
   walked : (row column : ℕ) (mistakes : List Mistake) → Walked
 
 row-of : Walked → ℕ
 row-of (walked row column ms) => row
 
--- from the byte `at` to the byte `upto`. `most` is how many bytes that is, or more
+-- Walks from byte `at` to byte `upto`. `most` is an upper bound on the number of bytes between them.
 walk (whole : String) (upto : ℕ) : (most at row column : ℕ) → List Mistake → Walked
 walk most at row column ms <= elim most
   zero at row column ms => walked row column ms
@@ -270,7 +270,7 @@ walk most at row column ms <= elim most
       then walk whole upto n (at ℕ.+ width) row (suc column) (no-character (bytes-from whole at width) (place row column at) ∷ ms)
       else walk whole upto n (at ℕ.+ width) row (suc column) ms
 
--- a text as tokens, with what is left after the last one
+-- The tokens of a text, and the text left after the last one.
 data Tokens : Type 0 where
   tokens : (ts : List Token) (left : String) (mistakes : List Mistake) → Tokens
 
@@ -279,12 +279,12 @@ unfinished-if m name at ms <= elim m
   none name at ms => ms
   (just wanted) name at ms => unfinished wanted name at ∷ ms
 
--- where the reading of a text is: the end of the last token, its row counted from one, and the place
--- that was walked to since
+-- The current position in a text: where the last token ended, its row counted
+-- from one, and the position reached since then.
 data Going : Type 0 where
   going : (since line : ℕ) (w : Walked) (c : Cursor) → Going
 
--- what stands at a place in a text: nothing more, a token, or what says nothing
+-- What is found at a position in a text: the end, a token, or text to ignore.
 data Step : Type 0 where
   at-the-end : Step
   goes-on : (t : Maybe Token) (g : Going) → Step
@@ -332,7 +332,7 @@ tokens-from most read-already g <= elim most
 at-the-start : String → Going
 at-the-start input => going 0 0 (walked 0 0 nil) (at-byte input 0)
 
--- the tokens of a text, as this grammar has them
+-- The tokens of a text, according to this grammar.
 tokens-of {A : Type 0} (p : Parser A) (input : String) : Tokens
 tokens-of <= elim p
   | grammar reads words kinds seek =>
@@ -342,8 +342,8 @@ going-from {A : Type 0} (p : Parser A) (most : ℕ) (read-already : List Token) 
 going-from <= elim p
   | grammar reads words kinds seek => tokens-from words kinds most read-already g
 
--- the tokens of a text whose first is read by a grammar of its own: what goes on with a token that
--- was not finished where an earlier text ended
+-- The tokens of a text whose first token is read by a separate grammar. This is
+-- used to continue a token that was unfinished at the end of an earlier text.
 tokens-after {A B : Type 0} (first : Parser A) (p : Parser B) (input : String) : Tokens
 tokens-after <= elim first
   | grammar reads words kinds seek =>
@@ -359,16 +359,16 @@ left-in (tokens ts left ms) => left
 mistakes-in : Tokens → List Mistake
 mistakes-in (tokens ts left ms) => ms
 
--- What tokens were read as: the value, if nothing that it needs was absent, the mistakes, and all
--- that was read, passed over and absent, the last first
+-- The result of parsing tokens: the value, if nothing it needs was missing; the mistakes; and
+-- everything that was read, skipped or missing, with the last first.
 read-tokens {A : Type 0} (p : Parser A) (known : List Mistake) (input : List Token) : Done A input
 read-tokens <= elim p
   | grammar reads words kinds seek =>
     let n : ℕ = length input in
     completed seek (reads input nil (state known false nil input n (suc n) refl refl))
 
--- What a text was read as. `arranged` puts among its tokens what is made between the characters and
--- the grammar, as the marks of blocks
+-- The result of parsing a text. `arranged` can insert tokens that are not in
+-- the text, such as those that mark blocks.
 read {A : Type 0} (p : Parser A) (arranged : List Token → List Token) (input : String)
   : Done A (arranged (tokens-in (tokens-of p input)))
 read =>
@@ -386,7 +386,7 @@ deeper r d <= elim r
   closes d => one-less d
   stands d => d
 
--- `depth` is how many brackets are open there. What they hold is counted with them
+-- `depth` is the number of open brackets. Tokens inside brackets are counted too.
 waited-for-at (numbers : List ℕ) : List Token → (depth : ℕ) → ℕ
 waited-for-at ts depth <= elim ts depth
   nil d => 0
@@ -395,6 +395,6 @@ waited-for-at ts depth <= elim ts depth
     else suc (waited-for-at numbers ts (deeper (role-of t) 0))
   (t ∷ ts) (suc d) => waited-for-at numbers ts (deeper (role-of t) (suc d))
 
--- goes on at the nearest token that somebody waits for
+-- Continues at the nearest token that any surrounding rule expects.
 nearest : Seek
 nearest (trouble wanted outside ahead) => waited-for-at (wanted ++ outside) ahead 0

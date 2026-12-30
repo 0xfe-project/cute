@@ -7,7 +7,7 @@ open import Cute.Parsing.Reading
 open import Cute.Parsing.Rule
 open import Cute.Parsing.Parser
 
--- What is refused as ambiguous, and where. Each of these is right but for one thing
+-- Which grammars are rejected as ambiguous, and where. Each of these has exactly one problem
 
 space : Rule Token
 space => token "spaces" (many1 (char ' '))
@@ -18,31 +18,31 @@ name => token "a name" (many1 letter)
 number : Rule Token
 number => token "a number" (many1 digit)
 
--- both may be the name that is ahead
+-- If a name comes next, either alternative could read it.
 #refuse
   a-name-or-a-name : Rule Token
   a-name-or-a-name => name ∣ name
 
--- the type says what clashes, so what is ambiguous may be written down, but is no rule
+-- The type lists the clashes. An ambiguous grammar can therefore be written down, but it is not a `Rule`.
 two-names : Part Token [ both-start-with (kind "a name") ]
 two-names => name ∣ name
 
--- the alternatives begin alike, though they go on differently
+-- The alternatives start with the same token, even though they continue differently.
 #refuse
   a-type-or-a-value : Rule (Token × Token)
   a-type-or-a-value => name ⨟ key ":" ∣ name ⨟ key "="
 
--- a name after the names is one of them or the last
+-- After some names, another name could belong to the list or be the last one.
 #refuse
   names-and-a-name : Rule (List Token × Token)
   names-and-a-name => many name ⨟ name
 
--- nothing at all is read by either
+-- Both alternatives can be empty.
 #refuse
   nothing-or-nothing : Rule (Maybe Token)
   nothing-or-nothing => maybe name ∣ maybe (key "=")
 
--- as many of nothing as one likes
+-- This could repeat an empty match any number of times.
 #refuse
   many-of-nothing : Rule (List (Maybe Token))
   many-of-nothing => many (maybe name)
@@ -50,12 +50,12 @@ two-names => name ∣ name
 sum : Rule Token
 sum => rec "a sum" λ s → name <* maybe (key "+" ⨟ the s)
 
--- the `+` after `a + b` is of the inner sum or of the outer
+-- The `+` after `a + b` could belong to the inner sum or to the outer one.
 #refuse
   sum-of-sums : Rule Token
   sum-of-sums => rec "a sum" λ s → name ∣ key "-" *> the s <* maybe (key "+" ⨟ the s)
 
--- a circle again and again: its end is always clear
+-- Repeating a recursive rule is fine here, because its end is always clear.
 data Item : Type 0 where
   a-word : (t : Token) → Item
   empty : Item
@@ -69,29 +69,29 @@ in-a-row items <= elim items
 item : Rule Item
 item => rec "an item" λ i → a-word <$> name ∣ in-a-row <$> inside "(" ")" (many (the i))
 
--- after some names a name is one of them, or begins the circle after it
+-- After some names, another name could continue the list or start the next recursive rule.
 #refuse
   names-after-names : Rule (List Token)
   names-after-names => rec "names" λ ns → many1 name ∣ key "+" *> the ns *> the ns
 
--- the circle begins again before anything is read
+-- The rule calls itself before it reads anything.
 #refuse
   sum-first : Rule Token
   sum-first => rec "a sum" λ s → the s <* key "+" ∣ name
 
--- what stands in a hole is judged when the circle closes: here it may be empty
+-- What fills a hole is only known when the recursive rule is complete. Here it may be empty.
 #refuse
   many-of-what-may-be-empty : Rule (List Token)
   many-of-what-may-be-empty =>
     rec "names" λ ns → maybe name ⨟ maybe (key "," *> many (the ns)) *> nothing-but nil
 
--- the text of a circle tells one from another
+-- Recursive rules are distinguished by name, so two nested ones cannot share a name.
 #refuse
   two-circles : Rule Token
   two-circles => rec "a sum" λ s → name ∣ key "+" *> (rec "a sum" λ t → key "-" ∣ key "*" *> the t)
 
--- nor may a hole that is filled be called like a circle around it: the `=` after `a =` may be of the
--- inner or of the outer, and what is owed by the one would be asked of the other
+-- The same holds when a hole is filled. The `=` after `a =` could belong to the inner or the outer
+-- rule, and the obligations of one would be confused with those of the other.
 #refuse
   filled-by-the-name-of-a-circle : Rule Token
   filled-by-the-name-of-a-circle =>
@@ -101,17 +101,17 @@ item => rec "an item" λ i → a-word <$> name ∣ in-a-row <$> inside "(" ")" (
 in-brackets : Rule Token
 in-brackets => inside "(" ")" name
 
--- a bracket is always one, so that a mistake inside it stays there
+-- A bracket is a bracket everywhere in a grammar, so that a mistake inside brackets stays inside.
 #refuse
   a-bracket-alone : Parser Token
   a-bracket-alone => parser nearest space (in-brackets ∣ key ")")
 
--- a hole is of the type its circle gives
+-- A hole has the type of its recursive rule.
 #refuse
   another-type : Rule Token
   another-type => rec "a sum" λ s → name <* (key "+" *> (the s : Rule (List Token)))
 
--- in one token the longest does not decide: after `0` nothing says which of the two it is
+-- Within one token, the longest match does not decide: after `0`, either alternative could apply.
 #refuse
   a-number : Rule Token
   a-number => token "a number" (many1 digit ∣ text "0x" *> many1 digit)
@@ -119,7 +119,7 @@ in-brackets => inside "(" ")" name
 hexadecimal : Rule Token
 hexadecimal => token "a hexadecimal number" (text "0x" *> many1 (digit ∣ between 'A' 'F'))
 
--- two kinds of tokens may begin alike, and then one of them says that it is not the other
+-- If two kinds of tokens can begin alike, one of them has to exclude the other with `but-not`.
 #refuse
   two-kinds-of-numbers : Parser Token
   two-kinds-of-numbers => parser nearest space (number ∣ hexadecimal)
@@ -127,27 +127,27 @@ hexadecimal => token "a hexadecimal number" (text "0x" *> many1 (digit ∣ betwe
 two-kinds : Parser Token
 two-kinds => parser nearest space (number but-not hexadecimal ∣ hexadecimal)
 
--- a character is part of a token
+-- A character can only be used inside a token.
 #refuse
   a-digit : Parser Rune
   a-digit => parser nearest space digit
 
--- nor is it a bracket
+-- A character cannot be a bracket either.
 #refuse
   a-character-as-a-bracket : Parser Token
   a-character-as-a-bracket => parser nearest space (enclosing (range 'a' 'a') (word ")") name)
 
--- and a token is part of none
+-- A token cannot be used inside another token.
 #refuse
   a-token-in-a-token : Rule Token
   a-token-in-a-token => token "two numbers" (number ⨟ number)
 
--- nor is a hole that a token would fill
+-- The same holds for a hole that would be filled by a token.
 #refuse
   a-token-within-itself : Rule Token
   a-token-within-itself => rec "a token" λ t → token "a letter" (letter ⨟ maybe (the t))
 
--- a token of no characters would be everywhere
+-- An empty token would match everywhere.
 #refuse
   nothing-as-a-token : Rule Token
   nothing-as-a-token => token "digits" (many digit)

@@ -4,7 +4,7 @@ open import Cute.HLevel
 open import Cute.HITs.Suspension
 open import Cute.HITs.Pushout
 
--- there and back along a line of types, and why going both ways is staying
+-- Transport forwards and backwards along a line of types, and proofs that they are inverse to each other
 return {X Y : Type ℓ} (p : X ≡ Y) (y : Y) : X
 return => transp (λ i → p (~ i)) 0 y
 
@@ -48,7 +48,7 @@ triangle-refl x m k <= box n
 triangle {X Y : Type ℓ} (p : X ≡ Y) : Triangle p
 triangle => transp (λ i → Triangle {X} {p i} (λ j → p (i ∧ j))) 0 triangle-refl
 
--- a family over a suspension: its pairs are the two ends, glued along the meridians
+-- The total space of a family over a suspension: its two end fibres, glued along the meridians
 along {A : Type ℓ} (P : Susp A → Type ℓ') (a : A) : P north ≡ P south
 along i => P (merid a i)
 

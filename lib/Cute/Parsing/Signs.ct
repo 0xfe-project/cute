@@ -42,8 +42,8 @@ is-nil xs <= elim xs
   nil => true
   (x ∷ xs) => false
 
--- what a rule asks of the next token: to be this very word, or of this kind.
--- A rule over characters asks for one between two
+-- What a rule expects of the next token: this exact word, or this kind of
+-- token. A rule over characters expects a character in a range.
 data Sign : Type 0 where
   word : (t : String) → Sign
   kind : (name : String) → Sign
@@ -61,7 +61,7 @@ same-sign s x <= elim s x
   (range a b) (kind u) => false
   (range a b) (range c d) => both (a ℕ.≟ c) (b ℕ.≟ d)
 
--- whether the same thing may answer to both
+-- Whether one token or character can match both signs.
 overlaps : Sign → Sign → Bool
 overlaps x s <= elim x s
   (word t) s => same-sign (word t) s
@@ -80,7 +80,7 @@ without ys <= elim ys
   nil => nil
   (y ∷ ys) => if same x y then without same x ys else (y ∷ without same x ys)
 
--- those of both, each once
+-- The elements of both lists, without duplicates.
 union {A : Type 0} (same : A → A → Bool) : List A → List A → List A
 union xs ys <= elim xs
   nil ys => ys
@@ -96,7 +96,7 @@ common xs ys <= elim xs
   nil ys => nil
   (x ∷ xs) ys => if has overlaps x ys then (x ∷ common xs ys) else common xs ys
 
--- why two parts cannot be put together, or a rule not be used
+-- Why two rules cannot be combined, or why a rule cannot be used.
 data Clash : Type 0 where
   both-start-with : (t : Sign) → Clash
   unclear-whether-to-go-on-at : (t : Sign) → Clash
@@ -111,7 +111,7 @@ data Clash : Type 0 where
   is-no-character : (t : Sign) → Clash
   is-a-character-outside-a-token : (t : Sign) → Clash
 
--- what a part may start with: these signs, and whatever the circles of these names start with
+-- What a rule can start with: these signs, and what the recursive rules with these names start with.
 data Start : Type 0 where
   start : (signs : List Sign) (names : List String) → Start
 
@@ -126,15 +126,15 @@ if-start b s <= elim b
   true s => s
   false s => no-start
 
--- what a circle must keep to, from before all of it was known
+-- What a recursive rule has to satisfy, collected before all of the rule is known.
 data Owed : Type 0 where
   not-starting-with : (name : String) (blame : Sign → Clash) (signs : List Sign) → Owed
   not-going-on-at : (name : String) (signs : List Sign) → Owed
   not-going-on-into : (name other : String) → Owed
   not-empty : (name : String) → Owed
 
--- of a part: whether it may be empty, what it starts with, what it may go on with where it could
--- also end, the circles it may end in, the circles within it, and what is owed
+-- For each rule: whether it can be empty, what it can start with, what it can continue with at a point where
+-- it could also end, the recursive rules it can end in, the ones it contains, and its open obligations.
 data Seen : Type 0 where
   seen : (empty : Bool) (starts goes-on : Start) (ends circles : List String) (owed : List Owed) → Seen
 
@@ -165,7 +165,7 @@ both-unknown ns ms <= elim ns ms
   (n ∷ ns) nil => nil
   (n ∷ ns) (m ∷ ms) => both-start-with-what-is-not-read-yet n m ∷ nil
 
--- the two may not start alike
+-- The two may not start with the same sign.
 meeting : (Sign → Clash) → Start → Start → Judged
 meeting blame (start xs ns) (start ys ms) =>
   each blame (common xs ys) ++ both-unknown ns ms
@@ -241,7 +241,7 @@ unclear-after : Seen → Start → Judged
 unclear-after s next =>
   judged-too (meeting (λ t → unclear-whether-to-go-on-at t) (goes-on-seen s) next) (nil , following (ends-of s) next)
 
--- what is owed by the circle of this name, now that all of it is known
+-- Checks the obligations of the recursive rule with this name, now that all of it is known.
 settled (name : String) (s : Seen) : List Owed → Judged
 settled ds <= elim ds
   nil => nil , nil
@@ -272,7 +272,7 @@ owing o (seen e s g n c nothing-yet) => seen e s g n c o
 started-by : Seen → List String
 started-by (seen e (start xs ns) g n c o) => ns
 
--- a circle as it is once all of it is known
+-- The information about a recursive rule once all of it is known.
 rounded : String → Seen → Seen
 rounded n (seen e (start xs ns) (start ys ms) ends c o) =>
   seen e (start xs ns)
@@ -294,7 +294,7 @@ start-filled : String → Start → Start → Start
 start-filled n known (start xs ns) =>
   if has same-text n ns then or-start known (start xs (without same-text n ns)) else start xs ns
 
--- a part with a hole of this name, once the hole is a part that is known
+-- The information about a rule after filling the hole with this name.
 filled : String → Seen → Seen → Seen
 filled n (seen e' s' g' ends' c' o') (seen e s g ends c o) =>
   let ends-in : Bool = has same-text n ends in

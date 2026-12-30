@@ -1,10 +1,11 @@
 # cute
 
-A proof assistant for cubical type theory. Programs proved correct in it can
-be written out as C or as [heff](https://github.com/0xfe-project/heff), the
-language cute itself is written in.
+cute is a proof assistant for cubical type theory. It can translate programs
+that you have proved correct into C or into
+[heff](https://github.com/0xfe-project/heff), the language in which cute
+itself is written.
 
-`Double.ct` defines a function, proves what it does, and runs it:
+`Double.ct` defines a function, proves a fact about it, and runs it:
 
 ```agda
 open import Cute.Path
@@ -25,7 +26,7 @@ double-is-sum n <= elim n
 #normal double 21
 ```
 
-`cute check` checks the proof and prints what `#normal` asks for:
+`cute check` checks the proof and prints the value that `#normal` asks for:
 
 ```sh
 $ cute check Double.ct
@@ -34,11 +35,11 @@ Double.ct:16:1: 42
 ```
 
 The [tutorial](https://0xfe-project.github.io/cute/tutorial/first-proof/)
-explains this example and goes on from there.
+explains this example step by step and continues from there.
 
 ## Install
 
-For macOS on arm64:
+On macOS with an arm64 processor, run:
 
 ```sh
 mkdir -p ~/.cute
@@ -47,17 +48,19 @@ curl -fsSL https://github.com/0xfe-project/cute/releases/download/v0.3.0/cute-0.
 export PATH="$HOME/.cute/bin:$PATH"
 ```
 
-On Linux, put `linux-x64` or `linux-arm64` in place of `macos-arm64`. The
-library comes with it, so `cute check FILE.ct` works in any directory.
+On Linux, replace `macos-arm64` with `linux-x64` or `linux-arm64`. The
+archive includes the library, so `cute check FILE.ct` works in any
+directory.
 
 ## Documentation
 
-<https://0xfe-project.github.io/cute/> has the tutorial, the reference and the
-library. [CHANGELOG.md](CHANGELOG.md) says what each release changes.
+The tutorial, the reference and the documentation of the library are at
+<https://0xfe-project.github.io/cute/>. [CHANGELOG.md](CHANGELOG.md) lists
+the changes in each release.
 
 ## Build from source
 
-With heff 0.9.0 and zig 0.17.1:
+You need heff 0.9.0 and zig 0.17.1:
 
 ```sh
 git clone https://github.com/0xfe-project/cute
@@ -65,4 +68,4 @@ cd cute
 heff build
 ```
 
-This makes `.heff/bin/cute`.
+The result is `.heff/bin/cute`.

@@ -25,7 +25,7 @@ leaves-array x <= elim x
   (◌!◌ u xs i) => other xs b
   _ => true
 
--- whether a program never assigns the number y
+-- Whether a program never assigns to variable `y`.
 spares {r : Scalar} (y : ℕ) : Code Here r → ℕ → Bool
 spares c n <= elim c
   skip n => true
@@ -52,7 +52,7 @@ spares-array c n <= elim c
   (while◌invariant◌decreases◌do◌done p i u v c) n => spares-array b c n
   (while◌invariant◌do◌done p i c) n => spares-array b c n
 
--- whether a program has a loop that need not end
+-- Whether a program has a loop that may run forever.
 goes-on {r : Scalar} : Code Here r → ℕ → Bool
 goes-on c n <= elim c
   skip n => false
@@ -69,7 +69,7 @@ goes-on c n <= elim c
 Keeps {r : Scalar} (c : Code Here r) (n : ℕ) (s t : State) : Type 0
 Keeps => Kept (λ y → spares y c n) (λ b → spares-array b c n) s t
 
--- what must hold before an assignment for F to hold after it
+-- What must hold before an assignment so that `F` holds after it.
 Assignable {t : Scalar} (F : State → Type 0) (s : State) (a : ℤ) : Term Here t → Type 0
 Assignable x <= elim x
   (variable x) => F (keep s x a)
@@ -77,7 +77,7 @@ Assignable x <= elim x
     Defined s i × Inside (s.2.1 xs) (value s i) × F (store s xs (value s i) a)
   _ => Empty
 
--- what must hold before a program for F to hold where it ends, and R where it returns
+-- What must hold before a program so that `F` holds at its end, and `R` where it returns.
 Before {r : Scalar} (R : ℤ → State → Type 0)
   : Code Here r → ℕ → (State → Type 0) → State → Type 0
 Before c n F s <= elim c
@@ -234,7 +234,7 @@ good-map o p <= elim o
   exhausted p => p
   running p => p
 
--- what is kept holds wherever a program stops
+-- A property that a program preserves holds wherever the program stops.
 Good-and (U : Type 0) (F : State → Type 0) (R : ℤ → State → Type 0) (Same : State → Type 0)
   : Outcome → Type 0
 Good-and => Good U (λ t → F t × Same t) (λ a t → R a t × Same t)
@@ -574,8 +574,8 @@ code-of {r : Scalar} : Method Here r → Code Here r
 code-of m <= elim m
   (requires p ensures q do c) => c
 
--- a verified method returns, and what it returns is what it promises; only one with a loop
--- that need not end may still be running
+-- A verified method returns, and its result satisfies the contract. Only a
+-- method with a loop that may run forever may still be running.
 Returns {r : Scalar} (ks : List Kind) (m : Method Here r) : Type 0
 Returns =>
   Promised ks (asks-of m) (gives-of m) (λ b → spares-array b (code-of m) (count ks))
@@ -596,7 +596,7 @@ returns m correct fuel s given now <= elim m
          (λ more → more)
          (correct s given now))
 
--- a verified method as another method calls it, by the name it is written to C under
+-- Makes a verified method callable from other methods, under the name it has in the generated C.
 callable {ks : List Kind} {r : Scalar} (name : String) (m : Verified ks r) {V : Kind → Type 0}
   : Taking V (Call V r) ks
 callable =>

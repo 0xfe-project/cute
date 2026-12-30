@@ -118,14 +118,14 @@ namespace Dividing where
     ns is ds fs all (cut-remainder a x) => ⋆
     ns is ds fs all (unknown k) => ⋆
 
--- What is wanted follows by linear arithmetic from what is given: one fact, a
--- pair of them, or `⋆` for none.
+-- Proves a claim by linear arithmetic from the given facts: a single fact,
+-- nested pairs of facts, or `⋆` if there are none.
 linear {ns : List ℕ} {is : List ℤ} {given wanted : Claim} (h : claim ns is given)
   {follows : Follows Dividing.divided given wanted}
   : claim ns is wanted
 linear => follow Dividing.divided Dividing.divided-true ns is given wanted h follows
 
--- A step of a proof: with `h`, it is enough to show what is left.
+-- A step of a proof: with the facts in `h`, it is enough to prove what is left.
 use {ns : List ℕ} {is : List ℤ} {given wanted left : Claim} (h : claim ns is given)
   {follows : Follows Dividing.divided (claims given left) wanted}
   : claim ns is wanted ▸ claim ns is left

@@ -5,7 +5,7 @@ open import Cute.Data.Int
 open import Cute.Data.Integer
 open import Cute.Data.IntegerLaws
 
--- integers with a sign: the two zeros are glued by a path
+-- Integers written as a sign and a number, with a path that identifies the two zeros.
 data Signed : Type 0 where
   positive : (n : ℕ) → Signed
   negative : (n : ℕ) → Signed
@@ -37,7 +37,7 @@ signed-counted x <= elim x
 ℤ-is-Signed : ℤ ≡ Signed
 ℤ-is-Signed => isoToPath signed counted signed-counted counted-signed
 
--- an addition with its laws
+-- An addition together with its laws.
 Addition (A : Type ℓ) : Type ℓ
 Addition =>
   (add : A → A → A)
@@ -46,7 +46,7 @@ Addition =>
 addition-of-ℤ : Addition ℤ
 addition-of-ℤ => ((ℤ.◌+◌) , plus-comm , plus-assoc)
 
--- proved once: univalence carries the addition and both laws over
+-- Proved once for ℤ: univalence carries over the addition and both laws.
 addition-of-Signed : Addition Signed
 addition-of-Signed => transp (λ i → Addition (ℤ-is-Signed i)) 0 addition-of-ℤ
 

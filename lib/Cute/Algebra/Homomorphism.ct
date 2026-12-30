@@ -4,12 +4,12 @@ open import Cute.HITs.Groupoid
 open import Cute.Algebra.Monoid
 open import Cute.Algebra.Group
 
--- `f` takes the unit to the unit and products to products.
+-- `f` preserves the unit and products.
 Preserves (M : Monoid ℓ) (N : Monoid ℓ') (f : Element M → Element N) : Type (ℓ ⊔ ℓ')
 Preserves => f (unit M) ≡ unit N × ((x y : Element M) → f (x · y) ≡ f x · f y)
 
--- The homomorphisms of monoids, and of groups: those are the homomorphisms
--- `Homomorphism G .monoid H .monoid` of their monoids, see `group-homomorphism`.
+-- The homomorphisms between monoids. For groups, use their monoids:
+-- `Homomorphism G .monoid H .monoid`, see `group-homomorphism`.
 Homomorphism (M : Monoid ℓ) (N : Monoid ℓ') : Type (ℓ ⊔ ℓ')
 Homomorphism => (f : Element M → Element N) × Preserves M N f
 
@@ -19,7 +19,7 @@ isProp-Preserves =>
   isProp-sigma (isSet-Element N (f (unit M)) (unit N))
     (λ _ → isProp-pi (λ x → isProp-pi (λ y → isSet-Element N (f (x · y)) (f x · f y))))
 
--- Homomorphisms are the same when their functions are.
+-- Homomorphisms are equal if their functions are.
 homomorphism-path {M : Monoid ℓ} {N : Monoid ℓ'} {f g : Homomorphism M N}
   (p : (x : Element M) → f.1 x ≡ g.1 x)
   : f ≡ g
@@ -39,7 +39,7 @@ right ◌∘◌
    , ap g.1 f.2.1 ∙ g.2.1
    , λ x y → ap g.1 (f.2.2 x y) ∙ g.2.2 (f.1 x) (f.1 y))
 
--- Between groups it is enough to preserve products.
+-- Between groups, it is enough to preserve products.
 group-homomorphism {G : Group ℓ} {H : Group ℓ'} (f : Element G .monoid → Element H .monoid)
   (p : (x y : Element G .monoid) → f (x · y) ≡ f x · f y)
   : Homomorphism G .monoid H .monoid

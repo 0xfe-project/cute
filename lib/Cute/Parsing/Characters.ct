@@ -7,14 +7,14 @@ open import Cute.Data.Rune
 open import Cute.Data.String
 open import Cute.Parsing.Signs
 
--- All that depends on how a text is written: a text is bytes, and is read one character at a time
+-- Everything that depends on the encoding: a text is a sequence of bytes, read one character at a time
 
--- the greatest code that a character has
+-- The largest character code.
 last-code : ℕ
 last-code => 1114111
 
--- a place in a text, `read` bytes from its start, with the character there and how many bytes it has:
--- 0 where the text ends
+-- A position in a text, `read` bytes from its start, with the character found
+-- there and its width in bytes. The width is 0 at the end of the text.
 data Cursor : Type 0 where
   cursor : (whole : String) (read : ℕ) (here : Rune) (width : ℕ) → Cursor
 
@@ -45,11 +45,11 @@ remains-at (cursor whole read here width) => String.count-bytes whole ℕ.∸ re
 bytes-from (whole : String) (at width : ℕ) : String
 bytes-from => String.slice at (at ℕ.+ width) whole
 
--- whether the bytes there are no character, and not the one that stands for such bytes
+-- Whether the bytes here are not a valid character. An actual U+FFFD in the text does not count.
 is-broken (whole : String) (at : ℕ) (c : Rune) (width : ℕ) : Bool
 is-broken => both (c Rune.≟ Rune.replacement) (is-not (same-text (bytes-from whole at width) "\u{fffd}"))
 
--- where the characters end that `fits` holds of, from the byte `at` on. They need no cursor each
+-- The end of the run of characters satisfying `fits` from byte `at` on, found without a cursor for each.
 end-of-run (fits : ℕ → Bool) (whole : String) : (most at : ℕ) → ℕ
 end-of-run most at <= elim most
   zero at => at

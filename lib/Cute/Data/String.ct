@@ -8,10 +8,10 @@ open import Cute.Data.Rune
 open import Cute.Data.Utf8
 open import Cute.Path
 
--- Bytes, written `"a\n"`. A literal is UTF-8, unless `\xNN` puts in another
--- byte. All of the bytes are in one number, see `after`: that is for this
--- module and the laws of it, and `#extract` does not write a function that
--- looks at it.
+-- A sequence of bytes, written `"a\n"`. A literal is encoded as UTF-8, except
+-- that `\xNN` inserts any byte. All bytes are packed into one number, see
+-- `after`. Only this module and the proofs about it may look at that number:
+-- `#extract` rejects any other function that does.
 data String : Type 0 where
   packed : (bytes : ℕ) → String
 
@@ -22,12 +22,12 @@ namespace String where
   ◌++◌ : String → String → String
   packed m ++ packed n => packed (before m n)
 
-  -- Whether the bytes are the same. Nothing is normalized: `"é"` and
-  -- `"e\u{301}"` are not the same.
+  -- Whether the bytes are the same. There is no Unicode normalization: `"é"` and
+  -- `"e\u{301}"` are different.
   ◌≟◌ : String → String → Bool
   packed m ≟ packed n => m ℕ.≟ n
 
-  -- The order of the bytes, which for UTF-8 is that of the runes.
+  -- Compares the bytes in order. For UTF-8 this is the same as comparing the runes.
   ◌<?◌ : String → String → Bool
   packed m <? packed n => below-within (suc m) m n
 
@@ -37,16 +37,16 @@ namespace String where
   count-bytes : String → ℕ
   count-bytes (packed n) => bytes-within n n
 
-  -- The byte at a place, or -1 behind the last.
+  -- The byte at position `i`, or -1 at the end or beyond.
   byte-at (i : ℕ) : String → ℤ
   byte-at (packed n) => first-byte (from-place i n)
 
-  -- The rune whose bytes start at the byte `i`, and how many they are: 0
-  -- behind the last. What is not UTF-8 is read as by `runes`.
+  -- The rune whose encoding starts at byte `i`, and its width in bytes, which is
+  -- 0 at the end. Invalid UTF-8 is read as in `runes`.
   rune-at (i : ℕ) : String → Rune × ℕ
   rune-at (packed n) => first-rune (reading (from-place i n))
 
-  -- The bytes from `i` up to `j`, without the one at `j`: as many as there are.
+  -- The bytes from `i` up to but not including `j`, or fewer if the string is shorter.
   slice (i j : ℕ) : String → String
   slice (packed n) => packed (up-to (j ℕ.∸ i) (from-place i n))
 
@@ -56,8 +56,8 @@ namespace String where
   of-rune (c : Rune) : String
   of-rune => packed (encoded (Rune.code c) 0)
 
-  -- The runes, read from the first byte on. What is not UTF-8 is U+FFFD, one
-  -- for each longest start of a rune's bytes, or a byte that starts none.
+  -- The runes, decoded from the start. Invalid UTF-8 gives a U+FFFD for each
+  -- longest incomplete sequence, or for a single byte that cannot start one.
   runes : String → List Rune
   runes (packed n) => runes-in n
 
@@ -67,12 +67,12 @@ namespace String where
   count-runes (s : String) : ℕ
   count-runes => count (runes s)
 
-  -- Whether it is UTF-8: whether its runes, written again, are what it was.
+  -- Whether the string is valid UTF-8, that is, whether decoding and encoding gives it back.
   valid (s : String) : Bool
   valid => from-runes (runes s) ≟ s
 
-  -- All of them in one string, with `between` between each two. As heff it
-  -- takes time linear in what comes out.
+  -- Joins all the strings, with `between` between each two. The heff version
+  -- takes time linear in the length of the result.
   joined (between : String) : List String → String
   joined ss <= elim ss
     nil => ""

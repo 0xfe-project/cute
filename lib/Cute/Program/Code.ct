@@ -12,7 +12,7 @@ open import Cute.Data.String
 open import Cute.Program.Language
 open import Cute.Program.Meaning
 
--- a call of a verified method: its name in C, its contract, what it does, and with what
+-- A call of a verified method: its name in C, its contract, what it does, and its arguments.
 data Call (V : Kind → Type 0) (r : Scalar) : Type 0 where
   calling : (ks : List Kind) (name : String) (asks : Claim Here) (gives : Term Here r → Claim Here)
     (spared : ℕ → Bool) (may-go-on : Bool) (go : ℕ → State → Outcome)
@@ -40,8 +40,8 @@ right requires◌ensures◌do◌ in methods
 right var◌as◌ call◌as◌ in codes
 right ◌≔◌ return◌ in assignments
 
--- names from n on are free; a loop that need not end goes round at most fuel times,
--- and is then still running
+-- Names from `n` on are unused. A loop without a termination proof runs at most
+-- `fuel` times. After that, the result says that it is still running.
 run {r : Scalar} (fuel : ℕ) : Code Here r → ℕ → State → Outcome
 run c n s <= elim c
   skip n s => finished s

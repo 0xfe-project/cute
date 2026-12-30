@@ -14,7 +14,7 @@ open ℕ
 square-of-double (a : ℕ) : (a + a) * (a + a) ≡ (a * a + a * a) + (a * a + a * a)
 square-of-double => mul-plus a a (a + a) ∙ ap (λ x → x + x) (plus-mul a a a)
 
--- odd numbers
+-- Odd numbers.
 differ : Bool → Bool → Bool
 differ c b <= elim c
   true b => not b
@@ -63,7 +63,7 @@ and-itself b <= elim b
 odd-square (n : ℕ) : odd (n * n) ≡ odd n
 odd-square => odd-times n n ∙ and-itself (odd n)
 
--- an even number is twice another
+-- Every number is twice another number, or one more than that.
 halves : (n : ℕ) → (a : ℕ) × (n ≡ a + a ⊎ n ≡ suc (a + a))
 halves n <= elim n
   zero => (0 , left refl)
@@ -97,7 +97,7 @@ double-injective a b p <= elim a b
       (double-injective a b
          (ap (λ x → pred (pred x)) (ap suc (add-suc a a) ⁻¹ ∙ p ∙ ap suc (add-suc b b))))
 
--- what twice a square is, is a square only of zero: halve both, and descend
+-- If a square is twice another square, both are zero: halve both numbers and repeat.
 descent
   : (k m n : ℕ) → (d : ℕ) × m + d ≡ k → m * m ≡ n * n + n * n → m ≡ 0
 descent k m n small p <= elim k m
@@ -130,7 +130,7 @@ descent k m n small p <= elim k m
       a-is-zero =>
         descent k a b (smaller a (small.1 , ap (◌ + small.1) m-half.2 ⁻¹ ∙ small.2)) a-square
 
--- no fraction m / n squares to two
+-- No fraction m / n has square two.
 root-two-is-irrational (m n : ℕ) (p : m * m ≡ 2 * (suc n * suc n)) : Empty
 root-two-is-irrational =>
   true-is-not-false (ap leading (ap (λ x → x * x) m-is-zero ⁻¹ ∙ square))

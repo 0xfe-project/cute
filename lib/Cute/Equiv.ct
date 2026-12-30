@@ -29,7 +29,7 @@ isoFill i <= box
   ────────────
   g (p (~ i))
 
--- `p` in front of `q` is walked away, until only `q` is left.
+-- Shortens `p` in front of `q` until only `q` is left.
 use-up {A : Type ℓ} {a b c : A} (p : a ≡ b) (q : b ≡ c) : PathP (p ◌ ≡ c) (p ∙ q) q
 use-up i j <= box k
   j = 0 ↦ p i
@@ -38,7 +38,7 @@ use-up i j <= box k
   ─────────────────
   p (i ∨ j)
 
--- Going back along `p` and then along it again changes nothing.
+-- Going back along `p` and then forward along it again changes nothing.
 retrace {A : Type ℓ} {a b c : A} (p : a ≡ b) (q : a ≡ c) : p ∙ p ⁻¹ ∙ q ≡ q
 retrace i j <= box k
   j = 0 ↦ p 0
@@ -47,8 +47,8 @@ retrace i j <= box k
   ───────────────────────────
   p (~ i ∧ j)
 
--- Let `h b` join `k b` to `b`, for every `b`. As `b` moves to `y` along `r`,
--- going from `k b` to `y` by way of `b` turns into `h y`.
+-- Let `h b` be a path from `k b` to `b`, for every `b`. As `b` moves to `y`
+-- along `r`, the path from `k b` to `y` through `b` turns into `h y`.
 by-way-of {B : Type ℓ} {k : B → B} (h : (b : B) → k b ≡ b) {y b : B} (r : b ≡ y)
   : PathP (λ i → k (r (~ i)) ≡ y) (h y) (h b ∙ r)
 by-way-of i j <= box l
@@ -58,15 +58,15 @@ by-way-of i j <= box l
   ───────────────────
   h (r (~ i)) j
 
--- A point `x` of a fibre moves along `q`, and its path to `y` gets shorter
--- by as much.
+-- If a point `x` of a fibre moves along `q`, its path to `y` becomes shorter by
+-- the same amount.
 move {A : Type ℓ} {B : Type ℓ'} (f : A → B) {y : B} {x x' : A} (q : x ≡ x') (p : f x' ≡ y)
   : Path (fiber f y) (x , ap f q ∙ p) (x' , p)
 move i => (q i , use-up (ap f q) p i)
 
 -- If `g` is a section of `f`, every point `(g b , q)` of the fibre over `y`
--- equals `(g y , s y)`. First `y` moves to `b`, back along `q` and then along
--- `s b`. After that only the path is left to tidy, by `retrace`.
+-- equals `(g y , s y)`. First move `y` to `b`, back along `q` and then along
+-- `s b`. Then `retrace` simplifies the path that is left.
 only-section {A : Type ℓ} {B : Type ℓ'} (f : A → B) (g : B → A) (s : (b : B) → f (g b) ≡ b) {y b : B}
   (q : f (g b) ≡ y)
   : Path (fiber f y) (g y , s y) (g b , q)
@@ -75,8 +75,8 @@ only-section => (λ i → (g (r (~ i)) , by-way-of s r i)) ∙ (λ i → (g b , 
     r : b ≡ y
     r => s b ⁻¹ ∙ q
 
--- Functions that undo each other are equivalences. Each point $(x, p)$ of the
--- fibre over $y$ equals $(g(y), s(y))$ in two steps, `only-section` and `move`:
+-- Functions that are inverse to each other are equivalences. Each point $(x, p)$ of the fibre over
+-- $y$ equals $(g(y), s(y))$ in two steps, `only-section` and `move`:
 --
 -- $$(g(y), s(y)) = (g(f(x)), f(t(x)) \cdot p) = (x, p)$$
 isoToIsEquiv {A : Type ℓ} {B : Type ℓ'} (f : A → B) (g : B → A) (s : (b : B) → f (g b) ≡ b)
@@ -95,7 +95,7 @@ isoToPath {A B : Type ℓ} (f : A → B) (g : B → A) (s : (b : B) → f (g b) 
   : A ≡ B
 isoToPath => ua (isoToEquiv f g s t)
 
--- The function that undoes an equivalence.
+-- The inverse of an equivalence.
 undo {A : Type ℓ} {B : Type ℓ'} (e : A ≃ B) (b : B) : A
 undo => (e.2 b).1.1
 

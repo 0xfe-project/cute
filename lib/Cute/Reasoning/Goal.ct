@@ -3,7 +3,7 @@ open import Cute.Equiv
 open import Cute.Data.Bool
 open import Cute.Data.Unit public
 
--- One step in a proof: to show `A`, it is enough to show `B`.
+-- One step of a proof: to prove `A`, it is enough to prove `B`.
 data ◌▸◌ (A : Type ℓ) (B : Type ℓ') : Type (ℓ ⊔ ℓ') where
   enough : (back : B → A) → A ▸ B
 
@@ -13,20 +13,20 @@ back-through {A : Type ℓ} {B : Type ℓ'} : A ▸ B → B → A
 back-through s <= elim s
   (enough back) => back
 
--- What is to be shown, the step taken, and what is then to be shown.
+-- The current goal, the step to take, and a proof of the goal that remains.
 ◌▸⟨◌⟩◌ (A : Type ℓ) {B : Type ℓ'} (s : A ▸ B) (rest : B) : A
 ◌▸⟨◌⟩◌ => back-through s rest
 
 right ◌▸⟨◌⟩◌ weaker than ◌×◌ ◌≡◌ ◌→◌ ◌≃◌
 
--- Goals that are equal are a step apart.
+-- If two goals are equal, one can be replaced by the other.
 equal-goals {A B : Type ℓ} (p : A ≡ B) : A ▸ B
 equal-goals => enough (transport (p ⁻¹))
 
--- `rw (◌ + 1 ≤ z) p` puts the right side of `p` for its left at `◌`.
+-- `rw (◌ + 1 ≤ z) p` replaces the left side of `p` by its right side at `◌`.
 rw {A : Type ℓ} (P : A → Type ℓ') {a b : A} (p : a ≡ b) : P a ▸ P b
 rw => equal-goals (ap P p)
 
--- Nothing is left to show.
+-- There is nothing left to prove.
 done : Unit
 done => ⋆

@@ -24,7 +24,7 @@ open import Cute.Parsing.Shown
 open import Cute.Parsing.Readers
 open import Cute.Parsing.Accepted
 
--- a number and a role as the sign has them that has this number
+-- Some sign of the grammar has this number and this role.
 Named (l : Lexis) (n : ℕ) (r : Role) : Type 0
 Named => (x : Sign) × Member x (signs-used l) × number-of x ≡ n × role-in l x ≡ r
 
@@ -97,7 +97,7 @@ longest-word-named w at f k m <= elim w
             by-cases (Found-named l) (c Rune.≤? d) (λ r → longest-word-named l whole b at f k.2.1 m)
               (λ r → longest-word-named l whole a at f k.2.2.2 m)))
 
--- each kind of token the grammar has, one of its signs names
+-- Each of these kinds of tokens is used by a sign of the grammar.
 Kinds-used (l : Lexis) : List Lexeme → Type 0
 Kinds-used ks <= elim ks
   nil => Unit
@@ -195,7 +195,7 @@ longest-kind-named ks b k m <= elim ks
     longest-kind-named l c ks (if fits-at (first-of x) c then better b x (skims-in x c) else b) k
       (by-cases (Best-named l) (fits-at (first-of x) c) (λ p → better-named l b x m h (skims-in x c)) (λ p → m))
 
--- what is of no kind has the number of no sign
+-- A chosen token is ignored, belongs to a sign, or has a number that no sign has.
 Chosen-named (l : Lexis) : Chosen → Type 0
 Chosen-named (chosen upto number role name skips lacks) => isTrue skips ⊎ (Named l number role ⊎ number ≡ 0)
 
@@ -213,7 +213,7 @@ word-or-kind-named f b k m <= elim f b
   (a-word upto n r) (best x upto' lacks) k m =>
     by-cases (Chosen-named l) (upto' ℕ.≤? upto) (λ p → right (left k)) (λ p → the-kind-named l c (best x upto' lacks) m)
 
--- the number of a token and its role, as they come from a sign
+-- The number and the role of this token come from a sign, or no sign has its number.
 Of-a-sign (l : Lexis) (t : Token) : Type 0
 Of-a-sign => Named l (number-of-token t) (role-of-token t) ⊎ number-of-token t ≡ 0
 
@@ -265,7 +265,7 @@ tokens-from-named most read-already g h <= elim most
           read-already g (goes-on none g') h m => tokens-from-named l words kinds w k n read-already g' h
           read-already g (goes-on (just t) g') h m => tokens-from-named l words kinds w k n (t ∷ read-already) g' (m , h)
 
--- a sign of a grammar has one role in it, where no sign is a bracket in one place and none in another
+-- A sign has a single role in a grammar where nothing is used both as a bracket and as an ordinary token.
 one-role (l skipped : Lexis) (p : faults skipped l ≡ nil) (r : Role) (x : Sign) (m : Member x (signs-in-role r l)) : role-in l x ≡ r
 one-role => told l x r (split-up l skipped p) (whole-signs-used skipped l p x (used-in-role x r l m)) m
   where
@@ -328,13 +328,13 @@ role-of-a-sign => told opens , told closes , told stands
           subst (λ r' → isTrue (same-role r' r)) (role-told (Of-a-sign l) r t h (signs-in-role r l) (has-it r) a ⁻¹) (same-role-refl r))
         (λ a → ⋆)
 
--- this parser has the words, and the kinds of tokens, that the library makes of a rule with these signs
+-- This parser has the words and the kinds of tokens that the library derives from a rule with these signs.
 Tokens-of (l skipped : Lexis) {A : Type 0} (p : Parser A) : Type 0
 Tokens-of =>
   (reads : Reader A) × (seek : Seek) × p ≡ grammar reads (words-of l (signs-used l) no-words)
       (arranged-by-code (kinds-of l true (kinds-in skipped) ++ kinds-of l false (lacking-kinds (kinds-in l) (kinds-in skipped)))) seek
 
--- The tokens that a parser finds in a text have the roles of the signs of its grammar
+-- The tokens that a parser finds in a text have the roles of the signs of its grammar.
 tokens-have-their-roles (l skipped : Lexis) (faultless : faults skipped l ≡ nil) (used : Kinds-used l (kinds-in l)) {A : Type 0} (p : Parser A)
   (of-it : Tokens-of l skipped p) (text : String)
   : Every (Role-told l) (tokens-in (tokens-of p text))
@@ -352,11 +352,11 @@ tokens-have-their-roles =>
       nil h => ⋆
       (t ∷ ts) (k , h) => role-of-a-sign l skipped faultless t k , each-of-them ts h
 
--- the kinds of tokens a grammar has, given to one that is written as data
+-- The kinds of tokens of a grammar, added to the lexis of a grammar written as data.
 with-kinds (ks : List Lexeme) : Lexis → Lexis
 with-kinds (lexis ss os cs others) => lexis ss os cs ks
 
--- A grammar written as data, as the library has it, with rules for the characters of its kinds of tokens
+-- Turns a grammar written as data into a rule of the library, using these rules for its kinds of tokens.
 written-with {A : Type 0} (ks : List Lexeme) (g : Shape no-holes A) : Part A (clashes-in g)
 written-with => part (seen-in g) (λ u → with-kinds ks (lexis-in g)) (λ seek → made-in seek g no-sides)
 
@@ -397,7 +397,7 @@ every-one ts h <= elim ts
   nil h => ⋆
   (t ∷ ts) (p , h) => f t p , every-one f ts h
 
--- this is the parser that the library makes of the grammar, with these kinds of tokens
+-- This is the parser that the library makes from the grammar with these kinds of tokens.
 Text-parser-of {A : Type 0} (g : Shape no-holes A) (skipped : Lexis) (ks : List Lexeme) (p : Parser A) : Type 0
 Text-parser-of =>
   let l : Lexis = with-kinds ks (lexis-in g) in
@@ -423,7 +423,7 @@ nothing-shorter xs p <= elim xs
   nil p => refl
   (x ∷ xs) p => absurd p
 
--- What is known of a grammar written as data and of its kinds of tokens, once the check found no fault in them
+-- What is known about a grammar written as data, and its kinds of tokens, once the check has passed.
 record Checked-text {A : Type 0} (g : Shape no-holes A) (skipped : Lexis) (ks : List Lexeme) (p : Parser A) : Type 0 where
   rule : clashes-in g ≡ nil
   faultless : faults skipped (with-kinds ks (lexis-in g)) ≡ nil
@@ -447,7 +447,7 @@ text-faultless {A : Type 0} {g : Shape no-holes A} {skipped : Lexis} {ks : List 
   : faults (with-kinds nil skipped) (lexis-in g) ≡ nil
 text-faultless => faultless-tokens ks skipped (lexis-in g) (no-kinds g) (h .faultless)
 
--- A text whose tokens the grammar describes is read with no mistake, as the value it describes
+-- If the grammar describes the tokens of a text, the text is parsed without mistakes, with that value.
 texts-described-are-read {A : Type 0} (g : Shape no-holes A) (skipped : Lexis) (ks : List Lexeme) (p : Parser A)
   (h : Checked-text g skipped ks p) (text : String) (clean : mistakes-in (tokens-of p text) ≡ nil) (x : A)
   (a : describes g no-languages (tokens-in (tokens-of p text)) x)
@@ -458,7 +458,7 @@ texts-described-are-read =>
       (tokens-in (tokens-of p text)) (text-roles h text) x a in
   r.1 , r.2 ∙ clean
 
--- A text that is read with no mistake has tokens that the grammar describes, as the value that was read
+-- If a text is parsed without mistakes, the grammar describes its tokens, with the value returned.
 texts-read-are-described {A : Type 0} (g : Shape no-holes A) (skipped : Lexis) (ks : List Lexeme) (p : Parser A)
   (h : Checked-text g skipped ks p) (text : String) (clean : done-mistakes (read p (λ ts → ts) text) ≡ nil)
   : mistakes-in (tokens-of p text) ≡ nil

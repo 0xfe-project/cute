@@ -15,17 +15,17 @@ length xs <= elim xs
   nil => 0
   (x ∷ xs) => suc (length xs)
 
--- a place in a text, counted in characters
+-- A position in a text, counted in characters.
 data Place : Type 0 where
   place : (row column offset : ℕ) → Place
 
--- what a token does to those around it
+-- Whether a token opens a bracket, closes one, or stands alone.
 data Role : Type 0 where
   opens closes stands : Role
 
--- `number` is that of the sign the token answers to, so that no text is looked at while reading.
--- `text` is what stands there, `name` the name of its kind, and `skipped` what stood before it
--- and says nothing: spaces and comments
+-- `number` is the number of the sign this token matches, so that parsing never has to compare text.
+-- `text` is the text of the token, `name` is the name of its kind, and `skipped` is the text before
+-- it that the grammar ignores, such as spaces and comments.
 data Token : Type 0 where
   lexed : (number : ℕ) (role : Role) (text name skipped : String) (at : Place) (begins-a-line : Bool) → Token
 
@@ -34,18 +34,18 @@ data Event : Type 0 where
   passed-over : (t : Token) → Event
   absent : (wanted : List Sign) → Event
 
--- `mistake` is what was wanted, and what stood there instead, if anything. `unfinished` is a token that
--- needs more characters than it has, and `no-character` bytes that are none
+-- `mistake` records what was expected and which token was found instead, if any. `unfinished` is a
+-- token that ends too early, and `no-character` is a run of bytes that are not a valid character.
 data Mistake : Type 0 where
   mistake : (wanted : List Sign) (there : Maybe Token) → Mistake
   unfinished : (wanted : List Sign) (name : String) (at : Place) → Mistake
   no-character : (bytes : String) (at : Place) → Mistake
 
--- `outside` is what the parts around wait for, and `ahead` all the tokens there are still
+-- `outside` is what the surrounding rules expect, and `ahead` is all the remaining tokens.
 data Trouble : Type 0 where
   trouble : (wanted outside : List ℕ) (ahead : List Token) → Trouble
 
--- how many tokens ahead to go on, one with all it holds counted once
+-- How many tokens to skip after a mistake. A bracket and everything inside it count as one.
 Seek : Type 0
 Seek => Trouble → ℕ
 
@@ -55,7 +55,7 @@ heard e ts <= elim e
   (passed-over t) ts => t ∷ ts
   (absent wanted) ts => ts
 
--- the tokens that were read, the last event first, and then `ts`
+-- The tokens that were read, with the last event first, followed by `ts`.
 behind : List Event → List Token → List Token
 behind es ts <= elim es
   nil ts => ts
@@ -108,16 +108,16 @@ length-after xs ys <= elim xs
   nil ys => less-nothing (length ys)
   (x ∷ xs) ys => length-after xs ys
 
--- `whole` is the input. No step can be written that loses a token of it, or makes one up.
--- `since` is how much was ahead where the last circle began: the next may begin only further on
+-- `whole` is the input. The type rules out any step that loses or invents a token. `since` is how
+-- many tokens remained when the last recursive rule began: the next one may only begin after that.
 data State (whole : List Token) : Type 0 where
   state :
     (mistakes : List Mistake) (sought : Bool) (done : List Event) (ahead : List Token)
     (remains since : ℕ) (kept : behind done ahead ≡ whole) (counted : length ahead ≡ remains)
     → State whole
 
--- What may stand at a place: `numbers` are those of the signs, and in a rule over characters `ranges`
--- are the codes. `said` is what a mistake calls it
+-- The tokens that are allowed at some point. `numbers` are the numbers of their signs; for a rule
+-- over characters, `ranges` are the character codes. `said` is how an error message names them.
 data Group : Type 0 where
   group : (said : List Sign) (numbers : List ℕ) (ranges : List (ℕ × ℕ)) → Group
 
@@ -158,7 +158,7 @@ put-by-width rs <= elim rs
   (q ∷ rs) =>
     if (q.2 ℕ.∸ q.1) ℕ.≤? (r.2 ℕ.∸ r.1) then (r ∷ q ∷ rs) else (q ∷ put-by-width r rs)
 
--- the widest first, for a character is most likely in it
+-- The widest range first, because a character is most likely to be in it.
 by-width : List (ℕ × ℕ) → List (ℕ × ℕ)
 by-width rs <= elim rs
   nil => nil
@@ -173,7 +173,7 @@ signs-in (group ts ns rs) => ts
 both-groups : Group → Group → Group
 both-groups (group ts ns rs) (group us ms qs) => group (ts ++ us) (ns ++ ms) (rs ++ qs)
 
--- the same, but no mistake says it
+-- The same group, but left out of error messages.
 unsaid : Group → Group
 unsaid (group ts ns rs) => group nil ns rs
 
@@ -204,11 +204,11 @@ is-in-one-of n rs <= elim rs
 answers : ℕ → Group → Bool
 answers n (group ts ns rs) => if is-one-of n ns then true else is-in-one-of n rs
 
--- what a part gives, if nothing it needs was absent, and where the reading is then
+-- The value of a rule, if nothing it needs was missing, and the state after it.
 data Outcome (A : Type 0) (whole : List Token) : Type 0 where
   gives : (value : Maybe A) (s : State whole) → Outcome A whole
 
--- `stop` is what the parts around wait for, the nearest first
+-- `stop` is what the surrounding rules expect, innermost first.
 Reader : Type 0 → Type 0
 Reader A => (whole : List Token) → (stop : List Group) → State whole → Outcome A whole
 
@@ -257,7 +257,7 @@ is-opening xs <= elim xs
   (lexed n closes x k w at f ∷ xs) => false
   (lexed n stands x k w at f ∷ xs) => false
 
--- what stands before the bracket that closes what is open, and the rest from there
+-- The tokens before the bracket that closes the current one, and the tokens from there on.
 data Split (xs : List Token) : Type 0 where
   split : (before after : List Token) (all : before ++ after ≡ xs) → Split xs
 
@@ -281,7 +281,7 @@ times n s <= elim n
   zero s => s
   (suc n) s => times step n (step s)
 
--- how many tokens the next one is, with all it holds if it opens a bracket
+-- How many tokens the next item takes: the whole bracket if it opens one.
 extent : List Token → ℕ
 extent xs <= elim xs
   nil => 0
@@ -293,7 +293,7 @@ extent-ahead (state m q es xs l d kept counted) => extent xs
 passing-one {whole : List Token} (s : State whole) : State whole
 passing-one => times passing (extent-ahead s) s
 
--- the outside is asked once for each mistake, and not again until a token has been read
+-- `seek` is called once for each mistake, and not again until another token has been read.
 asked {whole : List Token} (seek : Seek) (wanted stop : List Group) : State whole → State whole
 asked s <= elim s
   (state m true es xs l d kept counted) => state m true es xs l d kept counted
@@ -335,16 +335,16 @@ giving {A B : Type 0} (f : Maybe A → Maybe B) (a : Reader A) : Reader B
 giving whole stop s <= elim (a whole stop s)
   whole stop s | gives x s' => gives (f x) s'
 
--- what a rule over characters read, what it lacked where it gives nothing, and where it ended
+-- The result of a rule over characters: its value, what was missing if there is none, and where it ended.
 data Scanned (A : Type 0) : Type 0 where
   scanned : (value : Maybe A) (wanted : List Sign) (end : Cursor) → Scanned A
 
--- a rule over characters. It reads as far as it can, and stops where something it needs is absent
+-- A rule over characters. It reads as far as it can, and stops where something it needs is missing.
 Scan : Type 0 → Type 0
 Scan A => Cursor → Scanned A
 
--- the same, but only how far it goes: to an end, or to where something is lacking. `before` is where
--- the rule could have ended the last time
+-- The same, but only how far the rule gets: to its end, or to where something
+-- is missing. `before` is the last point at which the rule could have ended.
 data Skimmed : Type 0 where
   goes-to : (end : Cursor) → Skimmed
   stuck : (wanted : List Sign) (at : Cursor) (before : Maybe Cursor) → Skimmed
@@ -352,9 +352,9 @@ data Skimmed : Type 0 where
 Skim : Type 0
 Skim => Cursor → Skimmed
 
--- a part as those around it see it: whether it is one token, what it starts with, what it goes on
--- with when the token it starts with is left out, and what it gives when nothing of it is there, if
--- it may be empty. `alone` are the characters that are by themselves all of it
+-- What the surrounding rules need to know about a rule: whether it is a single token, what it can
+-- start with, what it can continue with if its first token is missing, and what it returns when it
+-- matches nothing, if it may be empty. `alone` are the characters that each match the whole rule.
 data Side (A : Type 0) : Type 0 where
   side : (single : Bool) (starts alone : Group) (late : Unit → Group) (empty : Bool) (idle : Unit → Maybe A) (reads : Reader A) (scans : Scan A) (skims : Skim) → Side A
 
@@ -388,7 +388,7 @@ skims-of (side o f l m e i r c k) => k
 wanted-by {A : Type 0} (a b : Side A) : List Sign
 wanted-by => signs-in (starts-of a) ++ signs-in (starts-of b)
 
--- neither starts with the next token
+-- Neither rule starts with the next token.
 undecided {A : Type 0} (seek : Seek) (a b : Side A) : Reader A
 undecided whole stop s =>
   let empty : Bool = either (is-empty a) (is-empty b) in
@@ -423,7 +423,7 @@ in-order => given (λ ys → backwards ys nil) xs
 data Next (whole : List Token) : Type 0 where
   one-more no-more : (s : State whole) → Next whole
 
--- whether one more is there, after what does not belong there was passed over
+-- Whether another item follows, after skipping tokens that do not belong here.
 next-of {A : Type 0} {whole : List Token} (seek : Seek) (a : Side A) (stop : List Group) (s : State whole) : Next whole
 next-of =>
   if fits (starts-of a) s then one-more s
@@ -435,7 +435,7 @@ next-of =>
     else if fits (late-of a) u then one-more u
     else no-more u
 
--- goes on only while tokens are read, so no more often than there are any
+-- Continues only while tokens are being read, so at most once for each token.
 one-by-one {A : Type 0} (seek : Seek) (a : Side A) : (most : ℕ) → Maybe (List A) → Reader (List A)
 one-by-one most m whole stop s <= elim most
   zero done whole stop s => gives (in-order done) s
@@ -450,7 +450,7 @@ one-by-one most m whole stop s <= elim most
 as-many {A : Type 0} (seek : Seek) (a : Side A) : Reader (List A)
 as-many whole stop s => one-by-one seek a (remaining s) (just nil) whole stop s
 
--- what a bracket holds was read as, all of it
+-- The result of reading everything inside a bracket.
 data Done (A : Type 0) (whole : List Token) : Type 0 where
   done : (value : Maybe A) (mistakes : List Mistake) (es : List Event) (kept : behind es nil ≡ whole) → Done A whole
 
@@ -497,8 +497,8 @@ beginning-at (state m q es xs l d' kept counted) => state m q es xs l d kept cou
 ending-at {A : Type 0} {whole : List Token} (d : ℕ) : Outcome A whole → Outcome A whole
 ending-at (gives x s) => gives x (beginning-at d s)
 
--- Only where something is absent may a circle come to begin again with no token read since one last
--- began, and there it does not
+-- A recursive rule can only start again without having read a token when
+-- something is missing. In that case it stops here.
 may-begin {whole : List Token} : State whole → Bool
 may-begin s <= elim s
   (state m false es xs l d kept counted) => true
@@ -509,7 +509,7 @@ further-on whole stop s =>
   if may-begin s then ending-at (since s) (a whole stop (beginning-at (remaining s) s))
   else gives none (lacking starts s)
 
--- the last token read that stands in the text. The marks of blocks do not
+-- The last token read that occurs in the text. The tokens that mark blocks do not.
 last-got : List Event → Maybe Token
 last-got es <= elim es
   nil => none
@@ -521,7 +521,7 @@ last-got es <= elim es
 last-read {whole : List Token} : State whole → Maybe Token
 last-read (state m q es xs l d kept counted) => last-got es
 
--- from which token to which
+-- The first and last token of a range.
 data Span : Type 0 where
   nowhere-read : Span
   from-to : (first last : Token) → Span
@@ -592,7 +592,7 @@ skimming-in-turn c <= elim (skims-of a c)
   c | goes-to c' => skims-of b c'
   c | stuck wanted at before => stuck wanted at (if is-empty b then before else none)
 
--- the rule could also have ended here
+-- The rule could also have ended here.
 or-ending-at (c : Cursor) : Skimmed → Skimmed
 or-ending-at s <= elim s
   (goes-to c') => goes-to c'
@@ -610,7 +610,7 @@ skimming-one-or-other c =>
   else if fits-at (starts-of b) c then skims-of b c
   else stuck (wanted-by a b) c none
 
--- where the characters of a group end
+-- The position after a run of characters from this group.
 past-all-of (g : Group) (c : Cursor) : Cursor
 past-all-of => at-byte (whole-of c) (end-of-run (λ n → in-group n g) (whole-of c) (remains-at c) (read-before c))
 

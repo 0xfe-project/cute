@@ -20,7 +20,7 @@ open import Cute.Parsing.Checked
 open import Cute.Parsing.Around
 open import Cute.Parsing.Unambiguous
 
--- a circle describes what its inside describes with the circle in its hole
+-- A recursive rule describes what its body describes, with the rule itself in the hole
 
 unions : (Γ : Holes) → (ℕ → Languages Γ) → Languages Γ
 unions Γ Ls <= elim Γ
@@ -77,7 +77,7 @@ turns-at-one-level n us x a <= elim n
         ((λ us x → (k : ℕ) × turned (λ L → describes b (L , Ls k)) n us x) , unions Γ Ls)
         (turns-at-one-level b Ls grow one n , all-included-itself Γ (unions Γ Ls)) us x a)
 
--- a derivation needs only so many turns
+-- A derivation only needs finitely many unfoldings.
 at-one-level : {Γ : Holes} {A : Type 0} (g : Shape Γ A) (Ls : ℕ → Languages Γ) → Growing Γ Ls → (us : List Token) (x : A)
   → describes g (unions Γ Ls) us x → (k : ℕ) × describes g (Ls k) us x
 at-one-level g Ls grow us x a <= elim g
@@ -126,7 +126,7 @@ unfolded us x (k , a) <= elim k
     describes-more b (turned (λ L → describes b (L , Ls)) k , Ls) (circled name b Ls , Ls)
       ((λ us x a → (k , a)) , all-included-itself Γ Ls) us x a
 
--- what the reader of a part shows to those around it
+-- What a reader tells the rules around it
 
 one-holds : (a b : Bool) → isTrue (if a then true else b) → isTrue a ⊎ isTrue b
 one-holds a b p <= elim a
@@ -207,7 +207,7 @@ answers-either (group ts ns rs) (group us ms qs) p <= elim (one-holds (is-one-of
     (group ts ns rs) (group us ms qs) p | right a | left b => left (second-holds _ _ b)
     (group ts ns rs) (group us ms qs) p | right a | right b => right (second-holds _ _ b)
 
--- a sign that stands for no range of characters
+-- A sign that is not a range of characters.
 Whole-sign : Sign → Type 0
 Whole-sign x <= elim x
   (word t) => Unit
@@ -230,8 +230,8 @@ grouped-answers <= elim (one-holds (is-one-of n (numbers-of ts)) _ p)
 answers-grouped (n : ℕ) (ts : List Sign) (p : isTrue (is-one-of n (numbers-of ts))) : isTrue (answers n (grouped ts))
 answers-grouped => first-holds _ _ p
 
--- What the reader of a part says of itself is right. `known` holds for the names of the circles whose
--- readers say already all that they start with
+-- What the reader of a rule reports about itself is correct. `known` holds for the names of those
+-- recursive rules whose readers already report everything they can start with.
 record Shown (W : Around) (known : String → Type 0) {A : Type 0} (a : Side A) (L : Language A) (s : Seen) : Type 0 where
   starts-right : (n : ℕ) → isTrue (answers n (starts-of a)) → Starting W (starts-seen s) n
   starts-all : ((m : String) → Member m (started-by s) → known m) → (t : Token) (ts : List Token) (x : A)
@@ -239,7 +239,7 @@ record Shown (W : Around) (known : String → Type 0) {A : Type 0} (a : Side A) 
   same-empty : is-empty a ≡ may-end-empty s
   idle : isTrue (is-empty a) → (x : A) × idle-of a ≡ just x × L nil x
 
--- the same of the reader in a hole, by what is known of the circle
+-- The same for the reader in a hole, based on what is known about the recursive rule.
 Hole-shown (W : Around) (known : String → Type 0) {A : Type 0} (name : String) (a : Side A) (L : Language A) : Type 0
 Hole-shown =>
   ((n : ℕ) → isTrue (answers n (starts-of a)) → W .starts name n)
@@ -542,7 +542,7 @@ as-hole (W : Around) (known : String → Type 0) {A : Type 0} (name : String) (s
 as-hole =>
   hole-shown-itself W known name (Known known s) s (h .starts-right) (h .starts-all) (λ e → subst isTrue (h .same-empty) e)
 
--- one turn of a circle, whatever reads in its hole
+-- One unfolding of a recursive rule, with any reader in its hole.
 shown-circle (W : Around) (known : String → Type 0) {Γ : Holes} {A : Type 0} (name : String) (b : Shape (with-hole name A Γ) A)
   (Ls : Languages Γ) (h : Checked-in W (circle name b) Ls) (turn : Side A → Side A)
   (inside : (now : Type 0) (a : Side A)

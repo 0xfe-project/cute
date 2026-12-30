@@ -9,8 +9,8 @@ open import Cute.Algebra.Isomorphism
 open import Cute.Algebra.Subgroup
 open import Cute.Algebra.Automorphism
 
--- A homomorphism that takes no two elements to the same is an isomorphism onto
--- its image.
+-- An injective homomorphism is
+-- an isomorphism onto its image.
 embedding {G : Group ℓ} {H : Group ℓ'} (f : Homomorphism G .monoid H .monoid)
   (injective : (x y : Element G .monoid) → f.1 x ≡ f.1 y → x ≡ y)
   : Isomorphism G .monoid (subgroup (image f)) .monoid
@@ -28,8 +28,8 @@ translation =>
     (λ x → isoToEquiv (x ·◌) (inverse x ·◌) (redo-left x) (undo-left x))
     (λ x y → equiv-path (funExt (assoc x y)))
 
--- Cayley's theorem: every group is one of automorphisms, those of its own
--- elements that multiply by one of them.
+-- Cayley's theorem: every group is isomorphic to a group of automorphisms,
+-- namely multiplication by each of its elements.
 cayley (G : Group ℓ) : Isomorphism G .monoid (subgroup
          (image {G} {automorphisms (Element G .monoid) G .isSet-Element} (translation G))) .monoid
 cayley =>

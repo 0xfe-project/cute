@@ -19,7 +19,7 @@ open import Cute.Parsing.Described
 open import Cute.Parsing.Checked
 open import Cute.Parsing.Around
 
--- brackets
+-- Brackets
 
 before-in {xs : List Token} : Split xs → List Token
 before-in (split a b p) => a
@@ -33,7 +33,7 @@ before-put (split a b p) => refl
 after-put (x : Token) {xs : List Token} : (s : Split xs) → after-in (put x s) ≡ after-in s
 after-put (split a b p) => refl
 
--- every bracket that is opened there is closed there, and none else
+-- Every opening bracket has its closing bracket here, and every closing bracket its opening one.
 Even : List Token → Type 0
 Even us =>
   (rest : List Token) (d : ℕ) → before-in (up-to-closing (us ++ rest) d) ≡ us ++ before-in (up-to-closing rest d)
@@ -97,16 +97,16 @@ even-between rest d =>
   , ap (λ w → after-in (up-to-closing (t ∷ w) d)) (append-assoc us [ u ] rest) ∙ (at-opening t o _ d).2
       ∙ (e (u ∷ rest) (suc d)).2 ∙ (at-closing u c rest d).2
 
--- what stands before a closing bracket, where all before it is even, and the rest from there
+-- If the brackets before a closing bracket are balanced, the split at that bracket is exactly this one.
 even-before (us : List Token) (u : Token) (rest : List Token) (c : role-of-token u ≡ closes) (e : Even us)
   : before-in (up-to-closing (us ++ (u ∷ rest)) 0) ≡ us × after-in (up-to-closing (us ++ (u ∷ rest)) 0) ≡ u ∷ rest
 even-before =>
   (e (u ∷ rest) 0).1 ∙ ap (us ++◌) (at-the-last u c rest).1 ∙ append-nothing us
   , (e (u ∷ rest) 0).2 ∙ (at-the-last u c rest).2
 
--- What the check finds of a part is right for a language: whether it has no tokens at all, what it
--- starts with, and what it goes on with where it could also end. No tokens are read in two ways, and
--- each bracket in them is closed
+-- What the check finds about a rule is correct for its language: whether it can be empty, what it
+-- can start with, and what it can continue with at a point where it could also end. Moreover, no
+-- tokens can be read in two ways, and their brackets are balanced.
 record Tidy (W : Around) {A : Type 0} (L : Language A) (s : Seen) : Type 0 where
   empty : (x : A) → L nil x → isTrue (may-end-empty s)
   begins : (t : Token) (ts : List Token) (x : A) → L (t ∷ ts) x → Starting W (starts-seen s) (number-of-token t)
@@ -140,7 +140,7 @@ member-when b p m <= elim b
   true p m => m
   false p m => absurd p
 
--- one after the other
+-- One rule after another
 
 sequence-starts (W : Around) {n : ℕ} : (s r : Seen) → (in-sequence s r).2 ≡ nil → All-kept W (owed-of (in-sequence s r).1)
   → isTrue (may-end-empty s) → Starting W (starts-seen s) n → ¬ Starting W (starts-seen r) n
@@ -188,7 +188,7 @@ sequence-goes-between (W : Around) {n : ℕ} : (s r : Seen) → isTrue (may-end-
 sequence-goes-between (seen e s g n c o) (seen e' s' g' n' c' o') p a =>
   left (starting-right W g' (if-start e' (or-start g s')) (if-started W (or-start g s') e' p (starting-right W g s' a)))
 
--- where the first part could go on, the second does not begin
+-- The second rule does not start with anything that the first could continue with.
 no-other-cut (W : Around) {A B : Type 0} {L : Language A} {M : Language B} {s r : Seen} (l : Tidy W L s) (m : Tidy W M r)
   (p : (in-sequence s r).2 ≡ nil) (k : All-kept W (owed-of (in-sequence s r).1))
   : (us : List Token) (t : Token) (ts vs : List Token) (x y : A) (z : B)
@@ -250,7 +250,7 @@ tidy-parts <= split
       y z y' z' as bs as' bs' a b a' b' (later x xs p q) =>
         absurd (no-other-cut W l m p' k as' x xs _ y' y z' a' (subst (λ v → L v y) (p ⁻¹) a) (subst (λ v → M v z') q b'))
 
--- one or another
+-- One rule or another
 
 choice-starts (W : Around) {n : ℕ} : (s r : Seen) → (in-choice s r).2 ≡ nil → All-kept W (owed-of (in-choice s r).1)
   → Starting W (starts-seen s) n → ¬ Starting W (starts-seen r) n
@@ -321,7 +321,7 @@ tidy-choice <= split
       us x y (left a) (right b) => absurd (not-both us x y a b)
       us x y (right a) (left b) => absurd (not-both us y x b a)
 
--- as many as there are
+-- Repetition
 
 again-not-empty : (s : Seen) → (again-and-again s).2 ≡ nil → ¬ isTrue (may-end-empty s)
 again-not-empty (seen e s g n c o) p a <= elim e
@@ -416,7 +416,7 @@ tidy-many <= split
       us nil a => subst Even (a ⁻¹) even-nothing
       us (x ∷ xs) (as , bs , q , a , a') => subst Even q (even-append as bs (l .even as x a) (all-even bs xs a'))
 
--- the shapes that have but one part, or none
+-- Rules with one part or none
 
 tidy-made-by (W : Around) {A B : Type 0} (f : B → A) {L : Language B} {s : Seen} (l : Tidy W L s) : Tidy W (made-by f L) s
 tidy-made-by <= split
@@ -494,9 +494,9 @@ tidy-between <= split
     starting-bracket : {n : ℕ} (s : Seen) → Among W [ from ] n → Starting W (starts-seen (bracketed from s)) n
     starting-bracket (seen e s g n c o) a => left a
 
--- circles
+-- Recursive rules
 
--- what is known around the inside of a circle: of the circle itself, what was found of all of it
+-- What is known inside a recursive rule. For the rule itself, this is what was found for all of it.
 inside-circle (W : Around) (name : String) (s : Seen) : Around
 inside-circle <= split
   .used => W .used
@@ -505,7 +505,7 @@ inside-circle <= split
   .goes-on m n => choose (same-text name m) (Going-on W s n) (W .goes-on m n)
   .may-be-nothing m => choose (same-text name m) (isTrue (may-end-empty s)) (W .may-be-nothing m)
 
--- what the name of a circle promises holds of the language in its hole
+-- What is known about a recursive rule holds for the language in its hole.
 Hole-tidy (W : Around) {A : Type 0} (name : String) (L : Language A) : Type 0
 Hole-tidy =>
   ((x : A) → L nil x → W .may-be-nothing name)
@@ -559,7 +559,7 @@ named-member {m : String} (name : String) (ns : List String) (p : same-text name
 named-member =>
   member-name name ns (subst (λ z → Member z ns) (string-≟-path name m (subst isTrue (p ⁻¹) ⋆) ⁻¹) l)
 
--- what starts the inside of a circle starts the circle
+-- Whatever the body of a recursive rule starts with, the rule itself can start with.
 rounded-starts (W : Around) (name : String) {n : ℕ} : (s : Seen) → ¬ isTrue (has same-text name (started-by s))
   → Starting (inside-circle W name (rounded name s)) (starts-seen s) n → Starting W (starts-seen (rounded name s)) n
 rounded-starts s none-of-it a <= elim s a
@@ -625,7 +625,7 @@ unclear-kept <= elim a
     does-not-follow W (ends-of s) next
       (kept-right W (meeting (λ t → unclear-whether-to-go-on-at t) (goes-on-seen s) next).2 _ k) l h
 
--- what was owed by a circle is kept once it is closed
+-- The obligations of a recursive rule still hold after the rule is complete.
 settled-keeps (W : Around) (name : String) (s : Seen)
   : (ds : List Owed) → (settled name s ds).1 ≡ nil → All-kept W (settled name s ds).2 → All-kept (inside-circle W name s) ds
 settled-keeps ds p k <= elim ds
@@ -663,7 +663,7 @@ settled-keeps ds p k <= elim ds
       , settled-keeps W name s ds (nil-right (when (may-end-empty s) (may-be-empty name ∷ nil)) _ p) k
     (not-empty m ∷ ds) p k | false => k.1 , settled-keeps W name s ds p k.2
 
--- more in the holes is more in the whole
+-- Larger languages in the holes give a larger language for the whole
 
 Included {A : Type 0} (L M : Language A) : Type 0
 Included => (us : List Token) (x : A) → L us x → M us x
@@ -715,7 +715,7 @@ all-included-itself Γ Ls <= elim Γ
   no-holes Ls => ⋆
   (with-hole name B Γ) (L , Ls) => (λ us x a → a) , all-included-itself Γ Ls
 
--- a circle turned once more describes no less
+-- One more unfolding of a recursive rule does not describe less.
 one-more-turn {Γ : Holes} {A : Type 0} {name : String} (g : Shape (with-hole name A Γ) A) (Ls : Languages Γ)
   : (k : ℕ) → Included (turned (λ L → describes g (L , Ls)) k) (turned (λ L → describes g (L , Ls)) (suc k))
 one-more-turn k us x a <= elim k
@@ -730,7 +730,7 @@ more-turns d k us x a <= elim d
   zero k us x a => a
   (suc d) k us x a => one-more-turn g Ls (d ℕ.+ k) us x (more-turns g Ls d k us x a)
 
--- the main theorem
+-- The main theorem
 
 Signs-used (used : Sign → Type 0) : {Γ : Holes} {A : Type 0} → Shape Γ A → Type 0
 Signs-used g <= elim g
@@ -744,7 +744,7 @@ Signs-used g <= elim g
   (at-hole h) => Unit
   (circle name a) => Signs-used used a
 
--- no circle within is called like one around
+-- No recursive rule has the name of one that surrounds it.
 Fresh : Holes → List String → Type 0
 Fresh Γ ns <= elim Γ
   no-holes ns => Unit
@@ -832,7 +832,7 @@ circle-owes (W : Around) (name : String) (ds : List Owed)
   : (s : Seen) → All-kept W (owed-of (owing ds (rounded name s))) → All-kept W ds
 circle-owes (seen e (start xs ns) (start ys ms) ends c o) k => k
 
--- what is owed does not matter to what a part looks like
+-- Obligations do not affect the other properties of a rule.
 tidy-owing (W : Around) {A : Type 0} {L : Language A} (ds : List Owed) : (s : Seen) → Tidy W L s → Tidy W L (owing ds s)
 tidy-owing (seen e s g n c o) l => tidied (l .empty) (l .begins) (l .goes) (l .one) (l .even)
   where
@@ -866,8 +866,8 @@ turn-by-turn k <= elim k
   zero => tidy-none W (rounded name s)
   (suc k) => tidy-rounded W name s not-first (step (turned F k) (turn-by-turn W name s F not-first step k))
 
--- Nothing clashes in a grammar, its signs are among those in use, and what is known around it is right
--- for its holes
+-- The grammar has no clashes, its signs are among those in use, and what is
+-- known about its surroundings is correct for its holes.
 record Checked-in (W : Around) {Γ : Holes} {A : Type 0} (g : Shape Γ A) (Ls : Languages Γ) : Type 0 where
   signs : Signs-used (W .used) g
   clean : clashes-in g ≡ nil
@@ -943,7 +943,7 @@ checked-of <= split
   .kept => h .kept
   .holes => h .holes
 
--- all of a circle, as it is seen from its inside
+-- All of a recursive rule, as seen from inside its body.
 all-round {Γ : Holes} {A : Type 0} (name : String) (b : Shape (with-hole name A Γ) A) : Seen
 all-round => rounded name (seen-in b)
 
@@ -976,7 +976,7 @@ checked-inside <= split
     around : Fresh Γ (name ∷ circles-of (seen-in b))
     around => fresh-fewer (circle-around name judged.2 (seen-in b)) _ (h .fresh)
 
--- what the check finds of a grammar in which nothing clashes is right for what the grammar describes
+-- If a grammar has no clashes, what the check finds about it is correct for the language it describes.
 tidy : {Γ : Holes} {A : Type 0} (g : Shape Γ A) (W : Around) (Ls : Languages Γ) → Checked-in W g Ls
   → Tidy W (describes g Ls) (seen-in g)
 tidy g W Ls h <= elim g
@@ -1000,7 +1000,7 @@ tidy g W Ls h <= elim g
           (turn-by-turn W name (seen-in b) (λ L → describes b (L , Ls)) (circle-not-first W name b Ls h)
             (λ L l → tidy b (inside-circle W name (all-round name b)) (L , Ls) (checked-inside W name b Ls h L l)) n))
 
--- from what is wrong with the grammar as a whole
+-- Consequences of a complete grammar having no problems
 
 append-left {A : Type 0} {x : A} : (xs ys : List A) → Member x xs → Member x (xs ++ ys)
 append-left xs ys m <= elim xs
@@ -1069,7 +1069,7 @@ not-numbered-like us p m q <= elim us
         (subst (λ n → isTrue (number-of t ℕ.≟ n)) (q ∙ ap number-of r) (eqNat-refl (number-of t)))
     (u ∷ us) p (right m) q => not-numbered-like t x us (nil-right (when (number-of t ℕ.≟ number-of u) [ same-number t u ]) _ p) m q
 
--- where no two signs share a number, the number tells which sign it is
+-- If no two signs share a number, the number determines the sign.
 told-by-number (x y : Sign) : (ts : List Sign) → sharing-numbers ts ≡ nil → Member x ts → Member y ts
   → number-of x ≡ number-of y → x ≡ y
 told-by-number ts p m l q <= elim ts
@@ -1086,7 +1086,7 @@ no-numbers-shared (lexis ss' os' cs' ks') (lexis ss os cs ks) p =>
   nil-left (sharing-numbers (ss ++ os ++ cs)) _
     (nil-right (each (λ t → is-a-bracket-elsewhere t) (common ss (os ++ cs) ++ common os cs)) _ p)
 
--- around a whole grammar there is no circle
+-- A complete grammar has no recursive rule around it.
 nothing-around (l : Lexis) (p : sharing-numbers (signs-used l) ≡ nil) : Around
 nothing-around <= split
   .used x => Member x (signs-used l)
@@ -1112,7 +1112,7 @@ checked-whole <= split
   .kept => nothing-owed (lexis-in g) p _
   .holes => ⋆
 
--- A grammar in which nothing clashes reads no tokens in two ways
+-- A grammar without clashes is unambiguous: no tokens can be read in two ways.
 unambiguous {A : Type 0} (g : Shape no-holes A) (skipped : Lexis) (rule : clashes-in g ≡ nil)
   (parser : faults skipped (lexis-in g) ≡ nil) (ts : List Token) (x y : A)
   : describes g no-languages ts x → describes g no-languages ts y → x ≡ y

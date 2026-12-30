@@ -19,7 +19,7 @@ record Ring ℓ : Type (ℓ + 1) where
   distribute-left : (x y z : Element) → x * (y + z) ≡ x * y + x * z
   distribute-right : (x y z : Element) → (x + y) * z ≡ x * z + y * z
 
--- A ring in which products do not mind the order.
+-- A ring with commutative multiplication.
 record CommutativeRing ℓ : Type (ℓ + 1) where
   include Ring as ring
   commutes : Commutative ring .multiplicative
@@ -27,7 +27,7 @@ record CommutativeRing ℓ : Type (ℓ + 1) where
 additive (R : Ring ℓ) : Group ℓ
 additive => R .additive .group
 
--- The operations of a ring, to be opened where `x + y` is one of its elements.
+-- The operations of a ring, to be opened where `x + y` should mean addition in that ring.
 namespace Arithmetic where
   Number (R : Ring ℓ) : Type ℓ
   Number => Element (additive R) .monoid

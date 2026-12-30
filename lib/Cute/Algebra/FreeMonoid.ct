@@ -10,7 +10,7 @@ open import Cute.Raise
 open import Cute.Algebra.Monoid
 open import Cute.Algebra.Homomorphism
 
--- What `as ≡ bs` amounts to: as long, and the same at each place.
+-- What `as ≡ bs` amounts to: the same length, and equal elements at each position.
 SameList {A : Type ℓ} : List A → List A → Type ℓ
 SameList as bs <= elim as bs
   nil nil => Raise Unit
@@ -51,7 +51,7 @@ append-nil as <= elim as
   nil => refl
   (a ∷ as) => ap (a ∷◌) (append-nil as)
 
--- The lists over a set, one after another.
+-- The lists over a set, with append as the operation.
 lists (A : Type ℓ) (h : isSet A) : Monoid ℓ
 lists <= split
   .Element => List A
@@ -85,8 +85,8 @@ only-extension as <= elim as
   (a ∷ as) =>
     ap (g.1 [ a ] ·◌) (only-extension h M g as) ∙ g.2.2 [ a ] as ⁻¹
 
--- Lists are the free monoid: a homomorphism from the lists over `A` is no more
--- than a function on `A`.
+-- Lists are the free monoid: a homomorphism from the lists over `A` is the same
+-- as a function on `A`.
 lists-are-free {A : Type ℓ} (h : isSet A) (M : Monoid ℓ')
   : Homomorphism (lists A h) M ≃ (A → Element M)
 lists-are-free =>

@@ -10,7 +10,7 @@ open import Cute.Theorem.RootTwo
 
 open ℕ
 
--- order and divisibility, by what is missing
+-- Order and divisibility, each defined by giving the missing number.
 namespace ℕ where
   none ◌<◌ ◌≤◌ stronger than ◌⊎◌, weaker than ◌+◌ ◌*◌
 
@@ -40,7 +40,7 @@ within-suc => (b.1 , ap suc b.2)
 within-trans {a b c : ℕ} (p : a ℕ.≤ b) (q : b ℕ.≤ c) : a ℕ.≤ c
 within-trans => (p.1 + q.1 , add-assoc a p.1 q.1 ⁻¹ ∙ ap (◌ + q.1) p.2 ∙ q.2)
 
--- m ≤ n, or n < m
+-- Either m ≤ n or n < m.
 compare : (m n : ℕ) → m ℕ.≤ n ⊎ n ℕ.< m
 compare m n <= elim m n
   zero n => left (n , refl)
@@ -78,7 +78,7 @@ one-of d b p <= elim d
   zero b p => absurd (zero-is-no-successor (mul-zero b ⁻¹ ∙ p))
   (suc d) b p => ap suc (add-is-zero d (b * suc d) (ap pred p))
 
--- what divides n and n + 1 is 1
+-- A common divisor of n and n + 1 is 1.
 divides-both : (d a b : ℕ) → suc (a * d) ≡ b * d → d ≡ 1
 divides-both d a b p <= elim a b
   d zero zero p => absurd (zero-is-no-successor (p ⁻¹))
@@ -108,7 +108,7 @@ factorial-is-positive n <= elim n
     let before : 0 ℕ.< factorial n = factorial-is-positive n in
     (before.1 + n * factorial n , ap (◌ + n * factorial n) before.2)
 
--- each of 1 … n divides n!
+-- Each of 1 … n divides n!.
 divides-factorial : (n d : ℕ) → suc d ℕ.≤ n → suc d ∣ factorial n
 divides-factorial n d w <= elim n
   zero d w => absurd (not-below-zero w)
@@ -135,7 +135,7 @@ same-number m n <= elim m n
     (suc m) (suc n) | left p => left (ap suc p)
     (suc m) (suc n) | right differ => right (λ p → differ (ap pred p))
 
--- none below n, and not n either
+-- If no number below n satisfies `P`, and n does not either, then no number below n + 1 does.
 one-more {P : ℕ → Type ℓ} {n : ℕ}
   (none : (k : ℕ) → k ℕ.< n → ¬ P k) (not-here : ¬ P n)
   : (k : ℕ) → k ℕ.< suc n → ¬ P k
@@ -143,7 +143,7 @@ one-more k b p <= elim (compare n k)
   k b p | left n-below => not-here (subst P (squeezed k n (below-suc b) n-below) p)
   k b p | right k-below => none k k-below p
 
--- look through all numbers below n
+-- Searches all numbers below n.
 search {P : ℕ → Type ℓ} (decided : (k : ℕ) → Decided (P k))
   : (n : ℕ) → (k : ℕ) × (k ℕ.< n × P k) ⊎ ((k : ℕ) → k ℕ.< n → ¬ P k)
 search n <= elim n
@@ -179,7 +179,7 @@ splits-decided d <= elim d
       (suc d) | right large | left p => left (large , p)
       (suc d) | right large | right never => right (λ s → never s.2)
 
--- a number above 1 that nothing splits is prime
+-- A number above 1 without proper divisors is prime.
 only-trivial (n : ℕ)
   (none : (d : ℕ) → d ℕ.< suc n → ¬ Splits (suc n) d)
   : (d : ℕ) → d ∣ suc n → d ≡ 1 ⊎ d ≡ suc n
@@ -218,7 +218,7 @@ divisor-of-next-is-larger n p prime q <= elim p
         r : suc p ∣ factorial n
         r => divides-factorial n p within
 
--- Euclid: beyond every number there is a prime
+-- Euclid's theorem: for every number there is a larger prime.
 primes-without-end (n : ℕ) : (p : ℕ) × (n ℕ.< p × Prime p)
 primes-without-end =>
   (found.1 , divisor-of-next-is-larger n found.1 found.2.1 found.2.2 , found.2.1)

@@ -18,7 +18,7 @@ open import Cute.Parsing.Parser
 open import Cute.Parsing.Described
 open import Cute.Parsing.Checked
 
--- lists
+-- Lists
 
 Member {A : Type 0} (x : A) : List A → Type 0
 Member ys <= elim ys
@@ -64,7 +64,7 @@ nil-right xs ys p <= elim xs
   nil ys p => p
   (x ∷ xs) ys p => absurd (no-cons p)
 
--- two ways to cut a list in two: the cuts are at the same place, or one is further on
+-- Two ways to split a list in two: both split at the same place, or one splits further on.
 data Compared {A : Type 0} (a b c d : List A) : Type 0 where
   at-one-place : (p : a ≡ c) (q : b ≡ d) → Compared a b c d
   sooner : (x : A) (xs : List A) (p : a ++ (x ∷ xs) ≡ c) (q : b ≡ x ∷ xs ++ d) → Compared a b c d
@@ -89,7 +89,7 @@ compare-longer {A : Type 0} (as bs as' bs' : List A) (t : A) (vs : List A) {us :
 compare-longer =>
   compare as (bs ++ (t ∷ vs)) as' bs' (append-assoc as bs (t ∷ vs) ⁻¹ ∙ ap (◌++ (t ∷ vs)) q ∙ q' ⁻¹)
 
--- what is told apart by its text
+-- Equality decided by comparing text
 
 same-sign-path : (x y : Sign) → isTrue (same-sign x y) → x ≡ y
 same-sign-path x y p <= elim x y
@@ -166,16 +166,16 @@ common-member xs ys m l p <= elim xs
       (z ∷ xs) ys (left r) l p | false => subst isTrue (ap (has overlaps ◌ ys) r ∙ q) (member-has overlaps itself ys l)
       (z ∷ xs) ys (right m) l p | false => common-member itself xs ys m l p
 
--- What is known of the signs of a grammar and of the circles around a part of it: the numbers of
--- the signs in use tell them apart, and for the name of a circle what it starts with, what it goes
--- on with, and whether it may be empty
+-- What is known about the signs of a grammar and about the recursive rules around a part of it:
+-- signs in use are distinguished by their numbers, and for each recursive rule we know what it can
+-- start with, what it can continue with, and whether it can be empty.
 record Around : Type 1 where
   used : Sign → Type 0
   apart-by-number : (x y : Sign) → used x → used y → number-of x ≡ number-of y → x ≡ y
   starts goes-on : String → ℕ → Type 0
   may-be-nothing : String → Type 0
 
--- a number that a sign among these has
+-- A number that belongs to one of these signs.
 Among (W : Around) (ts : List Sign) (n : ℕ) : Type 0
 Among => (x : Sign) × Member x ts × W .used x × isTrue (overlaps x x) × number-of x ≡ n
 
@@ -203,7 +203,7 @@ starting-right s r m <= elim s r m
   (start xs ns) (start ys ms) (left a) => left (among-more W (λ x → union-right same-sign xs ys) a)
   (start xs ns) (start ys ms) (right (k , l , h)) => right (k , union-right same-text ns ms l , h)
 
--- what is owed by the circles around holds of them
+-- The surrounding recursive rules satisfy this obligation.
 Kept (W : Around) : Owed → Type 0
 Kept d <= elim d
   (not-starting-with m blame ts) => (n : ℕ) → W .starts m n → ¬ Among W ts n
@@ -257,7 +257,7 @@ no-each xs p <= elim xs
   nil p => refl
   (x ∷ xs) p => absurd (no-cons p)
 
--- what `meeting` finds nothing wrong with has no sign in common
+-- If `meeting` finds no clash between two rules, they have no sign in common.
 do-not-meet (W : Around) (blame : Sign → Clash) {n : ℕ}
   : (s r : Start) → (meeting blame s r).1 ≡ nil → All-kept W (meeting blame s r).2 → Starting W s n → ¬ Starting W r n
 do-not-meet s r p k a b <= elim s r a b

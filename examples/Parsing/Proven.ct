@@ -16,8 +16,8 @@ open import Cute.Parsing.Readers
 open import Cute.Parsing.Accepted
 open import Cute.Parsing.Texts
 
--- A grammar written as data. What it describes is a type, and that no text is read in two ways follows
--- from the check alone
+-- A grammar written as data. The language it describes is a type, and the check
+-- alone proves that the grammar is unambiguous
 
 data Sum : Type 0 where
   a-name : (t : Token) → Sum
@@ -41,19 +41,19 @@ sum =>
 only-one-way (ts : List Token) (a b : Sum) (p : describes sum no-languages ts a) (q : describes sum no-languages ts b) : a ≡ b
 only-one-way => unambiguous sum no-lexis refl refl ts a b p q
 
--- the same as a rule of the library
+-- The same grammar as a rule of the library.
 sum-rule : Rule Sum
 sum-rule => written sum
 
 sums : Parser Sum
 sums => parser nearest (nothing-but ⋆) sum-rule
 
--- the parser reads what the grammar describes, as the value it describes
+-- The parser reads everything that the grammar describes, with the value it describes.
 sums-are-read (ts : List Token) (told : Every (Role-told (lexis-in sum)) ts) (a : Sum) (p : describes sum no-languages ts a)
   : Reads-as sums nil ts a
 sums-are-read => accepts-what-is-described sum no-lexis refl refl sums (_ , _ , _ , refl) nil ts told a p
 
--- and where it tells no mistake, the grammar describes what was read
+-- If the parser reports no mistake, the grammar describes the input.
 nothing-else-is-read (ts : List Token) (told : Every (Role-told (lexis-in sum)) ts)
   (clean : done-mistakes (read-tokens sums nil ts) ≡ nil)
   : (a : Sum) × describes sum no-languages ts a × Reads-as sums nil ts a
@@ -65,7 +65,7 @@ name => token "a name" (many1 letter)
 space : Rule Token
 space => token "spaces" (many1 (char ' '))
 
--- with a rule for the characters of a name it reads texts
+-- With a rule for the characters of a name, it can parse texts.
 texts : Parser Sum
 texts => parser nearest space (written-with (kinds-in (lexis-of name)) sum)
 
@@ -76,14 +76,14 @@ no-fault-in-texts <= split
   .used => right (left refl) , ⋆
   .of-it => nearest , refl
 
--- a text that is read with no mistake is a sum by the grammar
+-- A text that is parsed without mistakes is a sum according to the grammar.
 read-is-a-sum (text : String) (clean : done-mistakes (read texts (λ ts → ts) text) ≡ nil)
   : mistakes-in (tokens-of texts text) ≡ nil
     × (a : Sum) × describes sum no-languages (tokens-in (tokens-of texts text)) a
     × done-value (read texts (λ ts → ts) text) ≡ just a
 read-is-a-sum => texts-read-are-described sum (lexis-of space) (kinds-in (lexis-of name)) texts no-fault-in-texts text clean
 
--- names one after another with nothing between them, and a name behind: here the check finds fault
+-- A list of names directly followed by another name. This is ambiguous, and the check finds the problem.
 names : Shape no-holes (List Token × Token)
 names =>
   one-then-other (λ (ts : List Token) (t : Token) → ts , t) (any-number (λ ts → ts) (one-token [ kind "a name" ] (λ t → t)))

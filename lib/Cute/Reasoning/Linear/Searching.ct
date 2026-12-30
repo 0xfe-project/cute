@@ -26,8 +26,8 @@ namespace Searching where
     combined-from : (m : ℕ) (p : Origin) (n : ℕ) (q : Origin) → Origin
     cut : (divisor : ℕ) (upper : Linear) (below : Origin) → Origin
 
-  -- What no factor is above, and what is on the left less what is on the right, packed, and above the
-  -- middle: `half` at each place.
+  -- `most` is an upper bound on all coefficients. `sum` is the left side minus the right side, packed
+  -- into a single number with `half` added at each place to keep it positive.
   data Row : Type 0 where
     row : (most sum : ℕ) (from : Origin) → Row
 
@@ -123,7 +123,7 @@ namespace Searching where
   most-rows : ℕ
   most-rows => 4000
 
-  -- what was found, and whether a row was left out on the way
+  -- The result found, and whether any rows were dropped on the way.
   Outcome : Type 0 → Type 0
   Outcome A => Maybe A × Bool
 

@@ -1,6 +1,6 @@
 open import Cute.Path
 
--- Any number of steps, where `Step a b` says that one step goes from `a` to `b`.
+-- A sequence of any number of steps, where `Step a b` means that one step goes from `a` to `b`.
 data Run {A : Type ℓ} (Step : A → A → Type ℓ') (a b : A) : Type (ℓ ⊔ ℓ') where
   ended : (same : a ≡ b) → Run Step a b
   goes-on : (c : A) (step : Step a c) (rest : Run Step c b) → Run Step a b
@@ -16,7 +16,7 @@ joined r s <= elim r
   : Run Step a c
 ◌⟶⟨◌⟩◌ => goes-on b step rest
 
--- A whole run within a chain.
+-- A whole sequence of steps, used inside a chain.
 ◌⟶*⟨◌⟩◌ {A : Type ℓ} {Step : A → A → Type ℓ'} (a : A) {b c : A} (run : Run Step a b) (rest : Run Step b c)
   : Run Step a c
 ◌⟶*⟨◌⟩◌ => joined run rest
@@ -25,7 +25,7 @@ joined r s <= elim r
 ◌⟶∎ {A : Type ℓ} {Step : A → A → Type ℓ'} (a : A) : Run Step a a
 ◌⟶∎ => ended refl
 
--- What is done to every state of a run.
+-- Applies a function to every state in a sequence of steps.
 run-through {A : Type ℓ} {B : Type ℓ'} {Step : A → A → Type ℓ''} {Other : B → B → Type ℓ'''} (f : A → B)
   (each : (a b : A) → Step a b → Other (f a) (f b))
   : {a b : A} (r : Run Step a b) → Run Other (f a) (f b)

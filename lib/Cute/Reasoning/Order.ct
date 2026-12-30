@@ -5,7 +5,7 @@ open import Cute.Data.Order
 
 open ℤ
 
--- `a < b` where some step of a chain is strict, and `a ≤ b` where none is.
+-- `a < b` if some step of a chain is strict, and `a ≤ b` otherwise.
 Leads (strict : Bool) (a b : ℤ) : Type 0
 Leads <= elim strict
   | true => a < b
@@ -21,7 +21,7 @@ lt-leads strict q <= elim strict
   true q => lt-le-trans a b c p (le-lt b c q)
   false q => lt-le-trans a b c p q
 
--- A step of a chain, with what the rest leads to.
+-- A step of a chain, followed by the rest of it.
 ◌≤⟨◌⟩◌ (a : ℤ) {b c : ℤ} (p : a ≤ b) {strict : Bool} (rest : Leads strict b c) : Leads strict a c
 ◌≤⟨◌⟩◌ => le-leads a b c p strict rest
 

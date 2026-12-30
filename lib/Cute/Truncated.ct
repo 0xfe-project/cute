@@ -7,8 +7,8 @@ open import Cute.HITs.Suspension
 open import Cute.Data.Bool
 open import Cute.Data.Empty
 
--- how many times paths have to be taken before nothing is left to tell apart: 0 is
--- contractible, 1 a proposition, 2 a set
+-- The homotopy level of a type, that is, how often one has to take paths to
+-- reach a contractible type: 0 is contractible, 1 is a proposition, 2 is a set.
 hasLevel : ℕ → Type ℓ → Type ℓ
 hasLevel n A <= elim n
   zero A => isContr A
@@ -47,13 +47,13 @@ level-pi n h <= elim n
     level-retract {f ≡ g} {(x : A) → f x ≡ g x} n (λ p x i → p i x) (λ q i x → q x i) (λ p → refl)
       (level-pi n (λ x → h x (f x) (g x)))
 
--- the sphere with n suspensions over nothing: 1 is two points, 2 a circle
+-- The empty type suspended `n` times: 1 gives two points, 2 gives a circle.
 Ball : ℕ → Type 0
 Ball n <= elim n
   zero => Empty
   (suc n) => Susp (Ball n)
 
--- every sphere in A has a centre that all of it is joined to
+-- Every sphere in `A` has a centre that is joined to all of its points.
 Centred (n : ℕ) (A : Type ℓ) : Type ℓ
 Centred => (f : Ball n → A) → (c : A) × ((s : Ball n) → c ≡ f s)
 
@@ -63,7 +63,7 @@ spun s <= elim s
   south => y
   (merid b i) => f b i
 
--- a path carried along by a centre is the way through that centre
+-- Transporting a path along a centre gives the path through that centre.
 bent {A : Type ℓ} {c x y : A} (p : c ≡ x) (q : c ≡ y) (r : x ≡ y)
   (s : PathP (c ≡ r ◌) p q)
   : p ⁻¹ ∙ q ≡ r
@@ -72,7 +72,7 @@ bent =>
     (λ w t → ap (p ⁻¹ ∙ ◌) (t ⁻¹) ∙ cancel p)
     r q s
 
--- the paths of a centred type are centred one sphere lower: suspend the sphere of paths
+-- If a type is centred, its paths are centred one dimension lower: suspend the sphere of paths.
 centred-paths {A : Type ℓ} (n : ℕ) (h : Centred (suc n) A) (x y : A) : Centred n (x ≡ y)
 centred-paths f =>
   let around : Susp (Ball n) → A = spun f in
@@ -89,7 +89,7 @@ centred-level n h <= elim n
         c.2 north ⁻¹ ∙ c.2 south)
   (suc n) h => λ x y → centred-level n (centred-paths (suc n) h x y)
 
--- the truncation that leaves n levels: every sphere is given a centre
+-- The truncation at level `n`: every sphere is given a centre.
 data Truncation (n : ℕ) (A : Type ℓ) : Type ℓ where
   inside : (a : A) → Truncation n A
   hub : (f : Ball n → Truncation n A) → Truncation n A
@@ -113,7 +113,7 @@ reached s <= elim s
     ─────────────────────
     f (merid b (i ∧ j))
 
--- from a path at the start of a line of types to one along it
+-- Turns a path in the type at the start of a line of types into a path over the line.
 carried {X Y : Type ℓ} (l : X ≡ Y) {u : X} (v : Y) (p : u ≡ transp (λ i → l (~ i)) 0 v)
   : PathP (l ◌) u v
 carried i <= box k
@@ -122,7 +122,7 @@ carried i <= box k
   ──────────────────────────────
   transp (λ j → l (i ∨ ~ j)) i v
 
--- a sphere in a type of that level has a centre: over its poles, the meridians agree
+-- A sphere in a type of this level has a centre: over the poles of the sphere, the meridians agree.
 level-centred {A : Type ℓ} : (n : ℕ) → hasLevel (suc n) A → Centred (suc n) A
 level-centred n h <= elim n
   zero h => λ f → (f north , λ s → (h (f north) (f s)).1)
@@ -130,7 +130,7 @@ level-centred n h <= elim n
     let c = level-centred n (h (f north) (f south)) (λ b i → f (merid b i)) in
     (f north , reached f c.1 c.2)
 
--- a map out of the truncation, over types of that level
+-- A dependent function out of the truncation, into types of this level.
 truncation-elim {A : Type ℓ} (n : ℕ) {Q : Truncation (suc n) A → Type ℓ'}
   (h : (x : Truncation (suc n) A) → hasLevel (suc n) (Q x))
   (f : (a : A) → Q (inside a))

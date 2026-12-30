@@ -8,7 +8,7 @@ open import Cute.Algebra.Group
 open import Cute.Algebra.Homomorphism
 open import Cute.Reasoning.Path
 
--- Some elements of a group: the unit, and with any of them their products and
+-- A subset of a group that contains the unit and is closed under products and
 -- inverses.
 record Subgroup ℓ ℓ' (G : Group ℓ) : Type (ℓ ⊔ (ℓ' + 1)) where
   member : Element G .monoid → Type ℓ'
@@ -31,7 +31,7 @@ member-path {G : Group ℓ} (S : Subgroup ℓ ℓ' G) {x y : (x : Element G .mon
 member-path i =>
   (p i , isProp-over {Element G .monoid} {λ z → z ∈ S} (isProp-member S) p x.2 y.2 i)
 
--- The elements of a subgroup make a group.
+-- The elements of a subgroup form a group.
 subgroup {G : Group ℓ} (S : Subgroup ℓ ℓ' G) : Group (ℓ ⊔ ℓ')
 subgroup <= split
   .Element => (x : Element G .monoid) × x ∈ S
@@ -48,7 +48,7 @@ subgroup <= split
 inclusion {G : Group ℓ} (S : Subgroup ℓ ℓ' G) : Homomorphism (subgroup S) .monoid G .monoid
 inclusion => ((◌.1) , refl , λ x y → refl)
 
--- What a homomorphism takes to the unit.
+-- The elements that a homomorphism maps to the unit.
 kernel {G : Group ℓ} {H : Group ℓ'} (f : Homomorphism G .monoid H .monoid) : Subgroup ℓ ℓ' G
 kernel <= split
   .member x => f.1 x ≡ H .unit
@@ -57,7 +57,7 @@ kernel <= split
   .has-products x y p q => f.2.2 x y ∙ (λ i → p i · q i) ∙ unit-left H .unit
   .has-inverses x p => preserves-inverse f x ∙ ap (inverse {H}) p ∙ inverse-unit H
 
--- What a homomorphism takes some element to.
+-- The elements that a homomorphism reaches.
 image {G : Group ℓ} {H : Group ℓ'} (f : Homomorphism G .monoid H .monoid) : Subgroup ℓ' (ℓ ⊔ ℓ') H
 image <= split
   .member y => Trunc (fiber f.1 y)
@@ -73,7 +73,7 @@ image <= split
   .has-inverses y =>
     map (λ (a : fiber f.1 y) → (inverse a.1 , preserves-inverse f a.1 ∙ ap (inverse {H}) a.2))
 
--- The homomorphism `f`, as one onto its image.
+-- The homomorphism `f`, with its image as codomain.
 onto-image {G : Group ℓ} {H : Group ℓ'} (f : Homomorphism G .monoid H .monoid)
   : Homomorphism G .monoid (subgroup (image f)) .monoid
 onto-image =>
@@ -81,7 +81,7 @@ onto-image =>
    , member-path (image f) f.2.1
    , λ x y → member-path (image f) (f.2.2 x y))
 
--- Elements that go to the same differ by one of the kernel.
+-- Elements with the same image differ by an element of the kernel.
 same-in-kernel {G : Group ℓ} {H : Group ℓ'} (f : Homomorphism G .monoid H .monoid) (x y : Element G .monoid)
   (p : f.1 x ≡ f.1 y)
   : inverse x · y ∈ kernel f
@@ -93,7 +93,7 @@ same-in-kernel =>
   f.1 G .unit             ≡⟨ f.2.1 ⟩
   H .unit                 ∎
 
--- So one that takes nothing but the unit to the unit takes no two to the same.
+-- A homomorphism with trivial kernel is therefore injective.
 trivial-kernel {G : Group ℓ} {H : Group ℓ'} (f : Homomorphism G .monoid H .monoid)
   (trivial : (x : Element G .monoid) → x ∈ kernel f → x ≡ G .unit)
   (x y : Element G .monoid)

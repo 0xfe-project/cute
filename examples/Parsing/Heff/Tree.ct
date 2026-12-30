@@ -5,7 +5,7 @@ open import Cute.Data.String
 open import Cute.Parsing.Signs
 open import Cute.Parsing.Reading
 
--- What the grammar of heff gives: every part of a file is a token, or has a name and parts in a row
+-- What the grammar of heff returns: a tree whose nodes have a name and a list of parts
 
 data Tree : Type 0 where
   leaf : (t : Token) → Tree
@@ -75,18 +75,18 @@ with-fields e fs <= elim fs
 fields-of : Tree × List Token → Tree
 fields-of (e , fs) => with-fields e fs
 
--- an operator and the operand after it
+-- An operator and the operand after it.
 data Link : Type 0 where
   link : (operator : Token) (operand : Tree) → Link
 
--- operands with the operators between them as they stand, and the type if one is said
+-- Operands with the operators between them, not yet grouped, and the type if there is one.
 data Run : Type 0 where
   run : (first : Tree) (links : List Link) (type : Maybe Tree) → Run
 
 alone (e : Tree) : Run
 alone => run e nil none
 
--- what may stand behind an operand
+-- What can follow an operand.
 data Rest : Type 0 where
   goes-on : (operator : Token) (more : Run) → Rest
   is-of-type : (type : Tree) → Rest
@@ -110,7 +110,7 @@ operated ls <= elim ls
   nil => e
   (l ∷ ls) => node "operators" (e ∷ parts-of-links (l ∷ ls))
 
--- the operands of `@`, which binds less strongly than what a file declares
+-- The operands of `@`, which binds less tightly than any operator declared in a file.
 by-ats : List Link → List Link × List Tree
 by-ats ls <= elim ls
   nil => nil , nil
@@ -121,7 +121,7 @@ by-ats ls <= elim ls
 joined-by-ats (e : Tree) (ls : List Link) : Tree
 joined-by-ats => let (same , others) = by-ats ls in with-arguments "at" (operated e same) others
 
--- `a -> b -> c` is `a -> (b -> c)`, and `->` binds the least
+-- `a -> b -> c` is `a -> (b -> c)`, and `->` binds the least tightly.
 by-arrows : List Link → List Link × Maybe Tree
 by-arrows ls <= elim ls
   nil => nil , none
@@ -254,7 +254,7 @@ equal (ps , e , below) x => node "equation" [ x , listed ps , e , below ]
 all-tags : Token → List Tree
 all-tags t => [ leaf t ]
 
--- a value and its size, which stands where a type would
+-- A value and its size, which takes the place of a type.
 segment-of : Run → Tree
 segment-of (run e ls size) => node "segment" [ expression-of (run e ls none) , or-nothing size ]
 

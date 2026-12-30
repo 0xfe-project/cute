@@ -35,7 +35,7 @@ constant s <= elim s
   uint32 => "UINT32_C"
   uint64 => "UINT64_C"
 
--- C has no literal below zero: the smallest number is one less than minus the largest
+-- C has no negative literals, so the smallest number is written as minus the largest, minus one.
 literal (t : Scalar) (n : ℤ) : String
 literal <= elim n
   | pos m => constant t ++ "(" ++ decimal m ++ ")"
@@ -66,7 +66,7 @@ condition t <= elim t
   (p and q) => infixed (condition x p) "&&" (condition x q)
   (p or q) => infixed (condition x p) "||" (condition x q)
 
--- in a contract numbers have no bounds, and need no type
+-- Numbers in a contract are unbounded, and need no casts.
 exact {t : Scalar} (x : Naming) : Term Here t → String
 exact y <= elim y
   (variable y) => x y
@@ -80,7 +80,7 @@ exact y <= elim y
   (◌!◌ s xs i) => x xs ++ "[" ++ exact x i ++ "]"
   (◌!old◌ s xs i) => "\\at(" ++ x xs ++ "[\\at(" ++ exact x i ++ ", Here)], Pre)"
 
--- a bound name is numbered by how many are around it, and kept apart from the program's
+-- A bound variable is numbered by its depth, with a name that the program does not use.
 said (x : Naming) (depth : ℕ) : Claim Here → String
 said c <= elim c
   (◌<◌ t a b) => infixed (exact x a) "<" (exact x b)
@@ -99,7 +99,7 @@ said c <= elim c
 line (depth : ℕ) (t : String) : String
 line => repeated (2 ℕ.* depth) " " ++ t ++ "\n"
 
--- one line for each part of a claim
+-- One line for each part of a claim.
 clauses (x : Naming) (depth : ℕ) (word : String) : Claim Here → String
 clauses p <= elim p
   (p and q) => clauses x depth word p ++ clauses x depth word q
@@ -264,8 +264,8 @@ definition m <= elim m
     ++ statement x (arrays-in ks 0) c (count ks) (numbers-in ks 0) 1
     ++ line 0 "}"
 
--- the header and the source of a verified method; the names are of its arguments
--- and then of its variables, outermost first
+-- The header and the source of a verified method. `names` are the names of its
+-- arguments, followed by those of its variables, outermost first.
 to-header {ks : List Kind} {r : Scalar} (name : String) (names : List String) (m : Verified ks r) : String
 to-header =>
   "#pragma once\n#include <stdint.h>\n\n"

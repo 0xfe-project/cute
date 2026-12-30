@@ -50,7 +50,7 @@ sixty-fourth-above => linear p
 sixty-fourth-below (a n : ℤ) (p : a ≤ᶻ n ℤ.* 64 ℤ.+ 63) : a ℤ./ 64 ≤ᶻ n
 sixty-fourth-below => linear p
 
--- what is written is read again
+-- Decoding gives back what was encoded
 
 after-is (b : ℕ) : (n : ℕ) → after b n ≡ suc (n * 256 + b)
 after-is n <= elim n
@@ -241,11 +241,11 @@ runes-back cs more p <= elim cs more
     ap (runes-from (runes-within more)) (reads-back c n).2
       ∙ ap (c ∷ ◌) (runes-back cs more enough)
 
--- Runes written as UTF-8 are read again as they were.
+-- Encoding runes as UTF-8 and decoding them gives back the same runes.
 runes-of-runes (cs : List Rune) : runes-in (of-runes cs) ≡ cs
 runes-of-runes => runes-back cs (of-runes cs) (le-refl (pos (of-runes cs)))
 
--- what is written before other bytes
+-- Encoding a rune in front of other bytes
 
 fewer (a k : ℤ) (low : 0 ≤ᶻ a) (p : 1 ℤ.+ a ≤ᶻ 1 ℤ.+ k) : a ℤ./ 256 ≤ᶻ k
 fewer => linear (low , p)
@@ -380,7 +380,7 @@ encoded-before =>
   one : (a : ℤ) → a ≤ᶻ 127 → a ≤ᶻ 255
   one a p => linear p
 
--- The bytes of runes after one another are those of all of them.
+-- The encoding of two lists appended is the two encodings joined.
 of-runes-append : (cs ds : List Rune) → of-runes (cs ++ ds) ≡ before (of-runes cs) (of-runes ds)
 of-runes-append cs ds <= elim cs
   nil ds => refl

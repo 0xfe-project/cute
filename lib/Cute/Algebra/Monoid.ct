@@ -36,11 +36,11 @@ unit-left => M .unit-left x
 unit-right {M : Monoid ℓ} (x : Element M) : x · unit M ≡ x
 unit-right => M .unit-right x
 
--- Whatever leaves every element as it is, on the left, is the unit.
+-- An element that leaves every element unchanged when multiplied on the left is the unit.
 unit-unique {M : Monoid ℓ} (e : Element M) (p : (x : Element M) → e · x ≡ x) : e ≡ unit M
 unit-unique => unit-right e ⁻¹ ∙ p (unit M)
 
--- A left inverse and a right inverse of `x` are the same.
+-- A left inverse and a right inverse of `x` are equal.
 inverse-unique {M : Monoid ℓ} {x y z : Element M} (p : y · x ≡ unit M)
   (q : x · z ≡ unit M)
   : y ≡ z
@@ -52,11 +52,11 @@ inverse-unique =>
   unit M · z  ≡⟨ unit-left z ⟩
   z           ∎
 
--- An inverse of `x`, on both sides.
+-- A two-sided inverse of `x`.
 Inverse {M : Monoid ℓ} (x : Element M) : Type ℓ
 Inverse => (y : Element M) × y · x ≡ unit M × x · y ≡ unit M
 
--- To have an inverse is a property of an element, not more structure.
+-- Having an inverse is a property of an element, not additional structure.
 isProp-Inverse {M : Monoid ℓ} (x : Element M) : isProp (Inverse x)
 isProp-Inverse u v i =>
   (inverse-unique u.2.1 v.2.2 i

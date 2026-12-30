@@ -21,7 +21,7 @@ data GroupoidTrunc (A : Type ℓ) : Type ℓ where
 isGroupoid-GroupoidTrunc {A : Type ℓ} : isGroupoid (GroupoidTrunc A)
 isGroupoid-GroupoidTrunc x y p q r s i j k => cube x y p q r s i j k
 
--- a line of types that starts at a proposition joins any two ends
+-- In a line of types that starts at a proposition, any two ends are joined.
 prop-line {X Y : Type ℓ} (l : X ≡ Y) (h : isProp X) : (u : X) (v : Y) → PathP (l ◌) u v
 prop-line u v k <= box m
   k = 0 ↦ h (transp (λ i → l (~ i)) 0 v) u m
@@ -29,7 +29,7 @@ prop-line u v k <= box m
   ──────────────────────────────────────────
   transp (λ i → l (k ∨ ~ i)) k v
 
--- one that starts at a set joins them in one way at most: compare at the start, and come back
+-- In a line that starts at a set, they are joined in at most one way: transport to the start and compare.
 set-line {X Y : Type ℓ} (l : X ≡ Y) (h : isSet X)
   : (u : X) (v : Y) → isProp (PathP (l ◌) u v)
 set-line u v p q m k <= box n
@@ -85,7 +85,7 @@ into-sets x <= elim x
 isProp-isSet {A : Type ℓ} : isProp (isSet A)
 isProp-isSet => isProp-pi (λ x → isProp-pi (λ y → isProp-isProp))
 
--- where the second parts make a set, paths of pairs are the same when those of the first parts are
+-- If the second components form a set, two paths of pairs are equal when their first components are.
 pair-paths {A : Type ℓ} {B : A → Type ℓ'} {u v : (x : A) × B x} (h : isSet (B u.1)) {p q : u ≡ v}
   (r : Path (u.1 ≡ v.1) (λ i → (p i).1) (λ i → (q i).1))
   : p ≡ q
@@ -165,7 +165,7 @@ set-prop x <= elim x
       (λ n → set-prop h f (q n))
       i j
 
--- a path between points of the truncation is a truncated path
+-- A path between points of the groupoid truncation is a truncated path.
 Joined {A : Type ℓ} (a : A) : GroupoidTrunc A → SetType ℓ
 Joined => into-groupoid isGroupoid-SetType (λ b → (SetTrunc (a ≡ b) , trunc))
 

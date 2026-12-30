@@ -12,7 +12,7 @@ open import Cute.Parsing.Reading
 open import Cute.Parsing.Rule
 open import Cute.Parsing.Parser
 
--- Sums with brackets: each level of strength is a rule over the one that binds more strongly
+-- Sums with brackets. Each precedence level is a rule built on the one that binds more tightly
 
 data Sum : Type 0 where
   number : (n : ℕ) → Sum
@@ -37,7 +37,7 @@ sum =>
             (postfix [ factorial <$ key "!" ]
               (a-number ∣ inside "(" ")" (the s))))))
 
--- one operator on two levels: where it stands, nothing says which of the two is to go on
+-- If one operator is on two levels, it is not clear which of them should continue at that operator.
 #refuse
   minus-on-two-levels : Rule Sum
   minus-on-two-levels => infixL [ subtract <$ key "-" ] (infixL [ multiply <$ key "*" , subtract <$ key "-" ] a-number)
@@ -63,7 +63,7 @@ from-right => refl
 by-strength : read-as "1 + -2 * (3 + 4)!" ≡ just (add (number 1) (multiply (negate (number 2)) (factorial (add (number 3) (number 4)))))
 by-strength => refl
 
--- a circle within another may begin with the outer one
+-- A recursive rule inside another one may start with the outer one.
 signed : Rule Sum
 signed =>
   rec "a number with signs" λ s →
@@ -89,6 +89,6 @@ nested-signs => rec "signs" λ s → key "x" ∣ key "-" *> the s
 deep-signs : Parser Token
 deep-signs => parser nearest space nested-signs
 
--- a circle may be as deep as one likes, and where the text ends in it that is said
+-- Nesting may be arbitrarily deep, and a text that ends too early is still reported.
 sign-lacking : is-nil (mistakes-of (read-tokens deep-signs nil (minus-signs 1100))) ≡ false
 sign-lacking => refl

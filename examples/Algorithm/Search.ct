@@ -17,7 +17,7 @@ open ℤ
 middle (lo hi : ℤ) : ℤ
 middle => lo + (hi - lo) / 2
 
--- where key is in xs from lo up to hi, or -1; n is at least how many steps are left
+-- A position of `key` in `xs` from `lo` up to `hi`, or -1; `n` is at least the number of steps left.
 search-between (xs : Array) (key : ℤ) : ℕ → ℤ → ℤ → ℤ
 search-between n lo hi <= elim n
   zero lo hi => -1
@@ -35,13 +35,13 @@ search => search-between xs key (suc xs.1) 0 (pos xs.1)
 Sorted (xs : Array) : Type 0
 Sorted => (i j : ℤ) → 0 ≤ i → i ≤ j → j < Size xs → read xs i ≤ read xs j
 
--- i is a place of key in xs, or -1 when key is nowhere in xs
+-- `i` is a position of `key` in `xs`, or -1 if `xs` does not contain `key`.
 Answer (xs : Array) (key i : ℤ) : Type 0
 Answer =>
   Inside xs i × isTrue (read xs i ≟ key)
   ⊎ (i ≡ -1) × ((k : ℤ) → Inside xs k → isTrue (not (read xs k ≟ key)))
 
--- key can only be from lo up to hi
+-- `key` can only be at a position from `lo` up to `hi`.
 Narrowed (xs : Array) (key lo hi : ℤ) : Type 0
 Narrowed =>
   0 ≤ lo

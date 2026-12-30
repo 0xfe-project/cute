@@ -4,15 +4,15 @@ open import Cute.HLevel
 open import Cute.Univalence
 open import Cute.HITs.Groupoid
 
--- The set of the elements of `A`, those that `R` relates made equal.
+-- The set of elements of `A`, in which elements related by `R` are equal.
 data Quotient (A : Type ℓ) (R : A → A → Type ℓ') : Type (ℓ ⊔ ℓ') where
   class : (a : A) → Quotient A R
   related : (a b : A) (r : R a b) (i : 𝕀) → Quotient A R [ i = 0 ↦ class a | i = 1 ↦ class b ]
   flat : (x y : Quotient A R) (p q : x ≡ y) (i j : 𝕀)
          → Quotient A R [ i = 0 ↦ p j | i = 1 ↦ q j | j = 0 ↦ x | j = 1 ↦ y ]
 
--- A function out of a quotient, into a set, is one that does not tell related
--- elements apart.
+-- To define a function from a quotient into a set, give a function on `A` that
+-- has equal values on related elements.
 quotient-rec {A : Type ℓ} {R : A → A → Type ℓ'} {B : Type ℓ''} (h : isSet B) (f : A → B)
   (same : (a b : A) → R a b → f a ≡ f b)
   : Quotient A R → B
@@ -24,7 +24,7 @@ quotient-rec q <= elim q
       (λ k → quotient-rec h f same (q k))
       i j
 
--- What is to be shown of each element of a quotient is shown of the classes.
+-- To prove a proposition for every element of a quotient, prove it for every class.
 quotient-prop {A : Type ℓ} {R : A → A → Type ℓ'} {P : Quotient A R → Type ℓ''}
   (h : (x : Quotient A R) → isProp (P x))
   (f : (a : A) → P (class a))
@@ -56,7 +56,7 @@ isSet-Proposition : isSet (Proposition ℓ)
 isSet-Proposition x y p q =>
   pair-paths (isProp->isSet isProp-isProp) (isProp-lines y.2 (λ i → (p i).1) (λ i → (q i).1))
 
--- Only what an equivalence relation relates has the same class.
+-- For an equivalence relation, only related elements have the same class.
 same-class {A : Type ℓ} {R : A → A → Type ℓ'} (h : (a b : A) → isProp (R a b))
   (reflexive : (a : A) → R a a)
   (symmetric : (a b : A) → R a b → R b a)

@@ -7,7 +7,7 @@ open import Cute.Parsing.Characters
 open import Cute.Parsing.Reading
 open import Cute.Parsing.Rule
 
--- The words of heff: what each kind of token is made of
+-- The tokens of heff: which characters each kind consists of
 
 small : Rule Rune
 small => between 'a' 'z' ∣ char '_'
@@ -15,7 +15,7 @@ small => between 'a' 'z' ∣ char '_'
 capital : Rule Rune
 capital => between 'A' 'Z'
 
--- `x'`, and `Bwd/elemAt`: a `/` right before a letter is of the name
+-- `x'`, and `Bwd/elemAt`: a `/` directly before a letter is part of the name.
 rest-of-name : Rule (List Rune)
 rest-of-name => many (small ∣ capital ∣ digit ∣ char '\'' ∣ char '/' *> (small ∣ capital))
 
@@ -47,21 +47,21 @@ a-number =>
           ∣ ⋆ <$ (char 'b' ∣ char 'B') ⨟ between '0' '1' ⨟ many (between '0' '1' ∣ char '_' *> between '0' '1')
           ∣ ⋆ <$ more-digits ⨟ maybe fraction))
 
--- what follows a `\`
+-- What follows a `\`.
 escape : Rule Rune
 escape => any-but "u\n" ∣ char 'u' <* maybe (char '{' ⨟ many hexadecimal-digit ⨟ char '}')
 
 a-rune : Rule Token
 a-rune => token "a rune" (char '\'' ⨟ (any-but "'\\\n" ∣ char '\\' *> escape) ⨟ char '\'')
 
--- what may stand between two other characters: a name, which may have a `'` in it, or characters in quotes
+-- What can occur between two other characters: a name, which may contain `'`, or quoted characters.
 name-or-runes : Rule (Maybe (List Rune))
 name-or-runes =>
   maybe
     (many1 (char '\'' *> (any-but "'\\\n" ∣ char '\\' *> escape) <* char '\'')
     ∣ (small ∣ capital ∣ digit) *> many (small ∣ capital ∣ digit ∣ char '\''))
 
--- after the `\(` in a string: an expression, which may have brackets and strings in it again, and its `)`
+-- The rest of an expression after `\(` in a string, with nested brackets and strings, up to its `)`.
 rest-of-an-expression (s : Hole Rune "the rest of a string") : Rule Rune
 rest-of-an-expression =>
   rec "the rest of an expression in a string" λ e →
@@ -80,7 +80,7 @@ rest-of-a-string =>
 a-string : Rule Token
 a-string => token "a string" (char '"' *> rest-of-a-string)
 
--- a name in backticks, `` a `List.append` b ``
+-- A name in backticks, as in `` a `List.append` b ``.
 a-name-between : Rule Token
 a-name-between =>
   token "a name in backticks"
@@ -97,7 +97,7 @@ a-watch => token "a watch" (text "-- " *> maybe (text "| ") *> text ">>>")
 the-line-but (those : String) : Rule Unit
 the-line-but => ⋆ <$ coded 0 last-code those ⨟ many (any-but "\n")
 
--- what may stand there instead of `>>>`
+-- The rest of a comment line that does not begin with `>>>`.
 no-watch : Rule Unit
 no-watch => the-line-but ">\n" ∣ ⋆ <$ char '>' ⨟ maybe (the-line-but ">\n" ∣ ⋆ <$ char '>' ⨟ maybe (the-line-but ">\n"))
 
@@ -109,7 +109,7 @@ no-watch-after-a-space =>
   the-line-but ">|\n" ∣ no-watch-after-a-bar
     ∣ ⋆ <$ char '>' ⨟ maybe (the-line-but ">\n" ∣ ⋆ <$ char '>' ⨟ maybe (the-line-but ">\n"))
 
--- from two dashes or more, with no symbol after them, up to the end of the line
+-- Two or more dashes that are not followed by a symbol, up to the end of the line.
 line-comment : Rule Token
 line-comment =>
   token "a comment"
@@ -120,7 +120,7 @@ line-comment =>
         ∣ ⋆ <$ char ' ' ⨟ maybe no-watch-after-a-space))
     but-not a-watch
 
--- after `{-`, up to the `-}` that closes it: a comment may have comments in it
+-- After `{-`, up to the matching `-}`. Comments can be nested.
 rest-of-a-comment : Rule Rune
 rest-of-a-comment =>
   rec "the rest of a comment" λ c →

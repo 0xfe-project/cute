@@ -7,11 +7,11 @@ open import Cute.HITs.Join
 open import Cute.Theorem.Hopf
 open import Cute.Reasoning.Path
 
--- The join of the circle with any B is its double suspension; for the circle itself, the 3-sphere.
+-- The join of the circle with any B is its double suspension. For the circle, this is the 3-sphere.
 --
--- No map between the two is written by hand. A map out of either is, up to paths, the same little
--- thing: a point, a loop there, and for each y : B a square that fills the loop. Two types that
--- are seen alike by every T are equivalent.
+-- The two maps are not written by hand. A map out of either type is, up to paths, given by the same
+-- data: a point, a loop at it, and for each y : B a square that fills the loop. Two types with the
+-- same maps into every T are equivalent.
 
 Disc {T : Type ℓ} {a : T} (l : a ≡ a) : Type ℓ
 Disc => PathP (l ◌ ≡ a) refl refl
@@ -26,7 +26,7 @@ J-refl {A : Type ℓ} {a : A} (P : (b : A) → a ≡ b → Type ℓ') (d : P a (
   : J P d (refl {A} {a}) ≡ d
 J-refl i => transp (λ _ → P a refl) i d
 
--- out of the join
+-- Maps out of the join
 
 around {T : Type ℓ} {a : T} (l : a ≡ a) : S1 → T
 around x <= elim x
@@ -78,8 +78,8 @@ from-join-along x <= elim x
   (inr y) => refl
   (push-path s j) => λ k → lines-along h m s.1 s.2 k j
 
--- a map out of the join taken apart: where the base goes and how that is joined to B, then where
--- the loop goes and how that is joined to B
+-- The data that a map out of the join consists of: the image of the base point
+-- and its paths to B, then the image of the loop and its paths to B.
 taken-apart {B : Type ℓ} {T : Type ℓ'} (k : Join S1 B → T)
   : Drawn (k (inl base)) (λ y → k (inr y)) (λ y j → k (push-path (base , y) j))
 taken-apart => ((λ i → k (inl (loop i))) , λ i y j → k (push-path (loop i , y) j))
@@ -104,7 +104,7 @@ taken-apart-same x <= elim x
   (inr y) => refl
   (push-path s j) => λ n → lines-same k s.1 s.2 n j
 
--- pulling B back to the base leaves what is seen by T
+-- Contracting the image of B to the base point leaves the data that `Seen` describes.
 Straightening {B : Type ℓ} {T : Type ℓ'} (a : T) (v : B → T) (q : Path (B → T) (λ _ → a) v)
   : Type (ℓ ⊔ ℓ')
 Straightening => (d : Drawn a v (λ y j → q j y)) → (m : Seen B T) × from-join m ≡ drawn d
@@ -124,7 +124,7 @@ join-seen-back =>
   ap (λ (f : Straightening {B} m.1 (λ _ → m.1) (λ _ _ → m.1)) → (f (as-drawn m)).1)
     (J-refl (Straightening m.1) straight)
 
--- out of the double suspension
+-- Maps out of the double suspension
 
 meridians {B : Type ℓ} {T : Type ℓ'} {n s : T} {p q : n ≡ s} (h : B → p ≡ q) : Susp B → n ≡ s
 meridians x <= elim x
@@ -178,7 +178,7 @@ from-susp-along x <= elim x
   south => refl
   (merid x i) => λ n → meridians-along h m x n i
 
--- pulling the south pole back along the outer meridian of the inner one
+-- Contracting the south pole along the outer meridian of the inner south pole.
 Folding {B : Type ℓ} {T : Type ℓ'} (n s : T) (q : n ≡ s) : Type (ℓ ⊔ ℓ')
 Folding => (p : n ≡ s) (h : B → p ≡ q) → (m : Seen B T) × from-susp m ≡ suspended (meridians h)
 
@@ -198,7 +198,7 @@ susp-seen-back =>
   ap (λ (f : Folding {B} m.1 m.1 refl) → (f m.2.1 (λ y j i → m.2.2 y i j)).1)
     (J-refl (Folding {B} m.1) fold-here)
 
--- the two see each other
+-- The equivalence
 
 told-apart {M : Type ℓ} {K : Type ℓ'} (e : M → K) (r : K → M) (back : (m : M) → r (e m) ≡ m)
   {m n : M}
@@ -229,7 +229,7 @@ exchanged =>
         (funExt (from-susp-along g m)
            ∙ ap (λ (k : Susp (Susp B) → Susp (Susp B)) x → g (k x)) p)
 
--- there sees the double suspension in itself, and back the join in itself
+-- Apply both descriptions to the identity maps to get the two directions.
 circle-join {B : Type ℓ} : Join S1 B ≃ Susp (Susp B)
 circle-join =>
   let there : (m : Seen B (Susp (Susp B))) × from-susp m ≡ (λ x → x) = susp-seen (λ x → x) in
@@ -242,7 +242,7 @@ S3 => Susp (Susp S1)
 circles-join : Join S1 S1 ≃ S3
 circles-join => circle-join
 
--- the Hopf fibration: the circle over each point of the 2-sphere, the 3-sphere in all
+-- The Hopf fibration: a circle over each point of the 2-sphere, with the 3-sphere as total space.
 hopf-sphere : ((x : Susp S1) × Hopf x) ≡ S3
 hopf-sphere =>
   ((x : Susp S1) × Hopf x) ≡⟨ hopf-total ⟩

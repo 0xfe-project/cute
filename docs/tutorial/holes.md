@@ -2,13 +2,14 @@
 title: Proving with holes
 ---
 
-The [first proof](first-proof.md) was shown finished. This page finds
-one for the same fact, starting from an empty definition and letting
-cute say at each point what is missing.
+The [previous page](first-proof.md) showed a finished proof, but not how to
+find one. This page proves the same fact again, starting from an unfinished
+definition. At each step, cute tells you what is still missing.
 
 ## Leaving a hole
 
-Where you do not know what to write yet, write `?` and a name:
+If you do not know yet what to write somewhere, write `?` and a name. This
+is called a hole:
 
 ```cute fragment
 open import Cute.Path
@@ -28,8 +29,9 @@ double-is-sum n <= elim n
   (suc n) => ?step
 ```
 
-`cute check` then prints the hole, the variables you can use there, and
-after the last colon the type of what has to go in it:
+`cute check` then prints the hole and the variables that you can use there.
+The last line, after the colon, is the goal: the type of the term that has
+to replace the hole.
 
 ```text
 Double.ct:15:14: ?step
@@ -37,16 +39,17 @@ Double.ct:15:14: ?step
   : double (suc n) ≡ suc n + suc n
 ```
 
-The file does not hold while it has holes, but everything else in it is
-checked as usual.
+A file with holes is not finished, so `cute check` does not accept it yet.
+But it checks everything else in the file as usual.
 
 ## Filling it in steps
 
-By the definition of `double`, the left side is `suc (suc (double n))`.
-We already know that `double n` is `n + n`, so a natural place to pass
-through is `suc (suc (n + n))`. A chain writes this down. Each line is a
-term, and between `≡⟨` and `⟩` stands the proof that it equals the next
-one. For now those are holes too:
+By the definition of `double`, the left side of the goal is
+`suc (suc (double n))`. By induction we know that `double n` equals `n + n`,
+so a good intermediate step is `suc (suc (n + n))`. We can write this down
+as a chain of equalities. Each line of the chain is a term, and between `≡⟨`
+and `⟩` is the proof that it equals the term on the next line. For now,
+these proofs are holes too:
 
 ```cute fragment
   (suc n) =>
@@ -55,7 +58,7 @@ one. For now those are holes too:
     suc n + suc n        ∎
 ```
 
-One question has become two smaller ones:
+Now there are two smaller goals instead of one:
 
 ```text
 Double.ct:16:29: ?induction
@@ -66,14 +69,15 @@ Double.ct:17:29: ?move
   : suc (suc (n + n)) ≡ suc n + suc n
 ```
 
-The first is `double-is-sum n` with two `suc` around both sides.
-`ap f p` applies the function `f` to both sides of `p`, and
-`suc (suc ◌)` is the function that puts two `suc` around what stands at
-`◌`.
+The first goal is the statement of `double-is-sum n`, with two `suc` added
+on both sides. `ap f p` applies the function `f` to both sides of the
+equality `p`. The function we need here is `suc (suc ◌)`, where `◌` marks
+the place of the argument. It is short for `λ x → suc (suc x)`.
 
-For the second, `suc n + suc n` computes to `suc (n + suc n)`. The
-library has `add-suc n n : n + suc n ≡ suc (n + n)`. Turn it around with
-`⁻¹` and put one `suc` around it:
+In the second goal, `suc n + suc n` computes to `suc (n + suc n)`. The
+library has a lemma `add-suc n n : n + suc n ≡ suc (n + n)`. We reverse it
+with `⁻¹` and apply `suc` to both sides. With both holes filled, the file is
+complete:
 
 ```cute
 open import Cute.Path
@@ -96,30 +100,34 @@ double-is-sum n <= elim n
     suc n + suc n        ∎
 ```
 
-This is the first proof again, with the terms it passes through written
-out. If one step is wrong, the error is reported on that line.
+This is the same argument as on the previous page, but now you can see every
+intermediate term. If one of the steps is wrong, cute reports the error on
+the line of that step.
 
 ## Asking without editing
 
-An editor can do the same without changing the file. `cute serve` keeps
-the file loaded and answers questions about its holes. With `?step`
-still in place, a session looks like this, where the lines with `>` are
-the questions:
+So far, we changed the file and checked it again after each step. An editor
+can try things out without changing the file. For this there is
+`cute serve`, which keeps a file loaded and answers questions about its
+holes. Here is a session for the file above with its first hole, `?step`.
+The lines that begin with `>` are the questions:
 
 ```text
 > (type 1 "double-is-sum n")
 (type "double n ≡ n + n")
 > (try 1 "double-is-sum n")
-(wrong "double n\n  is not\n  double (suc n)")
+(wrong "double n\n  is not equal to\n  double (suc n)" (code "C0301"))
 > (try 1 "ap suc ?inner")
 (fits (hole 2 "inner" …))
 ```
 
-`type` gives the type of a term at the hole. `try` says whether a term
-fits there, and if not, why; a term with a hole of its own may fit and
-leave that hole to fill. There is also `refine`, which lists the cases
-that a rule such as `<= elim n` would leave. All the questions are in
-[Talking to cute](../reference/server.md).
+`type` returns the type of a term, using the variables available at the
+hole. `try` tells you whether a term fits the hole, and if not, why. The
+term may contain new holes, as `?inner` in the last question, and these are
+then left to fill. There is also `refine`, which lists the cases that remain
+after a rule such as `<= elim n`. [Talking to cute](../reference/server.md)
+describes all the questions.
 
-Next, [Paths and shapes](paths.md) looks inside `refl`, `ap`, `⁻¹` and
-`∙`.
+You can now find proofs with the lemmas of the library. The next page,
+[Paths and shapes](paths.md), explains what `refl`, `ap`, `⁻¹` and `∙`
+really are.

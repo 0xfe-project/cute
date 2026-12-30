@@ -24,15 +24,15 @@ Size => pos xs.1
 Inside (xs : Array) (i : ℤ) : Type 0
 Inside => 0 ≤ᶻ i × i <ᶻ Size xs
 
--- a length is an index, and each element fits
+-- The length of the array fits an index, and each element fits its type.
 Holding (t : Scalar) (xs : Array) : Type 0
 Holding => Fits int64 (Size xs) × ((i : ℤ) → Inside xs i → Fits t (read xs i))
 
--- numbers and arrays are named by where they are kept
+-- Numbers and arrays are named by their position in the state.
 Here : Kind → Type 0
 Here k => ℕ
 
--- the numbers, the arrays, and the arrays as they were at the start
+-- The numbers, the arrays, and the arrays as they were at the start.
 State : Type 0
 State => (ℕ → ℤ) × (ℕ → Array) × (ℕ → Array)
 
@@ -61,7 +61,7 @@ test t <= elim t
 Divides (n : ℤ) : Type 0
 Divides => isTrue (not (n ≟ 0))
 
--- a term reads only what is there
+-- A term only reads elements that exist.
 Readable {t : Scalar} (s : State) : Term Here t → Type 0
 Readable x <= elim x
   (variable x) => Unit
@@ -75,7 +75,7 @@ Readable x <= elim x
   (◌!◌ u xs i) => Readable s i × Inside (s.2.1 xs) (value s i)
   (◌!old◌ u xs i) => Readable s i × Inside (s.2.2 xs) (value s i)
 
--- and besides, a program has no old elements to read, and each result fits its type; C has a remainder only where the quotient fits
+-- In addition, `old` is not allowed, and results must fit their types. In C, `%` needs a quotient that fits.
 Defined {t : Scalar} (s : State) : Term Here t → Type 0
 Defined x <= elim x
   (variable x) => Unit
@@ -112,7 +112,7 @@ Holds c <= elim c
   always => Unit
   (every p) => (k : ℤ) → Holds s (p (# k))
 
--- a claim that a checker of C can read
+-- The claim only reads elements that exist, so a checker for C can evaluate it.
 Meant (s : State) : Claim Here → Type 0
 Meant c <= elim c
   (◌<◌ t a b) => Readable s a × Readable s b
@@ -189,7 +189,7 @@ assign x <= elim x
     checked (defined s i ∧ inside (s.2.1 xs) (value s i)) (finished (store s xs (value s i) n))
   _ => fault
 
--- looks at the test at most as often as the first number says, and is then cut off
+-- Evaluates the condition at most as often as the first number says, and is then cut off.
 loop (cut : Outcome) (ok go : State → Bool) (step : State → Outcome) : ℕ → State → Outcome
 loop k s <= elim k
   zero s => cut
@@ -203,7 +203,7 @@ Kept =>
      → (t.2.1 b).1 ≡ (s.2.1 b).1 × (isTrue (arrays b) → t.2.1 b ≡ s.2.1 b))
   × (t.2.2 ≡ s.2.2)
 
--- F of where it ends, R of what it returns, and U if it is still running
+-- `F` for the state at the end, `R` for a returned value, and `U` if the program is still running.
 Good (U : Type 0) (F : State → Type 0) (R : ℤ → State → Type 0) : Outcome → Type 0
 Good o <= elim o
   (finished t) => F t
@@ -212,7 +212,7 @@ Good o <= elim o
   exhausted => Empty
   running => U
 
--- a state whose arguments are of the types a method names
+-- A state whose arguments fit the types that a method declares.
 Given : List Kind → ℕ → State → Type 0
 Given ks n s <= elim ks
   nil n s => Unit
@@ -222,12 +222,12 @@ Given ks n s <= elim ks
 Started (s : State) : State
 Started => (s.1 , s.2.1 , s.2.1)
 
--- what a caller sees at the end: its own numbers, the arrays as they were left, and
--- those it gave
+-- What the caller sees at the end: its own numbers, the arrays after the call,
+-- and the arrays it passed in.
 Left (s t : State) : State
 Left => (s.1 , t.2.1 , s.2.1)
 
--- what a call makes of its arguments: the numbers and the arrays of what is called
+-- The numbers and the arrays that a called method receives for its arguments.
 numbers-given : (ks : List Kind) → Arguments Here ks → State → ℕ → ℤ
 numbers-given ks given s i <= elim ks i
   nil given s i => 0
@@ -255,7 +255,7 @@ written-back ks given arrays after <= elim ks
   (array t ∷ ks) (b , given) arrays after =>
     put (written-back ks given arrays (λ i → after (suc i))) b (after 0)
 
--- the state of the caller after a call that left t
+-- The state of the caller after a call that ended in state `t`.
 Back (ks : List Kind) (given : Arguments Here ks) (s t : State) : State
 Back => (s.1 , written-back ks given s.2.1 t.2.1 , s.2.2)
 
@@ -280,14 +280,14 @@ absent ks given <= elim ks
   (one t ∷ ks) (a , given) => absent b ks given
   (array t ∷ ks) (c , given) => other b c ∧ absent b ks given
 
--- whether no array is given twice
+-- Whether no array is passed twice.
 apart : (ks : List Kind) → Arguments Here ks → Bool
 apart ks given <= elim ks
   nil given => true
   (one t ∷ ks) (a , given) => apart ks given
   (array t ∷ ks) (b , given) => absent b ks given ∧ apart ks given
 
--- whether a call that spares the arrays it is given so leaves b alone
+-- Whether array `b` stays unchanged, if the call does not change the arguments marked in `spared`.
 leaves-given : (ks : List Kind) → Arguments Here ks → (ℕ → Bool) → ℕ → Bool
 leaves-given ks given spared b <= elim ks
   nil given spared b => true
@@ -295,7 +295,7 @@ leaves-given ks given spared b <= elim ks
   (array t ∷ ks) (c , given) spared b =>
     (other c b ∨ spared 0) ∧ leaves-given ks given (λ i → spared (suc i)) b
 
--- what is known of a verified method that is called: what running it does
+-- What a caller knows about a verified method: what running it does.
 Promised {r : Scalar} (ks : List Kind) (asks : Claim Here) (gives : Term Here r → Claim Here)
   (spared : ℕ → Bool)
   (may-go-on : Bool)

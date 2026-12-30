@@ -12,10 +12,10 @@ open import Cute.Parsing.Reading
 open import Cute.Parsing.Rule
 open import Cute.Parsing.Parser
 
--- How languages write numbers: `11.34`, `11,34` in French, `0x1F` and `$1F`. A rule for the
--- characters of a number gives what the number is
+-- How various languages write numbers: `11.34`, `11,34` in French, `0x1F` and
+-- `$1F`. The rule for the characters of a number returns its value
 
--- `11.34` is 1134 with two digits after the point
+-- `11.34` is 1134 with two digits after the point.
 data Decimal : Type 0 where
   a-decimal : (all-digits after-the-point : ℕ) → Decimal
 
@@ -35,11 +35,11 @@ with-point p <= elim p
   (whole , none) => a-decimal (in-base 10 digit-value whole 0) 0
   (whole , just rest) => a-decimal (in-base 10 digit-value (whole ++ rest) 0) (length rest)
 
--- digits, and more of them after a point
+-- Digits, and optionally a point and more digits.
 english : Rule Decimal
 english => literal "a number" (with-point <$> many1 digit ⨟ maybe (char '.' *> many1 digit))
 
--- the same with a comma
+-- The same with a comma.
 french : Rule Decimal
 french => literal "a number" (with-point <$> many1 digit ⨟ maybe (char ',' *> many1 digit))
 
@@ -51,8 +51,8 @@ hexadecimal =>
   literal "a hexadecimal number"
     (whole-number <$> (⋆ <$ text "0x" ∣ ⋆ <$ char '$') *> many1 (digit ∣ between 'A' 'F'))
 
--- `0` may begin a number and a hexadecimal one. They are two kinds of tokens, and the longest is the
--- one. Were they one kind, nothing would say how to go on after the `0`
+-- Both a decimal and a hexadecimal number can begin with `0`. As two kinds of tokens they are fine, because
+-- the longest one is chosen. As a single kind, it would not be clear how to continue after `0`.
 #refuse
   one-kind-for-both : Rule Token
   one-kind-for-both => token "a number" (many1 digit ∣ text "0x" *> many1 digit)
@@ -81,16 +81,16 @@ with-hexadecimal => refl
 in-english : said-by english-call "f(11,34)" ≡ just [ a-decimal 11 0 , a-decimal 34 0 ]
 in-english => refl
 
--- In French the comma is in the number and between the arguments. A token is as long as it can be, so
--- this is one argument. With a space it is two, for a number ends where it could have ended the last
--- time. No clash says so: the characters are made tokens before the grammar sees any
+-- In French, a comma occurs in numbers and between arguments. A token is as long as possible, so
+-- this is one argument. With a space it is two, because a number ends at the last point where it
+-- could. This is not reported as a clash, because tokens are formed before the grammar sees them.
 in-french : said-by french-call "f(11,34)" ≡ just [ a-decimal 1134 2 ]
 in-french => refl
 
 in-french-with-a-space : said-by french-call "f(11, 34)" ≡ just [ a-decimal 11 0 , a-decimal 34 0 ]
 in-french-with-a-space => refl
 
--- What the grammar asks for is read, also where a comment says that it is not that
+-- A token that the grammar uses is kept, even though it looks like a comment
 
 a-note : Rule Token
 a-note => token "a note" (text "--!")

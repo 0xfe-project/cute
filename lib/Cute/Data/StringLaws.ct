@@ -20,11 +20,11 @@ string-≟-refl (packed n) => eqNat-refl n
 isSet-String : isSet String
 isSet-String => hedberg (discrete-by ◌≟◌ string-≟-path string-≟-refl)
 
--- Runes made a string are read again as they were.
+-- Converting runes to a string and back gives the same runes.
 runes-from-runes (cs : List Rune) : runes (from-runes cs) ≡ cs
 runes-from-runes => runes-of-runes cs
 
--- The way back holds of the strings that are UTF-8.
+-- The converse holds for strings that are valid UTF-8.
 from-runes-runes (s : String) (p : isTrue (valid s)) : from-runes (runes s) ≡ s
 from-runes-runes => string-≟-path (from-runes (runes s)) s p
 
@@ -42,6 +42,6 @@ empty-++ (packed n) => refl
 ++-assoc : (s t u : String) → (s ++ t) ++ u ≡ s ++ (t ++ u)
 ++-assoc (packed a) (packed b) (packed c) => ap packed (before-assoc a b c)
 
--- Runes put together make the string of the one before that of the other.
+-- The string of two lists of runes appended is the two strings joined.
 from-runes-++ (rs ss : List Rune) : from-runes (rs followed-by ss) ≡ from-runes rs ++ from-runes ss
 from-runes-++ => ap packed (of-runes-append rs ss)

@@ -17,8 +17,8 @@ open ℕ
 is-scalar (n : ℕ) : Bool
 is-scalar => n ≤? 55295 ∨ (not (n ≤? 57343) ∧ n ≤? 1114111)
 
--- A Unicode scalar value, written `'a'`. It need not be what a reader takes
--- for one character.
+-- A Unicode scalar value, written `'a'`. What a reader sees as one character
+-- may consist of several.
 data Rune : Type 0 where
   rune : (code : ℕ) (scalar : isTrue (is-scalar code)) → Rune
 
@@ -28,13 +28,13 @@ namespace Rune where
   code : Rune → ℕ
   code (rune n p) => n
 
-  -- The rune of a number, where it has one.
+  -- The rune with this number, if there is one.
   from-code (n : ℕ) : Maybe Rune
   from-code <= elim (decide (is-scalar n))
     | left p => some (rune n p)
     | right no => none
 
-  -- What is read where the bytes of a string are not UTF-8.
+  -- The rune that stands for bytes that are not valid UTF-8.
   replacement : Rune
   replacement => rune 65533 ⋆
 

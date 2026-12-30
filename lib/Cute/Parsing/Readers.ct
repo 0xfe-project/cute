@@ -36,7 +36,7 @@ value-of (gives x s) => x
 state-of {A : Type 0} {whole : List Token} : Outcome A whole → State whole
 state-of (gives x s) => s
 
--- no mistake is taken back, and one was added
+-- No mistake is removed, and at least one was added.
 No-fewer {whole whole' : List Token} (s : State whole) (s' : State whole') : Type 0
 No-fewer => isTrue (length (mistakes-at s) ℕ.≤? length (mistakes-at s'))
 
@@ -85,7 +85,7 @@ times-keeps n s <= elim n
 passing-one-keeps {whole : List Token} (s : State whole) : mistakes-at (passing-one s) ≡ mistakes-at s
 passing-one-keeps => times-keeps passing passing-keeps (extent-ahead s) s
 
--- to ask adds a mistake, but where one was just made
+-- `asked` adds a mistake, unless one was added just before.
 asked-one-more {whole : List Token} (seek : Seek) (wanted stop : List Group)
   : (s : State whole) → sought-in s ≡ false → One-more s (asked seek wanted stop s)
 asked-one-more s p <= elim s
@@ -114,7 +114,7 @@ fits-at-end s p <= elim s
   (state m q es nil l d kept counted) p => refl
   (state m q es (t ∷ xs) l d kept counted) p => absurd (no-cons p)
 
--- a token that fits is there, and what is ahead once it is taken
+-- A token that matches is present, and this is what remains after reading it.
 fits-token {whole : List Token} (g : Group) : (s : State whole) → isTrue (fits g s)
   → (t : Token) × (ts : List Token) × ahead-in s ≡ t ∷ ts × isTrue (answers (number-of-token t) g) × token-ahead s ≡ just t
     × ahead-in (accepting s) ≡ ts × sought-in (accepting s) ≡ false
@@ -142,12 +142,12 @@ every-before us ts e <= elim us
   nil ts e => ⋆
   (u ∷ us) ts (p , e) => p , every-before P us ts e
 
--- Where a circle may be read: with so many tokens ahead. A part may be read where the circles it starts
--- with may be, and all circles with fewer tokens
+-- `room m n` says that the recursive rule `m` may be read when `n` tokens remain. A part may be
+-- read if the rules it can start with may be, and every rule may be with fewer tokens.
 Room (room : String → ℕ → Type 0) (s : Seen) (n : ℕ) : Type 0
 Room => ((m : String) → Member m (started-by s) → room m n) × ((m : String) (k : ℕ) → isTrue (suc k ℕ.≤? n) → room m k)
 
--- it gives this value and stands before this rest, and nothing was wrong
+-- The reader returns this value, leaves these tokens, and reports no mistake.
 Read-as {A : Type 0} {whole : List Token} (x : A) (rest : List Token) (s : State whole) (o : Outcome A whole) : Type 0
 Read-as =>
   value-of o ≡ just x × ahead-in (state-of o) ≡ rest × sought-in (state-of o) ≡ false
@@ -161,13 +161,13 @@ waited gs <= elim gs
   nil => false
   (g ∷ gs) => if answers n g then true else waited n gs
 
--- what is ahead then is waited for by the parts around
+-- The next token is one that the surrounding rules expect.
 Awaited (stop : List Group) (rest : List Token) : Type 0
 Awaited <= elim rest
   | nil => Unit
   | t ∷ ts => isTrue (waited (number-of-token t) stop)
 
--- and does not make the part longer
+-- The next token cannot extend this part.
 At-its-end (W : Around) (s : Seen) (us rest : List Token) : Type 0
 At-its-end <= elim rest
   | nil => Unit
@@ -175,8 +175,8 @@ At-its-end <= elim rest
     | t ∷ ts | nil => ¬ Starting W (starts-seen s) (number-of-token t)
     | t ∷ ts | u ∷ us => ¬ Going-on W s (number-of-token t)
 
--- A reader is right for a language: what it reads with nothing wrong is of the language, and it reads
--- so all that is, where so many tokens are ahead
+-- A reader is correct for a language: whatever it reads without a mistake is in the language, and it reads
+-- everything in the language this way. Both are stated for the token counts that `good` allows.
 record Reads-at (M : Token → Type 0) (good : ℕ → Type 0) (W : Around) {A : Type 0} (r : Reader A) (L : Language A) (s : Seen)
   : Type 0 where
   keeps : (whole : List Token) (stop : List Group) (st : State whole) → No-fewer st (state-of (r whole stop st))
@@ -291,7 +291,7 @@ reads-token <= split
       subst (λ y → Read-as y rest st (taking seek g whole stop st)) e
         (token-there seek g stop st t rest p' (subst isTrue (fits-at-token g t rest st p' ⁻¹) (answers-grouped _ ts a)))
 
--- the same tokens described in another way
+-- The same tokens, described by an equivalent language.
 reads-the-same (M : Token → Type 0) (good : ℕ → Type 0) (W : Around) {A : Type 0} {r : Reader A} {L L' : Language A} {s : Seen}
   (onto : Included L L') (back : Included L' L) (h : Reads-at M good W r L s)
   : Reads-at M good W r L' s
@@ -336,7 +336,7 @@ room-within (room : String → ℕ → Type 0) (s r : Seen) (n : ℕ) (f : (m : 
   : Room room s n
 room-within => (λ m l → ro.1 m (f m l)) , ro.2
 
--- once a token was read, any circle may begin
+-- Once a token has been read, any recursive rule may begin.
 room-further (room : String → ℕ → Type 0) (s r : Seen) (u : Token) (us rest : List Token) (ro : Room room s (length ((u ∷ us) ++ rest)))
   : Room room r (length rest)
 room-further =>
@@ -962,7 +962,7 @@ closed-value o p <= elim o
     just-is-not-none : {t : Token} → just t ≢ none
     just-is-not-none p => subst is-just p ⋆
 
--- what is within the brackets is read by itself, and then what closes them is wanted
+-- What is inside the brackets is read on its own, and then the closing bracket is expected.
 Enclosed-as {A : Type 0} {whole : List Token} (seek : Seek) (to : Group) (a : Reader A) (stop : List Group) (s : State whole)
   (before after : List Token) (o : Outcome A whole)
   : Type 0
@@ -997,7 +997,7 @@ no-longer-before us rest <= elim us
   nil rest => ⋆
   (u ∷ us) rest => no-longer-before us rest
 
--- where a token was read, any circle may begin
+-- After reading a token, any recursive rule may begin.
 room-below (room : String → ℕ → Type 0) (s r : Seen) (k n : ℕ) (p : isTrue (suc k ℕ.≤? n)) (ro : Room room s n) : Room room r k
 room-below => (λ m l → ro.2 m k p) , λ m j q → ro.2 m j (leNat-trans (suc j) (suc k) n (leNat-trans (suc j) k (suc k) q (one-below k)) p)
 
