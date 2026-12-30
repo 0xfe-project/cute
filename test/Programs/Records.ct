@@ -16,20 +16,20 @@ add <= split
   .unit => 0
   .unit-left n => refl
 
-nothing-added : add .unit ≡ 0
+nothing-added : add.unit ≡ 0
 nothing-added => refl
 
-unit-of (M : Monoid ℓ) : M .Element
-unit-of => M .unit
+unit-of (M : Monoid ℓ) : M.Element
+unit-of => M.unit
 
-unit-idempotent (M : Monoid ℓ) : M .◌·◌ (M .unit) (M .unit) ≡ unit-of M
-unit-idempotent => M .unit-left (M .unit)
+unit-idempotent (M : Monoid ℓ) : M.◌·◌ (M.unit) (M.unit) ≡ unit-of M
+unit-idempotent => M.unit-left (M.unit)
 
 -- each field is a function too
 units : Monoid.unit add ≡ 0
 units => refl
 
-seen (M : Monoid ℓ) (x : M .Element) : M .◌·◌ (M .unit) x ≡ x
+seen (M : Monoid ℓ) (x : M.Element) : M.◌·◌ (M.unit) x ≡ x
 seen => ?left
 
 record Point : Type 0 where
@@ -41,14 +41,14 @@ origin .y => 1
 
 swapped : Point → Point
 swapped p <= split
-  p .x => p .y
-  p .y => p .x
+  p .x => p.y
+  p .y => p.x
 
 swapped-twice (p : Point) : swapped (swapped p) ≡ p
 swapped-twice => refl
 
 -- a path between two is a path for each field
-same-point (p q : Point) (a : p .x ≡ q .x) (b : p .y ≡ q .y) : p ≡ q
+same-point (p q : Point) (a : p.x ≡ q.x) (b : p.y ≡ q.y) : p ≡ q
 same-point i <= split
   i .x => a i
   i .y => b i
@@ -64,7 +64,7 @@ grown <= split
     start : ℕ
     start => 7
 
-grown-twice : ((grown 0) .x ≡ 7) × ((grown 3) .y ≡ 7)
+grown-twice : ((grown 0).x ≡ 7) × ((grown 3).y ≡ 7)
 grown-twice => refl , refl
 
 -- one with parameters, one within another, and an operator placed
@@ -87,11 +87,11 @@ ends <= split
     .to .x => 5
     .to .y => 6
 
-far : ends .to .y ≡ 6
+far : ends.to.y ≡ 6
 far => refl
 
 over-start {A : Type ℓ} {B : Type 0} {f : ℕ → B} (O : Over A f) : A
-over-start => O .◌+◌ (O .start) (O .start)
+over-start => O.◌+◌ (O.start) (O.start)
 
 record Single : Type 0 where
   only : ℕ
@@ -99,7 +99,7 @@ record Single : Type 0 where
 single : Single
 single .only => 3
 
-three : single .only ≡ 3
+three : single.only ≡ 3
 three => refl
 
 namespace Inner where
@@ -114,11 +114,11 @@ as-pairs : Point
 as-pairs <= unfolding Point
   => (1 , 2)
 
-part : as-pairs .y ≡ 2
+part : as-pairs.y ≡ 2
 part => refl
 
 #normal origin
-#normal origin .y
+#normal origin.y
 #normal Point
 #normal swapped
 
@@ -168,11 +168,11 @@ record Other : Type 0 where
 
 #refuse
   no-field (p : Point) : ℕ
-  no-field => p .z
+  no-field => p.z
 
 #refuse
   no-record (n : ℕ) : ℕ
-  no-record => n .x
+  no-record => n.x
 
 #refuse
   record Levelless : Type 1 where
@@ -193,7 +193,7 @@ record Other : Type 0 where
     b : Type 0
 
 #refuse
-  mismatch (M N : Monoid ℓ) (x : M .Element) : N .Element
+  mismatch (M N : Monoid ℓ) (x : M.Element) : N.Element
   mismatch => x
 
 #refuse
