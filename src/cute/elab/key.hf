@@ -100,7 +100,11 @@ mutual
     Framed frame u -> Mark "framed" :: framePieces frame ++ pieces u
 
   parameterPieces : Parameter -> List Piece
-  parameterPieces p = icitPiece p.icit :: Mention p.name :: pieces p.typ
+  parameterPieces p =
+    icitPiece p.icit
+    :: Mention p.name
+    :: maybe [] (\record -> [Mark "opened", Mention record]) p.opened
+    ++ pieces p.typ
 
   helperPieces : Helper -> List Piece
   helperPieces h =

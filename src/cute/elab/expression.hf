@@ -38,6 +38,9 @@ import cute.syntax.word
 import std.ordmap as OrdMap
 import string as String
 
+unknownAbstraction : String
+unknownAbstraction = "an abstraction whose type is not known"
+
 stripped : Expression -> Expression
 stripped (At _ e) = stripped e
 stripped (Reaching e) = stripped e
@@ -447,7 +450,8 @@ mutual
         _ -> wrong s "an element of a glue type" ty
     Framed frame u -> within frame (check s u goal)
     Opened x u b -> do
-      inner <- withFieldsOf s x u
+      (t, a) <- inferred s u
+      inner <- withFieldsOf s x t a
       check inner b goal
     _ ->
       readingAfter (do
@@ -475,23 +479,26 @@ mutual
     shown <- display s ty
     fail "\(what) where an element of\n  \(shown)\nis wanted"
 
-  withFieldsOf : Scope -> String -> Expression -> Elab Scope
-  withFieldsOf s x u = do
-    (t, a) <- inferred s u
-    found <- recordAt s a
-    record <- defined x
-    case found of
-      Just r | r.name == record -> do
-        fields <- traverse (field r t) (List.map (\(e : Entry) -> e.name) r.recorded.entries)
-        pure { s | names = List.reverse fields ++ s.names }
-      _ -> do
-        shown <- display s a
-        fail "open \(x) wants a record of \(x), and this is of\n  \(shown)"
+  lineOf : Scope -> String -> Expression -> Elab (String, Expression)
+  lineOf s i e =
+    if i /= blankWithin then pure (i, e)
+    else do
+      now <- look
+      attempted <- attempt (typeOf s e)
+      case attempted of
+        Right _ -> fail "a line (λ i → …) or (… ◌ …) is wanted, and a function within takes the ◌"
+        Left why -> case maybe Nothing (\at -> maybeMap (\w -> (at, w)) (widened at e)) why.escapes of
+          Just (at, w) -> case stripped (w.around w.body) of
+            Abstraction _ x Nothing b -> do
+              modify (\u -> { u | widenings = (at, placeOf now.place e) :: u.widenings })
+              pure (x, b)
+            _ -> \_ -> Left why
+          Nothing -> \_ -> Left why
     where
-    field : Known -> Term -> String -> Elab (String, Held)
-    field r t y = do
-      (v, b) <- fieldTaken s r y t
-      pure (y, held s v (Element b))
+    placeOf : Position -> Expression -> Position
+    placeOf place u = case u of
+      At p _ -> p
+      _ -> place
 
   reaching_ : Scope -> Expression -> Value -> Value -> Elab Term
   reaching_ s e goal ty st = case (takesOne, check s e goal st) of
@@ -591,7 +598,7 @@ mutual
   telescope s (p :: rest) = do
     (t, _) <- typeOf s p.typ
     v <- evaluate s t
-    inner <- binding s p.name v
+    inner <- parameterBound s p v
     (whole, others) <- telescope inner rest
     pure (whole, ({ name = p.name, icit = p.icit }, t) :: others)
 
@@ -746,7 +753,8 @@ mutual
       cod <- readIn inner c
       ty <- evaluate s (Pi (binderOf i x) a cod)
       pure (Lam (binderOf i x) t, ty)
-    Abstraction _ _ Nothing _ -> fail "an abstraction whose type is not known"
+    Abstraction _ x Nothing _ ->
+      if isBlankName x then escaping (fail unknownAbstraction) else fail unknownAbstraction
     Application i f u -> spine s expected 1 i f u
     PairOf a b -> do
       (t, c) <- inferred s a
@@ -786,11 +794,12 @@ mutual
             Right (y, ty) -> do
               x <- check s a ty
               pure (x, y, ty)
-            Left _ -> located why.place (fail why.message)
+            Left _ -> \_ -> Left why
       ty <- readIn s c
       l <- levelIn s ty
       pure (PathP "_" (weaken 1 ty) t u, VUniv l)
-    PathOver i a u v -> do
+    PathOver written_ body u v -> do
+      (i, a) <- lineOf s written_ body
       inner <- bindingDim s i
       (t, l) <- typeOf inner a
       line <- evaluateLine s t
@@ -799,7 +808,8 @@ mutual
       now <- context s
       y <- check s v (Eval.at line now one)
       pure (PathP i t x y, VUniv l)
-    Transport i a r u -> do
+    Transport written_ body r u -> do
+      (i, a) <- lineOf s written_ body
       inner <- bindingDim s i
       (t, _) <- typeOf inner a
       phi <- dimensionOf s r
@@ -879,7 +889,8 @@ mutual
       pure (annotated c t, v)
     Framed frame u -> within frame (inferred s u)
     Opened x u b -> do
-      inner <- withFieldsOf s x u
+      (t, a) <- inferred s u
+      inner <- withFieldsOf s x t a
       inferred inner b
     Glued _ _ -> fail "a glue element whose type is not known"
     _ -> fail "a point of 𝕀 where an element is wanted"
@@ -890,31 +901,6 @@ mutual
     Tuple _ _ -> Let (explicit "it") c t (Var 0)
     PLam _ _ -> Let (explicit "it") c t (Var 0)
     _ -> t
-
-  fieldTaken : Scope -> Known -> String -> Term -> Elab (Term, Value)
-  fieldTaken s r x t = do
-    st <- look
-    require (List.elem x (readableIn r.recorded)) "\(recordCalled st r.name) has no field .\(x)"
-    ofRecord s (qualified r.name x) r.levels r.parameters t
-
-  ofRecord : Scope -> String -> List Level -> List Value -> Term -> Elab (Term, Value)
-  ofRecord s global ls parameters t = do
-    st <- look
-    ctx <- context s
-    v <- evaluate s t
-    ps <- traverse (readIn s) parameters
-    case OrdMap.lookup global st.globals of
-      Just (Defined _ _ a _ _) ->
-        pure
-          ( App Explicit (List.foldl (App Implicit) (Const global ls) ps) t
-          , List.foldl (resultOf ctx) (closed ctx ls a) (parameters ++ [v])
-          )
-      _ -> fail "no definition \(global)"
-
-  resultOf : Context -> Value -> Value -> Value
-  resultOf ctx a u = case Eval.whnf ctx a of
-    VPi _ _ b -> Eval.instantiate b ctx u
-    other -> other
 
   converted : Scope -> Term -> Value -> Value -> Elab (Term, Value)
   converted s t got goal = do
@@ -1032,9 +1018,6 @@ mutual
               pure (Const y ls, r.typ)
             Nothing -> global s x y given
           several -> ambiguous x several
-
-  closed : Context -> List Level -> Term -> Value
-  closed ctx ls a = Eval.eval ctx { values = [], levels = ls } a
 
   countedLevels : Scope -> String -> Elab (Maybe (Int, Value))
   countedLevels s x = do

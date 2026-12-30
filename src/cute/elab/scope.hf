@@ -159,19 +159,6 @@ settled s v = do
     (VNeutral _ _, VNeutral n u) -> VNeutral n u
     (w, _) -> w
 
-entered : Scope -> List Parameter -> Value -> Elab (Scope, Value, List Held)
-entered s [] ty = pure (s, ty, [])
-entered s (p :: rest) ty = do
-  now <- settled s ty
-  case now of
-    VPi _ a b -> do
-      inner <- binding s p.name a
-      ctx <- context inner
-      let h = held inner (Var 0) (Element a)
-      (whole, end, others) <- entered inner rest (Eval.instantiate b ctx (fresh s.kernel.ctx))
-      pure (whole, end, h :: others)
-    _ -> fail "a parameter more than its type takes"
-
 recursing : String -> Scope -> Maybe Recursing
 recursing x s = List.find (\(r : Recursing) -> r.name == x) s.recursive
 

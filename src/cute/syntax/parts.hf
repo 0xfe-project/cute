@@ -1,5 +1,5 @@
--- Written by cute 0.2.0; to change it, change what it is written from.
--- sha256 ce97560e87744378ca3dd8a05d975d7176bcf780c3e92af77d5678d26af3d5c3
+-- Written by cute 0.3.0; to change it, change what it is written from.
+-- sha256 d33ef1d0d500931936a351487010c4c6b5a68685317110beba16a2f4f09f97a5
 
 module cute.syntax.parts
 
@@ -2211,20 +2211,29 @@ letIn e =
   belowX24x3e letInOf (timesX3e (key "let") (then_ (many1 ~(bound e)) (then_ (maybe_ ~(timesX3e (key ":") (many1 ~(or_ ~(atom e) ~(or_ ~(belowX24x3e (\t ->
               One t) (key "→")) ~(withFields e)))))) (timesX3e (key "=") (then_ (the e) (timesX3e (key "in") (the e)))))))
 
-framedOf : (Token, (List Token, Expression)) -> Expression
+framedOf : (Token, (List Token, Token -> (List Token) -> Expression)) -> Expression
 framedOf a =
   ((\x x1 ->
      ((\x2 x3 ->
-        Framed x (inARow (each (\t ->
-             One t) x2)) x3) : (List Token) -> Expression -> Expression) (fst x1) (snd x1)) : Token -> (List Token, Expression) -> Expression) (fst a) (snd a)
+        x3 x x2) : (List Token) -> (Token -> (List Token) -> Expression) -> Expression) (fst x1) (snd x1)) : Token -> (List Token, Token -> (List Token) -> Expression) -> Expression) (fst a) (snd a)
 
 frameWord : Part Token
 frameWord =
   keys ("open" :: ("unfold" :: ("fold" :: [])))
 
+framedBy : Expression -> Token -> List Token -> Expression
+framedBy e how names =
+  Framed how (inARow (each (\t ->
+       One t) names)) e
+
+openedOf : Expression -> Token -> List Token -> Expression
+openedOf type_ how names =
+  Typed (inARow (each (\t ->
+       One t) (how :: names))) type_
+
 framed : Hole Expression -> Part Expression
 framed e =
-  belowX24x3e framedOf (then_ frameWord (then_ (many1 ~name_2) (timesX3e (key "in") (the e))))
+  belowX24x3e framedOf (then_ frameWord (then_ (many1 ~name_2) (or_ ~(belowX24x3e framedBy (timesX3e (key "in") (the e))) ~(belowX24x3e openedOf (timesX3e (key ":") (the e))))))
 
 openEnded : Hole Expression -> Part Expression
 openEnded e =

@@ -107,11 +107,19 @@ isPlainName t = case t of
     && not (List.elem w ["→", "×", "≡", "∧", "∨", "~", "=", "=>", ","])
   _ -> False
 
+openedNames : List Piece -> (Bool, List Piece)
+openedNames names = case names of
+  Leaf _ "open" :: rest@(_ :: _) -> (True, rest)
+  _ -> (False, names)
+
 isBinder : Piece -> Bool
 isBinder t = case t of
-  Grouped _ names (Just _) -> not (List.null names) && List.all isPlainName names
-  Braced _ names (Just _) -> not (List.null names) && List.all isPlainName names
+  Grouped _ names (Just _) -> areNames (snd (openedNames names))
+  Braced _ names (Just _) -> areNames (snd (openedNames names))
   _ -> False
+  where
+  areNames : List Piece -> Bool
+  areNames names = not (List.null names) && List.all isPlainName names
 
 isExplicitBinder : Piece -> Bool
 isExplicitBinder t = case t of
@@ -512,21 +520,30 @@ mutual
       (binders, Leaf p w :: rest) ->
         if w == "→" || w == "×" && List.all isExplicitBinder binders
         then do
-          ps <- all (parameters f) binders
-          more <- itemsOf f awaited [] rest
+          (ps, within_) <- parametersIn f binders
+          more <- itemsOf within_ awaited [] rest
           let make : Parameter -> Expression -> Expression =
-            if w == "→" then \q b -> Function q.icit q.name q.typ b
-            else \q b -> Pairs q.name q.typ b
+            if w == "→" then functionOver else pairsOver
           case startingWith f w of
             [o] ->
               pure
                 (Prefixed
                    o
-                   (\b -> At p (List.foldr make b (List.concat ps)))
+                   (\b -> At p (List.foldr make b ps))
                  :: more)
             _ -> bad p.row "\(w) is out of place"
         else plain
       _ -> plain
+
+  parametersIn : Fixities -> List Piece -> Result (List Parameter, Fixities)
+  parametersIn f [] = pure ([], f)
+  parametersIn f (t :: rest) = do
+    ps <- parameters f t
+    (others, whole_) <- parametersIn (opening_ f ps) rest
+    pure (ps ++ others, whole_)
+
+  opening_ : Fixities -> List Parameter -> Fixities
+  opening_ f ps = maybe f (\record -> opening record f) (List.head (List.mapMaybe (\p -> p.opened) ps))
 
   parameters : Fixities -> Piece -> Result (List Parameter)
   parameters f t = case t of
@@ -534,20 +551,30 @@ mutual
     Braced _ names (Just typ) -> binding Implicit names typ
     _ -> bad (rowOf t) "a binder (x : A) is wanted"
     where
+    recordLeading : Expression -> Result String
+    recordLeading a = case bare a of
+      Fixing u _ -> recordLeading u
+      _ -> case nameLeading a of
+        "" -> bad (rowOf t) "open M : R wants a record R, as in (open M : Monoid ℓ)"
+        x -> pure x
     binding : Icit -> List Piece -> List Piece -> Result (List Parameter)
-    binding icit names typ = do
+    binding icit written typ = do
+      let (isOpen, names) = openedNames written
       xs <- all nameIn names
       a <- expression f (rowOf t) typ
+      record <-
+        if isOpen then do
+          x <- recordLeading a
+          pure (Just x)
+        else pure Nothing
       pure
           (List.map
-             (\x -> ({ icit = icit, name = x, typ = a } : Parameter))
+             (\x -> ({ icit = icit, name = x, typ = a, opened = record } : Parameter))
              xs)
 
   opened : Fixities -> Piece -> Result Expression
   opened f t = case t of
-    Binding _ binders body -> do
-      e <- expression f row body
-      abstracted f row binders e
+    Binding _ binders body -> abstracted f row binders body
     Letting _ left typ value rest -> do
       body <- expression f row rest
       u <- expression f row value
@@ -630,23 +657,20 @@ mutual
             base
       raised along composed above
 
-  abstracted : Fixities -> Int -> List Piece -> Expression -> Result Expression
+  abstracted : Fixities -> Int -> List Piece -> List Piece -> Result Expression
   abstracted f row binders body = case binders of
-    [] -> pure body
+    [] -> expression f row body
+    t :: rest
+      | isBinder t -> do
+        ps <- parameters f t
+        inner <- abstracted (opening_ f ps) row rest body
+        pure (List.foldr abstractedOver inner ps)
     t :: rest -> do
       inner <- abstracted f row rest body
       case t of
         Braced _ [x] Nothing -> do
           name <- nameIn x
           pure (Abstraction Implicit name Nothing inner)
-        _
-          | isBinder t -> do
-            ps <- parameters f t
-            pure
-                (List.foldr
-                   (\(p : Parameter) b -> Abstraction p.icit p.name (Just p.typ) b)
-                   inner
-                   ps)
         Grouped _ _ _ -> do
           e <- atom f t
           p <- patternOf row e
@@ -744,6 +768,11 @@ mutual
         ([i], body) -> pure (i, body)
         _ -> bad (rowOf t) "a line (λ i → …) or (… ◌ …) is wanted"
       _ -> bad (rowOf t) "a line (λ i → …) or (… ◌ …) is wanted"
+    typeLineIn : Piece -> Result (String, List Piece)
+    typeLineIn t = case t of
+      Grouped _ ts Nothing
+        | List.null (fst (blanked f ts)) && holdsBlank ts -> pure (blankWithin, [t])
+      _ -> lineIn t
     sidesOver : Piece -> Result (String, List Side)
     sidesOver t = do
       (i, body) <- lineIn t
@@ -792,14 +821,14 @@ mutual
         headed row (PathOver "_" x y z) rest
       ("Path", _) -> bad row "Path A a b is wanted"
       ("PathP", l :: u :: v :: rest) -> do
-        (i, body) <- lineIn l
+        (i, body) <- typeLineIn l
         x <- expression f row body
         y <- atom f u
         z <- atom f v
         headed row (PathOver i x y z) rest
       ("PathP", _) -> bad row "PathP (λ i → A) a b is wanted"
       ("transp", l :: r :: u :: rest) -> do
-        (i, body) <- lineIn l
+        (i, body) <- typeLineIn l
         x <- expression f row body
         y <- atom f r
         z <- atom f u
@@ -862,19 +891,19 @@ mutual
       x <- atom f t
       spine f (Application Explicit e (At (placeOf t) x)) rest
 
-  signature : Fixities -> Line -> Result (String, List Parameter, List Piece)
+  signature : Fixities -> Line -> Result (String, List Parameter, List Piece, Fixities)
   signature f line = case line.stated of
     Signed left typ -> do
-      (name, ps) <- headIn f line.position.row left
-      pure (name, ps, typ)
+      (name, ps, inner) <- headIn f line.position.row left
+      pure (name, ps, typ, inner)
     _ -> bad line.position.row "a signature f : A is wanted"
 
-  headIn : Fixities -> Int -> List Piece -> Result (String, List Parameter)
+  headIn : Fixities -> Int -> List Piece -> Result (String, List Parameter, Fixities)
   headIn f row left = case left of
     x :: binders -> do
       name <- nameIn x
-      ps <- all (parameters f) binders
-      pure (name, List.concat ps)
+      (ps, inner) <- parametersIn f binders
+      pure (name, ps, inner)
     [] -> bad row "a name is wanted"
 
   definitions : Fixities -> List Line -> Result (List Helper)
@@ -882,11 +911,11 @@ mutual
     [] -> pure []
     line :: rest -> do
       let row = line.position.row
-      (x, ps, typ) <- signature f line
-      a <- expression f row typ
+      (x, ps, typ, inner) <- signature f line
+      a <- expression inner row typ
       let (mine, others) = List.span isClause rest
       require (not (List.null mine)) "line \(row): \(x) has no body"
-      cs <- all (clause f (Defining x)) mine
+      cs <- all (clause inner (Defining x)) mine
       later <- definitions f others
       pure
           ({ position = line.position
@@ -1159,13 +1188,13 @@ constructors f family ps line = case line.stated of
     xs <- all nameIn names
     let (rest, boundary) = bounded typ
     let segments = piecesAt (isLeaf "→") rest
-    (arguments, dimensions) <- telescope (List.take (List.length segments - 1) segments)
+    (arguments, dimensions, inner) <- telescope f (List.take (List.length segments - 1) segments)
     result <- expression f row (fromMaybe [] (List.last segments))
     require
         (isFamily result)
         "line \(row): a constructor ends in \(String.join " " (family :: explicit))"
     sides <- case boundary of
-      Just s -> sidesOf f s
+      Just s -> sidesOf inner s
       Nothing -> pure []
     pure
         (List.map
@@ -1208,29 +1237,29 @@ constructors f family ps line = case line.stated of
   dimensionsIn t = case t of
     Grouped _ names (Just _) -> all nameIn names
     _ -> pure []
-  binderOrType : List Piece -> Result (List Parameter, List String)
-  binderOrType ts =
+  binderOrType : Fixities -> List Piece -> Result (List Parameter, List String, Fixities)
+  binderOrType g ts =
     if not (List.null ts) && List.all isBinder ts
     then do
       let (arguments, rest) = List.span (\t -> not (isDimensional t)) ts
       require
           (List.all isDimensional rest)
           "line \(row): the arguments of a constructor come before its points of 𝕀"
-      ps <- all (parameters f) arguments
+      (ps, inner) <- parametersIn g arguments
       is <- all dimensionsIn rest
-      pure (List.concat ps, List.concat is)
+      pure (ps, List.concat is, inner)
     else do
-      a <- expression f row ts
-      pure ([{ icit = Explicit, name = "_", typ = a }], [])
-  telescope : List (List Piece) -> Result (List Parameter, List String)
-  telescope [] = pure ([], [])
-  telescope (ts :: rest) = do
-    (ps, is) <- binderOrType ts
-    (qs, js) <- telescope rest
+      a <- expression g row ts
+      pure ([{ icit = Explicit, name = "_", typ = a, opened = Nothing }], [], g)
+  telescope : Fixities -> List (List Piece) -> Result (List Parameter, List String, Fixities)
+  telescope g [] = pure ([], [], g)
+  telescope g (ts :: rest) = do
+    (ps, is, inner) <- binderOrType g ts
+    (qs, js, whole_) <- telescope inner rest
     require
         (List.null is || List.null qs)
         "line \(row): the arguments of a constructor come before its points of 𝕀"
-    pure (ps ++ qs, is ++ js)
+    pure (ps ++ qs, is ++ js, whole_)
 
 moduleNamed : Piece -> Result String
 moduleNamed t = case t of
@@ -1357,7 +1386,7 @@ mutual
              name
              (List.map (\(l : Located) -> (l.position, l.statement)) ls))
     Marking "postulate" inner -> do
-      (x, ps, typ) <- signature f inner
+      (x, ps, typ, _) <- signature f inner
       require (List.null ps) "line \(row): a postulate takes no parameters"
       a <- expression f row typ
       single (Assume x a)
@@ -1464,9 +1493,9 @@ mutual
             a <- expression g r typ
             pure (List.map (field a) xs)
         _ -> do
-          (x, ps, typ) <- signature g fieldLine
-          a <- expression g r typ
-          pure [field (List.foldr (\(p : Parameter) b -> Function p.icit p.name p.typ b) a ps) x]
+          (x, ps, typ, inner) <- signature g fieldLine
+          a <- expression inner r typ
+          pure [field (List.foldr functionOver a ps) x]
     membersIn : Fixities -> Line -> Result (List Member)
     membersIn g l = case l.stated of
       Commanding "include" ts -> do
@@ -1482,24 +1511,24 @@ mutual
     record : List Piece -> List Piece -> List Line -> Result Statement
     record left typ lines = do
       let (names, binders) = List.span isLevel (List.drop 1 left)
-      (x, ps) <- headIn f row (List.take 1 left ++ binders)
+      (x, ps, h) <- headIn f row (List.take 1 left ++ binders)
       let wanted = "record \(x) : Type 0 where is wanted"
       require (not (List.null lines)) "line \(row): \(wanted)"
       levels <- all nameIn names
       sort <- sortOf wanted typ
       let inner = qualified space x
-      members <- all (membersIn (opening inner f)) (List.dropIf isFixity lines)
+      members <- all (membersIn (opening inner h)) (List.dropIf isFixity lines)
       pure (Record x levels ps sort (List.concat members))
     inductive : List Piece -> List Piece -> List Line -> Result Statement
     inductive left typ lines = do
-      (x, ps) <- headIn f row left
+      (x, ps, inner) <- headIn f row left
       sort <- sortOf "data \(x) : Type 0 where is wanted" typ
-      cs <- all (constructors f x ps) lines
+      cs <- all (constructors inner x ps) lines
       pure (Inductively x ps sort (List.concat cs))
     definition : Manner -> Line -> Result (List Located)
     definition manner signed = do
-      (x, ps, typ) <- signature f signed
-      a <- expression f row typ
+      (x, ps, typ, inner) <- signature f signed
+      a <- expression inner row typ
       let (mine, others) = List.span (\l -> isClause l || isBrokenClause x l) rest
       require (not (List.null mine)) "line \(row): \(x) has no body"
       more <- statements space f others
@@ -1508,7 +1537,7 @@ mutual
       let unreadable : (Position, String) -> Located = \(place, why) ->
           named_ place (Unreadable why)
       pure (case ( List.mapMaybe (\(l : Line) -> l.mistake) mine
-                 , all (clause f (Defining x)) mine
+                 , all (clause inner (Defining x)) mine
                  ) of
         (wrong :: _, _) -> unreadable wrong :: more
         (_, Right cs) -> named_ line.position (bodyOf cs) :: more

@@ -90,7 +90,7 @@ mutual
 
   data Side = MkSide Expression Expression
 
-  type Parameter = { icit : Icit, name : String, typ : Expression }
+  type Parameter = { icit : Icit, name : String, typ : Expression, opened : Maybe String }
 
   data Body = Direct Expression | Clauses (List Clause) | Unreadable String
 
@@ -112,6 +112,17 @@ blankNamed n = "blank \(n)"
 
 isBlankName : String -> Bool
 isBlankName x = String.startsWith "blank " x
+
+blankWithin : String
+blankWithin = blankNamed 0
+
+withFieldsOpen : Parameter -> Expression -> Expression
+withFieldsOpen p e = maybe e (\record -> Opened record (Name p.name) e) p.opened
+
+functionOver, pairsOver, abstractedOver : Parameter -> Expression -> Expression
+functionOver p e = Function p.icit p.name p.typ (withFieldsOpen p e)
+pairsOver p e = Pairs p.name p.typ (withFieldsOpen p e)
+abstractedOver p e = Abstraction p.icit p.name (Just p.typ) (withFieldsOpen p e)
 
 type Widened = { around : Expression -> Expression, body : Expression }
 

@@ -64,8 +64,14 @@ let-in-of p <= elim p
   (left , none , value , e) => let-in (in-a-row left) nothing value e
   (left , just type , value , e) => let-in (in-a-row left) (in-a-row type) value e
 
-framed-of : Token × List Token × Expression → Expression
-framed-of (how , names , e) => framed how (in-a-row (each one names)) e
+framed-by : Expression → Token → List Token → Expression
+framed-by e how names => framed how (in-a-row (each one names)) e
+
+opened-of : Expression → Token → List Token → Expression
+opened-of type how names => typed (in-a-row (each one (how ∷ names))) type
+
+framed-of : Token × List Token × (Token → List Token → Expression) → Expression
+framed-of (how , names , finish) => finish how names
 
 ending-with : List Expression × Maybe Expression → Expression
 ending-with p <= elim p

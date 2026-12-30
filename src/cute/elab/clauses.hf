@@ -313,7 +313,9 @@ remapHeld old new f h =
     Var i -> case List.index i new.kernel.entries of
       Just e -> e
       Nothing -> h.entry
-    _ -> h.entry
+    _ -> case Kernel.infer new.kernel t of
+      Right a -> Element a
+      Left _ -> h.entry
 
 variableLevel : Value -> Int
 variableLevel v = case v of

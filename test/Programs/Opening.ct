@@ -13,8 +13,8 @@ record Group ℓ : Type (ℓ + 1) where
   inverse : Element → Element
   inverse-left : (x : Element) → inverse x · x ≡ unit
 
-unit-idempotent (M : Monoid ℓ) : open Monoid M in unit · unit ≡ unit
-unit-idempotent => open Monoid M in unit-left unit
+unit-idempotent (open M : Monoid ℓ) : unit · unit ≡ unit
+unit-idempotent => unit-left unit
 
 inverse-unit (G : Group ℓ) : open Group G in inverse unit · unit · unit ≡ unit · unit
 inverse-unit => open Group G in ap (◌· unit) (inverse-left unit)
@@ -45,3 +45,60 @@ of-two => (x y : M .Element) → open Monoid N in f (M .◌·◌ x y) ≡ f x ·
 #refuse
   no-record (n : ℕ) : open ℕ n in ℕ
   no-record => 0
+
+squared-unit (open M : Monoid ℓ) : (unit · unit) · unit ≡ unit
+squared-unit => ap (◌· unit) (unit-left unit) ∙ again
+  where
+  again : unit · unit ≡ unit
+  again => unit-left unit
+
+power (open M : Monoid ℓ) (x : Element) (n : ℕ) : Element
+power <= elim n
+  | zero => unit
+  | (suc n) => x · power M x n
+
+power-of-unit (open M : Monoid ℓ) (n : ℕ) : power M unit n ≡ unit
+power-of-unit <= elim n
+  | zero => refl
+  | (suc n) => unit-left (power M unit n) ∙ power-of-unit M n
+
+steps (open M : Monoid ℓ) (x : Element) (m n : ℕ) (p : m ≡ n) : power M x (m ℕ.+ 0) ≡ power M x n
+steps <= elim m
+  | zero => ap (power M x ◌) p
+  | (suc m) => ap (power M x ◌) (ap suc (add-zero m) ∙ p)
+
+unit-of-both (open M N : Monoid ℓ) : unit ≡ N .unit
+unit-of-both => refl
+
+in-a-type : Type 1
+in-a-type => (open M : Monoid 0) → unit · unit ≡ unit
+
+in-a-pair : Type 1
+in-a-pair => (open M : Monoid 0) × unit · unit ≡ unit
+
+in-a-lambda : in-a-type
+in-a-lambda => λ (open M : Monoid 0) → unit-left unit
+
+implicitly {open M : Monoid ℓ} (x : Element) : unit · x ≡ x
+implicitly => unit-left x
+
+numbers (open M : Monoid 0 with [ .Element => ℕ ]) : Element
+numbers => unit · 3
+
+record Action (open M : Monoid 0) : Type 1 where
+  left ◌⋆◌ stronger than ◌≡◌
+  Space : Type 0
+  ◌⋆◌ : Element → Space → Space
+  by-unit : (s : Space) → unit ⋆ s ≡ s
+  by-both (x y : Element) (s : Space) : (x · y) ⋆ s ≡ x ⋆ (y ⋆ s)
+
+data Words (open M : Monoid 0) : Type 0 where
+  empty : Words M
+  followed : Element → Words M → Words M
+  absorbed : (w : Words M) (i : 𝕀) → Words M [ i = 0 ↦ followed unit w | i = 1 ↦ w ]
+
+#normal power sums 3 4
+
+#refuse
+  of-no-record (open n : ℕ) : ℕ
+  of-no-record => n

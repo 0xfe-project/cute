@@ -314,6 +314,13 @@ withLevels levels m = do
   x <- m
   pure (x, List.length levels)
 
+reopened : Scope -> List (Parameter, (Binder, Term)) -> Elab Scope
+reopened s [] = pure s
+reopened s ((p, (_, a)) :: rest) = do
+  v <- evaluate s a
+  inner <- parameterBound s p v
+  reopened inner rest
+
 opened : Scope -> List (Binder, Term) -> Elab Scope
 opened s [] = pure s
 opened s ((b, a) :: rest) = do
@@ -604,7 +611,7 @@ inductive x ps sort cs = do
   constructorOver : Int -> List (Binder, Term) -> ConstructorSyntax -> Elab Constructor
   constructorOver levels parameters c = do
     s <- look
-    inner <- opened (top (elaborating s)) parameters
+    inner <- reopened (top (elaborating s)) (List.zip ps parameters)
     (whole, args) <- telescope inner c.arguments
     all <- dimensions whole c.dimensions
     let count = List.length parameters

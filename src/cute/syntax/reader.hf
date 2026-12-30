@@ -187,11 +187,13 @@ mutual
         (piecesIn body)
     Framed how names body -> Seeing p (textOf how) (piecesIn names) (piecesIn body)
     Changed how changes -> Changing p (textOf how) (List.concatMap changeIn (elementsOf changes))
+    Typed _ _ -> Leaf p ":"
     _ -> Grouped p (piecesIn e) Nothing
 
   annotatedIn : Expression -> (List Piece, Maybe (List Piece))
   annotatedIn e = case e of
     Typed inner typ -> (piecesIn inner, Just (piecesIn typ))
+    At _ (Typed names typ) -> (piecesIn names, Just (piecesIn typ))
     _ -> (piecesIn e, Nothing)
 
   changeIn : Expression -> List (List Piece, List Piece)

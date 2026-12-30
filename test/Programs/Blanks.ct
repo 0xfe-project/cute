@@ -68,3 +68,29 @@ nearest => (inner (suc (suc ◌)))
 #refuse
   nowhere : ℕ
   nowhere => suc (suc ◌)
+
+data Counted (A : Type 0) (n : ℕ) : Type 0 where
+  counted : Counted A n
+
+within-a-line {m n : ℕ} (e : m ≡ n) (v : Counted ℕ m) (w : Counted ℕ n) : Type 0
+within-a-line => PathP (Counted ℕ (e ◌)) v w
+
+deep-within-a-line {m n : ℕ} (e : m ≡ n) (v : Counted ℕ (suc m)) (w : Counted ℕ (suc n)) : Type 0
+deep-within-a-line => PathP (Counted ℕ (suc (e ◌))) v w
+
+carried {m n : ℕ} (e : m ≡ n) : Counted ℕ m → Counted ℕ n
+carried => λ v → transp (Counted ℕ (e ◌)) 0 v
+
+same-type : (m n : ℕ) (e : m ≡ n) (v : Counted ℕ m) (w : Counted ℕ n)
+  → within-a-line e v w ≡ PathP (λ i → Counted ℕ (e i)) v w
+same-type => λ m n e v w → refl
+
+Every : (ℕ → ℕ) → Type 0
+Every f => (n : ℕ) → f n ≡ n
+
+beside-a-function {m n : ℕ} (e : m ≡ n) (P : (ℕ → ℕ) → ℕ → Type 0) (v : P suc m) (w : P suc n) : Type 0
+beside-a-function => PathP (P (suc ◌) (e ◌)) v w
+
+#refuse
+  taken-within : Type 0
+  taken-within => PathP (Every (suc ◌)) 0 0

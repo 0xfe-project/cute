@@ -91,7 +91,8 @@ nearest brackets. If no function is wanted there, it begins at the next
 brackets out where one is: `ap (suc (suc ◌)) p` is
 `ap (λ x → suc (suc x)) p`, because `suc` takes a number. It never
 leaves a `λ` or a `let`, and brackets with a `◌` of their own take no
-other in.
+other in. `PathP (Vector A (e ◌)) v w` is
+`PathP (λ i → Vector A (e i)) v w` in the same way, and so for `transp`.
 
 ```cute fragment
 order addition
@@ -423,8 +424,8 @@ sums <= split
   .unit => 0
   .unit-left n => refl
 
-unit-idempotent (M : Monoid ℓ) : open Monoid M in unit · unit ≡ unit
-unit-idempotent => open Monoid M in unit-left unit
+unit-idempotent (open M : Monoid ℓ) : unit · unit ≡ unit
+unit-idempotent => unit-left unit
 ```
 
 - `Monoid 0` is the type of the monoids whose elements form a `Type 0`.
@@ -434,9 +435,12 @@ unit-idempotent => open Monoid M in unit-left unit
 - The levels stand after the name, and then the parameters:
   `record Over ℓ (A : Type ℓ) : Type ℓ where`. A field may use no other
   level.
-- `open Monoid M in e` lets `e` name the fields of `M` as the record
-  does, operators among them. The record is named because it says how
-  the operators are read.
+- `(open M : Monoid ℓ)` takes an argument `M` and lets all that follows
+  name its fields as the record does, operators among them: the rest of
+  the type, and every clause.
+- `open Monoid M in e` does so in `e` alone, for a monoid that is no
+  argument, as in `open Monoid sums in 2 · 3`. The record is named
+  because it says how the operators are read.
 - `M .unit` takes a field of what stands right before it, as `p.1` does:
   `f M .unit` is `f (M .unit)`. `Monoid.unit` is the function that does
   so.
@@ -479,8 +483,8 @@ integers <= split
   .inverse => ℤ.-◌
   .inverse-left => neg-plus
 
-group-unit-idempotent (G : Group ℓ) : open Group G in unit · unit ≡ unit
-group-unit-idempotent => unit-idempotent G .monoid
+group-unit-idempotent (open G : Group ℓ) : unit · unit ≡ unit
+group-unit-idempotent => unit-idempotent monoid
 ```
 
 - They are fields like the others, so `<= split` asks for all of them

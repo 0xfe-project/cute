@@ -132,9 +132,10 @@ let-in =>
     <$> key "let" *> many1 (bound e) ⨟ maybe (key ":" *> many1 (atom e ∣ one <$> key "→" ∣ with-fields e))
       ⨟ key "=" *> the e ⨟ key "in" *> the e
 
--- `unfold f in e`
+-- `unfold f in e`, or `open M : Monoid ℓ` between brackets
 framed (e : Hole-in-expression) : Rule Expression
-framed => framed-of <$> frame-word ⨟ many1 name ⨟ key "in" *> the e
+framed =>
+  framed-of <$> frame-word ⨟ many1 name ⨟ (framed-by <$> key "in" *> the e ∣ opened-of <$> key ":" *> the e)
 
 -- what begins with a word of its own and goes on as far as it can
 open-ended (e : Hole-in-expression) : Rule Expression

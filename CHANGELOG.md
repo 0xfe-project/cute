@@ -2,14 +2,16 @@
 
 ## Unreleased
 
-- `open Monoid M in unit · unit ≡ unit` names the fields of the record `M`,
-  operators among them, without `M .` before each.
+- `(open M : Monoid ℓ)` takes an argument and names its fields, operators among
+  them, without `M .` before each, in all that follows. `open Monoid M in e`
+  does so in `e` alone.
 - `Empty`, `¬◌` and `absurd` are in `Cute.Data.Empty`, and `Unit` in
   `Cute.Data.Unit`, no longer in `Cute.Data.Bool`: import them where they are
   used. `x ≢ y` is new, and is `¬ x ≡ y`.
 - `◌` may stand deeper in brackets: `ap (suc (suc ◌)) p` is
   `ap (λ x → suc (suc x)) p`. Its function begins at the nearest brackets
-  where one is wanted.
+  where one is wanted. In `PathP (Vector A (e ◌)) v w`, and in `transp`, that is
+  the line.
 - On the pages of `cute doc`, pointing at a name shows the goal at that place,
   below what is in scope there.
 - The tutorial is rewritten around one proof, and [The

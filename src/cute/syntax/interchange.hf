@@ -93,8 +93,8 @@ mutual
           pure (Universe k)
         _ -> bad s "(Type LEVEL)"
       "->" -> arrows s args
-      "pi" -> telescoped s (\p b -> Function p.icit p.name p.typ b) args
-      "sigma" -> telescoped s (\p b -> Pairs p.name p.typ b) args
+      "pi" -> telescoped s functionOver args
+      "sigma" -> telescoped s pairsOver args
       "*" -> do
         es <- all expression args
         products s es
@@ -326,7 +326,7 @@ mutual
         ps <- parameters n
         pure
             (List.foldr
-               (\p e -> Abstraction p.icit p.name (Just p.typ) e)
+               abstractedOver
                inner
                ps)
 
@@ -349,12 +349,16 @@ mutual
     where
     declared : Icit -> List Sexp -> Result (List Parameter)
     declared icit xs = case binderParts [] xs of
-      Just (names, [a]) -> do
+      Just (written, [a]) -> do
+        let (isOpen, names) : (Bool, List Sexp) = case written of
+          Atom _ "open" :: rest@(_ :: _) -> (True, rest)
+          _ -> (False, written)
         ns <- all word names
         t <- expression a
+        let record : Maybe String = if isOpen then Just (nameLeading t) else Nothing
         pure
             (List.map
-               (\n -> ({ icit = icit, name = n, typ = t } : Parameter))
+               (\n -> ({ icit = icit, name = n, typ = t, opened = record } : Parameter))
                ns)
       _ -> bad s "a binder (x : A) is wanted"
 
