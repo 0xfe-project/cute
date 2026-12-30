@@ -24,21 +24,23 @@ group-of <= split
   .inverses => p
 
 inverse {G : Group ℓ} (x : Element G .monoid) : Element G .monoid
-inverse => (G .inverses x).1
+inverse => (G .inverses x) .element
 
 inverse-left {G : Group ℓ} (x : Element G .monoid) : inverse x · x ≡ G .unit
-inverse-left => (G .inverses x).2.1
+inverse-left => (G .inverses x) .on-left
 
 inverse-right {G : Group ℓ} (x : Element G .monoid) : x · inverse x ≡ G .unit
-inverse-right => (G .inverses x).2.2
+inverse-right => (G .inverses x) .on-right
 
 -- Left inverses are enough: `inv (inv x)` is a left inverse of `inv x`, and `x`
 -- is a right inverse, so they are equal.
 left-inverses {M : Monoid ℓ} (inv : Element M → Element M)
   (p : (x : Element M) → inv x · x ≡ unit M)
   : Inverses M
-left-inverses x =>
-  (inv x , p x , ap (◌· inv x) (inverse-unique (p (inv x)) (p x)) ⁻¹ ∙ p (inv x))
+left-inverses x <= split
+  x .element => inv x
+  x .on-left => p x
+  x .on-right => ap (◌· inv x) (inverse-unique (p (inv x)) (p x)) ⁻¹ ∙ p (inv x)
 
 undo-left {G : Group ℓ} (x y : Element G .monoid) : inverse x · (x · y) ≡ y
 undo-left => assoc (inverse x) x y ⁻¹ ∙ ap (◌· y) (inverse-left x) ∙ unit-left y

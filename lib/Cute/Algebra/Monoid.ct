@@ -53,18 +53,24 @@ inverse-unique =>
   z           ∎
 
 -- A two-sided inverse of `x`.
-Inverse {M : Monoid ℓ} (x : Element M) : Type ℓ
-Inverse => (y : Element M) × y · x ≡ unit M × x · y ≡ unit M
+record Inverse ℓ {M : Monoid ℓ} (x : Element M) : Type ℓ where
+  element : Element M
+  on-left : element · x ≡ unit M
+  on-right : x · element ≡ unit M
 
 -- Having an inverse is a property of an element, not additional structure.
 isProp-Inverse {M : Monoid ℓ} (x : Element M) : isProp (Inverse x)
-isProp-Inverse u v i =>
-  (inverse-unique u.2.1 v.2.2 i
-   , isProp-over {Element M} {λ y → y · x ≡ unit M × x · y ≡ unit M}
-       (λ y →
-         isProp-sigma (isSet-Element M (y · x) (unit M))
-           (λ _ → isSet-Element M (x · y) (unit M)))
-       (inverse-unique u.2.1 v.2.2) u.2 v.2 i)
+isProp-Inverse u v i <= split
+  u v i .element => same i
+  u v i .on-left =>
+    isProp-over {Element M} {λ y → y · x ≡ unit M} (λ y → isSet-Element M _ _) same u .on-left
+      v .on-left i
+  u v i .on-right =>
+    isProp-over {Element M} {λ y → x · y ≡ unit M} (λ y → isSet-Element M _ _) same u .on-right
+      v .on-right i
+  where
+    same : u .element ≡ v .element
+    same => inverse-unique u .on-left v .on-right
 
 Inverses (M : Monoid ℓ) : Type ℓ
 Inverses => (x : Element M) → Inverse x

@@ -20,6 +20,9 @@
   `f .preserves-unit` and `f .preserves-product` for `f.1`, `f.2.1` and `f.2.2`,
   and `e .equivalence` for the `e.1` of an isomorphism. `Preserves` is gone, and
   `homomorphism-path` takes a path between the functions.
+- `Inverse` is a record with the fields `element`, `on-left` and `on-right`.
+  `NormalSubgroup` is a record that has the fields of `Subgroup` and `is-normal`.
+  Write `N .subgroup` for `N.1`, and `normal-subgroup S h` for the pair `(S , h)`.
 - `◌` can be nested in brackets: `ap (suc (suc ◌)) p` means
   `ap (λ x → suc (suc x)) p`. The function begins at the nearest brackets where
   a function is expected. In `PathP (Vector A (e ◌)) v w` and in `transp`, it is
