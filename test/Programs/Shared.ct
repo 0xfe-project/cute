@@ -1,0 +1,65 @@
+open import Cute.Path
+open import Cute.Data.Nat
+
+open ℕ
+
+-- Definitions that all the clauses of a rule share see the arguments of the clause,
+-- also when a recursive call changes them.
+
+data Ring : Type 0 where
+  pole : Ring
+  arc : (i : 𝕀) → Ring [ i = 0 ↦ pole | i = 1 ↦ pole ]
+
+scaled (n by : ℕ) : ℕ
+scaled <= elim n
+  | zero => 0
+  | suc k => step (scaled k (suc by))
+  where
+    step : ℕ → ℕ
+    step m => m + by
+
+written-out (n by : ℕ) : ℕ
+written-out <= elim n
+  | zero => 0
+  | suc k => written-out k (suc by) + by
+
+#normal scaled 3 10
+#normal written-out 3 10
+
+chained (n by : ℕ) : ℕ
+chained <= elim n
+  | zero => 0
+  | suc k => twice (chained k (suc by))
+  where
+    step : ℕ → ℕ
+    step m => m + by
+    twice : ℕ → ℕ
+    twice m => step (step m)
+
+#normal chained 2 1
+
+own-argument (n : ℕ) : ℕ
+own-argument <= elim n
+  | zero => itself
+  | suc k => itself + own-argument k
+  where
+    itself : ℕ
+    itself => n
+
+#normal own-argument 4
+
+section {Q : Ring → Type 0} (b : Q pole) (s : PathP (λ i → Q (arc i)) b b) : (x : Ring) → Q x
+section x <= elim x
+  pole => b
+  (arc i) => side i
+  where
+    side : PathP (λ i → Q (arc i)) b b
+    side => s
+
+family {A : Type 0} (q : A ≡ A) : Ring → Type 0
+family x <= elim x
+  pole => A
+  (arc i) => side i
+  where
+    side : A ≡ A
+    side => q

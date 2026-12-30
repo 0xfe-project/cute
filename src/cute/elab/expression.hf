@@ -605,6 +605,53 @@ mutual
 
   accompanied : Scope -> Helper -> Elab (Scope, Term -> Term)
   accompanied s d = located d.position $ do
+    (typ, u) <- helperIn s d
+    ty <- evaluate s typ
+    v <- evaluate s u
+    pure (defining s d.name v ty, \b -> Let (explicit d.name) typ u b)
+
+  accompaniedThroughout : Scope -> Helper -> Elab (Scope, Term -> Term)
+  accompaniedThroughout s d = located d.position $ do
+    (typ, u) <- helperIn s d
+    ty <- evaluate s typ
+    let arguments = List.reverse (elementsIn s)
+    let count = List.length arguments
+    let after : Int -> Term -> Term = \n t ->
+        substituteFrom
+          (\i -> case List.indexOf i (List.take n arguments) of
+           Just k -> Var (n - 1 - k)
+           Nothing -> Var (i + n))
+          0
+          t
+    binders <-
+      traverse
+        (\(k, i) -> case List.index i s.kernel.entries of
+         Just (Element a) -> do
+           t <- readIn s a
+           pure (after k t)
+         _ -> fail (Internal "an argument that is not an element"))
+        (List.indexed arguments)
+    let general = List.foldr (Pi (explicit "x")) (after count typ) binders
+    let whole = List.foldr (\_ t -> Lam (explicit "x") t) (after count u) binders
+    generalType <- evaluate s general
+    v <- evaluate s whole
+    let inner = defining { s | names = [] } "_" v generalType
+    let used = List.foldl (\f i -> App Explicit f (Var (i + 1))) (Var 0) arguments
+    pure
+        ( { inner | names = (d.name, held inner used (Element ty)) :: s.names }
+        , \b -> Let (explicit d.name) general whole b
+        )
+
+  elementsIn : Scope -> List Int
+  elementsIn s =
+    List.mapMaybe
+      (\(i, k) -> case (k, List.index i s.kernel.entries) of
+       (Bound, Just (Element _)) -> Just i
+       _ -> Nothing)
+      (List.indexed s.kinds)
+
+  helperIn : Scope -> Helper -> Elab (Term, Term)
+  helperIn s d = do
     (inner, bs) <- aimedAt Nothing (telescope s d.parameters)
     (t, _) <- aimedAt Nothing (typeOf inner d.typ)
     let typ = List.foldr (\(b, c) e -> Pi b c e) t bs
@@ -618,8 +665,7 @@ mutual
         d.parameters
         d.body
         typ
-    v <- evaluate s u
-    pure (defining s d.name v ty, \b -> Let (explicit d.name) typ u b)
+    pure (typ, u)
 
   functionBy : (Term -> Elab Term)
              -> String
@@ -655,7 +701,7 @@ mutual
     { checks = check
     , infers = inferredAs
     , names = \s e -> infer s Nothing e
-    , defines = accompanied
+    , defines = accompaniedThroughout
     }
 
   definedBy : Scope -> List Held -> Body -> Value -> Elab Term

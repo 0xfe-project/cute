@@ -436,9 +436,9 @@ reverse => onto xs nil
 Local definitions begin on the line below `where`.
 
 To share local definitions between all the clauses of a rule, put `where`
-after the last clause, in the same column as the clauses. The arguments are
-then in scope as they were before the rule: matching and unfolding done by
-the rule do not affect them.
+after the last clause, in the same column as the clauses. They can use the
+arguments of the definition, but not the variables of a single clause. In a
+recursive call that changes an argument, they use the changed argument.
 
 ```cute
 scaled (n by : ℕ) : ℕ

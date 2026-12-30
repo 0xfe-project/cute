@@ -7,6 +7,10 @@
   `Cute.Theorem.ThirdGroup` proves that the third homotopy group of the 2-sphere
   is infinite cyclic, and `Cute.Algebra.TwoElements` that any two groups with two
   elements are isomorphic.
+- Definitions after `where` that all the clauses of a rule share now use the
+  arguments of the clause. Before, a recursive call that changed an argument
+  still used its first value in them, so that the function had a wrong value
+  without an error. In other cases cute refused correct definitions.
 
 ## 0.4.0
 
