@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 - `Cute.Theorem.FourthGroup` proves that the fourth homotopy group of the
   3-sphere is not trivial.
