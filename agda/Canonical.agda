@@ -2,32 +2,46 @@ module Canonical where
 
 open import Equality
 open import Syntax
-open import Closed using (closed-model)
-open import Closed.Base using (value; tt)
-open import Closed.Numbers using (Number; ze-number; su-number)
-open import Closed.Universes using (Raised)
-open Raised
+open import Cubes using (cube-model)
+open import Cubes.Base
+open import Cubes.Contexts using (tt)
+open import Cubes.Functions using (call)
+open import Cubes.Recursion using (Number; ze-number; su-number)
+open import Cubes.Universes using (unraised)
 open import Induction
-open Hold closed-model using (every-tm)
+open Hold cube-model using (every-con; every-tm)
 
 numeral : Nat → Tm Γ ℕ
 numeral zero = ze refl
 numeral (suc n) = su (numeral n) refl
 
-record Canonical (t : Tm ◇ ℕ) : Set where
+numeral-kept : (n : Nat) (σ : Sub Δ Γ) → numeral n [ σ ] refl ≡ numeral n
+numeral-kept zero σ = refl
+numeral-kept (suc n) σ = cong (λ t → su t refl) (numeral-kept n σ)
+
+record Canonical (t : Tm Γ ℕ) : Set where
   constructor _,_
   field
     number : Nat
     equal : t ≡ numeral number
+open Canonical
 
-read : {t : Tm ◇ ℕ} → Number t → Canonical t
+-- Every replacement of places is an element of the context of the places.
+places : ∀ Ψ {Φ} (ρ : Φ ⇒ Ψ) → Elem (every-con (cube Ψ)) Φ ρ
+places ∙ ρ = elem (λ _ _ → tt) (λ _ _ _ _ → refl)
+places (Ψ +) ρ = elem (λ _ ρ' → places Ψ (pI ∘ ρ) ∣ ρ') (λ _ _ _ _ → refl)
+
+read : ∀ {Ψ} {t : Tm (cube Ψ) ℕ} → Number Ψ t → Canonical t
 read ze-number = zero , refl
 read (su-number n) with read n
 ... | m , e = suc m , cong (λ t → su t refl) e
 
--- Every closed number is equal to a numeral.
+-- Every number that depends on nothing but places is equal to a numeral.
+canonical-over : ∀ Ψ (t : Tm (cube Ψ) ℕ) → Canonical t
+canonical-over Ψ t = read (value (every-tm t) Ψ id (places Ψ id))
+
 canonical : (t : Tm ◇ ℕ) → Canonical t
-canonical t = read (value (every-tm t) id tt)
+canonical = canonical-over ∙
 
 data ⊥ : Set where
 
@@ -35,13 +49,37 @@ data ⊥ : Set where
 Everything : Ty Γ (suc zero)
 Everything = Π (U zero) (Up (El (q refl)))
 
--- No closed term is an element of every type.
+-- No term that depends on nothing but places is an element of every type.
+consistent-over : ∀ Ψ → Tm (cube Ψ) Everything → ⊥
+consistent-over Ψ t = unraised (call (value (every-tm t) Ψ id (places Ψ id)) Ψ id (code ℕ refl) (good (λ Φ _ → nothing Φ) (λ _ _ _ _ → refl)))
+  where
+  nothing : ∀ Φ → Local Φ zero (El (code ℕ refl))
+  nothing Φ = local (λ _ _ _ → ⊥) (λ _ _ _ x _ _ → x) (λ _ _ _ _ → refl) (λ _ _ _ _ _ _ _ _ → refl)
+
 consistent : Tm ◇ Everything → ⊥
-consistent t = unraised (value (every-tm t) id tt (code ℕ refl) λ _ → ⊥)
+consistent = consistent-over ∙
 
 -- A type that has elements at zero and none at the other numbers
 only-zero : Tm Γ ℕ → Ty Γ (suc zero)
 only-zero n = El (rec (U (suc zero)) (code (Up ℕ) refl) (code Everything refl) n refl)
 
+zero-is-not-one-over : ∀ Ψ → ze {cube Ψ} refl ≡ su (ze refl) refl → ⊥
+zero-is-not-one-over Ψ e = consistent-over Ψ (raise (ze refl) refl [ id ] sym (cong only-zero e))
+
 zero-is-not-one : ze {◇} refl ≡ su (ze refl) refl → ⊥
-zero-is-not-one e = consistent (raise (ze refl) refl [ id ] sym (cong only-zero e))
+zero-is-not-one = zero-is-not-one-over ∙
+
+-- A path between numbers stays at one number, so its ends are equal.
+path-ends : ∀ Ψ {m n : Tm (cube Ψ) ℕ} → Tm (cube Ψ) (Path ℕ m n) → m ≡ n
+path-ends Ψ {m} {n} t = trans (cong (λ s → s [ ⟨ start ⟩I ] refl) stays) (trans (numeral-kept k ⟨ start ⟩I)
+    (sym (trans (cong (λ s → s [ ⟨ finish ⟩I ] refl) stays) (numeral-kept k ⟨ finish ⟩I))))
+  where
+  along-place : Tm (cube (Ψ +)) ℕ
+  along-place = point {A = ℕ} {m [ pI ] refl} {n [ pI ] refl} (t [ pI ] refl) refl qI refl
+  k : Nat
+  k = number (canonical-over (Ψ +) along-place)
+  stays : along-place ≡ numeral k
+  stays = equal (canonical-over (Ψ +) along-place)
+
+no-path-from-zero-to-one : Tm ◇ (Path ℕ (ze refl) (su (ze refl) refl)) → ⊥
+no-path-from-zero-to-one t = zero-is-not-one (path-ends ∙ t)

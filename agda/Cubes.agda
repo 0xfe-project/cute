@@ -1,0 +1,21 @@
+module Cubes where
+
+open import Model
+open import Cubes.Base using (sorts; substitutions)
+open import Cubes.Contexts using (contexts)
+open import Cubes.Functions using (functions)
+open import Cubes.Paths using (paths)
+open import Cubes.Numbers using (numbers)
+open import Cubes.Universes using (universes)
+
+-- Every term over a cube is computable, and stays so when places are replaced.
+cube-model : Model
+cube-model = record
+  { sorts = sorts
+  ; substitutions = substitutions
+  ; contexts = contexts
+  ; functions = functions
+  ; paths = paths
+  ; numbers = numbers
+  ; universes = universes
+  }

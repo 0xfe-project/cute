@@ -1,24 +1,25 @@
-module Closed.Paths where
+module Cubes.Paths where
 
 open import Equality
 open import Syntax
 open import Model.Sorts using (Σω; fst; snd; _,_; fstω)
-open import Closed.Base
-open import Closed.Contexts
+open import Cubes.Base
+open import Cubes.Contexts
 open Contexts contexts
 open import Model.Lifting sorts substitutions contexts
 open import Model.Paths sorts substitutions contexts
-open import Closed.Points
+open import Cubes.Points
+open import Cubes.Extensionality
 
 operations : PathOperations
 operations = record
-  { Pathᴹ = λ Aᴹ xᴹ yᴹ → PathTy Aᴹ xᴹ yᴹ
+  { Pathᴹ = λ Aᴹ xᴹ yᴹ → Pathᶜ Aᴹ xᴹ yᴹ
   ; alongᴹ = λ {Aᴹ = Aᴹ} {xᴹ = xᴹ} {yᴹ = yᴹ} tᴹ a b e → along-of {Aᴹ = Aᴹ} {xᴹ = xᴹ} {yᴹ} tᴹ a b e
-  ; pointᴹ = λ {Aᴹ = Aᴹ} {xᴹ = xᴹ} {yᴹ = yᴹ} tᴹ e rᴹ d → point-of {Aᴹ = Aᴹ} {xᴹ} {yᴹ} tᴹ e rᴹ d
+  ; pointᴹ = λ {Aᴹ = Aᴹ} {xᴹ = xᴹ} {yᴹ = yᴹ} tᴹ e rᴹ d → point-of {Aᴹ = Aᴹ} {xᴹ = xᴹ} {yᴹ = yᴹ} tᴹ e rᴹ d
   }
 
 opaque
-  unfolding along-of
+  unfolding along-of point-of
 
   laws : PathLaws operations
   laws = record
@@ -32,7 +33,7 @@ opaque
 
 extensionality : PathExtensionality operations
 extensionality = record
-  { Pathηᴹ = λ {Aᴹ = Aᴹ} {xᴹ} {yᴹ} f g e d a b → through-points {Aᴹ = Aᴹ} {xᴹ = xᴹ} {yᴹ} λ γ γᴹ r rᴹ → refl
+  { Pathηᴹ = λ {Aᴹ = Aᴹ} {xᴹ} {yᴹ} {tᴹ = tᴹ} f g e d a b → through-newest {Aᴹ = Aᴹ} {xᴹ = xᴹ} {yᴹ} tᴹ e d a b
   }
 
 paths : Paths
