@@ -116,7 +116,7 @@ fetched root need = do
     Just h ->
       let sum = sumOf need.require h in
       if List.elem sum recorded then Right { dir = dir, sum = Just sum }
-      else Left "\(dir) is not what \(Package.sumsName) records: run cute get"
+      else Left "\(dir) does not match \(Package.sumsName): run cute get"
     Nothing ->
       Left
         "\(need.by) requires \(need.require.path) \(need.require.version), which is not fetched: run cute get")
@@ -305,12 +305,14 @@ find from project package name = do
   pure (case there of
     [place] -> Right place
     [] ->
-      if List.null dirs then Left "no \(Package.fileName) here or above, to find \(name) by"
+      if List.null dirs
+      then Left
+          "cannot find \(name), because there is no \(Package.fileName) in this directory or above it"
       else Left
-          "no module \(name) in \(String.join ", " (List.map (\(dir, _) -> shownFrom from dir) dirs))"
+          "there is no module \(name) in \(String.join ", " (List.map (\(dir, _) -> shownFrom from dir) dirs))"
     _ ->
       Left
-        "\(name) is more than one module: \(String.join ", " (List.map (\(p : Place) -> shownFrom from p.path) there))")
+        "\(name) is found in more than one place: \(String.join ", " (List.map (\(p : Place) -> shownFrom from p.path) there))")
   where
   present : List Place -> Co e (List Place)
   present [] = pure []

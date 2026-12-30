@@ -12,6 +12,7 @@ module cute.syntax.sexp
 
 import cute.syntax.parts
 import cute.syntax.reader as Reader
+import cute.error
 import cute.util.result
 import string as String
 
@@ -71,7 +72,9 @@ formsIn f = case f of
   CurlyForm at within_ -> [Nested (startOf at) Curly (formsIn within_)]
 
 parse : String -> Result (List Sexp)
-parse s = Reader.wellRead formsIn (readForms s)
+parse s = case Reader.wellRead formsIn (readForms s) of
+  Right forms -> Right forms
+  Left (place, error) -> Left "line \(place.row): \((explained error).message)"
 
 type Gathered = { lines : List String, isBlank : Bool, depth : Int, withinText : Bool }
 

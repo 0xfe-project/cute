@@ -39,8 +39,8 @@ type Parsed a = Result (a, List Token)
 
 unexpected : {a : Type} -> Int -> String -> List Token -> Result a
 unexpected row wanted ts = case ts of
-  [] -> refuse "line \(row): \(wanted) is wanted at the end"
-  t :: _ -> refuse "line \(rowOf t): \(wanted) is wanted, not \(showing t)"
+  [] -> refuse "line \(row): expected \(wanted) at the end"
+  t :: _ -> refuse "line \(rowOf t): expected \(wanted), but found \(showing t)"
 
 expect : Int -> String -> List Token -> Result (List Token)
 expect row m ts = case ts of
@@ -185,13 +185,13 @@ mutual
       (args, after) <- arguments r rest
       case args of
         [a] -> pure (Before r a, after)
-        _ -> refuse "line \(r): \\old of one term is wanted"
+        _ -> refuse "line \(r): expected \\old of one term"
     Word r "\\at" :: rest -> do
       (args, after) <- arguments r rest
       case args of
         [a, Variable _ "Pre"] -> pure (Before r a, after)
         [a, Variable _ "Old"] -> pure (Before r a, after)
-        _ -> refuse "line \(r): of the labels of \\at only Pre and Old are read"
+        _ -> refuse "line \(r): \\at only supports the labels Pre and Old"
     Word r x :: Mark q "(" :: rest -> do
       (args, after) <- arguments r (Mark q "(" :: rest)
       pure (Applied r x args, after)

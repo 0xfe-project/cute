@@ -1,5 +1,5 @@
 -- Written by cute 0.3.0; to change it, change what it is written from.
--- sha256 d33ef1d0d500931936a351487010c4c6b5a68685317110beba16a2f4f09f97a5
+-- sha256 62b35cca26f0b7cfccb2bb7bb4cda2c323189f57aeba3add731414996919ce02
 
 module cute.syntax.parts
 
@@ -1957,11 +1957,11 @@ plainName =
 
 inQuotes : Part Token
 inQuotes =
-  token "a text" ~(then_ (char '"') (then_ (many ~(or_ ~(anyBut "\"\\\n") ~(timesX3e (char '\\') (anyBut "")))) (char '"')))
+  token "a string" ~(then_ (char '"') (then_ (many ~(or_ ~(anyBut "\"\\\n") ~(timesX3e (char '\\') (anyBut "")))) (char '"')))
 
 oneCharacter : Part Token
 oneCharacter =
-  token "a character" ~(then_ (char '\'') (then_ (many ~(or_ ~(anyBut "'\\\n") ~(timesX3e (char '\\') (anyBut "")))) (char '\'')))
+  token "a rune" ~(then_ (char '\'') (then_ (many ~(or_ ~(anyBut "'\\\n") ~(timesX3e (char '\\') (anyBut "")))) (char '\'')))
 
 name_2 : Part Token
 name_2 =
@@ -3163,7 +3163,7 @@ endOfText =
 
 formText : Part Token
 formText =
-  token "a text" ~(timesX3e (char '"') endOfText)
+  token "a string" ~(timesX3e (char '"') endOfText)
 
 placedAs : (Span -> Form -> Form) -> (Span, Form) -> Form
 placedAs f a =
@@ -3207,7 +3207,7 @@ tokensAfter first p input =
 
 restOfText : Grammar Token
 restOfText =
-  parser nearest (nothingBut ()) (token "a text" ~endOfText)
+  parser nearest (nothingBut ()) (token "a string" ~endOfText)
 
 tokensOfLine : Bool -> String -> Tokens
 tokensOfLine withinText line =

@@ -1,0 +1,96 @@
+module test.errors
+
+import check
+import co
+import cute.error
+import cute.project
+import std.filesystem
+import std.path as Path
+import std.process
+import string as String
+
+type Section =
+  { code : String
+  , example : Maybe String
+  }
+
+isCode : String -> Bool
+isCode word =
+  String.length word == 5
+  && String.startsWith "C" word
+  && maybe False (\_ -> True) (parseInt (String.trimPrefix "C" word))
+
+codesIn : String -> List String
+codesIn text = List.unique (List.sort (List.keepIf isCode (String.split "\"" text)))
+
+sectionsIn : String -> List Section
+sectionsIn text = go (String.split "\n" text)
+  where
+  codeOf : String -> Maybe String
+  codeOf l =
+    let word = String.trimPrefix "### " l in
+    if String.startsWith "### " l && isCode word then Just word else Nothing
+  exampleIn : List String -> Maybe String
+  exampleIn ls = case List.dropWhile (\l -> l /= "```cute fragment") ls of
+    [] -> Nothing
+    _ :: inside -> Just (String.unlines (List.takeWhile (\l -> l /= "```") inside))
+  go : List String -> List Section
+  go [] = []
+  go (l :: ls) = case codeOf l of
+    Nothing -> go ls
+    Just code ->
+      let (own, after) = List.span (\x -> codeOf x == Nothing) ls in
+      { code = code, example = exampleIn own } :: go after
+
+pathOf : String -> String
+pathOf code = "test/Programs/\(code).ct"
+
+codeSaid : Said -> Maybe String
+codeSaid said = coded said.standing
+
+firstCode : String -> Report -> Maybe String
+firstCode code r = case List.find
+    (\(p : Said) -> String.endsWith (pathOf code) p.path)
+    r.problems of
+  Nothing -> Nothing
+  Just said -> codeSaid said
+
+eachRead : {e : HFunctor}
+         -> {{disk : filesystem <: e}}
+         -> {{sys : process <: e}}
+         -> List (String, String)
+         -> List String
+         -> Co e (List (String, Either String (List Source)))
+eachRead _ [] = pure []
+eachRead texts (code :: codes) = do
+  loaded <- loadGiven texts [pathOf code]
+  others <- eachRead texts codes
+  pure ((code, loaded) :: others)
+
+errors : Test
+errors = integration "errors" $ do
+  root <- getEnv "HEFF_TEST_ROOT"
+  setWorkingDir (Path.parse (fromMaybe "." root))
+  source <- readFile (Path.parse "src/cute/error.hf")
+  page <- readFile (Path.parse "docs/reference/errors.md")
+  let sections = sectionsIn page
+  assertEqual (List.map (\s -> s.code) sections) (codesIn source)
+  let examples = List.concatMap (\s -> maybe [] (\e -> [(s.code, e)]) s.example) sections
+  let texts = List.map (\(code, text) -> (pathOf code, text)) examples
+  tried <- eachRead texts (List.map fst examples)
+  assertEqual (List.concatMap silent tried) []
+  let readable = List.concatMap read tried
+  together <- loadGiven texts (List.map pathOf readable)
+  case together of
+    Left why -> failure why
+    Right sources -> do
+      let report = elaborate sources
+      let found = List.map (\code -> (code, firstCode code report)) readable
+      assertEqual (List.dropIf (\(code, c) -> c == Just code) found) []
+  where
+  silent : (String, Either String (List Source)) -> List (String, String)
+  silent (code, Left why) = if String.contains "[\(code)]" why then [] else [(code, why)]
+  silent (_, Right _) = []
+  read : (String, Either String (List Source)) -> List String
+  read (_, Left _) = []
+  read (code, Right _) = [code]

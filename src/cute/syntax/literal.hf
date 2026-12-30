@@ -7,6 +7,7 @@ module cute.syntax.literal
   , runeMeant
   )
 
+import cute.error
 import cute.util.result
 import rune as Rune
 import string as String
@@ -26,7 +27,7 @@ numberIn w = fromMaybe 0 (String.parseIntBase w 16)
 single : Int -> Int -> Escape
 single code after = { meant = String.fromRunes [Rune.fromInt code], code = code, after = after }
 
-escapeAt : String -> Int -> Result Escape
+escapeAt : String -> Int -> Either Error Escape
 escapeAt s i = case String.byteAt i s of
   117 ->
     let end = fromMaybe i (String.indexOf "}" i s) in
@@ -36,7 +37,7 @@ escapeAt s i = case String.byteAt i s of
       let code = numberIn digits
       require
           (Rune.validCode code)
-          "a \\u{…} is a Unicode scalar value: U+\(String.toUpper digits) is \(if code > 1114111 then "beyond U+10FFFF" else "a surrogate")"
+          (NoScalar (String.toUpper digits) (code > 1114111))
       pure (single code (end + 1))
     else plain
   110 -> pure (single 10 (i + 1))
@@ -44,13 +45,13 @@ escapeAt s i = case String.byteAt i s of
   114 -> pure (single 13 (i + 1))
   _ -> plain
   where
-  plain : Result Escape
+  plain : Either Error Escape
   plain = let r = String.runeAt i s in pure (single (Rune.toInt r.rune) (i + r.width))
 
-bytesMeant : String -> Result String
+bytesMeant : String -> Either Error String
 bytesMeant s = go 0 []
   where
-  go : Int -> List String -> Result String
+  go : Int -> List String -> Either Error String
   go i done =
     let next = fromMaybe (String.length s) (String.indexOf "\\" i s) in
     let before = String.slice i next s :: done in
@@ -59,26 +60,26 @@ bytesMeant s = go 0 []
          if String.byteAt (next + 1) s == 120 && String.length digits == 2 && hexadecimal digits
          then go (next + 4) (String.fromByte (UInt8.fromInt (numberIn digits)) :: before)
          else if String.byteAt (next + 1) s == 40
-         then refuse "\\( puts nothing into a string in cute"
+         then refuse PutsNothing
          else do
            e <- escapeAt s (next + 1)
            go e.after (e.meant :: before)
 
-runeFrom : String -> Int -> Result (Int, Int)
+runeFrom : String -> Int -> Either Error (Int, Int)
 runeFrom s i = do
   e <- if String.byteAt (i + 1) s == 92 then escapeAt s (i + 2) else pure (literally (i + 1))
   require
       (String.byteAt e.after s == 39 && not (List.elem (String.byteAt (i + 1) s) [39, 10]))
-      "a ' begins a rune: one character or an escape, and a '"
+      NoRune
   pure (e.code, e.after + 1)
   where
   literally : Int -> Escape
   literally at = let r = String.runeAt at s in single (Rune.toInt r.rune) (at + r.width)
 
-runeAlone : String -> Result Int
+runeAlone : String -> Either Error Int
 runeAlone w = do
   (code, end) <- runeFrom w 0
-  require (end == String.length w) "a ' begins a rune: one character or an escape, and a '"
+  require (end == String.length w) NoRune
   pure code
 
 runeMeant : String -> Maybe Int

@@ -7,6 +7,7 @@ module cute.syntax.surface
   , ruleIn
   )
 
+import cute.error
 import cute.kernel.syntax
 import cute.syntax.fixity
 import cute.syntax.fixity as Fixity
@@ -21,28 +22,27 @@ import string as String
 
 type Outline = List Line
 
-all : {a b : Type} -> (a -> Result b) -> List a -> Result (List b)
+type Attempt a = Either (Position, Error) a
+
+all : {a b : Type} -> (a -> Attempt b) -> List a -> Attempt (List b)
 all _ [] = pure []
 all f (x :: xs) = do
   y <- f x
   ys <- all f xs
   pure (y :: ys)
 
-bad : {a : Type} -> Int -> String -> Result a
-bad row why = refuse "line \(row): \(why)"
+bad : {a : Type} -> Position -> Error -> Attempt a
+bad place error = refuse (place, error)
 
-at : {a : Type} -> Int -> Result a -> Result a
-at row r = within "line \(row)" r
+at : {a : Type} -> Position -> Either Error a -> Attempt a
+at place r = case r of
+  Left error -> bad place error
+  Right x -> pure x
 
-placeIn : Int -> List Piece -> Position
-placeIn row ts = case (ts, List.last ts) of
+placeIn : Position -> List Piece -> Position
+placeIn around ts = case (ts, List.last ts) of
   (t :: _, Just end) -> { placeOf t | until = (placeOf end).until }
-  _ -> wholeRow row
-
-rowIn : Int -> List Piece -> Int
-rowIn row ts = case ts of
-  t :: _ -> rowOf t
-  [] -> row
+  _ -> around
 
 isAny : List String -> Piece -> Bool
 isAny ws t = List.any (\w -> isLeaf w t) ws
@@ -126,38 +126,38 @@ isExplicitBinder t = case t of
   Grouped _ _ _ -> isBinder t
   _ -> False
 
-fieldIn : Int -> List Piece -> Result String
-fieldIn row ts = case ts of
+fieldIn : Position -> List Piece -> Attempt String
+fieldIn here ts = case ts of
   [Leaf _ w] | isField w -> pure (String.trimPrefix "." w)
-  _ -> bad row "a field, as .Element, is wanted"
+  _ -> bad here (Wanted "a field, as in .Element")
 
-nameIn : Piece -> Result String
+nameIn : Piece -> Attempt String
 nameIn t = case t of
-  Leaf p w -> if isPlainName t then pure w else bad p.row "\(w) is no name"
-  _ -> bad (rowOf t) "a name is wanted"
+  Leaf p w -> if isPlainName t then pure w else bad p (NoName w)
+  _ -> bad (placeOf t) (Wanted "a name")
 
-level : Int -> List Piece -> Result LevelSyntax
-level row ts = case List.span (\t -> not (isLeaf "⊔" t)) ts of
+level : Position -> List Piece -> Attempt LevelSyntax
+level here ts = case List.span (\t -> not (isLeaf "⊔" t)) ts of
   (one, []) -> raising one
   (one, _ :: rest) -> do
     l <- raising one
-    k <- level row rest
+    k <- level here rest
     pure (LevelHighest l k)
   where
-  single : Piece -> Result LevelSyntax
+  single : Piece -> Attempt LevelSyntax
   single t = case t of
     Leaf _ w -> pure (levelWord w)
-    Grouped p us Nothing -> level p.row us
-    _ -> bad row "a level is wanted"
-  raising : List Piece -> Result LevelSyntax
+    Grouped p us Nothing -> level p us
+    _ -> bad here (Wanted "a level")
+  raising : List Piece -> Attempt LevelSyntax
   raising us = case us of
     [t] -> single t
     [t, Leaf _ "+", Leaf _ n] -> case parseInt n of
       Just by -> do
         l <- single t
         pure (LevelRaised l by)
-      Nothing -> bad row "a level is raised by a numeral"
-    _ -> bad row "a level is a name, a numeral, ℓ + 1 or ℓ ⊔ ℓ'"
+      Nothing -> bad here (Wanted "a numeral to raise the level by")
+    _ -> bad here (Wanted "a level, as in ℓ, 0, ℓ + 1 or ℓ ⊔ ℓ'")
 
 data Form = Defining String | Continuing String
 
@@ -263,7 +263,7 @@ holdsBlank ts = List.any within (List.takeWhile (\t -> not (opens t)) ts)
     Taken _ _ u -> within u
     _ -> False
 
-folded : {a b : Type} -> (b -> a -> Result b) -> b -> List a -> Result b
+folded : {a b : Type} -> (b -> a -> Attempt b) -> b -> List a -> Attempt b
 folded _ f [] = pure f
 folded g f (x :: xs) = do
   h <- g f x
@@ -467,36 +467,36 @@ operatorsIn items =
        items)
 
 mutual
-  expression : Fixities -> Int -> List Piece -> Result Expression
-  expression f row ts = case ts of
-    [] -> bad row "an expression is wanted"
+  expression : Fixities -> Position -> List Piece -> Attempt Expression
+  expression f here ts = case ts of
+    [] -> bad here (Wanted "an expression")
     [t]
       | opens t -> do
         e <- opened f t
         pure (At (placeOf t) e)
-    _ -> operated f row ts
+    _ -> operated f here ts
 
-  operated : Fixities -> Int -> List Piece -> Result Expression
-  operated f row ts = do
+  operated : Fixities -> Position -> List Piece -> Attempt Expression
+  operated f here ts = do
     let (blanks, us) = blanked f (withFields ts)
     items <- itemsOf f [] [] us
-    let start = rowIn row ts
+    let start = placeIn here ts
     let names = String.join " " (operatorsIn items)
     e <- case readings f items of
       [e] ->
         pure
             (At
-              (placeIn row ts)
+              (placeIn here ts)
               (if List.null blanks && List.length ts > 1 && holdsBlank ts then Reaching e else e))
-      [] -> bad start "no way to read these together, write brackets: \(names)"
-      _ -> bad start "more than one way to read these, write brackets: \(names)"
+      [] -> bad start (NoReading names)
+      _ -> bad start (ManyReadings names)
     pure
         (List.foldr
-           (\x b -> At (placeIn row ts) (Abstraction Explicit x Nothing b))
+           (\x b -> At (placeIn here ts) (Abstraction Explicit x Nothing b))
            e
            blanks)
 
-  itemsOf : Fixities -> List Awaited -> List Piece -> List Piece -> Result (List Item)
+  itemsOf : Fixities -> List Awaited -> List Piece -> List Piece -> Attempt (List Item)
   itemsOf f awaited run ts = case ts of
     [] -> flushed []
     t :: rest -> case t of
@@ -513,21 +513,21 @@ mutual
         if List.null run && isBinder t then binding
         else itemsOf f awaited (t :: run) rest
     where
-    flushed : List Item -> Result (List Item)
+    flushed : List Item -> Attempt (List Item)
     flushed more = case List.reverse run of
       [] -> pure more
       us -> do
         e <- applied f us
-        pure (Operand (placeIn 0 us) e :: more)
-    after : List Awaited -> Item -> List Piece -> Result (List Item)
+        pure (Operand (placeIn (wholeRow 1) us) e :: more)
+    after : List Awaited -> Item -> List Piece -> Attempt (List Item)
     after now i rest = do
       more <- itemsOf f now [] rest
       flushed (i :: more)
-    plain : Result (List Item)
+    plain : Attempt (List Item)
     plain = case ts of
       t :: rest -> itemsOf f awaited [t] rest
       [] -> pure []
-    binding : Result (List Item)
+    binding : Attempt (List Item)
     binding = case List.span isBinder ts of
       (binders, Leaf p w :: rest) ->
         if w == "→" || w == "×" && List.all isExplicitBinder binders
@@ -543,11 +543,11 @@ mutual
                    o
                    (\b -> At p (List.foldr make b ps))
                  :: more)
-            _ -> bad p.row "\(w) is out of place"
+            _ -> bad p (OutOfPlace w [])
         else plain
       _ -> plain
 
-  parametersIn : Fixities -> List Piece -> Result (List Parameter, Fixities)
+  parametersIn : Fixities -> List Piece -> Attempt (List Parameter, Fixities)
   parametersIn f [] = pure ([], f)
   parametersIn f (t :: rest) = do
     ps <- parameters f t
@@ -561,21 +561,21 @@ mutual
       (maybe f (\record -> opening record f) (List.head (List.mapMaybe (\p -> p.opened) ps)))
       ps
 
-  parameters : Fixities -> Piece -> Result (List Parameter)
+  parameters : Fixities -> Piece -> Attempt (List Parameter)
   parameters f t = case t of
     Grouped _ names (Just typ) -> binding Explicit names typ
     Braced _ names (Just typ) -> binding Implicit names typ
-    _ -> bad (rowOf t) "a binder (x : A) is wanted"
+    _ -> bad (placeOf t) (Wanted "a binder (x : A)")
     where
-    recordLeading : Expression -> Result String
+    recordLeading : Expression -> Attempt String
     recordLeading a = case recordNameIn a of
-      "" -> bad (rowOf t) "open M : R wants a record R, as in (open M : Monoid ℓ)"
+      "" -> bad (placeOf t) OpenWithoutRecord
       x -> pure x
-    binding : Icit -> List Piece -> List Piece -> Result (List Parameter)
+    binding : Icit -> List Piece -> List Piece -> Attempt (List Parameter)
     binding icit written typ = do
       let (isOpen, names) = openedNames written
       xs <- all nameIn names
-      a <- expression f (rowOf t) typ
+      a <- expression f (placeOf t) typ
       record <-
         if isOpen then do
           x <- recordLeading a
@@ -586,59 +586,59 @@ mutual
              (\x -> ({ icit = icit, name = x, typ = a, opened = record } : Parameter))
              xs)
 
-  opened : Fixities -> Piece -> Result Expression
+  opened : Fixities -> Piece -> Attempt Expression
   opened f t = case t of
-    Binding _ binders body -> abstracted f row binders body
+    Binding _ binders body -> abstracted f here binders body
     Letting _ left typ value rest -> do
-      body <- expression f row rest
-      u <- expression f row value
+      body <- expression f here rest
+      u <- expression f here value
       case (left, typ) of
         ([x], Just a) -> do
           name <- nameIn x
-          b <- expression f row a
+          b <- expression f here a
           pure (Local name (Just b) u body)
-        (_, Just _) -> bad row "one name is wanted before the : of a let"
+        (_, Just _) -> bad here (Wanted "one name before the : of a let")
         ([Leaf p x], Nothing) -> do
           name <- nameIn (Leaf p x)
           pure (Local name Nothing u body)
         (_, Nothing) -> do
-          e <- expression f row left
-          p <- patternOf row e
-          parts <- unpacked row p (Name whole) body
+          e <- expression f here left
+          p <- patternOf here e
+          parts <- unpacked here p (Name whole) body
           pure (Local whole Nothing u parts)
     Seeing _ "open" names rest -> case names of
       [x] -> do
         space <- nameIn x
-        e <- expression (opening space f) row rest
+        e <- expression (opening space f) here rest
         pure (Framed (Opening space) e)
       x :: value -> do
         record <- nameIn x
-        u <- expression f row value
-        e <- expression (opening record f) row rest
+        u <- expression f here value
+        e <- expression (opening record f) here rest
         pure (Opened record u e)
-      [] -> bad row "open NAMESPACE in e, or open RECORD r in e, is wanted"
+      [] -> bad here (Wanted "open NAMESPACE in e, or open RECORD r in e")
     Seeing _ w names rest -> do
       xs <- all nameIn names
-      e <- expression f row rest
+      e <- expression f here rest
       pure (Framed (if w == "fold" then Folding xs else Unfolding xs) e)
-    _ -> bad row "an expression is wanted"
+    _ -> bad here (Wanted "an expression")
     where
-    row : Int
-    row = rowOf t
+    here : Position
+    here = placeOf t
 
-  boxed : Fixities -> Int -> List Piece -> List (List Faced) -> Result Expression
-  boxed f row header storeys = do
+  boxed : Fixities -> Position -> List Piece -> List (List Faced) -> Attempt Expression
+  boxed f here header storeys = do
     along <- case header of
       [] -> pure Nothing
       [x] -> do
         i <- nameIn x
         pure (Just i)
-      _ -> bad row "box or box i is wanted"
+      _ -> bad here (Wanted "box or box i")
     case List.reverse storeys of
       [{ face = Nothing, value = floor }] :: s :: more -> do
-        base <- expression f row floor
+        base <- expression f here floor
         raised along base (s :: more)
-      _ -> bad row "a box is its walls, a line ─── and its floor"
+      _ -> bad here (Wanted "a box of its walls, a line ─── and its floor")
     where
     unused : String
     unused = numbered 0
@@ -655,10 +655,10 @@ mutual
     raised : Maybe String
            -> Expression
            -> List (List Faced)
-           -> Result Expression
+           -> Attempt Expression
     raised _ base [] = pure base
     raised along base (walls :: above) = do
-      sides <- all (side f row) walls
+      sides <- all (side f here) walls
       let composed : Expression = case along of
         Just i -> Composition i Nothing sides base
         Nothing ->
@@ -671,108 +671,108 @@ mutual
             base
       raised along composed above
 
-  abstracted : Fixities -> Int -> List Piece -> List Piece -> Result Expression
-  abstracted f row binders body = case binders of
-    [] -> expression f row body
+  abstracted : Fixities -> Position -> List Piece -> List Piece -> Attempt Expression
+  abstracted f here binders body = case binders of
+    [] -> expression f here body
     t :: rest
       | isBinder t -> do
         ps <- parameters f t
-        inner <- abstracted (opening_ f ps) row rest body
+        inner <- abstracted (opening_ f ps) here rest body
         pure (List.foldr abstractedOver inner ps)
     t :: rest -> do
-      inner <- abstracted f row rest body
+      inner <- abstracted f here rest body
       case t of
         Braced _ [x] Nothing -> do
           name <- nameIn x
           pure (Abstraction Implicit name Nothing inner)
         Grouped _ _ _ -> do
           e <- atom f t
-          p <- patternOf row e
-          parts <- unpacked row p (Name whole) inner
+          p <- patternOf here e
+          parts <- unpacked here p (Name whole) inner
           pure (Abstraction Explicit whole Nothing parts)
         _ -> do
           name <- nameIn t
           pure (Abstraction Explicit name Nothing inner)
 
-  atom : Fixities -> Piece -> Result Expression
+  atom : Fixities -> Piece -> Attempt Expression
   atom f t = case t of
     Leaf p w ->
       if List.elem w [".1", ".2"]
-      then bad p.row "\(w) follows at once what it is taken of, as in p\(w)"
-      else if isField w then bad p.row "\(w) follows what it is a field of, as in M \(w)"
-      else if List.elem w structural then bad p.row "\(w) is out of place"
+      then bad p (NotRightAfter w "p\(w)")
+      else if isField w then bad p (FieldOfNothing w)
+      else if List.elem w structural then bad p (OutOfPlace w [])
       else pure (At p (maybe (wordOf w) operatorName (operatorIn f w)))
     Quoted p w -> do
-      s <- at p.row (bytesMeant w)
+      s <- at p (bytesMeant w)
       pure (At p (Letters s))
     Single p w -> do
-      code <- at p.row (runeAlone w)
+      code <- at p (runeAlone w)
       pure (At p (Letter code))
     Grouped p [] Nothing -> pure (At p (Name impossible))
     Grouped p ts Nothing
       | isLevelSum ["+", "⊔"] (List.concatMap wordsIn ts) -> do
-        l <- level p.row ts
+        l <- level p ts
         pure (At p (Leveled l))
-    Grouped p ts Nothing -> expression f p.row ts
+    Grouped p ts Nothing -> expression f p ts
     Grouped p ts (Just typ) -> do
-      u <- expression f p.row ts
-      b <- expression f p.row typ
+      u <- expression f p ts
+      b <- expression f p typ
       pure (At p (Annotated u b))
-    Braced p _ _ -> bad p.row "an implicit argument out of place"
+    Braced p _ _ -> bad p HiddenOutOfPlace
     Squared p [] -> pure (At p (Listed []))
     Squared p [{ face = Nothing, value = ts }] -> do
       require
           (not (runsOver ts))
-          "line \(p.row): write brackets around an element that has more after it"
-      es <- all (expression f p.row) (piecesAt (isLeaf ",") ts)
+          (p, RunsOn)
+      es <- all (expression f p) (piecesAt (isLeaf ",") ts)
       pure (At p (Listed es))
-    Squared p _ -> bad p.row "↦ is out of place"
+    Squared p _ -> bad p (OutOfPlace "↦" [])
     Changing p w _ ->
-      bad p.row "\(w) [ … ] stands last after a record, as in Monoid ℓ with [ .Element => A ]"
+      bad p (ChangesLast w)
     Taken p w u -> do
       let (blanks, us) = blanked f [u]
       e <- case us of
         [v] -> atom f v
-        _ -> expression f p.row us
+        _ -> expression f p us
       let part : Expression =
         if w == ".1" then FirstOf e
         else if w == ".2" then SecondOf e
         else FieldOf (String.trimPrefix "." w) e
       pure (List.foldr (\x b -> At p (Abstraction Explicit x Nothing b)) (At p part) blanks)
-    _ -> expression f (rowOf t) [t]
+    _ -> expression f (placeOf t) [t]
     where
     runsOver : List Piece -> Bool
     runsOver ts = case maybeMap unfinished (List.last ts) of
       Just (Just u) -> List.any (isLeaf ",") u.body || runsOver u.body
       _ -> False
 
-  applied : Fixities -> List Piece -> Result Expression
-  applied _ [] = refuse "an empty application"
+  applied : Fixities -> List Piece -> Attempt Expression
+  applied _ [] = bad (wholeRow 1) (Internal "an empty application")
   applied f (h :: args) = case (List.reverse args, h) of
     (Changing p "with" changes :: before, _) -> do
       e <- applied f (h :: List.reverse before)
-      fields <- all (change p.row) changes
-      pure (At (placeIn 0 (h :: args)) (Fixing e fields))
-    (_, Leaf p w) -> special p.row w
+      fields <- all (change p) changes
+      pure (At (placeIn (wholeRow 1) (h :: args)) (Fixing e fields))
+    (_, Leaf p w) -> special p w
     _ -> plain
     where
-    change : Int -> (List Piece, List Piece) -> Result (String, Expression)
-    change row (field, value) = do
-      x <- fieldIn row field
-      e <- expression f row value
+    change : Position -> (List Piece, List Piece) -> Attempt (String, Expression)
+    change here (field, value) = do
+      x <- fieldIn here field
+      e <- expression f here value
       pure (x, e)
     before : List Piece -> Position
-    before rest = placeIn 0 (h :: List.take (List.length args - List.length rest) args)
-    plain : Result Expression
+    before rest = placeIn (wholeRow 1) (h :: List.take (List.length args - List.length rest) args)
+    plain : Attempt Expression
     plain = do
       e <- atom f h
       if List.null args then pure e
       else do
         u <- spine f e args
         pure (At (before []) u)
-    headed : Int -> Expression -> List Piece -> Result Expression
+    headed : Position -> Expression -> List Piece -> Attempt Expression
     headed _ e rest = spine f (At (before rest) e) rest
-    lineIn : Piece -> Result (String, List Piece)
+    lineIn : Piece -> Attempt (String, List Piece)
     lineIn t = case t of
       Binding _ [x] body -> do
         i <- nameIn x
@@ -780,100 +780,100 @@ mutual
       Grouped _ [Binding p [x] body] Nothing -> lineIn (Binding p [x] body)
       Grouped _ ts Nothing -> case blanked f ts of
         ([i], body) -> pure (i, body)
-        _ -> bad (rowOf t) "a line (λ i → …) or (… ◌ …) is wanted"
-      _ -> bad (rowOf t) "a line (λ i → …) or (… ◌ …) is wanted"
-    typeLineIn : Piece -> Result (String, List Piece)
+        _ -> bad (placeOf t) (Wanted "a line (λ i → …) or (… ◌ …)")
+      _ -> bad (placeOf t) (Wanted "a line (λ i → …) or (… ◌ …)")
+    typeLineIn : Piece -> Attempt (String, List Piece)
     typeLineIn t = case t of
       Grouped _ ts Nothing
         | List.null (fst (blanked f ts)) && holdsBlank ts -> pure (blankWithin, [t])
       _ -> lineIn t
-    sidesOver : Piece -> Result (String, List Side)
+    sidesOver : Piece -> Attempt (String, List Side)
     sidesOver t = do
       (i, body) <- lineIn t
       case body of
         [s] -> do
           sides <- sidesOf f s
           pure (i, sides)
-        _ -> bad (rowOf t) "sides (λ i → [ φ ↦ a ]) are wanted"
-    pieceIn : Int -> Faced -> Result (Expression, Expression, Expression)
-    pieceIn row faced = do
-      s <- side f row faced
+        _ -> bad (placeOf t) (Wanted "a line of sides (λ i → [ φ ↦ a ])")
+    pieceIn : Position -> Faced -> Attempt (Expression, Expression, Expression)
+    pieceIn here faced = do
+      s <- side f here faced
       let MkSide r u = s
       case bare u of
         PairOf t e -> pure (r, t, e)
-        _ -> bad row "a side φ ↦ T , e is wanted"
-    alone : Int
+        _ -> bad here (Wanted "a side φ ↦ T , e")
+    alone : Position
           -> (Expression -> Expression)
           -> Piece
           -> List Piece
-          -> Result Expression
-    alone row make a rest = do
+          -> Attempt Expression
+    alone here make a rest = do
       x <- atom f a
-      headed row (make x) rest
-    filled : Int
+      headed here (make x) rest
+    filled : Position
            -> Maybe Expression
            -> Piece
            -> Piece
            -> Piece
            -> List Piece
-           -> Result Expression
-    filled row a l u r rest = do
+           -> Attempt Expression
+    filled here a l u r rest = do
       (i, sides) <- sidesOver l
       e <- atom f u
       x <- atom f r
-      headed row (Filling i a sides e x) rest
-    special : Int -> String -> Result Expression
-    special row w = case (w, args) of
+      headed here (Filling i a sides e x) rest
+    special : Position -> String -> Attempt Expression
+    special here w = case (w, args) of
       ("Type", [l]) -> do
-        k <- level row [l]
+        k <- level here [l]
         pure (At (before []) (Universe k))
-      ("Type", _) -> bad row "Type and its level are wanted"
+      ("Type", _) -> bad here (Wanted "a level after Type")
       ("Path", a :: u :: v :: rest) -> do
         x <- atom f a
         y <- atom f u
         z <- atom f v
-        headed row (PathOver "_" x y z) rest
-      ("Path", _) -> bad row "Path A a b is wanted"
+        headed here (PathOver "_" x y z) rest
+      ("Path", _) -> bad here (Wanted "Path A a b")
       ("PathP", l :: u :: v :: rest) -> do
         (i, body) <- typeLineIn l
-        x <- expression f row body
+        x <- expression f here body
         y <- atom f u
         z <- atom f v
-        headed row (PathOver i x y z) rest
-      ("PathP", _) -> bad row "PathP (λ i → A) a b is wanted"
+        headed here (PathOver i x y z) rest
+      ("PathP", _) -> bad here (Wanted "PathP (λ i → A) a b")
       ("transp", l :: r :: u :: rest) -> do
         (i, body) <- typeLineIn l
-        x <- expression f row body
+        x <- expression f here body
         y <- atom f r
         z <- atom f u
-        headed row (Transport i x y z) rest
-      ("transp", _) -> bad row "transp (λ i → A) r a is wanted"
+        headed here (Transport i x y z) rest
+      ("transp", _) -> bad here (Wanted "transp (λ i → A) r a")
       ("comp", l :: s :: u :: rest) -> do
         (i, body) <- lineIn l
-        x <- expression f row body
+        x <- expression f here body
         (j, sides) <- sidesOver s
         require
             (i == j)
-            "line \(row): the type and the sides of comp bind one variable by two names, \(i) and \(j)"
+            (here, LineTwoNames i j)
         e <- atom f u
-        headed row (Heterogeneous i x sides e) rest
-      ("comp", _) -> bad row "comp (λ i → A) (λ i → [ φ ↦ a ]) b is wanted"
+        headed here (Heterogeneous i x sides e) rest
+      ("comp", _) -> bad here (Wanted "comp (λ i → A) (λ i → [ φ ↦ a ]) b")
       ("hfill", Braced _ a Nothing :: l :: u :: r :: rest) -> do
-        x <- expression f row a
-        filled row (Just x) l u r rest
-      ("hfill", l :: u :: r :: rest) -> filled row Nothing l u r rest
-      ("hfill", _) -> bad row "hfill (λ i → [ φ ↦ a ]) b r is wanted"
+        x <- expression f here a
+        filled here (Just x) l u r rest
+      ("hfill", l :: u :: r :: rest) -> filled here Nothing l u r rest
+      ("hfill", _) -> bad here (Wanted "hfill (λ i → [ φ ↦ a ]) b r")
       ("Glue", a :: s :: rest) -> do
         x <- atom f a
-        pieces <- all (pieceIn (rowOf s)) (systemOf s)
-        headed row (GlueType x pieces) rest
-      ("Glue", _) -> bad row "Glue A [ φ ↦ T , e ] is wanted"
+        pieces <- all (pieceIn (placeOf s)) (systemOf s)
+        headed here (GlueType x pieces) rest
+      ("Glue", _) -> bad here (Wanted "Glue A [ φ ↦ T , e ]")
       ("glue", s :: a :: rest) -> do
         sides <- sidesOf f s
         x <- atom f a
-        headed row (Glued sides x) rest
-      ("glue", _) -> bad row "glue [ φ ↦ t ] a is wanted"
-      ("unglue", a :: rest) -> alone row Unglued a rest
+        headed here (Glued sides x) rest
+      ("glue", _) -> bad here (Wanted "glue [ φ ↦ t ] a")
+      ("unglue", a :: rest) -> alone here Unglued a rest
       _ -> plain
 
   systemOf : Piece -> List Faced
@@ -881,54 +881,54 @@ mutual
     Squared _ fs -> fs
     _ -> [{ face = Nothing, value = [t] }]
 
-  sidesOf : Fixities -> Piece -> Result (List Side)
-  sidesOf f t = all (side f (rowOf t)) (systemOf t)
+  sidesOf : Fixities -> Piece -> Attempt (List Side)
+  sidesOf f t = all (side f (placeOf t)) (systemOf t)
 
-  side : Fixities -> Int -> Faced -> Result Side
+  side : Fixities -> Position -> Faced -> Attempt Side
   side f around faced = case faced.face of
     Just face -> do
-      r <- expression f row face
-      e <- expression f row faced.value
+      r <- expression f here face
+      e <- expression f here faced.value
       pure (MkSide r e)
-    Nothing -> bad row "a side φ ↦ a is wanted"
+    Nothing -> bad here (Wanted "a side φ ↦ a")
     where
-    row : Int
-    row = rowIn around (fromMaybe faced.value faced.face)
+    here : Position
+    here = placeIn around (fromMaybe faced.value faced.face)
 
-  spine : Fixities -> Expression -> List Piece -> Result Expression
+  spine : Fixities -> Expression -> List Piece -> Attempt Expression
   spine _ e [] = pure e
   spine f e (t :: rest) = case t of
     Braced p ts Nothing -> do
-      x <- expression f p.row ts
+      x <- expression f p ts
       spine f (Application Implicit e x) rest
     _ -> do
       x <- atom f t
       spine f (Application Explicit e (At (placeOf t) x)) rest
 
-  signature : Fixities -> Line -> Result (String, List Parameter, List Piece, Fixities)
+  signature : Fixities -> Line -> Attempt (String, List Parameter, List Piece, Fixities)
   signature f line = case line.stated of
     Signed left typ -> do
-      (name, ps, inner) <- headIn f line.position.row left
+      (name, ps, inner) <- headIn f line.position left
       pure (name, ps, typ, inner)
-    _ -> bad line.position.row "a signature f : A is wanted"
+    _ -> bad line.position (Wanted "a signature f : A")
 
-  headIn : Fixities -> Int -> List Piece -> Result (String, List Parameter, Fixities)
-  headIn f row left = case left of
+  headIn : Fixities -> Position -> List Piece -> Attempt (String, List Parameter, Fixities)
+  headIn f here left = case left of
     x :: binders -> do
       name <- nameIn x
       (ps, inner) <- parametersIn f binders
       pure (name, ps, inner)
-    [] -> bad row "a name is wanted"
+    [] -> bad here (Wanted "a name")
 
-  definitions : Fixities -> List Line -> Result (List Helper)
+  definitions : Fixities -> List Line -> Attempt (List Helper)
   definitions f lines = case lines of
     [] -> pure []
     line :: rest -> do
-      let row = line.position.row
+      let here = line.position
       (x, ps, typ, inner) <- signature f line
-      a <- expression inner row typ
+      a <- expression inner here typ
       let (mine, others) = List.span isClause rest
-      require (not (List.null mine)) "line \(row): \(x) has no body"
+      require (not (List.null mine)) (here, NoBody x)
       cs <- all (clause inner (Defining x)) mine
       later <- definitions f others
       pure
@@ -940,21 +940,21 @@ mutual
            }
            :: later)
 
-  helpersIn : Fixities -> List Line -> Result (List Helper)
+  helpersIn : Fixities -> List Line -> Attempt (List Helper)
   helpersIn f lines = do
     each
         (\(l : Line) ->
            require
              l.startsRow
-             "line \(l.position.row): what where defines begins on the next line")
+             (l.position, WhereOnTheSameLine))
         (List.take 1 lines)
     definitions f lines
 
-  clause : Fixities -> Form -> Line -> Result Clause
+  clause : Fixities -> Form -> Line -> Attempt Clause
   clause f form line = answered line.stated
     where
-    row : Int
-    row = line.position.row
+    here : Position
+    here = line.position
     having : List Pattern -> List Helper -> Answer -> Clause
     having ps ds answer =
       List.foldr
@@ -973,11 +973,11 @@ mutual
       _ -> Nothing
     namesPart : Piece -> Bool
     namesPart t = maybe False (\_ -> True) (partNamed t)
-    single : List Piece -> Result Pattern
+    single : List Piece -> Attempt Pattern
     single ts = do
-      e <- expression f row ts
-      patternOf row e
-    partsFrom : List Piece -> Result (List Pattern)
+      e <- expression f here ts
+      patternOf here e
+    partsFrom : List Piece -> Attempt (List Pattern)
     partsFrom ts = case ts of
       [] -> pure []
       part :: rest -> do
@@ -995,32 +995,32 @@ mutual
            _ -> True)
           ts
       _ -> False
-    besideThenParts : List Piece -> Result (List Pattern)
+    besideThenParts : List Piece -> Attempt (List Pattern)
     besideThenParts ts = do
       let (known, parts) = List.span (\t -> not (namesPart t)) ts
       ps <- if areApart known then all (\t -> single [t]) known else all single [known]
       qs <- partsFrom parts
       pure (List.map Beside (List.take 1 ps) ++ List.drop 1 ps ++ qs)
-    arguments : List Piece -> Result (List Pattern)
+    arguments : List Piece -> Attempt (List Pattern)
     arguments front = do
-      let apart : Result (List Pattern) = all (\t -> single [t]) front
+      let apart : Attempt (List Pattern) = all (\t -> single [t]) front
       case form of
         Defining x -> do
-          e <- expression f row front
+          e <- expression f here front
           case unwound e [] of
             (Name y, args) -> do
-              require (x == y) "line \(row): a clause of \(y) among those of \(x)"
-              all (patternOf row) args
-            _ -> bad row "a clause of \(x) is wanted"
+              require (x == y) (here, ClauseOfAnother y x)
+              all (patternOf here) args
+            _ -> bad here (Wanted "a clause of \(x)")
         Continuing x ->
           if List.any (isLeaf x) (List.take 1 front) then all (\t -> single [t]) (List.drop 1 front)
           else if not (String.contains "◌" x) || List.null front then apart
           else do
-            e <- expression f row front
+            e <- expression f here front
             case unwound e [] of
-              (Name y, args) | x == y -> all (patternOf row) args
+              (Name y, args) | x == y -> all (patternOf here) args
               _ -> apart
-    patterns : List Piece -> Result (List Pattern)
+    patterns : List Piece -> Attempt (List Pattern)
     patterns left = case piecesAt (isLeaf "|") left of
       [] -> pure []
       first :: known -> do
@@ -1029,7 +1029,7 @@ mutual
         qs <- partsFrom parts
         rs <- all besideThenParts known
         pure (ps ++ qs ++ List.concat rs)
-    answered : Stated -> Result Clause
+    answered : Stated -> Attempt Clause
     answered s = case s of
       Helped inner lines -> do
         c <- answered inner
@@ -1040,20 +1040,20 @@ mutual
           _ -> having ps ds answer)
       Answered left e -> do
         ps <- patterns left
-        b <- expression f row e
+        b <- expression f here e
         pure (MkClause line.position ps (Gives b))
       Drawn left header storeys -> do
         ps <- patterns left
-        e <- boxed f row header storeys
+        e <- boxed f here header storeys
         pure (MkClause line.position ps (Gives e))
       Ruled left rule equation whole -> do
         ps <- patterns left
-        r <- ruleFrom f row rule equation
+        r <- ruleFrom f here rule equation
         let (lines, below) = List.span (\l -> not (isHelping l)) whole
         helpers <- case below of
           [] -> pure []
           [{ stated = Helping ds }] -> helpersIn f ds
-          _ :: l :: _ -> bad l.position.row "what where defines is the last thing below a rule"
+          _ :: l :: _ -> bad l.position WhereNotLast
           _ -> pure []
         answer <- case r of
           Applying e x -> do
@@ -1070,11 +1070,11 @@ mutual
         ps <- patterns left
         require
             (List.any isImpossible ps)
-            "line \(row): a clause without => or <= needs an impossible pattern ()"
+            (here, NothingAnswered)
         pure (MkClause line.position ps (Gives Unknown))
-      _ -> bad row "a clause is wanted"
+      _ -> bad here (Wanted "a clause")
 
-  premise : Fixities -> Form -> Line -> Result (Maybe String, Clause)
+  premise : Fixities -> Form -> Line -> Attempt (Maybe String, Clause)
   premise f form line = case headed line.stated of
     Just (w, rest)
       | String.startsWith "." (String.trimPrefix x w) -> do
@@ -1105,31 +1105,31 @@ mutual
     Join a b -> (Name "◌∨◌", a :: b :: args)
     _ -> (e, args)
 
-  unpacked : Int -> Pattern -> Expression -> Expression -> Result Expression
-  unpacked row p e body = case p of
+  unpacked : Position -> Pattern -> Expression -> Expression -> Attempt Expression
+  unpacked here p e body = case p of
     Variable "_" -> pure body
     Variable x -> pure (Local x Nothing e body)
     Paired a b -> do
-      rest <- unpacked row b (SecondOf e) body
-      unpacked row a (FirstOf e) rest
-    _ -> bad row "names, or pairs of names, are wanted here"
+      rest <- unpacked here b (SecondOf e) body
+      unpacked here a (FirstOf e) rest
+    _ -> bad here (Wanted "a name or a pair of names")
 
-  patternOf : Int -> Expression -> Result Pattern
-  patternOf row e = case unwound e [] of
+  patternOf : Position -> Expression -> Attempt Pattern
+  patternOf here e = case unwound e [] of
     (Name x, []) -> pure (if x == impossible then Impossible else Variable x)
     (Unknown, []) -> pure (Variable "_")
     (Name c, args) -> do
-      ps <- all (patternOf row) args
+      ps <- all (patternOf here) args
       pure (Constructed c ps)
     (PairOf a b, []) -> do
-      p <- patternOf row a
-      q <- patternOf row b
+      p <- patternOf here a
+      q <- patternOf here b
       pure (Paired p q)
-    (Digits n, []) -> bad row "a pattern of constructors, not the numeral \(n), is wanted"
+    (Digits n, []) -> bad here (NumeralMatched n)
     (Listed es, []) -> do
-      ps <- all (patternOf row) es
+      ps <- all (patternOf here) es
       pure (listing ps)
-    _ -> bad row "a pattern is wanted"
+    _ -> bad here (Wanted "a pattern")
 
   isImpossible : Pattern -> Bool
   isImpossible p = case p of
@@ -1141,20 +1141,20 @@ mutual
     Field _ -> False
     Beside q -> isImpossible q
 
-  ruleFrom : Fixities -> Int -> List Piece -> Maybe Piece -> Result Rule
-  ruleFrom f row ts equation = case (ts, equation) of
+  ruleFrom : Fixities -> Position -> List Piece -> Maybe Piece -> Attempt Rule
+  ruleFrom f here ts equation = case (ts, equation) of
     (Leaf _ "elim" :: value, _) -> do
-      e <- expression f row ts
+      e <- expression f here ts
       es <- case headAndArguments e of
         (Name "elim", args@(_ :: _))
           | List.all (\(i, _) -> i == Explicit) args -> pure (List.map snd args)
         _ ->
-          bad row "each value that elim takes apart is an argument: write elim (\(wordsOf value))"
+          bad here (ElimOfCall (wordsOf value))
       x <- named
       pure (Refining (Eliminating es x))
     (t :: _, Just u)
       | isAny ruleWords t ->
-        bad (rowOf u) "in and a name for the equation stand after elim e or an eliminator"
+        bad (placeOf u) EquationWithoutElim
     ([Leaf _ "intro"], _) -> pure (Refining Introducing)
     ([Leaf _ "split"], _) -> pure (Refining Splitting)
     (Leaf _ "unfolding" :: names, _) -> do
@@ -1169,10 +1169,10 @@ mutual
     (t :: _, _)
       | isAny ruleWords t ->
         bad
-          row
-          "intro, elim e, split, box, a lemma, open NAMESPACE, unfolding NAMES … or folding NAMES … is wanted"
+          here
+          (Wanted "intro, elim e, split, box, a lemma, open NAMESPACE, unfolding NAMES … or folding NAMES …")
     _ -> do
-      e <- expression f row ts
+      e <- expression f here ts
       x <- named
       pure (Applying e x)
     where
@@ -1185,7 +1185,7 @@ mutual
             Leaf _ w -> w
             _ -> "…")
            us)
-    named : Result (Maybe String)
+    named : Attempt (Maybe String)
     named = case equation of
       Just t -> do
         name <- nameIn t
@@ -1196,17 +1196,17 @@ constructors : Fixities
              -> String
              -> List Parameter
              -> Line
-             -> Result (List ConstructorSyntax)
+             -> Attempt (List ConstructorSyntax)
 constructors f family ps line = case line.stated of
   Signed names typ -> do
     xs <- all nameIn names
     let (rest, boundary) = bounded typ
     let segments = piecesAt (isLeaf "→") rest
     (arguments, dimensions, inner) <- telescope f (List.take (List.length segments - 1) segments)
-    result <- expression f row (fromMaybe [] (List.last segments))
+    result <- expression f here (fromMaybe [] (List.last segments))
     require
         (isFamily result)
-        "line \(row): a constructor ends in \(String.join " " (family :: explicit))"
+        (here, NotTheFamily (String.join " " (family :: explicit)))
     sides <- case boundary of
       Just s -> sidesOf inner s
       Nothing -> pure []
@@ -1219,10 +1219,10 @@ constructors f family ps line = case line.stated of
               , boundary = sides
               })
            xs)
-  _ -> bad row "a constructor c : A → \(family) is wanted"
+  _ -> bad here (Wanted "a constructor c : A → \(family)")
   where
-  row : Int
-  row = line.position.row
+  here : Position
+  here = line.position
   explicit : List String
   explicit =
     List.mapMaybe
@@ -1247,84 +1247,84 @@ constructors f family ps line = case line.stated of
   isDimensional t = case t of
     Grouped _ _ (Just [Leaf _ "𝕀"]) -> True
     _ -> False
-  dimensionsIn : Piece -> Result (List String)
+  dimensionsIn : Piece -> Attempt (List String)
   dimensionsIn t = case t of
     Grouped _ names (Just _) -> all nameIn names
     _ -> pure []
-  binderOrType : Fixities -> List Piece -> Result (List Parameter, List String, Fixities)
+  binderOrType : Fixities -> List Piece -> Attempt (List Parameter, List String, Fixities)
   binderOrType g ts =
     if not (List.null ts) && List.all isBinder ts
     then do
       let (arguments, rest) = List.span (\t -> not (isDimensional t)) ts
       require
           (List.all isDimensional rest)
-          "line \(row): the arguments of a constructor come before its points of 𝕀"
+          (here, PointsBeforeArguments)
       (ps, inner) <- parametersIn g arguments
       is <- all dimensionsIn rest
       pure (ps, List.concat is, inner)
     else do
-      a <- expression g row ts
+      a <- expression g here ts
       pure ([{ icit = Explicit, name = "_", typ = a, opened = Nothing }], [], g)
-  telescope : Fixities -> List (List Piece) -> Result (List Parameter, List String, Fixities)
+  telescope : Fixities -> List (List Piece) -> Attempt (List Parameter, List String, Fixities)
   telescope g [] = pure ([], [], g)
   telescope g (ts :: rest) = do
     (ps, is, inner) <- binderOrType g ts
     (qs, js, whole_) <- telescope inner rest
     require
         (List.null is || List.null qs)
-        "line \(row): the arguments of a constructor come before its points of 𝕀"
+        (here, PointsBeforeArguments)
     pure (ps ++ qs, is ++ js, whole_)
 
-moduleNamed : Piece -> Result String
+moduleNamed : Piece -> Attempt String
 moduleNamed t = case t of
   Leaf p w ->
     if isModuleName w then pure w
     else bad
-        p.row
-        "\(w) is no module: each part of its name starts with a capital, as Cute.Data.Nat"
-  _ -> bad (rowOf t) "a module, as Cute.Data.Nat, is wanted"
+        p
+        (NoModule w)
+  _ -> bad (placeOf t) (Wanted "a module name, as in Cute.Data.Nat")
 
-listed : {a : Type} -> (List Piece -> Result a) -> List Piece -> Result (List a)
+listed : {a : Type} -> (List Piece -> Attempt a) -> List Piece -> Attempt (List a)
 listed one ts = all one (List.dropIf (\t -> List.null t) (piecesAt (isLeaf ";") ts))
 
-nameAlone : List Piece -> Result String
+nameAlone : List Piece -> Attempt String
 nameAlone ts = case ts of
   [t] -> nameIn t
-  t :: _ -> bad (rowOf t) "names are separated by ;"
-  [] -> refuse "a name is wanted"
+  t :: _ -> bad (placeOf t) (Wanted "; between names")
+  [] -> bad (wholeRow 1) (Wanted "a name")
 
-renaming : List Piece -> Result (String, String)
+renaming : List Piece -> Attempt (String, String)
 renaming ts = case ts of
   [old, Leaf _ "to", new] -> do
     x <- nameIn old
     y <- nameIn new
     pure (x, y)
-  t :: _ -> bad (rowOf t) "renaming (OLD to NEW; …) is wanted"
-  [] -> refuse "renaming (OLD to NEW; …) is wanted"
+  t :: _ -> bad (placeOf t) (Wanted "renaming (OLD to NEW; …)")
+  [] -> bad (wholeRow 1) (Wanted "renaming (OLD to NEW; …)")
 
-imported : String -> List Piece -> Maybe (Result Importing)
-imported way given_ = case Leaf (placeIn 0 given_) way :: given_ of
+imported : String -> List Piece -> Maybe (Attempt Importing)
+imported way given_ = case Leaf (placeIn (wholeRow 1) given_) way :: given_ of
   Leaf _ "open" :: Leaf _ "import" :: m :: rest -> Just (named True m rest)
   Leaf _ "import" :: m :: rest -> Just (named False m rest)
-  Leaf p "open" :: [Leaf _ "import"] -> Just (bad p.row "open import MODULE is wanted")
-  Leaf p "import" :: _ -> Just (bad p.row "import MODULE is wanted")
+  Leaf p "open" :: [Leaf _ "import"] -> Just (bad p (Wanted "open import MODULE"))
+  Leaf p "import" :: _ -> Just (bad p (Wanted "import MODULE"))
   _ -> Nothing
   where
-  opening_ : Piece -> Importing -> Result Unit
+  opening_ : Piece -> Importing -> Attempt Unit
   opening_ t i =
     require
       i.opened
-      "line \(rowOf t): only open import chooses names: import \(i.from) reaches them as \(i.from).x"
-  chosen : Piece -> Importing -> Choice -> Result Importing
+      (placeOf t, ChoiceOfClosed i.from)
+  chosen : Piece -> Importing -> Choice -> Attempt Importing
   chosen t i choice = do
     opening_ t i
     require
         (case i.choice of
          Everything -> True
          _ -> False)
-        "line \(rowOf t): using or hiding, once"
+        (placeOf t, ChosenTwice)
     pure { i | choice = choice }
-  clauses : Importing -> List Piece -> Result Importing
+  clauses : Importing -> List Piece -> Attempt Importing
   clauses i ts = case ts of
     [] -> pure i
     Leaf _ "as" :: Leaf _ short :: rest -> clauses { i | called = short } rest
@@ -1345,35 +1345,27 @@ imported way given_ = case Leaf (placeIn 0 given_) way :: given_ of
       clauses { i | public = True } rest
     t :: _ ->
       bad
-        (rowOf t)
-        "after the module: as NAME, using (…), hiding (…), renaming (OLD to NEW; …) or public"
-  named : Bool -> Piece -> List Piece -> Result Importing
+        (placeOf t)
+        (Wanted "as NAME, using (…), hiding (…), renaming (OLD to NEW; …) or public, after the module")
+  named : Bool -> Piece -> List Piece -> Attempt Importing
   named opened m rest = do
     name <- moduleNamed m
     clauses { plainly name | opened = opened } rest
 
-importing : Line -> Maybe (Result Importing)
+importing : Line -> Maybe (Attempt Importing)
 importing line = case line.stated of
   Commanding way rest
     | way == "import" || List.any (isLeaf "import") (List.take 1 rest) ->
       Just (case line.mistake of
-        Just (place, why) -> bad place.row why
-        Nothing -> fromMaybe (bad line.position.row "import MODULE is wanted") (imported way rest))
+        Just (place, why) -> bad place why
+        Nothing -> fromMaybe (bad line.position (Wanted "import MODULE")) (imported way rest))
   _ -> Nothing
 
-unplaced : Position -> String -> (Position, String)
-unplaced place why = case String.cut ": " why of
-  Just (before, rest)
-    | String.startsWith "line " before -> case parseInt (String.trimPrefix "line " before) of
-      Just n -> (if n == place.row then place else wholeRow n, rest)
-      Nothing -> (place, why)
-  _ -> (place, why)
-
-broken : (Position, String) -> Located
+broken : (Position, Error) -> Located
 broken (place, why) = { position = place, statement = Broken why }
 
 mutual
-  statements : String -> Fixities -> List Line -> Result (List Located)
+  statements : String -> Fixities -> List Line -> Attempt (List Located)
   statements _ _ [] = pure []
   statements space f (line :: rest) = case (line.mistake, line.stated) of
     (Just wrong, Spaced _ _) -> do
@@ -1384,11 +1376,11 @@ mutual
       pure (broken wrong :: others)
     (Nothing, _) -> case statementsFrom space f line rest of
       Right ls -> pure ls
-      Left why -> do
+      Left wrong -> do
         others <- statements space f (List.dropWhile isClause rest)
-        pure (broken (unplaced line.position why) :: others)
+        pure (broken wrong :: others)
 
-  statementsFrom : String -> Fixities -> Line -> List Line -> Result (List Located)
+  statementsFrom : String -> Fixities -> Line -> List Line -> Attempt (List Located)
   statementsFrom space f line rest = case line.stated of
     Commanding way ts -> command way ts
     Spaced [x] lines -> do
@@ -1401,15 +1393,15 @@ mutual
              (List.map (\(l : Located) -> (l.position, l.statement)) ls))
     Marking "postulate" inner -> do
       (x, ps, typ, _) <- signature f inner
-      require (List.null ps) "line \(row): a postulate takes no parameters"
-      a <- expression f row typ
+      require (List.null ps) (here, PostulateTakes)
+      a <- expression f here typ
       single (Assume x a)
     Marking _ inner -> definition Opaque inner
     Refusing lines -> do
       inner <- statements space f lines
       case inner of
         [l] -> single (Refuse l.statement)
-        _ -> bad row "#refuse and one statement are wanted"
+        _ -> bad here (Wanted "one statement after #refuse")
     Declaring "data" left typ lines -> do
       d <- inductive left typ lines
       single d
@@ -1418,9 +1410,9 @@ mutual
       single s
     _ -> if isFixity line then statements space f rest else definition Plain line
     where
-    row : Int
-    row = line.position.row
-    single : Statement -> Result (List Located)
+    here : Position
+    here = line.position
+    single : Statement -> Attempt (List Located)
     single s = do
       others <- statements space f rest
       pure ({ position = line.position, statement = s } :: others)
@@ -1429,7 +1421,7 @@ mutual
       (Just before, Just t)
         | opens t -> let (own, later) = ownPart f [[["to"]]] t in before ++ (own :: later)
       _ -> ts
-    command : String -> List Piece -> Result (List Located)
+    command : String -> List Piece -> Attempt (List Located)
     command way ts = case (way, ts) of
       ("open", [x])
         | not (isLeaf "import" x) -> do
@@ -1437,44 +1429,44 @@ mutual
           others <- statements space (opening name f) rest
           pure ({ position = line.position, statement = Open name } :: others)
       ("#normal", _) -> do
-        e <- expression f row ts
+        e <- expression f here ts
         single (Evaluate e)
       ("#write", _) -> case List.reverse (toFile ts) of
         Quoted _ path :: Leaf _ "to" :: body -> do
-          e <- expression f row (List.reverse body)
+          e <- expression f here (List.reverse body)
           single (Write e path)
-        _ -> bad row "#write e to \"FILE\" is wanted"
+        _ -> bad here (Wanted "#write e to \"FILE\"")
       ("#extract", _) -> case List.reverse ts of
         Quoted _ path :: Leaf _ "to" :: Leaf _ called :: Leaf _ "as" :: n :: names -> do
           xs <- all nameIn (List.reverse (n :: names))
           single (Extract xs called path)
-        _ -> bad row "#extract NAMES as MODULE to \"FILE\" is wanted"
+        _ -> bad here (Wanted "#extract NAMES as MODULE to \"FILE\"")
       ("accelerate", [x, Leaf _ p]) -> do
         name <- nameIn x
         case List.lookup p primitives of
           Just q -> single (Accelerate name q)
-          Nothing -> bad row "no primitive \(p)"
-      ("accelerate", _) -> bad row "accelerate x PRIMITIVE is wanted"
-      ("include", _) -> bad row "include stands among the fields of a record"
+          Nothing -> bad here (NoPrimitive p)
+      ("accelerate", _) -> bad here (Wanted "accelerate x PRIMITIVE")
+      ("include", _) -> bad here IncludeOutside
       _ -> case importing line of
         Just read_ ->
-          if space /= "" then bad row "an import stands outside every namespace"
+          if space /= "" then bad here ImportWithin
           else do
             i <- read_
             single (Import i)
-        Nothing -> bad row "open NAMESPACE is wanted"
+        Nothing -> bad here (Wanted "open NAMESPACE")
     isLevel : Piece -> Bool
     isLevel t = case t of
       Leaf _ w -> isLevelName w
       _ -> False
-    renamedBy : Int -> (List Piece, List Piece) -> Result (String, String)
+    renamedBy : Position -> (List Piece, List Piece) -> Attempt (String, String)
     renamedBy r (field, new) = do
       x <- fieldIn r field
       case new of
         [t] -> do
           y <- nameIn t
           pure (x, y)
-        _ -> bad r "renaming [ .OLD => NEW , … ] is wanted"
+        _ -> bad r (Wanted "renaming [ .OLD => NEW , … ]")
     calledAs : List Piece -> (List Piece, List Piece)
     calledAs backwards = case backwards of
       x :: Leaf _ "as" :: before -> ([x], before)
@@ -1483,7 +1475,7 @@ mutual
     renamings backwards = case backwards of
       Changing _ "renaming" changes :: before -> (changes, List.reverse before)
       _ -> ([], List.reverse backwards)
-    included : Fixities -> Position -> List Piece -> Result Inclusion
+    included : Fixities -> Position -> List Piece -> Attempt Inclusion
     included g place ts = do
       let (named, front) = calledAs (List.reverse ts)
       called <- all nameIn named
@@ -1491,13 +1483,13 @@ mutual
       let (early, _) = calledAs (List.reverse before)
       require
           (List.null early)
-          "line \(place.row): renaming [ … ] stands before as"
-      renamed <- all (renamedBy place.row) changes
-      e <- expression g place.row before
+          (place, RenamingAfterAs)
+      renamed <- all (renamedBy place) changes
+      e <- expression g place before
       pure { position = place, record = e, renamed = renamed, called = List.head called }
-    fieldsOf : Fixities -> Line -> Result (List FieldSyntax)
+    fieldsOf : Fixities -> Line -> Attempt (List FieldSyntax)
     fieldsOf g fieldLine = do
-      let r = fieldLine.position.row
+      let r = fieldLine.position
       let field : Expression -> String -> FieldSyntax = \a x ->
           { position = fieldLine.position, name = x, typ = a }
       case fieldLine.stated of
@@ -1510,7 +1502,7 @@ mutual
           (x, ps, typ, inner) <- signature g fieldLine
           a <- expression inner r typ
           pure [field (List.foldr functionOver a ps) x]
-    membersIn : Fixities -> Line -> Result (List Member)
+    membersIn : Fixities -> Line -> Attempt (List Member)
     membersIn g l = case l.stated of
       Commanding "include" ts -> do
         i <- included g l.position ts
@@ -1518,56 +1510,56 @@ mutual
       _ -> do
         fields <- fieldsOf g l
         pure (List.map Single fields)
-    sortOf : String -> List Piece -> Result LevelSyntax
+    sortOf : String -> List Piece -> Attempt LevelSyntax
     sortOf wanted typ = case typ of
-      [Leaf _ "Type", l] -> level row [l]
-      _ -> bad row wanted
-    record : List Piece -> List Piece -> List Line -> Result Statement
+      [Leaf _ "Type", l] -> level here [l]
+      _ -> bad here (Wanted wanted)
+    record : List Piece -> List Piece -> List Line -> Attempt Statement
     record left typ lines = do
       let (names, binders) = List.span isLevel (List.drop 1 left)
-      (x, ps, h) <- headIn f row (List.take 1 left ++ binders)
-      let wanted = "record \(x) : Type 0 where is wanted"
-      require (not (List.null lines)) "line \(row): \(wanted)"
+      (x, ps, h) <- headIn f here (List.take 1 left ++ binders)
+      let wanted = "record \(x) : Type 0 where"
+      require (not (List.null lines)) (here, Wanted wanted)
       levels <- all nameIn names
       sort <- sortOf wanted typ
       let inner = qualified space x
       members <- all (membersIn (opening inner h)) (List.dropIf isFixity lines)
       pure (Record x levels ps sort (List.concat members))
-    inductive : List Piece -> List Piece -> List Line -> Result Statement
+    inductive : List Piece -> List Piece -> List Line -> Attempt Statement
     inductive left typ lines = do
-      (x, ps, inner) <- headIn f row left
-      sort <- sortOf "data \(x) : Type 0 where is wanted" typ
+      (x, ps, inner) <- headIn f here left
+      sort <- sortOf "data \(x) : Type 0 where" typ
       cs <- all (constructors inner x ps) lines
       pure (Inductively x ps sort (List.concat cs))
-    definition : Manner -> Line -> Result (List Located)
+    definition : Manner -> Line -> Attempt (List Located)
     definition manner signed = do
       (x, ps, typ, inner) <- signature f signed
-      a <- expression inner row typ
+      a <- expression inner here typ
       let (mine, others) = List.span (\l -> isClause l || isBrokenClause x l) rest
-      require (not (List.null mine)) "line \(row): \(x) has no body"
+      require (not (List.null mine)) (here, NoBody x)
       more <- statements space (if List.null ps then owning x (recordNameIn a) f else f) others
       let named_ : Position -> Body -> Located = \p b ->
           { position = p, statement = Define manner x ps a b }
-      let unreadable : (Position, String) -> Located = \(place, why) ->
+      let unreadable : (Position, Error) -> Located = \(place, why) ->
           named_ place (Unreadable why)
       pure (case ( List.mapMaybe (\(l : Line) -> l.mistake) mine
                  , all (clause inner (Defining x)) mine
                  ) of
         (wrong :: _, _) -> unreadable wrong :: more
         (_, Right cs) -> named_ line.position (bodyOf cs) :: more
-        (_, Left why) -> unreadable (unplaced line.position why) :: more)
+        (_, Left why) -> unreadable why :: more)
 
-relations : Int -> List Piece -> Result (List (Relation, String))
-relations row ts = do
+relations : Position -> List Piece -> Attempt (List (Relation, String))
+relations here ts = do
   rs <- all one (List.dropIf List.null (piecesAt (isLeaf ",") ts))
   pure (List.concat rs)
   where
-  tagged : Relation -> List Piece -> Result (List (Relation, String))
+  tagged : Relation -> List Piece -> Attempt (List (Relation, String))
   tagged r names = do
-    require (not (List.null names)) "line \(row): an operator or order is wanted"
+    require (not (List.null names)) (here, Wanted "an operator or order")
     xs <- all nameIn names
     pure (List.map (\x -> (r, x)) xs)
-  one : List Piece -> Result (List (Relation, String))
+  one : List Piece -> Attempt (List (Relation, String))
   one us = case us of
     Leaf _ "stronger" :: Leaf _ "than" :: names -> tagged Stronger names
     Leaf _ "weaker" :: Leaf _ "than" :: names -> tagged Weaker names
@@ -1575,14 +1567,14 @@ relations row ts = do
     Leaf _ "same" :: Leaf _ "on" :: Leaf _ "left" :: Leaf _ "as" :: names -> tagged SameOnLeft names
     Leaf _ "same" :: Leaf _ "on" :: Leaf _ "right" :: Leaf _ "as" :: names ->
       tagged SameOnRight names
-    _ -> bad row "stronger than, weaker than or same as is wanted"
+    _ -> bad here (Wanted "stronger than, weaker than or same as")
 
-declared : String -> Fixities -> List Piece -> Result Fixities
+declared : String -> Fixities -> List Piece -> Attempt Fixities
 declared space f line = case line of
   Leaf _ "order" :: x :: rest -> do
     name <- nameIn x
-    rs <- relations row rest
-    at row (declareOrder space name rs f)
+    rs <- relations here rest
+    at here (declareOrder space name rs f)
   Leaf _ way :: rest -> do
     let (ops, more) = List.span isOperator rest
     names <- all nameIn ops
@@ -1593,14 +1585,14 @@ declared space f line = case line of
     case more of
       [Leaf _ "in", o] -> do
         order <- nameIn o
-        at row (declareOperators space direction names (Just order) [] f)
+        at here (declareOperators space direction names (Just order) [] f)
       _ -> do
-        rs <- relations row more
-        at row (declareOperators space direction names Nothing rs f)
-  _ -> bad row "an order or operators are wanted"
+        rs <- relations here more
+        at here (declareOperators space direction names Nothing rs f)
+  _ -> bad here (Wanted "an order or an operator")
   where
-  row : Int
-  row = rowIn 0 line
+  here : Position
+  here = placeIn (wholeRow 1) line
   isOperator : Piece -> Bool
   isOperator t = case t of
     Leaf _ w -> isOperatorName w
@@ -1671,7 +1663,7 @@ enclosing space = case space of
     :: enclosing
       (String.join "." (List.reverse (List.drop 1 (List.reverse (String.split "." space)))))
 
-placed : String -> Fixities -> List Line -> Result Fixities
+placed : String -> Fixities -> List Line -> Attempt Fixities
 placed space f lines = folded one (List.foldl (introduced space) f lines) lines
   where
   fieldsChanged : List Piece -> List String
@@ -1690,13 +1682,13 @@ placed space f lines = folded one (List.foldl (introduced space) f lines) lines
         g
         (enclosing space)
     _ -> g
-  within_ : Fixities -> Piece -> List Line -> Result Fixities
+  within_ : Fixities -> Piece -> List Line -> Attempt Fixities
   within_ g x inside = do
     name <- nameIn x
     let inner = qualified space name
     h <- placed inner (List.foldl (including inner) (opening inner g) inside) inside
     pure { h | operators = g.operators, words = g.words, orders = g.orders }
-  one : Fixities -> Line -> Result Fixities
+  one : Fixities -> Line -> Attempt Fixities
   one g line = case line.stated of
     Spaced [x] inside -> within_ g x inside
     Declaring "record" (x :: _) _ inside -> within_ g x inside
@@ -1729,13 +1721,13 @@ namesDefined f space =
 outlineOf : String -> Outline
 outlineOf = linesOf
 
-modulesIn : Outline -> Result (List Importing)
+modulesIn : Outline -> Attempt (List Importing)
 modulesIn outline = all (\r -> r) (List.mapMaybe importing outline)
 
 read : String
      -> List (Importing, Fixities)
      -> Outline
-     -> Result (List Located, Fixities, Fixities)
+     -> Attempt (List Located, Fixities, Fixities)
 read home imported outline = do
   let views : List Fixities =
     List.concatMap
@@ -1743,7 +1735,7 @@ read home imported outline = do
          if (i : Importing).opened then [Fixity.named i g, Fixity.opened i g]
          else [Fixity.named i g])
       imported
-  known <- folded joined { builtin | home = home } views
+  known <- folded (\f g -> at (wholeRow 1) (joined f g)) { builtin | home = home } views
   f <- placed "" (topmost known) outline
   ls <- statements "" (topmost f) outline
   let public : List Fixities =
@@ -1755,12 +1747,12 @@ read home imported outline = do
       imported
   pure (ls, topmost f, exported (namesDefined f "" ls) public f)
 
-expressionIn : Fixities -> String -> Result Expression
+expressionIn : Fixities -> String -> Attempt Expression
 expressionIn f text = do
   ts <- expressionOf text
-  expression f 1 ts
+  expression f (wholeRow 1) ts
 
-ruleIn : Fixities -> String -> Result Rule
+ruleIn : Fixities -> String -> Attempt Rule
 ruleIn f text = do
   (rule, equation) <- ruleOf text
-  ruleFrom f 1 rule equation
+  ruleFrom f (wholeRow 1) rule equation

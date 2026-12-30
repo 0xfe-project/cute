@@ -39,13 +39,13 @@ manifests =
             , "package a\ncute 0.1.0\nrequire -x 0.1.0\n"
             , "package a\ncute 0.1.0\nrequire b 0.1.0\nrequire b 0.2.0\n"
             ]
-          `assertEqual` [ "line 3: package PATH, cute VERSION, require PATH VERSION or replace PATH DIRECTORY is wanted"
-                        , "line 2: new is no version, as 1.2.0 is"
-                        , "a line cute VERSION is wanted"
-                        , "one line package PATH is wanted, not 2"
-                        , "line 1: ../a is no path, as example.org/name is"
-                        , "line 3: -x is no path, as example.org/name is"
-                        , "require b is there more than once"
+          `assertEqual` [ "line 3: expected package PATH, cute VERSION, require PATH VERSION or replace PATH DIRECTORY"
+                        , "line 2: new is not a valid version, such as 1.2.0"
+                        , "there is no line cute VERSION"
+                        , "there must be one line package PATH, not 2"
+                        , "line 1: ../a is not a valid package path, such as example.org/name"
+                        , "line 3: -x is not a valid package path, such as example.org/name"
+                        , "require b is given more than once"
                         ]
     , unit "is refused by a cute too old for it, whatever else it says" $ do
         whyOf "package a\ncute 1000.0.0\nwhatever comes later\n"

@@ -448,7 +448,7 @@ mutual
       [z, s] ->
         if n == 0 then VCon d [] z.name [] [] []
         else VCon d [] s.name [] [VNumeral d (n - 1)] []
-      _ -> panicking "a numeral of what has none"
+      _ -> panicking "a numeral of a type without numerals"
     _ -> v
 
   call : Context -> Value -> Value -> Value
@@ -586,7 +586,7 @@ mutual
              Total _ -> [])
             r
             u
-        _ -> panicking "a composition of types that is no glue type"
+        _ -> panicking "a composition of types that is not a glue type"
       VData d k ps -> if List.null ps then u else transportData ctx x a r u d k ps
       VNeutral _ _ -> VNeutral (NTransp x a r u) Rigid
       _ -> panicking "transporting along what is not a type"
@@ -751,7 +751,7 @@ mutual
       VGlue _ b es -> composeGlue ctx ty b es bs u
       VHComp (VUniv _) _ _ -> case glueForm ctx ty of
         VGlue _ b es -> composeGlue ctx ty b es bs u
-        _ -> panicking "a composition of types that is no glue type"
+        _ -> panicking "a composition of types that is not a glue type"
       VData d k ps ->
         if (familyNamed ctx d).higher
         then VHComp ty bs u
@@ -1033,7 +1033,7 @@ mutual
         (mapSides ctx (\c _ v -> transport c x a r v) bs)
         (transport ctx x a r base)
     VNeutral _ _ -> VNeutral (NTransp x a r u) Rigid
-    _ -> panicking "transporting what is no element of a data type"
+    _ -> panicking "transporting what is not an element of a data type"
 
   transportFills : Context
                  -> (Context -> Interval -> List Value)
@@ -1173,7 +1173,7 @@ mutual
     VNeutral n g -> case hypothesis ctx e n of
       Just (MkFound _ _ h) -> h
       Nothing -> VNeutral (NElim e n) (unfoldingBy (eliminate ctx e) g)
-    _ -> panicking "eliminating what is no element of a data type"
+    _ -> panicking "eliminating what is not an element of a data type"
 
   indicesOf : Eliminator -> List Value
   indicesOf e =
@@ -1241,7 +1241,7 @@ mutual
                t
                (b k c w)
                (apply c x.icit (act c k v) w))
-      _ -> panicking "a recursive argument that is no function"
+      _ -> panicking "a recursive argument that is not a function"
     RecursivePath t -> case whnf ctx ty of
       VPathP x b l r ->
         VPLam
@@ -1249,7 +1249,7 @@ mutual
           (lineBy
              ctx
              (\c j -> inductionHypothesis c e t (at b c j) (pathApply c v l r j)))
-      _ -> panicking "a recursive argument that is no path"
+      _ -> panicking "a recursive argument that is not a path"
 
   hypothesis : Context -> Eliminator -> Neutral -> Maybe Found
   hypothesis ctx e n =

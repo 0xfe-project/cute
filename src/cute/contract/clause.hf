@@ -111,20 +111,20 @@ readable : Int -> String -> Result Unit
 readable r x =
   require
     (not (List.elem x ["int32", "int64", "uint32", "uint64", "reading", "writing"]))
-    "line \(r): \(x) is a name that means something else in cute"
+    "line \(r): \(x) is a name with another meaning in cute"
 
 fresh : Scope -> Int -> String -> Result Unit
 fresh s r x = do
   readable r x
   require
       (not (List.elem x s.numbers || List.any (\(p : Parameter) -> p.name == x) s.parameters))
-      "line \(r): \(x) is bound already"
+      "line \(r): \(x) is already bound"
 
 distinct : Int -> List Parameter -> Result Unit
 distinct r ps =
   require
     (List.length (List.unique (List.map (\(p : Parameter) -> p.name) ps)) == List.length ps)
-    "line \(r): two arguments of one name"
+    "line \(r): two arguments have the same name"
 
 meant : Held -> Expression -> Meaning
 meant h e = case h of
@@ -138,7 +138,7 @@ mutual
     Number _ k -> pure (Integral (Annotated (Digits k) whole))
     Variable r "\\result" -> case s.results of
       [(h, e)] -> pure (meant h e)
-      [] -> bad r "\\result where nothing is returned"
+      [] -> bad r "\\result cannot be used when nothing is returned"
       _ -> bad r "one of the results is wanted, as \\result.1"
     Part r k -> case List.index (k - 1) s.results of
       Just (h, e) -> pure (meant h e)
@@ -147,22 +147,22 @@ mutual
       if List.elem x s.numbers then pure (Integral (Name x))
       else case List.find (\(p : Parameter) -> p.name == x) s.parameters of
         Just p -> pure (meant p.holds (Name x))
-        Nothing -> bad r "\(x) is not an argument, nor bound here"
+        Nothing -> bad r "\(x) is not in scope"
     Before r a -> case s.before of
       Just earlier -> meaning { s | now = earlier } a
-      Nothing -> bad r "\\old and \\at only where there is a before"
+      Nothing -> bad r "\\old and \\at can only be used where there is a state before"
     Element _ p i -> do
       from <- meaning s p
       k <- number s i
       case from of
         Address _ e -> pure (Integral (apply (contract "at") [Name s.now, e, k]))
         Listed e -> pure (Integral (Application Explicit (SecondOf e) k))
-        Integral _ -> bad (placeOf p) "a number has no elements"
+        Integral _ -> bad (placeOf p) "a number does not have elements"
     Applied _ "\\length" [a] -> do
       m <- meaning s a
       case m of
         Listed e -> pure (Integral (FirstOf e))
-        _ -> bad (placeOf a) "only an array that is a value has a length"
+        _ -> bad (placeOf a) "only an array passed by value has a length"
     Opposed _ a -> do
       e <- number s a
       pure (Integral (apply (integer "ℤ.-◌") [e]))
@@ -176,39 +176,39 @@ mutual
           (Address t p, "+") -> pure (Address t (apply (contract "shifted") [p, k]))
           (Address t p, "-") ->
             pure (Address t (apply (contract "shifted") [p, apply (integer "ℤ.-◌") [k]]))
-          (Address _ _, _) -> bad r "a product of a pointer"
-          (Listed _, _) -> bad r "a number is wanted, not an array"
+          (Address _ _, _) -> bad r "a pointer cannot be multiplied"
+          (Listed _, _) -> bad r "expected a number, but found an array"
       else if List.elem m ["/", "%"]
       then case b of
-        Number _ 0 -> bad r "a division by 0"
+        Number _ 0 -> bad r "this divides by 0"
         Number _ k -> do
           e <- number s a
           pure (Integral (apply (integer (s.division m)) [e, Annotated (Digits k) whole]))
-        _ -> bad r "only division by a numeral is read"
-      else bad r "a number is wanted, not \(m)"
+        _ -> bad r "only division by a numeral is supported"
+      else bad r "expected a number, but found \(m)"
     Naming r x a b -> do
       e <- number s a
       fresh s r x
       body <- number { s | numbers = x :: s.numbers } b
       pure (Integral (Local x (Just whole) e body))
-    Applied r f _ -> bad r "\(f) is not known here"
-    _ -> bad (placeOf n) "a number is wanted, not something that holds or not"
+    Applied r f _ -> bad r "\(f) is not in scope"
+    _ -> bad (placeOf n) "expected a number, but found a proposition"
 
   number : Scope -> Node -> Result Expression
   number s n = do
     m <- meaning s n
     case m of
       Integral e -> pure e
-      Address _ _ -> bad (placeOf n) "a number is wanted, not a pointer"
-      Listed _ -> bad (placeOf n) "a number is wanted, not an array"
+      Address _ _ -> bad (placeOf n) "expected a number, but found a pointer"
+      Listed _ -> bad (placeOf n) "expected a number, but found an array"
 
   pointer : Scope -> Node -> Result (String, Expression)
   pointer s n = do
     m <- meaning s n
     case m of
       Address t e -> pure (t, e)
-      Integral _ -> bad (placeOf n) "a pointer is wanted, not a number"
-      Listed _ -> bad (placeOf n) "a pointer is wanted, not an array"
+      Integral _ -> bad (placeOf n) "expected a pointer, but found a number"
+      Listed _ -> bad (placeOf n) "expected a pointer, but found an array"
 
 extentOf : Scope -> Node -> Result (String, List Expression)
 extentOf s n = case n of
@@ -226,7 +226,7 @@ extentOf s n = case n of
 
 addressed : Node -> Result Node
 addressed n = case n of
-  Element r _ _ -> bad r "a pointer is wanted, not an element"
+  Element r _ _ -> bad r "expected a pointer, but found an element"
   _ -> pure n
 
 comparison : Int -> String -> Expression -> Expression -> Result Expression
@@ -237,7 +237,7 @@ comparison r m a b = case m of
   "<" -> pure (apply (integer "◌<◌") [a, b])
   ">=" -> pure (apply (integer "◌≤◌") [b, a])
   ">" -> pure (apply (integer "◌<◌") [b, a])
-  _ -> bad r "\(m) is no comparison"
+  _ -> bad r "\(m) is not a comparison"
 
 pairsOf : {a : Type} -> List a -> List (a, a)
 pairsOf xs = case xs of
@@ -274,14 +274,14 @@ holding s n = case n of
     pure (Local x (Just whole) e p)
   Before r a -> case s.before of
     Just earlier -> holding { s | now = earlier } a
-    Nothing -> bad r "\\old and \\at only where there is a before"
+    Nothing -> bad r "\\old and \\at can only be used where there is a state before"
   Applied r "\\valid" args -> valid r "Writable" args
   Applied r "\\valid_read" args -> valid r "Readable" args
   Applied _ "\\separated" args -> do
     places <- all placesOf args
     pure
         (conjunction (List.map (\(p, q) -> apply (contract "Separated") [p, q]) (pairsOf places)))
-  _ -> bad (placeOf n) "something that holds or not is wanted"
+  _ -> bad (placeOf n) "expected a proposition"
   where
   both : (Expression -> Expression -> Expression) -> Node -> Node -> Result Expression
   both f a b = do
@@ -311,7 +311,7 @@ holding s n = case n of
       p <- addressed a
       (t, es) <- extentOf s p
       pure (apply (contract which) (Name layout :: Name t :: es))
-    _ -> bad r "one pointer is wanted"
+    _ -> bad r "expected one pointer"
 
 clausesOf : List String -> Int -> String -> Result (List Clause)
 clausesOf known row text = do
@@ -331,7 +331,7 @@ clausesOf known row text = do
   letting done = opened done > List.count (\t -> isMark ";" t) done
   upTo : Int -> List Token -> List Token -> Result (List Token, List Token)
   upTo r done ts = case ts of
-    [] -> bad r "a clause ends with ;"
+    [] -> bad r "a clause must end with ;"
     Mark _ ";" :: rest ->
       if letting done then upTo r (Mark r ";" :: done) rest
       else pure (List.reverse done, rest)
@@ -353,15 +353,15 @@ clausesOf known row text = do
       then do
         (_, after) <- upTo r [] rest
         go after
-      else bad r "only \(String.join ", " known) are read, not \(about)"
-    t :: _ -> bad (rowOf t) "one of \(String.join ", " known) is wanted, not \(showing t)"
+      else bad r "only \(String.join ", " known) are supported, not \(about)"
+    t :: _ -> bad (rowOf t) "expected one of \(String.join ", " known), but found \(showing t)"
 
 saying : {a : Type} -> (Scope -> Node -> Result a) -> Scope -> Clause -> Result a
 saying read s c = do
   (n, rest) <- node c.row c.says
   case rest of
     [] -> read s n
-    t :: _ -> bad (rowOf t) "; is wanted, not \(showing t)"
+    t :: _ -> bad (rowOf t) "expected ;, but found \(showing t)"
 
 assigned : Scope -> Clause -> Result (List Expression)
 assigned s c = case c.says of
@@ -381,7 +381,7 @@ assigned s c = case c.says of
       Mark _ "," :: more -> do
         ps <- go more
         pure (p :: ps)
-      t :: _ -> bad (rowOf t) ", or ; is wanted, not \(showing t)"
+      t :: _ -> bad (rowOf t) "expected , or ;, but found \(showing t)"
 
 lambdas : List String -> Expression -> Expression
 lambdas xs body = List.foldr (\x b -> Abstraction Explicit x Nothing b) body xs

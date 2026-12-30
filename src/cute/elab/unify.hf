@@ -23,6 +23,7 @@ module cute.elab.unify
   , differentLevels
   )
 
+import cute.error
 import cute.elab.monad
 import cute.elab.print
 import cute.elab.readback
@@ -260,7 +261,7 @@ mismatch : {a : Type} -> Context -> Value -> Value -> Elab a
 mismatch ctx v w = do
   s <- look
   let (left, right) = printedApart s ctx v w
-  fail "\(left)\n  is not\n  \(right)"
+  fail (Mismatch left right)
 
 differentLevels : Level -> Level -> Elab Unit
 differentLevels l k = do
@@ -387,10 +388,10 @@ mutual
   solveStrict ctx m args w = do
     found <- slotsOf ctx m args
     case found of
-      Nothing -> fail "not a pattern"
+      Nothing -> fail (Internal "not a pattern")
       Just slots -> case quote (renaming ctx m slots) ctx w of
         Right t -> assign ctx m (List.length slots) t
-        Left why -> fail why
+        Left why -> fail (Internal why)
 
   renaming : Context -> Int -> List Slot -> Renaming
   renaming ctx m slots =
@@ -425,8 +426,7 @@ mutual
             then solveAgain ctx m args w
             else do
               s <- look
-              fail
-                  "\(printValue s ctx w) depends on variables its place cannot"
+              fail (OutOfReach (printValue s ctx w))
 
   solveAgain : Context -> Int -> List Value -> Value -> Elab Unit
   solveAgain old m args w = do
@@ -445,7 +445,7 @@ mutual
     unify ctx v w
     unifyAll ctx vs ws
   unifyAll _ [] [] = pure ()
-  unifyAll _ _ _ = fail "different numbers of arguments"
+  unifyAll _ _ _ = fail (Different "numbers of arguments")
 
   unifyClosure : Context -> Clo -> Clo -> Elab Unit
   unifyClosure ctx b c =
@@ -467,7 +467,7 @@ mutual
   unifyDim ctx r s =
     require
       (sameInterval (restrict ctx.faces r) (restrict ctx.faces s))
-      "different points of 𝕀"
+      (Different "points of 𝕀")
 
   unifySystem : {a : Type}
               -> Context
@@ -482,7 +482,7 @@ mutual
            (\_ _ _ -> True)
            (mapSystem (\_ -> ()) bs)
            (mapSystem (\_ -> ()) cs))
-        "systems on different faces"
+        (Different "faces of systems")
     each
         (\(f, b) -> case restrictFace ctx.faces f of
          Nothing -> pure ()
@@ -612,11 +612,11 @@ mutual
 
   unifyNeutral : Context -> Neutral -> Neutral -> Elab Unit
   unifyNeutral ctx n m = case (n, m) of
-    (NVar i, NVar j) -> require (i == j) "different variables"
+    (NVar i, NVar j) -> require (i == j) (Different "variables")
     (NConst x s, NConst y k) -> do
-      require (x == y) "different definitions"
+      require (x == y) (Different "definitions")
       unifyLevels s k
-    (NMeta i, NMeta j) -> require (i == j) "different metavariables"
+    (NMeta i, NMeta j) -> require (i == j) (Different "metavariables")
     (NApp f _ v, NApp g _ w) -> do
       unifyNeutral ctx f g
       unify ctx v w
@@ -638,13 +638,13 @@ mutual
       sameElimination e f
       unifyNeutral ctx p q
       unifyBranches ctx e f
-    _ -> fail "different heads"
+    _ -> fail (Different "heads")
 
   sameElimination : EliminatorOver Value -> EliminatorOver Value -> Elab Unit
   sameElimination e f =
     require
       (e.family == f.family && List.length e.motiveNames == List.length f.motiveNames)
-      "different eliminations"
+      (Different "eliminations")
 
   unifyBranches : Context -> EliminatorOver Value -> EliminatorOver Value -> Elab Unit
   unifyBranches ctx e f = do

@@ -1,5 +1,6 @@
 module cute.elab.clauses (compile, recursiveCall)
 
+import cute.error
 import cute.elab.course
 import cute.elab.lemma
 import cute.elab.monad
@@ -111,7 +112,7 @@ allReached rows = do
       (\(r : Row) ->
          located
            r.position
-           (require (List.elem r.id s.reached) "a clause never reached"))
+           (require (List.elem r.id s.reached) NeverReached))
       rows
 
 familyOf : Scope -> Held -> Elab (Maybe (Inductive, List Level, List Value))
@@ -185,9 +186,7 @@ notConstructor r = do
       Just (d :: _) ->
         located
           r.position
-          (failAbout
-             d
-             (\y -> "\(x) is a constructor of \(y), which is not what is matched here"))
+          (failAbout d (OfAnotherType x))
       _ -> pure ()
     _ -> pure ()
 
@@ -201,7 +200,7 @@ toldByRule s family rows = case family of
          located r.position
            $ require
              (not (List.null r.above && isCaseOf d (firstPattern r)) || isReleased r)
-             "only a rule tells cases apart: \(ruleWanted now function r.siblings)")
+             (OnlyByRule (ruleWanted now function r.siblings)))
         rows
   _ -> pure ()
   where
@@ -221,7 +220,7 @@ binds x h r = do
       r.position
       (require
          (not (List.elem x r.bound))
-         "a clause that binds \(x) twice")
+         (BoundTwice x))
   pure
       (if x == "_" then r
        else { r | names = (x, h) :: r.names, bound = x :: r.bound })
@@ -275,7 +274,7 @@ atLeast n r =
     r.position
     (require
        (List.length r.columns >= n)
-       "a clause with fewer patterns than the refinement above it leaves")
+       PatternsFewer)
 
 reaching : Row -> Elab Unit
 reaching r = modify (\t -> { t | reached = r.id :: t.reached })
@@ -447,7 +446,7 @@ introduce s n goal = do
       inner <- binding s x.name a
       ctx <- context inner
       introduce inner (n - 1) (Eval.instantiate b ctx v)
-    _ -> fail "a motive that is no function"
+    _ -> fail motiveNoFunction
 
 calledIn : List Row -> Int -> String -> String
 calledIn rows place x = case rows of
@@ -460,23 +459,17 @@ calledIn rows place x = case rows of
 remapRow : Scope -> Scope -> (Int -> Term) -> Row -> Row
 remapRow old new f r = { r | names = List.map (\(x, h) -> (x, remapHeld old new f h)) r.names }
 
-partForArgument : String
-partForArgument = "a part of a pair where an argument is matched"
-
-besideNothing : String
-besideNothing = "| stands only below elim of what is no argument"
-
 pairedRow : Held -> Row -> Elab Row
 pairedRow whole r = located r.position $ case firstPattern r of
   Paired p q -> pure (opened [p, q] r)
   Variable x -> do
     named <- binds x whole r
     pure (opened [Variable "_", Variable "_"] named)
-  Constructed x _ -> fail "the constructor \(x) where a pair is matched"
-  Impossible -> fail "a pair is matched, which is not impossible by itself"
-  Part _ -> fail partForArgument
-  Field _ -> fail partForArgument
-  Beside _ -> fail besideNothing
+  Constructed x _ -> fail (ConstructorForPair x)
+  Impossible -> fail PairPossible
+  Part _ -> fail PartMatched
+  Field _ -> fail PartMatched
+  Beside _ -> fail BesideNothing
 
 matchedRow : Scope
            -> Scope
@@ -494,7 +487,7 @@ matchedRow old new f family c whole count r = located r.position $ case firstPat
     then do
       require
           (List.length ps == count)
-          "\(x) takes \(count) arguments, not \(List.length ps)"
+          (ArgumentCount x count (List.length ps))
       resolved x family
       pure [kept ps]
     else pure []
@@ -507,9 +500,9 @@ matchedRow old new f family c whole count r = located r.position $ case firstPat
     pure [named]
   Impossible -> pure []
   Paired _ _ -> pure []
-  Part _ -> fail partForArgument
-  Field _ -> fail partForArgument
-  Beside _ -> fail besideNothing
+  Part _ -> fail PartMatched
+  Field _ -> fail PartMatched
+  Beside _ -> fail BesideNothing
   where
   kept : List Pattern -> Row
   kept ps = opened ps (remapRow old new f r)
@@ -625,7 +618,7 @@ mutual
         | not (List.null r.above) ->
           located
             r.position
-            (fail "a clause outside the patterns of the refinement it is under")
+            (fail OutsideRule)
       r :: _ -> case ruleAt now r of
         Just x -> located r.position (refine leaf s r x p goal)
         Nothing -> automatic leaf s p goal
@@ -681,8 +674,7 @@ mutual
     each
         (\(q : Row) -> case q.premise of
          Just x
-           | List.null q.above && not (List.elem x left) ->
-             located q.position (fail "the lemma leaves no .\(x) to show")
+           | List.null q.above && not (List.elem x left) -> located q.position (fail (LeavesNo x))
          _ -> pure ())
         rows
     proofs <- traverse (shown lemma.abstracted left rows others) (List.indexed premises)
@@ -696,7 +688,7 @@ mutual
            (List.zip proofs missing))
     require
         (List.null asked)
-        (String.join "\n  " ("the lemma leaves to show, each by a clause of its own:" :: asked))
+        (LemmaLeaves asked)
     let whole =
       List.foldl
         (\f (q : Premise) -> applied q.binder.icit f q.proof)
@@ -719,8 +711,6 @@ mutual
       pure { q | typ = a }
     place : Int
     place = List.length p.targets
-    repeated : String
-    repeated = "all the arguments, and | with what was taken apart, are wanted here"
     isByPattern : Row -> Bool
     isByPattern r = List.null r.above && r.premise == Nothing
     casesAmong : List Target -> List Premise -> Elab (List Case)
@@ -751,7 +741,7 @@ mutual
       (Nothing, Just (Beside c)) -> do
         others <- readAlong q (k + 1) rest
         pure (c :: others)
-      _ -> fail repeated
+      _ -> fail ArgumentsWanted
     separate : State -> Pattern -> List Pattern
     separate now x = case x of
       Beside (Constructed c ps) | not (isConstructor now c) -> Beside (Variable c) :: ps
@@ -759,7 +749,7 @@ mutual
     writtenIn : List Target -> Row -> Elab (List Pattern, List Pattern)
     writtenIn targets q = do
       let bars = List.count (\n -> n == Nothing) (places targets)
-      require (List.length q.columns >= place + bars) repeated
+      require (List.length q.columns >= place + bars) ArgumentsWanted
       ps <- readAlong q 0 (places targets)
       now <- look
       pure (ps, List.concatMap (separate now) (List.drop (place + bars) (patternsOf q)))
@@ -777,17 +767,15 @@ mutual
             require
                 (not
                    (List.any (\(o : Row) -> List.null o.above && o.premise == Just c.name) p.rows))
-                "the case .\(c.name) has a clause by its name already"
+                (CaseNamedAlready c.name)
             pure (q.id, (c, f))
-          [(c, Nothing)] -> fail "what the case is given besides stands after |: \(caseShown now c)"
+          [(c, Nothing)] -> fail (BesideCase (caseShown now c))
           [] ->
             let shapes = List.mapMaybe (caseText now cases) (List.keepIf isAsked lemma.premises) in
-            fail
-              "no case has the shape \(patternsText (styleOf now) ps). There are:\n  \(String.join "\n  " shapes)"
+            fail (NoCaseLike (patternsText (styleOf now) ps) shapes)
           _ ->
             let names = List.map (\(c, _) -> ".\((c : Case).name)") fits in
-            fail
-              "the patterns do not tell these cases apart, only their names do: \(String.join ", " names)")
+            fail (CasesAlike names))
     rewritten : List Target -> Row -> Case -> Elab Row
     rewritten targets q c =
       located q.position (do
@@ -807,7 +795,7 @@ mutual
               | premise = if List.null q.above then Just c.name else q.premise
               , columns = front ++ List.map (\x -> { pattern = x, released = False }) f.patterns
               }
-          _ -> fail "a clause below says the case again: \(caseShown now c)")
+          _ -> fail (CaseOtherwise (caseShown now c)))
     belonging : List (Int, (Case, Fitting)) -> Row -> Maybe Case
     belonging found r = maybeMap fst (List.lookup (fromMaybe r.id (List.head r.above)) found)
     told : Lemma -> List Case -> List Target -> Elab (List Row, List (Int, List Term))
@@ -836,7 +824,7 @@ mutual
             let names = List.mapMaybe (caseText now []) asked in
             located
               top.position
-              (fail "the clauses of a lemma are named: \(String.join ", " names)")
+              (fail (NamedClauses names))
     shown : Maybe Abstracted
           -> List String
           -> List Row
@@ -943,7 +931,7 @@ mutual
             from
             to
             (\next at -> opening next (own ++ [held next (Var 0) Dimension]) (n - 1) at)
-        _ -> fail "a case that takes fewer arguments than its type says"
+        _ -> fail (Internal "a case that takes fewer arguments than its type says")
 
   alongPath : Scope
             -> String
@@ -1000,7 +988,7 @@ mutual
                    q.position
                    (require
                       (isPartAt count q)
-                      "a clause of a part, .1 or .2, or of a field is wanted under split"))
+                      PartWanted))
               p.rows
           reaching r
           step leaf s p goal
@@ -1031,7 +1019,7 @@ mutual
       Eliminating es equation -> do
         let left = List.dropIf (\e -> isBound e && placed e == Nothing) es
         let names = List.mapMaybe nameOf es
-        require (List.unique names == names) "elim takes one thing apart twice"
+        require (List.unique names == names) ElimTwice
         let places = List.mapMaybe placed left
         let known = List.length places == List.length left
         let order = columns count left
@@ -1049,7 +1037,7 @@ mutual
           others <- beyond named_.names p.targets left
           require
               (not (isEquated equation))
-              "in names the equation of one value: write a rule elim for each"
+              EquationOfOne
           rows <- traverse (besideAll count (List.length others)) p.rows
           let targets = List.take count p.targets ++ others ++ List.drop count p.targets
           let released = List.map (\q -> List.foldl (\o n -> releasing n o) q order) rows
@@ -1093,7 +1081,7 @@ mutual
                   ++ [{ pattern = c, released = True }]
                   ++ List.drop (n + 1) q.columns
               }
-          _ -> fail "all the arguments, and | with what was taken apart, are wanted here")
+          _ -> fail ArgumentsWanted)
     isBound : Expression -> Bool
     isBound e = maybe False (\y -> List.elem y r.bound) (nameOf e)
     columns : Int -> List Expression -> List Int
@@ -1214,7 +1202,7 @@ mutual
         ty <- settled s goal
         case ty of
           VPi _ _ _ -> argument leaf s p goal
-          _ -> fail "no clause for this case"
+          _ -> fail NoCase
       r :: _ -> do
         ty <- settled s goal
         if List.null r.columns && not (awaitsBelow ty)
@@ -1240,7 +1228,7 @@ mutual
         (\(r : Row) ->
            located
              r.position
-             (require (isPartAt place r) "a clause of the whole pair among those of its parts"))
+             (require (isPartAt place r) WholeAmongParts))
         p.rows
     record <- recordAt s goal
     ty <- settled s goal
@@ -1252,19 +1240,18 @@ mutual
             (\(q : Row) ->
                located q.position (case fieldAt place q of
                  Just x -> require (List.elem x fields) (unasked r name x)
-                 Nothing -> fail "a clause of a field of \(name) is wanted"))
+                 Nothing -> fail (FieldWanted name)))
             p.rows
         let given = List.mapMaybe (fieldAt place) p.rows
         case List.dropIf (\x -> List.elem x given) fields of
           [] -> fieldsOf fields r.pairs
-          missing ->
-            fail "no clause for \(String.join ", " (List.map (\x -> "." ^ x) missing)) of \(name)"
+          missing -> fail (MissingClause (String.join ", " (List.map (\x -> "." ^ x) missing)) name)
       (_, VSigma _ a b) -> do
         each
             (\(q : Row) ->
                maybe
                  (pure ())
-                 (\x -> located q.position (fail "a pair has no field .\(x)"))
+                 (\x -> located q.position (fail (PairHasNoField x)))
                  (fieldAt place q))
             p.rows
         t <- component (\q -> partAt place q == Just 1) ".1" a
@@ -1274,14 +1261,14 @@ mutual
         pure (Tuple t u)
       _ -> do
         shown <- display s ty
-        fail "a part, where an element of \(shown) is wanted"
+        fail (PartOf shown)
     where
-    unasked : Known -> String -> String -> String
+    unasked : Known -> String -> String -> Error
     unasked r name x =
-      if List.elem x (fixedIn r.recorded) then "the type fixes .\(x) already"
+      if List.elem x (fixedIn r.recorded) then FixedAlready x
       else if List.elem x (readableIn r.recorded)
-      then ".\(x) is made of the other fields of \(name), and takes no clause"
-      else "\(name) has no field .\(x)"
+      then MadeOfOthers x name
+      else NoField name x
     calledNow : String -> Elab String
     calledNow x = do
       st <- look
@@ -1297,11 +1284,11 @@ mutual
              | columns = List.take place r.columns ++ List.drop (place + 1) r.columns
              })
           (List.keepIf chosen p.rows)
-      require (not (List.null rows)) "no clause for \(name)"
+      require (not (List.null rows)) (MissingPart name)
       step leaf s { p | rows = rows, defining = False } wanted
     fieldsOf : List String -> Value -> Elab Term
     fieldsOf fields wanted = case fields of
-      [] -> fail "a record without fields"
+      [] -> fail (Internal "a record without fields")
       [x] -> component (\q -> fieldAt place q == Just x) x wanted
       x :: rest -> do
         ty <- settled s wanted
@@ -1312,7 +1299,7 @@ mutual
             ctx <- context s
             u <- fieldsOf rest (Eval.instantiate b ctx v)
             pure (Tuple t u)
-          _ -> fail "a record with fewer fields than it names"
+          _ -> fail (Internal "a record with fewer fields than it names")
 
   argument : Leaf -> Scope -> Problem -> Value -> Elab Term
   argument leaf s p goal =
@@ -1358,8 +1345,8 @@ mutual
       _ -> do
         shown <- display s ty
         case p.rows of
-          r :: _ -> located r.position (fail "a pattern more than \(shown) takes")
-          [] -> fail "a pattern more than \(shown) takes"
+          r :: _ -> located r.position (fail (PatternMore shown))
+          [] -> fail (PatternMore shown)
     where
     called : String -> String
     called = calledIn p.rows (List.length p.targets)
@@ -1369,30 +1356,29 @@ mutual
     family <- familyOf s t
     case family of
       Nothing -> case t.entry of
-        Dimension -> fail "a constructor where a point of 𝕀 is matched"
+        Dimension -> fail ConstructorForPoint
         Element a -> do
           ty <- settled s a
           case ty of
             VSigma x b c -> splitPair leaf s scrutinee t p goal x.name b c
             _ -> do
               shown <- display s a
-              fail
-                  "matching on an element of \(shown), which is no inductive type"
+              fail (NotInductive shown)
       Just (d, k, ps) -> do
         each
             (\(r : Row) ->
                located r.position $ case constructed family (firstPattern r) of
                  Constructed x _ -> case constructorOf x d of
                    Just _ -> pure ()
-                   Nothing -> failAbout d.name (\y -> "\(y) has no constructor \(x)")
+                   Nothing -> failAbout d.name (\y -> NoConstructor y x)
                  Impossible ->
                    if List.null d.constructors
                    then reaching r
-                   else failAbout d.name (\y -> "\(y) has constructors")
-                 Paired _ _ -> failAbout d.name (\y -> "a pair where an element of \(y) is matched")
-                 Part _ -> fail partForArgument
-                 Field _ -> fail partForArgument
-                 Beside _ -> fail besideNothing
+                   else failAbout d.name HasConstructors
+                 Paired _ _ -> failAbout d.name PairMatched
+                 Part _ -> fail PartMatched
+                 Field _ -> fail PartMatched
+                 Beside _ -> fail BesideNothing
                  Variable _ -> pure ())
             p.rows
         let uniform = List.length ps - d.indices
@@ -1483,7 +1469,7 @@ mutual
             -> Clo
             -> Elab Term
   splitPair leaf s scrutinee t p goal x a b = do
-    require (not (isEquated p.equation)) "in names the equation of an element of an inductive type"
+    require (not (isEquated p.equation)) EquationOfInductive
     ctx <- context s
     let u = here s t
     case scrutinee of
@@ -1688,7 +1674,7 @@ mutual
         (\r -> maybe (pure r) (\x -> binds x (heldVariable new extra) r) p.equation)
         (List.concat rows)
     if List.null remaining
-    then failAbout e.family (\y -> "no clause for the case \(c.name) of \(y)")
+    then failAbout e.family (MissingClause "the case \(c.name)")
     else pure ()
     let split : Maybe (Int, Held) = case scrutinee of
       Variable i -> Just (levelOfIndex s i, wholeHeld)

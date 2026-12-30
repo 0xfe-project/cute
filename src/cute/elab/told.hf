@@ -8,6 +8,7 @@ module cute.elab.told
   , notApplied
   )
 
+import cute.error
 import cute.elab.monad
 import cute.elab.print
 import cute.elab.scope
@@ -89,7 +90,7 @@ notApplied s e rest a = do
   let args = List.take (arity t) rest
   require
       (List.null args)
-      "\(shown e) is a function, and elim takes each value as an argument: write elim (\(String.join " " (List.map shown (e :: args))))"
+      (ElimOfFunction (shown e) (String.join " " (List.map shown (e :: args))))
   where
   arity : Term -> Int
   arity t = case t of
@@ -170,7 +171,7 @@ ruleWanted s function g = case g.rules of
       if List.null more then "write elim \(String.join " " targets) in the rule above"
       else "add \(String.join " " more) to the arguments of the rule above, and write elim \(String.join " " targets) there"
   _ ->
-    "write\n  \(line) <= elim \(String.join " " (List.mapMaybe (\n -> List.index n names) told))\nwith the clauses below it"
+    "begin with\n    \(line) <= elim \(String.join " " (List.mapMaybe (\n -> List.index n names) told))\n  and indent the clauses below it"
   where
   all : {a : Type} -> (a -> Bool) -> List a -> Bool
   all = List.all

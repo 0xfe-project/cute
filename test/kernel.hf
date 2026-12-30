@@ -17,7 +17,7 @@ kernel =
         `assertEqual` "accepted"
     , unit "refl is not at another end"
       $ accepted [Definition "bad" 0 (path bool true false) (PLam "i" true)]
-        `assertEqual` "bad: a path that does not end where it is to"
+        `assertEqual` "bad: a path with the wrong right end"
     , unit "transport along ua idEquiv"
       $ equalIn
           (Transp
@@ -35,7 +35,7 @@ kernel =
         `assertEqual` "equal"
     , unit "type in type is refused"
       $ accepted [Definition "bad" 0 u0 u0]
-        `assertEqual` "bad: a type of another universe than wanted"
+        `assertEqual` "bad: a type in the wrong universe"
     , unit "a negative type is refused"
       $ (accepted
            [ Declared
@@ -46,5 +46,5 @@ kernel =
              , constructors = [plain "mk" [argument (pi (Data "D" [] []) (Data "Nat" [] []))]]
              }
            ])
-        `assertEqual` "D: the constructor mk: D to the left of an arrow in its own constructor"
+        `assertEqual` "D: the constructor mk: D is used to the left of an arrow"
     ]

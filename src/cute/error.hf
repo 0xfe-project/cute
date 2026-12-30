@@ -1,0 +1,479 @@
+module cute.error
+  ( Error(..)
+  , Standing(..)
+  , Explanation
+  , explained
+  , coded
+  , oneOfThese
+  )
+
+import string as String
+
+data Error
+  = NoCharacter String
+  | NotFinished String (List String)
+  | OutOfPlace String (List String)
+  | WantedInstead (List String) String
+  | EndsEarly (List String)
+  | NothingToRead
+  | WantedBefore (List String)
+  | ClosesNothing String
+  | TooFarIn
+  | Astray
+  | NothingBelow
+  | WhereAbove
+  | OnTheLineAbove Error
+  | NoScalar String Bool
+  | PutsNothing
+  | NoRune
+  | Wanted String
+  | NoName String
+  | NoModule String
+  | NoReading String
+  | ManyReadings String
+  | NotRightAfter String String
+  | FieldOfNothing String
+  | RunsOn
+  | ChangesLast String
+  | HiddenOutOfPlace
+  | NoBody String
+  | ClauseOfAnother String String
+  | NothingAnswered
+  | NumeralMatched Int
+  | ElimOfCall String
+  | ElimOfFunction String String
+  | EquationWithoutElim
+  | NotTheFamily String
+  | PointsBeforeArguments
+  | WhereOnTheSameLine
+  | WhereNotLast
+  | RenamingAfterAs
+  | ImportWithin
+  | ImportNotFirst
+  | IncludeOutside
+  | ChoiceOfClosed String
+  | ChosenTwice
+  | PostulateTakes
+  | OpenWithoutRecord
+  | LineTwoNames String String
+  | NoPrimitive String
+  | NoOperator String
+  | OrderTwice String
+  | StrongerThanItself String
+  | NotOfThisFile String
+  | PlacedTwice String
+  | PlacedDifferently String
+  | NotInScope String
+  | NoPoint String
+  | NoNamespace String
+  | NotExported String String
+  | Ambiguous String (List String)
+  | DefinedTwice String
+  | ImportedAlready String (List String)
+  | HiddenBy String String
+  | NotImported String String
+  | Mismatch String String
+  | NotKnownEqual String String
+  | Different String
+  | Unlike String String
+  | AlikeTwice String
+  | OutOfReach String
+  | Refusal String
+  | NotOfType String String
+  | PointWanted
+  | PointNotElement
+  | ElementNotPoint String
+  | PointNamed String
+  | TypeUnknown String
+  | NotDetermined
+  | LineTaken
+  | NoFunction String
+  | NoPair String
+  | NotFitting String String
+  | HiddenGiven
+  | OtherKind
+  | NoNumeral Int String
+  | NoList String String String
+  | LevelNotSettled
+  | BlankLevelNotSettled
+  | NoLevel String
+  | StrayLevel
+  | LevelCount String Int Int
+  | NoCase
+  | MissingClause String String
+  | MissingPart String
+  | NeverReached
+  | OnlyByRule String
+  | BoundTwice String
+  | PatternsFewer
+  | PatternMore String
+  | ArgumentCount String Int Int
+  | OfAnotherType String String
+  | NoConstructor String String
+  | PairMatched String
+  | ConstructorForPair String
+  | ConstructorForPoint
+  | PartMatched
+  | BesideNothing
+  | HasConstructors String
+  | PairPossible
+  | OutsideRule
+  | NotInductive String
+  | ElimTwice
+  | EquationOfOne
+  | EquationOfInductive
+  | EquationOfMotive String
+  | EquationOfOneTarget String Int
+  | ArgumentsWanted
+  | PartWanted
+  | FieldWanted String
+  | WholeAmongParts
+  | PartOf String
+  | NotSmaller String
+  | NoSuchData String
+  | LemmaShows String String
+  | LemmaLeaves (List String)
+  | LeavesNo String
+  | CaseNamedAlready String
+  | BesideCase String
+  | NoCaseLike String (List String)
+  | CasesAlike (List String)
+  | CaseOtherwise String
+  | NamedClauses (List String)
+  | TakesNoMore String (List String)
+  | TakenAfter String (List String)
+  | NoField String String
+  | PairHasNoField String
+  | FixedAlready String
+  | MadeOfOthers String String
+  | FixedTwice String
+  | FixesAll
+  | FixesTooFew String String
+  | ComesTwice String
+  | NotOfRecord String String
+  | OpensNoRecord String String
+  | IncludesNoRecord
+  | WithoutRecord
+  | BringsNoField String String
+  | Accepted
+  | NotRefusable Error
+  | NotComputed String
+  | NoBytes
+  | NotExtracted String
+  | NotAccelerated String
+  | HolesLeft
+  | KernelRefuses String
+  | Internal String
+  deriving (Equality)
+
+type Explanation = { code : String, message : String, help : Maybe String }
+
+data Standing = Noted | Wrong String | Refused String
+
+coded : Standing -> Maybe String
+coded standing = case standing of
+  Noted -> Nothing
+  Wrong code -> Just code
+  Refused code -> Just code
+
+oneOfThese : List String -> String
+oneOfThese ws = case List.reverse ws of
+  last :: before@(_ :: _) -> "\(String.join ", " (List.reverse before)) or \(last)"
+  _ -> String.join "" ws
+
+explained : Error -> Explanation
+explained error = case error of
+  NoCharacter bytes -> says "C0001" "\(bytes) not valid UTF-8"
+  NotFinished what others -> says "C0002" "\(oneOfThese others) is missing at the end of \(what)"
+  NoScalar digits isBeyond ->
+    says
+      "C0003"
+      "U+\(digits) is not a Unicode scalar value: it is \(if isBeyond then "beyond U+10FFFF" else "a surrogate")"
+  PutsNothing ->
+    advises
+      "C0003"
+      "cute has no string interpolation"
+      "write \\\\( for a backslash before a bracket"
+  NoRune ->
+    advises
+      "C0003"
+      "this is not a valid rune"
+      "write one character or one escape between two ', as in 'a' or '\\n'"
+  OutOfPlace word [] -> says "C0004" "unexpected \(word)"
+  OutOfPlace word others -> says "C0004" "unexpected \(word), expected \(oneOfThese others)"
+  WantedInstead others word -> says "C0005" "expected \(oneOfThese others), but found \(word)"
+  WantedBefore others -> says "C0005" "expected \(oneOfThese others) before the lines below"
+  EndsEarly others -> says "C0006" "expected \(oneOfThese others), but the text ends here"
+  NothingToRead -> says "C0006" "there is nothing to read"
+  ClosesNothing word -> says "C0007" "\(word) does not close any bracket"
+  TooFarIn ->
+    says "C0008" "this line is indented further than the one above, but does not belong to it"
+  Astray -> says "C0008" "the indentation of this line does not match any block around it"
+  NothingBelow ->
+    advises
+      "C0009"
+      "there is nothing below this where"
+      "indent what belongs to it further than the line of the where"
+  WhereAbove -> says "C0009" "expected where at the end of the line above"
+  WhereOnTheSameLine -> says "C0009" "the definitions of a where begin on the next line"
+  WhereNotLast -> says "C0009" "where comes last below a rule"
+  OnTheLineAbove inner ->
+    { explained inner
+    | help = Just "because of its indentation, this line continues the one above"
+    }
+  Wanted what -> says "C0101" "expected \(what)"
+  OpenWithoutRecord -> says "C0101" "expected a record type, as in (open M : Monoid ℓ)"
+  EquationWithoutElim -> says "C0101" "in p is only allowed after elim e or an eliminator"
+  NoName word -> says "C0102" "\(word) is not a valid name"
+  NoModule word ->
+    advises
+      "C0102"
+      "\(word) is not a valid module name"
+      "each part begins with a capital letter, as in Cute.Data.Nat"
+  NoReading names -> advises "C0103" "cannot combine these operators: \(names)" "add brackets"
+  ManyReadings names ->
+    advises "C0104" "there is more than one way to read these operators: \(names)" "add brackets"
+  RunsOn ->
+    advises "C0104" "it is not clear where this element of the list ends" "add brackets around it"
+  NotRightAfter part example ->
+    says "C0105" "\(part) must come directly after a term, as in \(example)"
+  FieldOfNothing field -> says "C0105" "\(field) must come after a term, as in M \(field)"
+  ChangesLast word ->
+    says
+      "C0106"
+      "\(word) [ … ] must come last after a record, as in Monoid ℓ with [ .Element => A ]"
+  HiddenOutOfPlace -> says "C0106" "an implicit argument is not allowed here"
+  RenamingAfterAs -> says "C0106" "renaming [ … ] must come before as"
+  ImportWithin -> says "C0106" "an import is not allowed inside a namespace"
+  ImportNotFirst -> says "C0106" "an import must be at the top of the file"
+  IncludeOutside -> says "C0106" "include is only allowed among the fields of a record"
+  ChoiceOfClosed name ->
+    advises
+      "C0107"
+      "only open import can choose names"
+      "after import \(name), write \(name).x"
+  ChosenTwice -> says "C0107" "using or hiding may be written only once"
+  NoBody x -> says "C0108" "\(x) has a type but no definition"
+  PostulateTakes ->
+    advises "C0108" "a postulate cannot have parameters" "write them in its type, with →"
+  ClauseOfAnother y x -> says "C0109" "this is a clause of \(y), among the clauses of \(x)"
+  NothingAnswered ->
+    advises
+      "C0110"
+      "this clause has no answer"
+      "add => or <=, or an impossible pattern ()"
+  NumeralMatched n ->
+    advises
+      "C0111"
+      "the numeral \(show n) cannot be used as a pattern"
+      "write the constructors, as in zero or (suc n)"
+  ElimOfCall arguments ->
+    advises
+      "C0112"
+      "elim takes each value as an argument of its own"
+      "write elim (\(arguments))"
+  ElimOfFunction function arguments ->
+    advises
+      "C0112"
+      "\(function) is a function, and elim takes each value as an argument of its own"
+      "write elim (\(arguments))"
+  NotTheFamily family -> says "C0113" "the type of a constructor must end in \(family)"
+  PointsBeforeArguments ->
+    says "C0113" "the points of 𝕀 must come after the other arguments of a constructor"
+  LineTwoNames i j ->
+    says
+      "C0114"
+      "the type and the sides of comp must use the same variable, not \(i) and \(j)"
+  NoOperator x -> says "C0151" "there is no operator or order named \(x)"
+  OrderTwice x -> says "C0152" "the order \(x) is already declared"
+  PlacedTwice x -> says "C0152" "the precedence of \(x) is already declared"
+  PlacedDifferently x ->
+    says "C0152" "two imported modules give the constructor \(x) different precedences"
+  StrongerThanItself x -> says "C0153" "this would make \(x) stronger than itself"
+  NotOfThisFile x ->
+    says "C0154" "\(x) is not defined in this file, so its precedence cannot be declared here"
+  NoPrimitive x -> says "C0155" "there is no built-in operation named \(x)"
+  NotInScope x -> says "C0201" "\(x) is not in scope"
+  NoPoint x -> says "C0201" "\(x) is not in scope, where a point of 𝕀 is expected"
+  NoNamespace x -> says "C0202" "there is no namespace named \(x)"
+  NotExported from x -> says "C0203" "\(from) does not define \(x)"
+  NotImported what home ->
+    advises
+      "C0204"
+      "\(what) needs \(home), which is not imported"
+      "add import \(home)"
+  Ambiguous x globals -> says "C0205" "\(x) is ambiguous: it could be \(oneOfThese globals)"
+  DefinedTwice x -> says "C0206" "\(x) is already defined"
+  ImportedAlready x globals ->
+    advises
+      "C0207"
+      "\(x) already means \(String.join " and " globals) here"
+      "import it hiding (\(x))"
+  HiddenBy x nearest ->
+    says "C0207" "\(nearest) is open here and would hide this definition of \(x)"
+  Mismatch left right -> says "C0301" "\(left)\n  is not equal to\n  \(right)"
+  Different what -> says "C0301" "these have different \(what)"
+  Refusal why -> says "C0301" why
+  NotKnownEqual left right ->
+    says "C0302" "cannot tell whether\n  \(left)\n  is equal to\n  \(right)"
+  Unlike clauses value -> says "C0303" "\(clauses) never give\n  \(value)"
+  AlikeTwice why -> says "C0303" why
+  NotOfType what typ -> says "C0304" "expected an element of\n  \(typ)\n  but found \(what)"
+  PointWanted -> says "C0305" "expected a point of 𝕀"
+  ElementNotPoint x -> says "C0305" "expected a point of 𝕀, but \(x) is an element of a type"
+  PointNotElement -> says "C0305" "expected an element of a type, but found a point of 𝕀"
+  PointNamed x -> says "C0305" "expected an element of a type, but \(x) is a point of 𝕀"
+  TypeUnknown what ->
+    advises "C0306" "cannot infer the type of \(what)" "give its type, as in (e : A)"
+  NotDetermined -> says "C0307" "cannot infer a value that is left out here"
+  OutOfReach value ->
+    says
+      "C0308"
+      "the value left out here would depend on variables that are not in scope:\n  \(value)"
+  LineTaken ->
+    advises
+      "C0309"
+      "this ◌ belongs to a function inside, so the line has none"
+      "write the line as λ i → …"
+  NoFunction typ ->
+    says "C0310" "cannot apply an element of\n  \(typ)\n  because it is not a function"
+  NoPair typ ->
+    says "C0311" "cannot take a part of an element of\n  \(typ)\n  because it is not a pair"
+  NotFitting name typ -> says "C0312" "\(name) cannot be used on\n  \(typ)"
+  HiddenGiven -> says "C0313" "this function does not take an implicit argument here"
+  OtherKind ->
+    says "C0313" "this λ and the type it has do not agree on whether the argument is implicit"
+  NoNumeral n typ -> says "C0314" "\(show n) is not a numeral of \(typ)"
+  NoList typ nil cons ->
+    says "C0314" "a list cannot be an element of \(typ), which does not have \(nil) and \(cons)"
+  BlankLevelNotSettled -> advises "C0351" "cannot infer the level _" "write the level"
+  LevelNotSettled -> advises "C0351" "cannot infer a level here" "write the level"
+  NoLevel x -> says "C0352" "the level \(x) does not appear in the type of this definition"
+  StrayLevel ->
+    says "C0353" "a level is only allowed directly after Type, or after a name that takes levels"
+  LevelCount x count given ->
+    says
+      "C0354" (case count of
+        0 -> "\(x) does not take a level"
+        1 -> "\(x) takes one level, but \(show given) are given"
+        _ ->
+          "\(x) takes \(show count) levels, but \(show given) \(if given == 1 then "is" else "are") given")
+  NoCase -> says "C0401" "there is no clause for this case"
+  MissingClause what typ -> says "C0401" "there is no clause for \(what) of \(typ)"
+  MissingPart name -> says "C0401" "there is no clause for \(name)"
+  NeverReached -> says "C0402" "this clause can never be reached"
+  OnlyByRule advice ->
+    advises "C0403" "patterns can only tell cases apart below a rule such as elim" advice
+  BoundTwice x -> says "C0404" "this clause binds \(x) twice"
+  PatternsFewer -> says "C0405" "this clause has fewer patterns than the rule above it needs"
+  PatternMore typ -> says "C0405" "this clause has too many patterns: \(typ) is not a function"
+  ArgumentCount x count given ->
+    says
+      "C0405"
+      "\(x) takes \(show count) \(if count == 1 then "argument" else "arguments"), but \(show given) \(if given == 1 then "is" else "are") given"
+  OfAnotherType x typ ->
+    says "C0406" "\(x) is a constructor of \(typ), which is not the type matched here"
+  NoConstructor typ x -> says "C0406" "\(typ) does not have a constructor \(x)"
+  PairMatched typ -> says "C0406" "expected a pattern for \(typ), but found a pair"
+  ConstructorForPair x ->
+    says "C0406" "expected a pattern for a pair, but found the constructor \(x)"
+  ConstructorForPoint -> says "C0406" "a point of 𝕀 cannot be matched against a constructor"
+  PartMatched -> says "C0407" "expected a pattern for an argument, but found a part of a pair"
+  BesideNothing ->
+    says "C0408" "| is only allowed below an elim of something that is not an argument"
+  HasConstructors typ ->
+    says "C0409" "() is only for a type without constructors, and \(typ) has some"
+  PairPossible -> says "C0409" "() cannot stand for a whole pair: match its parts"
+  OutsideRule -> says "C0410" "this clause does not fit the patterns of the rule it is under"
+  NotInductive typ ->
+    says "C0411" "cannot match on an element of \(typ), which is not an inductive type"
+  ElimTwice -> says "C0412" "elim is given the same variable twice"
+  EquationOfOne ->
+    advises "C0413" "in p only works for a single value" "write a separate elim for each value"
+  EquationOfInductive ->
+    says "C0413" "in p does not work for an element of an inductive family here"
+  EquationOfMotive x ->
+    says
+      "C0413"
+      "in p only works for an eliminator that finds its own motive, and \(x) does not here"
+  EquationOfOneTarget x count ->
+    says "C0413" "in p only works for an eliminator of one value, and \(x) takes \(show count)"
+  ArgumentsWanted ->
+    says "C0414" "expected all the arguments, and then | and a pattern for what was taken apart"
+  PartWanted -> says "C0415" "expected a clause for .1, .2 or a field, below split"
+  FieldWanted name -> says "C0415" "expected a clause for a field of \(name)"
+  WholeAmongParts -> says "C0415" "this clause gives the whole pair, but the others give its parts"
+  PartOf typ -> says "C0415" "expected an element of \(typ), but this clause gives a part of a pair"
+  NotSmaller x -> says "C0416" "this call of \(x) is not on a structurally smaller argument"
+  NoSuchData why -> says "C0417" "this data type is not allowed: \(why)"
+  LemmaShows shows typ ->
+    says "C0501" "expected a proof of\n  \(typ)\n  but this lemma proves\n  \(shows)"
+  LemmaLeaves left ->
+    says
+      "C0502"
+      (String.join "\n  " ("this lemma still needs a clause for each of these:" :: left))
+  LeavesNo x -> says "C0503" "this lemma does not need a clause for .\(x)"
+  CaseNamedAlready x -> says "C0504" "the case .\(x) already has a clause with its name"
+  BesideCase shown -> says "C0505" "write the other patterns of this case after |: \(shown)"
+  CaseOtherwise shown ->
+    says "C0505" "a clause further in must repeat the patterns of its case: \(shown)"
+  NoCaseLike patterns shapes ->
+    says
+      "C0506"
+      "no case matches \(patterns). The cases are:\n  \(String.join "\n  " shapes)"
+  CasesAlike names ->
+    advises
+      "C0507"
+      "these patterns match more than one case"
+      "use the names of the cases: \(String.join ", " names)"
+  NamedClauses names ->
+    advises
+      "C0507"
+      "the clauses of a lemma begin with the name of what they prove"
+      "use \(String.join ", " names)"
+  TakesNoMore x cases ->
+    says
+      "C0508"
+      "\(x) is given too many arguments: \(String.join ", " cases) are proved by clauses"
+  TakenAfter x wanted ->
+    says "C0509" "\(x) also needs the values it takes apart: \(String.join ", " wanted)"
+  NoField owner x -> says "C0601" "\(owner) does not have a field .\(x)"
+  PairHasNoField x -> says "C0601" "a pair does not have a field .\(x)"
+  BringsNoField owner x -> says "C0601" "\(owner) does not have a field .\(x) that could be renamed"
+  FixedAlready x -> says "C0602" "the type already fixes .\(x), so it does not need a clause"
+  MadeOfOthers x name ->
+    says "C0602" ".\(x) is built from the other fields of \(name), so it does not need a clause"
+  FixedTwice x -> says "C0603" "with fixes .\(x) twice"
+  FixesAll -> says "C0603" "with cannot fix every field of a record"
+  FixesTooFew x y ->
+    advises "C0603" "with fixes .\(x), but its type depends on .\(y)" "fix .\(y) too"
+  ComesTwice x ->
+    advises
+      "C0604"
+      "there are two fields named .\(x)"
+      "fix one by with [ .\(x) => … ], or rename one by renaming [ .\(x) => … ]"
+  NotOfRecord x typ ->
+    says
+      "C0605"
+      "cannot take the field .\(x) of an element of\n  \(typ)\n  because it is not a record"
+  OpensNoRecord x typ ->
+    says "C0605" "expected an element of the record \(x), but found one of\n  \(typ)"
+  IncludesNoRecord -> says "C0605" "include must be followed by a record type"
+  WithoutRecord -> says "C0605" "with [ … ] must come after a record type"
+  Accepted -> says "C0701" "#refuse expected an error, but this is accepted"
+  NotRefusable inner ->
+    { explained inner
+    | message = "#refuse only works on what can be parsed: \((explained inner).message)"
+    }
+  NotComputed x -> says "C0702" "cannot compute this, because \(x) has an error"
+  NoBytes -> says "C0702" "this string does not compute to bytes"
+  NotExtracted why -> says "C0703" why
+  NotAccelerated why -> says "C0704" "cannot accelerate \(why)"
+  HolesLeft -> says "C0801" "there are unfilled holes"
+  KernelRefuses why -> says "C0901" "the kernel rejects this: \(why)"
+  Internal why -> advises "C0902" why "this is a bug in cute"
+  where
+  says : String -> String -> Explanation
+  says code message = { code = code, message = message, help = Nothing }
+  advises : String -> String -> String -> Explanation
+  advises code message help = { code = code, message = message, help = Just help }

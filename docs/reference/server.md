@@ -2,106 +2,115 @@
 title: Talking to cute
 ---
 
-`cute serve` keeps running and answers requests: one s-expression in,
-one s-expression out on a line of its own, in the order asked. An
-editor, a graphical proof view and a tool that proposes proofs can all
-speak it.
+`cute serve` keeps running and answers requests. It reads one
+s-expression at a time and prints one s-expression on a single line as
+the answer, in the order of the requests. Editors, graphical proof
+viewers and tools that suggest proofs can all use it.
 
-A request may run over several lines. In strings `\"`, `\\`, `\n` and
-`\t` are escaped.
+A request can span several lines. In strings, `\"`, `\\`, `\n` and `\t`
+are escapes.
 
 | Request                 | Answer                                                                                |
 | ----------------------- | ------------------------------------------------------------------------------------- |
 | `(check "FILE")`        | `(checked "FILE" STANDING HOLE … PROBLEM … NOTE …)`                                   |
-| `(check "FILE" "TEXT")` | the same, with TEXT in place of what is on disk, until FILE is checked without a text |
+| `(check "FILE" "TEXT")` | the same, but with TEXT instead of the file on disk, until FILE is checked without a text |
 | `(holes)`               | `(holes HOLE …)`                                                                      |
-| `(try HOLE "TERM")`     | `(fits HOLE …)`, with the holes TERM leaves, or `(wrong "WHY")`                       |
-| `(refine HOLE "RULE")`  | the same for what RULE leaves, one hole for each clause to write under `<= RULE`      |
+| `(try HOLE "TERM")`     | `(fits HOLE …)` with the holes that TERM leaves, or `(wrong "WHY")`                   |
+| `(refine HOLE "RULE")`  | the same for RULE, with one hole for each clause to write below `<= RULE`             |
 | `(type HOLE "TERM")`    | `(type "TYPE")` or `(wrong "WHY")`                                                    |
 | `(normal HOLE "TERM")`  | `(normal "TERM")` or `(wrong "WHY")`                                                  |
-| `(names "FILE" "PART")` | `(names ("NAME" "TYPE") …)`: what FILE sees whose name has PART in it                 |
-| `(rests "FILE" "NAME")` | `(rests RELIED …)`: the postulates and contracts that NAME, as FILE sees it, rests on  |
+| `(names "FILE" "PART")` | `(names ("NAME" "TYPE") …)`: the names in scope in FILE that contain PART             |
+| `(rests "FILE" "NAME")` | `(rests RELIED …)`: the postulates and contracts that NAME depends on, where NAME is a name in scope in FILE |
 | `(at "FILE" ROW COLUMN)` | `(term SPAN (given KNOWN …) (type "TYPE") (means "NAME"))` or `(wrong "WHY")`            |
-| `(quit)`                | nothing: it ends                                                                      |
+| `(quit)`                | no answer: cute exits                                                                 |
 
 In a request, HOLE is the number of a hole. In an answer:
 
-- STANDING is `holds`, `open` (only holes are left), `wrong`, or
-  `unread` when FILE or something it imports cannot be loaded.
+- STANDING is `holds`, `open` (there are holes but no errors), `wrong`,
+  or `unread` if FILE or something it imports cannot be loaded.
 - HOLE is
   `(hole N "NAME" "FILE" SPAN (given ("x" "TYPE") …) (goal "TYPE"))`.
-  `N` is its number until the next `check`. A hole left by `try` counts
-  its rows and columns in TERM.
-- PROBLEM and NOTE are `(problem "FILE" SPAN "MESSAGE")` and `(note …)`.
+  `N` is the number of the hole until the next `check`. For a hole left
+  by `try`, the rows and columns are positions in TERM.
+- PROBLEM is
+  `(problem "FILE" SPAN "MESSAGE" (code "C0301") (help "…"))`. The code
+  is explained on the page [Errors](errors.md), and the help is advice on
+  how to fix the problem.
+- NOTE is `(note …)` with the same contents. It only has a code if it
+  reports a statement that `#refuse` refused.
+- `(wrong "WHY")` can also have a code and help:
+  `(wrong "WHY" (code "…") (help "…"))`. In all three forms, `(code …)`
+  and `(help …)` are left out if there is no code or no help.
 - RELIED is `(postulate "NAME" "FILE" ROW)` or `(contract "NAME" "FILE" ROW)`.
-- A hole left by `refine` stands where HOLE does, and its NAME is the
-  pattern of its clause: `(refine 1 "elim n")` leaves holes named `zero`
-  and `suc n1`, and `(refine 1 "two-steps n")`, by an eliminator of one's
-  own, `(suc (suc n1)) | x`. What a lemma leaves has a dot before its name:
+- A hole left by `refine` has the same position as HOLE, and its NAME is
+  the pattern of its clause. `(refine 1 "elim n")` leaves holes named
+  `zero` and `suc n1`. With an eliminator that you defined yourself,
+  `(refine 1 "two-steps n")` leaves a hole named `(suc (suc n1)) | x`. If
+  the rule is a lemma, the names start with a dot:
   `(refine 1 "isProp-sigma")` leaves `.h` and `.k`.
-- SPAN is `ROW COLUMN ROW COLUMN`: where the term starts, and where the
-  next one could. Both count from 1. When only the row is known, it is
-  that whole row.
-- KNOWN is `("x" "TYPE" (BY SPAN))`: a name in scope, its type, and what
-  brought it in, with where that stands.
-- A request that cannot be read is answered by `(error "WHY")`.
+- SPAN is `ROW COLUMN ROW COLUMN`: the position where the term starts,
+  and the position directly after its end. Rows and columns start at 1.
+  If only the row is known, the span covers the whole row.
+- KNOWN is `("x" "TYPE" (BY SPAN))`: a name in scope, its type, how it
+  was introduced, and where.
+- If a request cannot be parsed, the answer is `(error "WHY")`.
 
-`try` and `refine` change no file. Whether the whole definition goes
-through is for the next `check` to say.
+`try` and `refine` do not change any files. They also do not check the
+whole definition. The next `check` does that.
 
 ## Any term at a place
 
-`at` answers for the smallest term around a place in FILE, as FILE was last
-checked:
+`at` describes the smallest term around a position in FILE, using the
+text of FILE from the last check:
 
-- SPAN is where the term stands, and `type` what it is of. A term that is
-  wrong has the type that is wanted of it. `type` is left out when none is
-  known.
-- `means` stands there when the term is a name of something defined. It is the
-  full name, and that of a constructor begins with its type:
-  `Cute.Data.Nat.ℕ.suc`. So it tells which one is meant when two types have a
-  constructor of one name.
-- BY is `parameter`, `clause` for what the patterns of a clause name,
-  `equation` for the name after `in`, `lambda`, `let`, `where`, `type` for a
-  name in `(x : A) → B` or `(x : A) × B`, `dimension`, or `field` for a field
-  above in a record. SPAN is that of the whole clause or `λ`, not of the name.
-  A name that nothing in the text brings in, as a field that `include` takes
-  in, has no BY.
-- Patterns, keywords and what stands under `#refuse` are no terms. The answer
-  is then `wrong`, and so it is for a term that is never checked, because of a
-  mistake before it or in a case that cannot be.
+- SPAN is the position of the term, and `type` is its type. If the term
+  has an error, `type` is the expected type. If no type is known, `type`
+  is left out.
+- `means` is only there if the term is the name of a definition. It gives
+  the full name. For a constructor, the full name includes its type, as
+  in `Cute.Data.Nat.ℕ.suc`, so you can tell apart constructors of
+  different types that have the same name.
+- BY is one of `parameter`, `clause` for a name from the patterns of a
+  clause, `equation` for the name after `in`, `lambda`, `let`, `where`,
+  `type` for a name in `(x : A) → B` or `(x : A) × B`, `dimension`, or
+  `field` for an earlier field of a record. SPAN is the position of the
+  whole clause or `λ`, not of the name. If the name does not appear in
+  the text, like a field that comes from `include`, there is no BY.
+- Patterns, keywords and everything below `#refuse` are not terms, so the
+  answer is `wrong`. The answer is also `wrong` for a term that was never
+  checked, because of an earlier error or because its case is impossible.
 
-Only the definition around the place is checked again for this, so an answer
-takes as long as that definition.
+To answer, cute checks the definition around the position again, but
+nothing else. The answer takes as long as checking that definition.
 
 ## What is checked again
 
-What was checked is kept until cute ends. A module is not checked again
-while its text and all it imports are the same.
+cute keeps the results of a check until it exits. A module is not
+checked again if its text and everything it imports are unchanged.
 
-When a module has changed, a definition in it is not checked again
-while these are the same:
+If a module has changed, a definition in it is not checked again as long
+as all of these are unchanged:
 
-- its own text, apart from remarks, line breaks and where it stands
-- what each name in it means
-- each definition it names, and each of those that one names, and so on:
-  their bodies as well as their types
-- what is accelerated before it
+- its own text, apart from comments, line breaks and its position
+- the meaning of each name in it
+- the types and bodies of all the definitions it uses, directly or
+  indirectly
+- the `accelerate` statements before it
 - the version of cute
 
-A definition that leaves a hole, a problem or a note is always checked
-again. So are `#normal` and the other commands. A definition that uses
-a string is checked again when anything in `Cute.Data` has changed.
+A definition with a hole, a problem or a note is always checked again.
+The same is true for `#normal` and the other commands. A definition that
+uses a string is checked again if anything in `Cute.Data` has changed.
 
-The answers are those of a cute just started. Nothing is kept on disk,
-and `cute check` starts from nothing each time.
+The answers are the same as if cute had just been started. Nothing is
+saved to disk, so `cute check` always checks everything.
 
-A file that exists only as TEXT can be checked, but not imported.
+You can check a file that only exists as TEXT, but you cannot import it.
 
 ## After a mistake
 
-A definition that does not check is still known by its type to what
-comes after it, so one mistake is reported once. A line that cannot be
-read costs only the definition it is in, also where a bracket is never
-closed. While FILE is `unread`, its holes and names stay those of when
-it last could be read.
+If a definition has an error, later definitions can still use it with
+its declared type, so each error is reported only once. A syntax error
+only affects the definition it is in, even if a bracket is never closed.
+While FILE is `unread`, cute keeps the holes and names from the last time
+it could be loaded.

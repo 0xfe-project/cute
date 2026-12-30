@@ -1,5 +1,6 @@
 module cute.syntax.presyntax
 
+import cute.error
 import cute.syntax.namespace
 import cute.kernel.syntax
 import string as String
@@ -92,7 +93,7 @@ mutual
 
   type Parameter = { icit : Icit, name : String, typ : Expression, opened : Maybe String }
 
-  data Body = Direct Expression | Clauses (List Clause) | Unreadable String
+  data Body = Direct Expression | Clauses (List Clause) | Unreadable Error
 
   type Helper =
     { position : Position
@@ -259,6 +260,6 @@ data Statement
   | Refuse Statement
   | Evaluate Expression
   | Accelerate String Primitive
-  | Broken String
+  | Broken Error
 
 type Located = { position : Position, statement : Statement }

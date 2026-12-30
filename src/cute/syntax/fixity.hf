@@ -29,6 +29,7 @@ module cute.syntax.fixity
   )
 
 import cute.syntax.namespace
+import cute.error
 import cute.util.result
 import std.ordmap as OrdMap
 import string as String
@@ -232,7 +233,7 @@ introduce isConstructor space x f =
          , members = OrdMap.insert name operator f.members
          }
 
-groupNamed : Fixities -> String -> Result String
+groupNamed : Fixities -> String -> Either Error String
 groupNamed f x = case OrdMap.lookup x f.operators of
   Just o -> pure o.group
   Nothing -> case OrdMap.lookup x f.orders of
@@ -241,9 +242,9 @@ groupNamed f x = case OrdMap.lookup x f.operators of
       Just o -> pure o.group
       Nothing -> case OrdMap.lookup x f.places of
         Just g -> pure g
-        Nothing -> refuse "no operator or order \(x)"
+        Nothing -> refuse (NoOperator x)
 
-grounded : Fixities -> Relations -> Result Relations
+grounded : Fixities -> Relations -> Either Error Relations
 grounded _ [] = pure []
 grounded f ((r, x) :: rest) = do
   g <- groupNamed f x
@@ -272,19 +273,19 @@ isCyclicAt f g = go [] (strongerThan f g)
     else if List.elem h seen then go seen hs
     else go (h :: seen) (strongerThan f h ++ hs)
 
-grouped : String -> String -> Relations -> Fixities -> Result Fixities
+grouped : String -> String -> Relations -> Fixities -> Either Error Fixities
 grouped x g rs f = do
   known <- grounded f rs
   let after = { f | groups = OrdMap.insert g known f.groups }
   require
       (not (isCyclicAt after g))
-      "\(x) would be stronger than itself"
+      (StrongerThanItself x)
   pure after
 
-declareOrder : String -> String -> Relations -> Fixities -> Result Fixities
+declareOrder : String -> String -> Relations -> Fixities -> Either Error Fixities
 declareOrder space x rs f = do
   let name = qualified space x
-  require (not (OrdMap.member name f.places)) "there is an order \(x) already"
+  require (not (OrdMap.member name f.places)) (OrderTwice x)
   let g = qualified f.home name
   after <- grouped x g rs f
   pure
@@ -299,9 +300,9 @@ declareOperators : String
                  -> Maybe String
                  -> Relations
                  -> Fixities
-                 -> Result Fixities
+                 -> Either Error Fixities
 declareOperators space direction names order rs f = case names of
-  [] -> refuse "an operator, a name with \(holeOf), is wanted"
+  [] -> refuse (Wanted "an operator, which is a name with \(holeOf)")
   x :: _ -> do
     known names
     (group, base) <- case order of
@@ -329,18 +330,18 @@ declareOperators space direction names order rs f = case names of
       y
       operator
       { g | members = OrdMap.insert (placeOf y) operator g.members }
-  known : List String -> Result Unit
+  known : List String -> Either Error Unit
   known [] = pure ()
   known (x :: xs) =
     let name = placeOf x in
     case OrdMap.lookup name f.members of
-    Nothing -> refuse "\(x) is not declared in this file"
+    Nothing -> refuse (NotOfThisFile x)
     Just o -> do
       let g = qualified f.home name
-      require (o.group == g) "\(x) has its place already"
+      require (o.group == g) (PlacedTwice x)
       require
           (OrdMap.lookup g f.groups == Just [])
-          "\(x) has its place already"
+          (PlacedTwice x)
       known xs
 
 withMembers : List (String, Operator) -> List (String, String) -> Fixities -> Fixities
@@ -406,14 +407,14 @@ named i f =
     (List.map (\(x, g) -> (qualified i.called x, g)) (OrdMap.toList f.places))
     f
 
-joined : Fixities -> Fixities -> Result Fixities
+joined : Fixities -> Fixities -> Either Error Fixities
 joined f g = do
   each
       (\(x, o) -> case OrdMap.lookup x f.members of
        Just p ->
          require
            (not o.isConstructor || p.group == o.group)
-           "the constructor \(x) is imported from two modules, which place it differently"
+           (PlacedDifferently x)
        Nothing -> pure ())
       (OrdMap.toList g.members)
   pure

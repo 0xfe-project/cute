@@ -1,5 +1,6 @@
 module cute.elab.lemma
 
+import cute.error
 import cute.elab.monad
 import cute.elab.motive
 import cute.elab.print
@@ -78,7 +79,7 @@ premisesOf s goal shown = go [] shown
           _ -> do
             shows <- showing s found ty
             wanted <- display s goal
-            fail "a lemma that shows\n  \(shows)\nwhere an element of\n  \(wanted)\nis wanted"
+            fail (LemmaShows shows wanted)
 
 isFound : Premise -> Elab Bool
 isFound p = do
@@ -156,8 +157,7 @@ takingArguments _ _ x _ [] _ taken = do
     List.mapMaybe
       (\(p : Premise) -> if isCase p then Just ("." ^ p.binder.name) else Nothing)
       (List.reverse taken.premises)
-  fail
-      "\(x) takes no more terms: \(String.join ", " cases) have clauses of their own"
+  fail (TakesNoMore x cases)
   where
   isCase : Premise -> Bool
   isCase p = p.binder.icit == Explicit && not (isGiven p)
@@ -193,7 +193,7 @@ takingArguments checks s x motive (isCase :: cases) args taken = do
           , typ = Eval.instantiate d ctx v
           , premises = p :: taken.premises
           }
-    _ -> fail "\(x) takes fewer arguments than its type says"
+    _ -> fail (Internal "\(x) takes fewer arguments than its type says")
 
 openedBy : Int -> Int -> Scope -> Value -> Elab (Maybe Opened)
 openedBy arity m outer whole = go outer [] [] whole
@@ -239,11 +239,7 @@ parametersOf s n a = do
       now <- context inner
       (end, others) <- parametersOf inner (n - 1) (Eval.instantiate d now (fresh s.kernel.ctx))
       pure (end, x :: others)
-    _ -> fail "a motive that is no function"
-
-unequated : String -> String
-unequated x =
-  "in names the equation of what an eliminator takes apart, and \(x) is given its motive or has none"
+    _ -> fail motiveNoFunction
 
 eliminated : Leaf
            -> Scope
@@ -274,7 +270,7 @@ eliminated leaf s named equation how h args goal = do
         premises <- traverse (openedFor m) taken.premises
         (motive, targets) <- case p.given of
           Just e -> do
-            require (equation == Nothing) (unequated x)
+            require (equation == Nothing) (EquationOfMotive x)
             body <- leaf.checks named e p.typ
             solving p body
             _ <- premisesOf s goal taken.typ
@@ -284,7 +280,7 @@ eliminated leaf s named equation how h args goal = do
             targets <- traverse (readIn s) values
             require
                 (List.null (List.concatMap metasIn targets))
-                "what \(x) takes apart is wanted after it: \(String.join ", " (wanted premises))"
+                (TakenAfter x (wanted premises))
             found <- motiveFor p targets
             pure (found, targets)
         pure
@@ -297,8 +293,8 @@ eliminated leaf s named equation how h args goal = do
                   , written = List.mapMaybe (writtenFor premises) (List.indexed how.sources)
                   }
             }
-      _ -> fail "a motive that is no function"
-    _ -> fail "a motive that is no function"
+      _ -> fail motiveNoFunction
+    _ -> fail motiveNoFunction
   where
   x : String
   x = nameLeading h
@@ -320,7 +316,7 @@ eliminated leaf s named equation how h args goal = do
       (Just _, [u], VPi _ c _) -> do
         b <- readIn s c
         pure (equated b u found.body)
-      _ -> fail "in names the equation of one target, and \(x) has \(arity)"
+      _ -> fail (EquationOfOneTarget x arity)
     solving p (List.foldr Lam body binders)
     pure found
   writtenFor : List Premise -> (Int, Maybe Int) -> Maybe Target
@@ -353,7 +349,7 @@ lemmaOf leaf s named equation e goal = do
   case seen of
     Right (Just how) -> eliminated leaf s named equation how h args goal
     _ -> do
-      require (equation == Nothing) (unequated (nameLeading e))
+      require (equation == Nothing) (EquationOfMotive (nameLeading e))
       (t, a) <- leaf.infers named (Just goal) e
       premises <- premisesOf s goal a
       pure { proof = t, premises = premises, abstracted = Nothing }

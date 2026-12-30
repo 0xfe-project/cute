@@ -59,7 +59,7 @@ numeral row written =
   in
   case value of
   Just n -> pure n
-  Nothing -> refuse "line \(row): \(written) is no whole number read here"
+  Nothing -> refuse "line \(row): \(written) is not an integer that is supported here"
 
 plainDirective : List String -> Bool
 plainDirective ws = case ws of
@@ -94,7 +94,7 @@ tokensFrom first s = go 0 first True []
          else if at i "//" then go (lineEnd i) row fresh done
          else if at i "/*"
          then case String.indexOf "*/" (i + 2) s of
-           Nothing -> refuse "line \(row): a comment never closed"
+           Nothing -> refuse "line \(row): this comment is not closed"
            Just end ->
              if at i "/*@"
              then let text = String.slice (i + 3) end s in
@@ -104,10 +104,10 @@ tokensFrom first s = go 0 first True []
          then let line = String.slice i (lineEnd i) s in
               if fresh && not (String.endsWith "\\" line) && plainDirective (String.words line)
               then go (lineEnd i) row fresh done
-              else refuse "line \(row): \(line): only #include and an include guard are read"
+              else refuse "line \(row): \(line): only #include and an include guard are supported"
          else if b == 34 || b == 39
          then case quoteEnd b (i + 1) of
-           Nothing -> refuse "line \(row): a quotation never closed"
+           Nothing -> refuse "line \(row): this quotation is not closed"
            Just end -> go end row False (Quoted row :: done)
          else if isLetter b || b == 92
          then let end = endOf (\c -> isLetter c || isDigit c) s (i + 1) in

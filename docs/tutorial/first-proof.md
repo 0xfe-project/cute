@@ -105,8 +105,8 @@ which demands that it fails:
 ```
 
 ```text
-Double.ct:21:20: refused: 0
-  is not
+Double.ct:21:20: refused[C0301]: 0
+  is not equal to
   1
 ```
 

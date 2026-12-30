@@ -80,7 +80,7 @@ outlineOf s = go 0 1 [] []
     if i >= String.length s then pure (finished kept notes)
     else if at s i "{-"
     then case commentEnd s 1 (i + 2) of
-      Nothing -> bad row "a comment never closed"
+      Nothing -> bad row "this comment is not closed"
       Just end ->
         let text = String.slice i end s in
         let after = row + String.occurrences "\n" text in
@@ -97,11 +97,11 @@ outlineOf s = go 0 1 [] []
       Just end ->
         let text = String.slice i end s in
         go end (row + String.occurrences "\n" text) (blanked text :: kept) notes
-      Nothing -> bad row "a string never closed"
+      Nothing -> bad row "this string is not closed"
     else if at s i "'"
     then case runeEnd (i + 1) of
       Just end -> go (end + 1) row (blanked (String.slice i (end + 1) s) :: kept) notes
-      Nothing -> bad row "a character never closed"
+      Nothing -> bad row "this character is not closed"
     else if at s i "\n" then go (i + 1) (row + 1) ("\n" :: kept) notes
     else if isWordByte (String.byteAt i s)
     then let end = wordEnd i in
@@ -171,7 +171,7 @@ heldOf r ts = case ts of
   strange =
     bad
       r
-      "\(String.unwords (List.map showing ts)) is no type read here: \(String.join ", " (List.map (\(x, _) -> x) scalars)), and Array of these, are"
+      "\(String.unwords (List.map showing ts)) is not a supported type: the supported types are \(String.join ", " (List.map (\(x, _) -> x) scalars)), and Array of these"
 
 type Argument = { called : Maybe String, holds : Held }
 
@@ -183,7 +183,7 @@ argumentsOf r ts = case unwrapped ts of
       all
           (\t -> case t of
            Word _ x -> pure { called = Just x, holds = h }
-           _ -> bad r "a name is wanted, not \(showing t)")
+           _ -> bad r "expected a name, but found \(showing t)")
           names
     _ -> plain
   Nothing -> plain
@@ -238,7 +238,7 @@ prototypeOf first rest after = do
       let pieces = List.reverse (piecesAt "->" typ)
       (result, taken) <- case pieces of
         last :: before -> pure (last, List.reverse before)
-        [] -> bad r "a type is wanted"
+        [] -> bad r "expected a type"
       returns <- resultsOf r result
       groups <- all (argumentsOf r) taken
       let arguments = List.concat groups
@@ -263,7 +263,7 @@ prototypeOf first rest after = do
           , parameters = parameters
           , division = \m -> "ℤ.◌\(m)◌"
           }
-    _ -> bad r "the type of a function is wanted after its contract"
+    _ -> bad r "expected the type of a function after its contract"
 
 statementsIn : String -> Result (List Syntax.Located)
 statementsIn text = do
@@ -272,7 +272,7 @@ statementsIn text = do
   let rows = List.map (\(l : Syntax.Located) -> l.position.row) found
   require
       (List.length (List.unique rows) == List.length rows)
-      "two contracts of one function"
+      "this function already has a contract"
   pure found
   where
   contracted : List Row -> Noted -> Result Syntax.Located
@@ -283,7 +283,7 @@ statementsIn text = do
         (\(r : Row) -> r.number < note.row + String.occurrences "\n" note.says)
         rows
     case declarationFrom below of
-      Nothing -> bad note.row "a function is wanted after its contract"
+      Nothing -> bad note.row "expected a function after its contract"
       Just (first, rest, after) -> do
         f <- prototypeOf first rest after
         contractOf f False [] clauses

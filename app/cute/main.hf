@@ -38,16 +38,16 @@ commands : List (Command Asked)
 commands =
   [ command
     "check"
-    "check files of cute and those they import, and write the texts the files ask for"
+    "check cute files and those they import, and write the files they ask for"
     ((\kept timed paths -> (Check kept timed paths : Asked))
      <$> switch
        "kept"
        "k"
-       "write nothing, and fail if a text kept is not the one that would be written"
+       "write nothing, and fail if a file is not the one that would be written"
      <*> switch
        "times"
        "t"
-       "say how long each definition took that took 10 ms or more, the slowest first"
+       "list the definitions that took 10 ms or more, the slowest first"
      <*> some "FILE" (Files ".ct"))
   , command
     "fmt"
@@ -61,7 +61,7 @@ commands =
      <*> some "FILE" (Files ".ct"))
   , command
     "get"
-    "fetch the packages cute.mod requires, and with PACKAGE require it first, at its newest version unless one is given"
+    "fetch the packages that cute.mod requires; with PACKAGE, add it to cute.mod first, at its newest version unless one is given"
     ((\package -> (Get package : Asked)) <$> optional "PACKAGE[@VERSION]" (None : Complete))
   , command
     "serve"
@@ -219,7 +219,7 @@ checked onlyKept areTimed paths = do
     else do
       result <- handle (attempted FileError e) (written (List.map fst old))
       case result of
-        Left _ -> failed "the texts cannot be written"
+        Left _ -> failed "the files cannot be written"
         Right _ -> do
           for (f, _) in old do
             print "wrote \(f.path)"
@@ -257,7 +257,7 @@ got package = do
       (attempted FileError e)
       (get (\path text -> written [{ path = Path.render path, contents = text }]) package)
   case result of
-    Left _ -> failed "what was fetched cannot be written"
+    Left _ -> failed "the fetched packages cannot be written"
     Right (Left why) -> failed why
     Right (Right 1) -> print "1 package fetched"
     Right (Right n) -> print "\(n) packages fetched"

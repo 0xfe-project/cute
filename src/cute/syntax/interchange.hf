@@ -28,7 +28,7 @@ all f (x :: xs) = do
 
 word : Sexp -> Result String
 word (Atom _ w) = pure w
-word s = bad s "a name is wanted"
+word s = bad s "expected a name"
 
 binderParts : List Sexp -> List Sexp -> Maybe (List Sexp, List Sexp)
 binderParts _ [] = Nothing
@@ -54,7 +54,7 @@ level s = case s of
     l <- level a
     k <- level b
     pure (LevelHighest l k)
-  _ -> bad s "a level, (+ LEVEL NUMBER) or (max LEVEL LEVEL) is wanted"
+  _ -> bad s "expected a level, (+ LEVEL NUMBER) or (max LEVEL LEVEL)"
 
 wordsIn : Sexp -> List String
 wordsIn s = case s of
@@ -70,7 +70,7 @@ mutual
     Nested r Round xs -> do
       e <- form s xs
       pure (At (on r) e)
-    Nested _ _ _ -> bad s "a bracket out of place"
+    Nested _ _ _ -> bad s "unexpected bracket"
 
   change : Sexp -> Result (String, Expression)
   change s = case s of
@@ -263,14 +263,14 @@ mutual
     Atom _ "by" :: cs -> do
       ks <- all clause cs
       pure (Clauses ks)
-    _ -> bad s "a body, or by CLAUSES ..., is wanted"
+    _ -> bad s "expected a body, or by CLAUSES ..."
 
   unary : Sexp -> (Expression -> Expression) -> List Sexp -> Result Expression
   unary s f args = case args of
     [a] -> do
       x <- expression a
       pure (f x)
-    _ -> bad s "one argument is wanted"
+    _ -> bad s "expected one argument"
 
   projected : Sexp
             -> (Expression -> Expression)
@@ -280,7 +280,7 @@ mutual
     a :: rest -> do
       x <- expression a
       spine (f x) rest
-    _ -> bad s "a pair is wanted"
+    _ -> bad s "expected a pair"
 
   binary : Sexp
          -> (Expression -> Expression -> Expression)
@@ -291,7 +291,7 @@ mutual
       x <- expression a
       y <- expression b
       pure (f x y)
-    _ -> bad s "two arguments are wanted"
+    _ -> bad s "expected two arguments"
 
   arrows : Sexp -> List Sexp -> Result Expression
   arrows s [] = bad s "an empty arrow"
@@ -339,7 +339,7 @@ mutual
       ps <- all parameters binders
       b <- expression body
       pure (List.foldr f b (List.concatMap (\p -> p) ps))
-    Nothing -> bad s "a body is wanted"
+    Nothing -> bad s "expected a body"
 
   parameters : Sexp -> Result (List Parameter)
   parameters s = case s of
@@ -368,7 +368,7 @@ mutual
       x <- expression r
       e <- expression u
       pure (MkSide x e)
-    _ -> bad s "a side (PHI e) is wanted"
+    _ -> bad s "expected a side (PHI e)"
 
   piece : Sexp -> Result (Expression, Expression, Expression)
   piece s = case s of
@@ -377,7 +377,7 @@ mutual
       y <- expression t
       z <- expression e
       pure (x, y, z)
-    _ -> bad s "a piece (PHI T e) is wanted"
+    _ -> bad s "expected a piece (PHI T e)"
 
   clause : Sexp -> Result Clause
   clause s = case s of
@@ -387,7 +387,7 @@ mutual
       equation <- case more of
         [] -> pure Nothing
         [Atom _ "in", Atom _ x] -> pure (Just x)
-        _ -> bad s "(apply e) or (apply e in p) is wanted"
+        _ -> bad s "expected (apply e) or (apply e in p)"
       below <- all premise cs
       pure (MkClause (on r) qs (Applies lemma equation below))
     Nested r Round (Atom _ "<=" :: Nested _ Round ps :: rule :: cs) -> do
@@ -405,7 +405,7 @@ mutual
     _ ->
       bad
         s
-        "a clause ((PATTERNS) e) or (<= (PATTERNS) RULE CLAUSES ...) is wanted"
+        "expected a clause ((PATTERNS) e) or (<= (PATTERNS) RULE CLAUSES ...)"
 
   premise : Sexp -> Result (Maybe String, Clause)
   premise s = case s of
@@ -439,7 +439,7 @@ mutual
     _ ->
       bad
         s
-        "intro, split, (apply e), (apply e in p), (elim e ...), (elim e in p), (open NAMESPACE), (unfolding NAMES ...) or (folding NAMES ...) is wanted"
+        "expected intro, split, (apply e), (apply e in p), (elim e ...), (elim e in p), (open NAMESPACE), (unfolding NAMES ...) or (folding NAMES ...)"
 
   pattern : Sexp -> Result Pattern
   pattern s = case s of
@@ -448,7 +448,7 @@ mutual
     Atom _ ".2" -> pure (Part 2)
     Atom _ x | isField x -> pure (Field (String.trimPrefix "." x))
     Atom _ x -> case parseInt x of
-      Just _ -> bad s "a pattern of constructors, not the numeral \(x), is wanted"
+      Just _ -> bad s "expected a pattern of constructors, not the numeral \(x)"
       Nothing -> pure (Variable x)
     Nested _ Round [Atom _ "pair", a, b] -> do
       p <- pattern a
@@ -463,13 +463,13 @@ mutual
     Nested _ Round (Atom _ c :: ps) -> do
       qs <- all pattern ps
       pure (Constructed c qs)
-    _ -> bad s "a pattern is wanted"
+    _ -> bad s "expected a pattern"
 
 constructor : Sexp -> Result ConstructorSyntax
 constructor s = case s of
   Atom _ c -> pure { name = c, arguments = [], dimensions = [], boundary = [] }
   Nested _ Round (Atom _ c :: rest) -> gathered c [] rest
-  _ -> bad s "a constructor is wanted"
+  _ -> bad s "expected a constructor"
   where
   gathered : String -> List Parameter -> List Sexp -> Result ConstructorSyntax
   gathered c ps [] = pure { name = c, arguments = ps, dimensions = [], boundary = [] }
@@ -564,7 +564,7 @@ mutual
         _ -> bad s "(record R (LEVELS) (PARAMETERS) LEVEL (x A) ...)"
       "import" -> case args of
         Atom _ name :: rest -> do
-          require (isModuleName name) "line \(rowOf s): \(name) is no module"
+          require (isModuleName name) "line \(rowOf s): \(name) is not a valid module name"
           i <- importing (plainly name) rest
           pure (Import i)
         _ -> bad s "(import MODULE CLAUSES ...)"
@@ -587,15 +587,15 @@ mutual
       "accelerate" -> case args of
         [Atom _ x, Atom _ p] -> case List.lookup p primitives of
           Just q -> pure (Accelerate x q)
-          Nothing -> bad s "no primitive \(p)"
+          Nothing -> bad s "there is no built-in operation named \(p)"
         _ -> bad s "(accelerate x PRIMITIVE)"
       "normal" -> case args of
         [e] -> do
           u <- expression e
           pure (Evaluate u)
         _ -> bad s "(normal e)"
-      _ -> bad s "no statement \(h)"
-    _ -> bad s "a statement is wanted"
+      _ -> bad s "there is no statement named \(h)"
+    _ -> bad s "expected a statement"
     where
     defining : Manner -> List Sexp -> Result Statement
     defining manner args = do

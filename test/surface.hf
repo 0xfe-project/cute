@@ -2,6 +2,7 @@ module test.surface
 
 import check
 import co
+import cute.error
 import cute.syntax.presyntax
 import cute.syntax.rule
 import cute.syntax.surface
@@ -11,16 +12,21 @@ import string as String
 
 outcome : String -> String
 outcome text = case read "Here" [] (outlineOf text) of
-  Left why -> why
+  Left why -> placed why
   Right (ls, _, _) -> case List.concatMap unread ls of
     [] -> "\(List.length ls) statements"
     whys -> String.join "; " whys
   where
+  placed : (Position, Error) -> String
+  placed (place, error) =
+    let said = explained error in
+    "\(place.row):\(place.column) \(said.code) \(said.message)"
+    ^ maybe "" (\advice -> "; \(advice)") said.help
   unread : Located -> List String
   unread l = case l.statement of
-    Broken why -> ["line \(l.position.row): \(why)"]
+    Broken why -> [placed (l.position, why)]
     Namespace _ inner -> List.concatMap (\(p, st) -> unread { position = p, statement = st }) inner
-    Define _ _ _ _ (Unreadable why) -> ["line \(l.position.row): \(why)"]
+    Define _ _ _ _ (Unreadable why) -> [placed (l.position, why)]
     _ -> []
 
 operators : String

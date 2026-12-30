@@ -41,7 +41,7 @@ end-of-text => many (any-but "\"\\" ∣ char '\\' *> any-but "") *> char '"'
 
 -- a text may go on over several lines
 form-text : Rule Token
-form-text => token "a text" (char '"' *> end-of-text)
+form-text => token "a string" (char '"' *> end-of-text)
 
 placed-as (f : Span → Form → Form) : Span × Form → Form
 placed-as (at , within) => f at within
@@ -61,7 +61,7 @@ forms : Parser Form
 forms => parser nearest (space ∣ remark) (or-none <$> maybe many-forms)
 
 rest-of-text : Parser Token
-rest-of-text => parser nearest (nothing-but ⋆) (token "a text" end-of-text)
+rest-of-text => parser nearest (nothing-but ⋆) (token "a string" end-of-text)
 
 -- the tokens of a line that begins within a text, or not
 tokens-of-line (within-text : Bool) (line : String) : Tokens

@@ -28,6 +28,7 @@ import cute.contract.clause as Clause
 import cute.contract.heff as Heff
 import cute.elab.monad as Elab
 import cute.elab.program
+import cute.error
 import cute.modules as Modules
 import cute.markdown
 import cute.syntax.fixity as Fixity
@@ -88,11 +89,17 @@ contractsIn : String -> String -> Result.Result (List Located)
 contractsIn path text =
   if String.endsWith ".hf" path then Heff.statementsIn text else C.statementsIn text
 
-readingOf : Modules.Place -> String -> Result.Result Reading
-readingOf place text =
+misread : String -> (Position, Error) -> String
+misread path (place, error) =
+  let said = explained error in
+  "\(path):\(place.row):\(place.column): error[\(said.code)]: \(said.message)"
+  ^ maybe "" (\advice -> "\n  help: \(advice)") said.help
+
+readingOf : String -> Modules.Place -> String -> Result.Result Reading
+readingOf path place text =
   if String.endsWith ".sexp" place.path
   then case Interchange.read text of
-    Left why -> Left why
+    Left why -> Left "\(path): \(why)"
     Right ls ->
       Right
         { imports = importsOf ls
@@ -100,7 +107,7 @@ readingOf place text =
         }
   else if isForeign place.path
   then case contractsIn place.path text of
-    Left why -> Left why
+    Left why -> Left "\(path): \(why)"
     Right ls ->
       let brought : List Located =
         List.map (\i -> { position = wholeRow 1, statement = Import i }) Clause.imports
@@ -111,11 +118,13 @@ readingOf place text =
         }
   else let o = Surface.outlineOf text in
        case Surface.modulesIn o of
-       Left why -> Left why
+       Left why -> Left (misread path why)
        Right imports ->
          Right
            { imports = imports
-           , finish = \fs -> Surface.read place.name fs o
+           , finish = \fs -> case Surface.read place.name fs o of
+               Left why -> Left (misread path why)
+               Right found -> Right found
            }
 
 contentsOf : {e : HFunctor}
@@ -175,8 +184,8 @@ visit given from project done open (place :: rest) =
         Left _ -> pure (Left "\(p): cannot be read")
         Right original ->
           let contents : String = if isMarkdown p then codeIn original else original in
-          case readingOf place contents of
-          Left why -> pure (Left "\(p): \(why)")
+          case readingOf p place contents of
+          Left why -> pure (Left why)
           Right reading -> do
             found <-
               named
@@ -198,7 +207,7 @@ visit given from project done open (place :: rest) =
                               (\f -> (i, f))
                               (OrdMap.lookup (shown q) after.fixities))
                          (List.zip reading.imports imported)) of
-                    Left why -> pure (Left "\(p): \(why)")
+                    Left why -> pure (Left why)
                     Right (statements, inside, offered) ->
                       visit
                         given
@@ -267,10 +276,24 @@ load : {e : HFunctor}
      -> Co e (Either String (List Source))
 load = loadGiven []
 
-type Said = { path : String, place : Position, message : String }
+type Said =
+  { path : String
+  , place : Position
+  , message : String
+  , help : Maybe String = Nothing
+  , standing : Standing = Noted
+  }
 
 line : Said -> String
-line s = "\(s.path):\(s.place.row):\(s.place.column): \(s.message)"
+line s = "\(s.path):\(s.place.row):\(s.place.column): \(standing)\(s.message)\(help)"
+  where
+  standing : String
+  standing = case s.standing of
+    Noted -> ""
+    Wrong code -> "error[\(code)]: "
+    Refused code -> "refused[\(code)]: "
+  help : String
+  help = maybe "" (\h -> "\n  help: \(h)") s.help
 
 type Checked =
   { source : Source
@@ -340,7 +363,14 @@ completed : Report -> Source -> Progress -> Checked
 completed r s p =
   let o = outcomeOf p in
   let said : List Elab.Note -> List Said =
-    List.map (\(n : Elab.Note) -> { path = s.path, place = n.place, message = n.message })
+    List.map
+      (\(n : Elab.Note) ->
+         { path = s.path
+         , place = n.place
+         , message = n.message
+         , help = n.help
+         , standing = n.standing
+         })
   in
   { source = s
   , key = keyIn r s
@@ -410,7 +440,7 @@ glimpsedAt modules c at =
       (List.head found)
   go : Progress -> List Step -> Either String Glimpse
   go p steps = case steps of
-    [] -> Left "no term at \(here)"
+    [] -> Left "there is no term at \(here)"
     step :: rest -> case foundIn step of
       Just (l, way) -> firstOf way (sightsOf p l (List.map fst way.places))
       Nothing -> go (advanced p step) rest

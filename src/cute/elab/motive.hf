@@ -1,5 +1,6 @@
 module cute.elab.motive
 
+import cute.error
 import cute.elab.monad
 import cute.elab.readback
 import cute.elab.scope
@@ -41,7 +42,7 @@ motiveOver s split moved goal = do
       t <- readBy ctx (place taken) a
       b <- build ctx rest (levelOfIndex s n :: taken)
       pure (Pi (explicit "x") t b)
-    _ -> fail "a point of 𝕀 that depends on an element"
+    _ -> fail (Internal "a point of 𝕀 that depends on an element")
 
 type Replacing = { slots : Int, sought : List (Int, Sought) }
 

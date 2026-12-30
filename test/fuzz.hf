@@ -3,6 +3,7 @@ module test.fuzz
 import check
 import co
 import cute.elab.terms
+import cute.error
 import cute.kernel.check as Kernel
 import cute.kernel.conversion
 import cute.kernel.eval as Eval
@@ -206,7 +207,7 @@ elaborated n = integration "implicit arguments and levels from \(n * 50)" $ do
     Right sources -> do
       let (undetermined, wrong) =
         List.partition
-          (\p -> String.contains "is not known to be" p.message)
+          (\p -> coded p.standing == Just "C0302")
           (elaborate sources).problems
       List.map line wrong `assertEqual` []
       (List.length undetermined <= 2) `assertEqual` True

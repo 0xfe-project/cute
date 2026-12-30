@@ -2,21 +2,25 @@
 
 ## Unreleased
 
-- `(open M : Monoid ℓ)` takes an argument and names its fields, operators among
-  them, without `M .` before each, in all that follows. `open Monoid M in e`
-  does so in `e` alone.
-- `x M.· y` is `M .◌·◌ x y` for an argument `M` of a record type.
-- `Empty`, `¬◌` and `absurd` are in `Cute.Data.Empty`, and `Unit` in
-  `Cute.Data.Unit`, no longer in `Cute.Data.Bool`: import them where they are
-  used. `x ≢ y` is new, and is `¬ x ≡ y`.
-- `◌` may stand deeper in brackets: `ap (suc (suc ◌)) p` is
-  `ap (λ x → suc (suc x)) p`. Its function begins at the nearest brackets
-  where one is wanted. In `PathP (Vector A (e ◌)) v w`, and in `transp`, that is
-  the line.
-- On the pages of `cute doc`, pointing at a name shows the goal at that place,
-  below what is in scope there.
-- The tutorial is rewritten around one proof, and [The
-  interval](docs/reference/interval.md) is now a page of the reference.
+- Every error has a code, as in `error[C0301]: …`. Advice on how to fix it is on
+  a separate line, `help: …`. The new reference page Errors explains each code
+  with an example. The answers of `cute serve` include `(code …)` and `(help …)`.
+- `(open M : Monoid ℓ)` binds an argument and opens it, so that its fields and
+  operators can be used without `M .` in everything that follows. `open Monoid M
+  in e` does the same for `e` only.
+- If `M` is an argument of a record type, `x M.· y` means `M .◌·◌ x y`.
+- `Empty`, `¬◌` and `absurd` moved from `Cute.Data.Bool` to `Cute.Data.Empty`,
+  and `Unit` moved to `Cute.Data.Unit`. Import these modules where you use them.
+  `x ≢ y` is new, and means `¬ x ≡ y`.
+- `◌` can be nested in brackets: `ap (suc (suc ◌)) p` means
+  `ap (λ x → suc (suc x)) p`. The function begins at the nearest brackets where
+  a function is expected. In `PathP (Vector A (e ◌)) v w` and in `transp`, it is
+  the line of types.
+- On the pages of `cute doc`, hovering over a name also shows the goal at that
+  position, below the names in scope.
+- The documentation and the error messages are rewritten in plainer English. The
+  tutorial now follows one proof, and [The interval](docs/reference/interval.md)
+  is a page of the reference.
 
 ## 0.3.0
 

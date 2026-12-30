@@ -52,7 +52,7 @@ printf 'open import Bottom\n' > "$beside/lib/Beside.ct"
 release "$beside" 0.1.0
 
 cd "$work/top"
-says 'no cute.mod here or above' "$cute" get
+says 'there is no cute.mod in this directory or above it' "$cute" get
 printf 'package example.org/top\ncute %s\n' "$version" > cute.mod
 printf 'open import Bottom\nopen import Middle\n\none-again : One\none-again => first\n\nsecond : Two\nsecond => two\n' > lib/Top.ct
 
@@ -81,7 +81,7 @@ says '3 files hold' "$cute" check lib/Again.ct
 cp kept.mod cute.mod
 says 'cannot be fetched' "$cute" get example.org/bottom@7.0.0
 says 'cannot be listed' "$cute" get example.org/nothing
-says 'is no package' "$cute" get ../bottom
+says 'is not a valid package' "$cute" get ../bottom
 cmp cute.mod kept.mod
 
 echo 'data Three : Type 0 where' >> "$bottom/lib/Bottom.ct"

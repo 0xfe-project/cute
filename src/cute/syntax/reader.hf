@@ -13,6 +13,7 @@ module cute.syntax.reader
   , piecesAt
   )
 
+import cute.error
 import cute.syntax.parts
 import cute.syntax.presyntax as Presyntax
 import cute.syntax.word
@@ -42,7 +43,7 @@ mutual
   type Line =
     { position : Position
     , startsRow : Bool
-    , mistake : Maybe (Position, String)
+    , mistake : Maybe (Position, Error)
     , stated : Stated
     }
 
@@ -271,7 +272,7 @@ type Fault =
   { at : Presyntax.Point
   , place : Maybe Position
   , beginsRow : Bool
-  , message : String
+  , error : Error
   }
 
 character : Int -> String
@@ -286,11 +287,6 @@ signShown t = case t of
 marks : List String
 marks = ["a new line", "the beginning of a block", "the end of a block", "the end of the lines"]
 
-oneOfThese : List String -> String
-oneOfThese ws = case List.reverse ws of
-  last :: before@(_ :: _) -> "\(String.join ", " (List.reverse before)) or \(last)"
-  _ -> String.join "" ws
-
 missing : List Sign -> (List String, Bool)
 missing wanted =
   let named = List.unique (List.map signShown wanted) in
@@ -300,10 +296,10 @@ missing wanted =
 pointAlone : Presyntax.Point -> Position
 pointAlone p = { row = p.row, column = p.column, until = { p | column = p.column + 1 } }
 
-endedEarly : List Sign -> String
+endedEarly : List Sign -> Error
 endedEarly wanted = case fst (missing wanted) of
-  [] -> "there is nothing to read"
-  others -> "this ends where \(oneOfThese others) is wanted"
+  [] -> NothingToRead
+  others -> EndsEarly others
 
 closingBrackets : List String
 closingBrackets = [")", "}", "]"]
@@ -312,13 +308,13 @@ closesNothing : List String -> String -> Bool
 closesNothing wanted text =
   List.elem text closingBrackets && not (List.any (\w -> List.elem w closingBrackets) wanted)
 
-outOfPlace : List Sign -> Bool -> String -> String
+outOfPlace : List Sign -> Bool -> String -> Error
 outOfPlace wanted first text = case missing wanted of
-  (others, _) | closesNothing others text -> "\(text) closes no bracket"
-  ([], _) | first -> "this line is indented as none of the blocks it may be in"
-  ([], _) -> "\(text) is out of place"
-  (others, True) -> "\(text) is out of place, where \(oneOfThese others) may stand"
-  (others, False) -> "\(oneOfThese others) is wanted, not \(text)"
+  (others, _) | closesNothing others text -> ClosesNothing text
+  ([], _) | first -> Astray
+  ([], _) -> OutOfPlace text []
+  (others, True) -> OutOfPlace text others
+  (others, False) -> WantedInstead others text
 
 bytesShown : String -> String
 bytesShown s =
@@ -335,7 +331,7 @@ isAstray name = List.elem name ["a line too far in", "a line astray", "nothing b
 faultOf : Bool -> Mistake -> Fault
 faultOf mayEnd m = case m of
   Mistake1 wanted None ->
-    { at = afterAll, place = Nothing, beginsRow = False, message = endedEarly wanted }
+    { at = afterAll, place = Nothing, beginsRow = False, error = endedEarly wanted }
   Mistake1 wanted (Just1 t) ->
     let (Lexed _ _ text name _ there first) = t in
     let at = pointOf there in
@@ -343,27 +339,27 @@ faultOf mayEnd m = case m of
     then { at = at
          , place = Just (between_ t t)
          , beginsRow = True
-         , message =
+         , error =
              if name == "a line too far in"
-             then "this line is further in than the one above, and is no part of it"
-             else if name == "no where" then "where is wanted at the end of the line above"
+             then TooFarIn
+             else if name == "no where" then WhereAbove
              else if name == "nothing below"
-             then "nothing is below this where: what is below has to be further in than the line of the where"
-             else "this line is indented as none of the blocks it may be in"
+             then NothingBelow
+             else Astray
          }
     else if text == ""
     then { at = if at.row == 1 then afterAll else { at | column = at.column - 1 }
          , place = Nothing
          , beginsRow = False
-         , message =
+         , error =
              if name == "the beginning of a block"
-             then "\(oneOfThese (fst (missing wanted))) is wanted before the lines below"
+             then WantedBefore (fst (missing wanted))
              else endedEarly wanted
          }
     else { at = at
          , place = Just (between_ t t)
          , beginsRow = first
-         , message =
+         , error =
              outOfPlace
                (if mayEnd then Kind "the end of the lines" :: wanted else wanted)
                first
@@ -373,13 +369,13 @@ faultOf mayEnd m = case m of
     { at = pointOf at
     , place = Just (pointAlone (pointOf at))
     , beginsRow = False
-    , message = "\(name) that is not finished: \(oneOfThese (fst (missing wanted))) is wanted"
+    , error = NotFinished name (fst (missing wanted))
     }
   NoCharacter bytes at ->
     { at = pointOf at
     , place = Just (pointAlone (pointOf at))
     , beginsRow = False
-    , message = "\(bytesShown bytes) no character"
+    , error = NoCharacter (bytesShown bytes)
     }
 
 isBefore : Presyntax.Point -> Presyntax.Point -> Bool
@@ -398,18 +394,17 @@ faultsOf mayEnd ms =
 alone : Fault -> Line
 alone f =
   let place : Position = fromMaybe (Presyntax.wholeRow 1) f.place in
-  { position = place, startsRow = True, mistake = Just (place, f.message), stated = Unread }
+  { position = place, startsRow = True, mistake = Just (place, f.error), stated = Unread }
 
 marked_ : List Fault -> Line -> Line
 marked_ found line = case found of
   [] -> line
   f :: _ ->
-    let goesOn : String =
-      if f.beginsRow && f.at.column > line.position.column
-      then "; by its indentation this line goes on with the one above"
-      else ""
+    let error : Error =
+      if f.beginsRow && f.at.column > line.position.column then OnTheLineAbove f.error
+      else f.error
     in
-    { line | mistake = Just (fromMaybe line.position f.place, f.message ^ goesOn) }
+    { line | mistake = Just (fromMaybe line.position f.place, error) }
 
 mutual
   hung : List Fault -> List Line -> List Line
@@ -455,17 +450,22 @@ linesOf text = case readCute text of
     Mistake1 _ (Just1 (Lexed _ _ _ name _ _ _)) -> isAstray name
     _ -> False
 
-wellRead : {a b : Type} -> (a -> b) -> Done a -> Result b
+wellRead : {a b : Type} -> (a -> b) -> Done a -> Either (Position, Error) b
 wellRead f (Done1 value mistakes _) = case (value, faultsOf True mistakes) of
   (Just1 x, []) -> pure (f x)
   (Just1 _, first :: _) -> refuse (told first)
-  (None, _) -> refuse (maybe "there is nothing to read" told (List.head (faultsOf False mistakes)))
+  (None, _) ->
+    refuse
+      (maybe
+         (Presyntax.wholeRow 1, NothingToRead)
+         told
+         (List.head (faultsOf False mistakes)))
   where
-  told : Fault -> String
-  told f = "line \(maybe 1 (\(p : Position) -> p.row) f.place): \(f.message)"
+  told : Fault -> (Position, Error)
+  told f = (fromMaybe (Presyntax.wholeRow 1) f.place, f.error)
 
-expressionOf : String -> Result (List Piece)
+expressionOf : String -> Either (Position, Error) (List Piece)
 expressionOf text = wellRead piecesIn (readExpression text)
 
-ruleOf : String -> Result (List Piece, Maybe Piece)
+ruleOf : String -> Either (Position, Error) (List Piece, Maybe Piece)
 ruleOf text = wellRead (\(rule, equation) -> (piecesIn rule, equationIn equation)) (readRule text)

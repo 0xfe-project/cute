@@ -11,6 +11,7 @@ module cute.elab.expression
   , dimensionOf
   )
 
+import cute.error
 import cute.elab.clauses
 import cute.elab.lemma
 import cute.elab.course
@@ -37,9 +38,6 @@ import cute.syntax.presyntax
 import cute.syntax.word
 import std.ordmap as OrdMap
 import string as String
-
-unknownAbstraction : String
-unknownAbstraction = "an abstraction whose type is not known"
 
 stripped : Expression -> Expression
 stripped (At _ e) = stripped e
@@ -83,8 +81,8 @@ dimensionOf s e = case e of
     case List.lookup x s.names of
       Just h -> case h.entry of
         Dimension -> pure (here s h)
-        Element _ -> fail "\(x) is an element, where a point of 𝕀 is wanted"
-      Nothing -> fail "no point \(x) of 𝕀"
+        Element _ -> fail (ElementNotPoint x)
+      Nothing -> fail (NoPoint x)
   Meet a b -> do
     r <- dimensionOf s a
     t <- dimensionOf s b
@@ -97,8 +95,8 @@ dimensionOf s e = case e of
     r <- dimensionOf s a
     pure (DimNegate r)
   Reaching a -> dimensionOf s a
-  Abstraction _ x _ _ | isBlankName x -> escaping (fail "a point of 𝕀 is wanted")
-  _ -> fail "a point of 𝕀 is wanted"
+  Abstraction _ x _ _ | isBlankName x -> escaping (fail PointWanted)
+  _ -> fail PointWanted
 
 sidesUnder : {a b : Type}
            -> Scope
@@ -177,10 +175,7 @@ levelMeant l = case l of
         then do
           modify (\t -> { t | universes = t.universes ++ [x] })
           pure (variable (List.length s.universes))
-        else fail "the type of what is defined here has no level \(x)"
-
-strayLevel : String
-strayLevel = "a level stands only right after Type, or after a name that takes levels"
+        else fail (NoLevel x)
 
 levelsMeant : List LevelSyntax -> List Level -> Elab (List Level)
 levelsMeant written_ own =
@@ -321,7 +316,7 @@ listTerm a ts =
 literal : String -> String -> String -> Term -> Elab (Term, Value)
 literal what home family t = do
   s <- look
-  require (OrdMap.member family s.globals) "\(what) is of \(home), which is not imported"
+  require (OrdMap.member family s.globals) (NotImported what home)
   pure (t, VData family [] [])
 
 mutual
@@ -412,7 +407,7 @@ mutual
         let family = Eval.familyNamed ctx d
         if holdsLists family
         then listed s es ty
-        else failAbout d (\y -> "no list in \(y), which has no \(nilNamed) and \(consNamed)")
+        else failAbout d (\y -> NoList y nilNamed consNamed)
       _ -> wrong s "a list" ty
     Digits n -> case ty of
       VData d _ _ -> do
@@ -421,7 +416,7 @@ mutual
         else if n >= 0 && isNumeric (Eval.familyNamed ctx d) then pure (Numeral d n)
         else case constructorOf "#◌" (Eval.familyNamed ctx d) of
           Just _ -> check s (Application Explicit (Name "#◌") (Digits n)) ty
-          Nothing -> failAbout d (\y -> "no \(n) in \(y)")
+          Nothing -> failAbout d (NoNumeral n)
       _ -> wrong s "a numeral" ty
     Composition x Nothing sides u -> do
       a <- readIn s ty
@@ -477,7 +472,7 @@ mutual
   wrong : {a : Type} -> Scope -> String -> Value -> Elab a
   wrong s what ty = do
     shown <- display s ty
-    fail "\(what) where an element of\n  \(shown)\nis wanted"
+    fail (NotOfType what shown)
 
   lineOf : Scope -> String -> Expression -> Elab (String, Expression)
   lineOf s i e =
@@ -486,7 +481,7 @@ mutual
       now <- look
       attempted <- attempt (typeOf s e)
       case attempted of
-        Right _ -> fail "a line (λ i → …) or (… ◌ …) is wanted, and a function within takes the ◌"
+        Right _ -> fail LineTaken
         Left why -> case maybe Nothing (\at -> maybeMap (\w -> (at, w)) (widened at e)) why.escapes of
           Just (at, w) -> case stripped (w.around w.body) of
             Abstraction _ x Nothing b -> do
@@ -528,7 +523,7 @@ mutual
               -> Elab Term
   abstraction s i x domain b ty = case ty of
     VPi y a c ->
-      if y.icit /= i then fail "an abstraction of another kind"
+      if y.icit /= i then fail OtherKind
       else do
         case domain of
           Nothing -> pure ()
@@ -554,8 +549,8 @@ mutual
     _ -> do
       ctx <- context s
       if blocked ctx ty then functionOf ctx 
-      else if isBlankName x then escaping (wrong s "an abstraction" ty)
-      else wrong s "an abstraction" ty
+      else if isBlankName x then escaping (wrong s "a λ" ty)
+      else wrong s "a λ" ty
     where
     functionOf : Context -> Elab Term
     functionOf ctx = do
@@ -733,8 +728,8 @@ mutual
       v <- evaluate s a
       t <- check s e v
       pure (t, v)
-    Digits _ -> fail "a numeral whose type is not known"
-    Listed _ -> fail "a list whose type is not known"
+    Digits _ -> fail (TypeUnknown "a numeral")
+    Listed _ -> fail (TypeUnknown "a list")
     Letters w -> literal "a string" "Cute.Data.String" stringName (stringTerm w)
     Letter code -> literal "a rune" "Cute.Data.Rune" runeName (runeTerm code)
     Meet a b -> infer s expected (calling (Name "◌∧◌") [a, b])
@@ -742,7 +737,7 @@ mutual
     Universe written_ -> do
       l <- levelMeant written_
       pure (Univ l, VUniv (raised 1 l))
-    Leveled _ -> fail strayLevel
+    Leveled _ -> fail StrayLevel
     Function i x a b -> former s (binderOf i x) a b (\y c d -> Pi y c d)
     Pairs x a b -> former s (explicit x) a b (\y c d -> Sigma y c d)
     Abstraction i x (Just d) b -> do
@@ -754,7 +749,7 @@ mutual
       ty <- evaluate s (Pi (binderOf i x) a cod)
       pure (Lam (binderOf i x) t, ty)
     Abstraction _ x Nothing _ ->
-      if isBlankName x then escaping (fail unknownAbstraction) else fail unknownAbstraction
+      if isBlankName x then escaping (fail (TypeUnknown "a λ")) else fail (TypeUnknown "a λ")
     Application i f u -> spine s expected 1 i f u
     PairOf a b -> do
       (t, c) <- inferred s a
@@ -779,7 +774,7 @@ mutual
       case found of
         Nothing -> do
           shown <- display s a
-          fail ".\(x) is wanted of what is of no record:\n  \(shown)"
+          fail (NotOfRecord x shown)
         Just r -> fieldTaken s r x t
     Fixing u changes -> fixed_ s u changes
     Path a b -> do
@@ -892,8 +887,8 @@ mutual
       (t, a) <- inferred s u
       inner <- withFieldsOf s x t a
       inferred inner b
-    Glued _ _ -> fail "a glue element whose type is not known"
-    _ -> fail "a point of 𝕀 where an element is wanted"
+    Glued _ _ -> fail (TypeUnknown "a glue element")
+    _ -> fail PointNotElement
 
   annotated : Term -> Term -> Term
   annotated c t = case t of
@@ -930,14 +925,14 @@ mutual
     r <- case known of
       Just r
         | List.elem r.name (meaningsIn st (nameLeading e)) -> pure r
-      _ -> fail "with [ … ] stands after the name of a record and its arguments"
+      _ -> fail WithoutRecord
     let name = calledIn st r.name
     each
         (\(x, _) -> do
-         require (List.elem x (fieldsIn r.recorded)) "\(name) has no field .\(x)"
+         require (List.elem x (fieldsIn r.recorded)) (NoField name x)
          require
              (List.length (List.keepIf (\(y, _) -> x == y) changes) == 1)
-             ".\(x) is fixed twice")
+             (FixedTwice x))
         changes
     let given =
       List.mapMaybe (\x -> maybeMap (\u -> (x, u)) (List.lookup x changes)) (fieldsIn r.recorded)
@@ -951,9 +946,9 @@ mutual
           List.foldl (\f (i, p) -> App i f p) (Const global r.levels) (List.zip own ps)
         values s begun (List.foldl (resultOf ctx) (closed ctx r.levels a) r.parameters) given
       _ ->
-        lifted (case fixing r.recorded (List.map fst given) of
-          Left why -> Left why
-          Right _ -> Left "no definition \(global)")
+        fail (case fixing r.recorded (List.map fst given) of
+          Left why -> why
+          Right _ -> Internal "no definition \(global)")
     where
     values : Scope -> Term -> Value -> List (String, Expression) -> Elab (Term, Value)
     values s f a given = case given of
@@ -966,7 +961,7 @@ mutual
             v <- evaluate s t
             now <- context s
             values s (App Explicit f t) (Eval.instantiate d now v) rest
-          _ -> fail "a field more than the record has"
+          _ -> fail (Internal "a field more than the record has")
 
   former : Scope
          -> Binder
@@ -988,7 +983,7 @@ mutual
       VSigma _ c d -> pure (c, d)
       _ -> do
         shown <- display s ty
-        fail "projecting from an element of\n  \(shown)"
+        fail (NoPair shown)
 
   named : Scope -> Maybe Value -> String -> Elab (Term, Value)
   named s expected x = leveled s expected x []
@@ -999,7 +994,7 @@ mutual
     case List.lookup x s.names of
       Just h -> case h.entry of
         Element a -> pure (here s h, a)
-        Dimension -> fail "\(x) is a point of 𝕀, where an element is wanted"
+        Dimension -> fail (PointNamed x)
       Nothing -> do
         st <- look
         case meaningsIn st x of
@@ -1010,7 +1005,7 @@ mutual
                 pure (Just ty)
               Nothing -> pure Nothing
             if isLevelName x
-            then fail strayLevel
+            then fail StrayLevel
             else constructed s settledGoal x
           [y] -> case recursing y s of
             Just r -> do
@@ -1050,7 +1045,7 @@ mutual
             let beyond = List.drop count given
             let tooMany = List.any surely beyond || (meant && not takes && not (List.null beyond))
             if tooMany || (meant && List.length given < count)
-            then fail (miscounted x count (List.length given))
+            then fail (LevelCount x count (List.length given))
             else pure
                 (if meant && List.null beyond then Just (x, List.map levelOf given) else Nothing)
     where
@@ -1062,11 +1057,6 @@ mutual
     levelOf l = case l of
       Surely k -> k
       Perhaps k -> k
-    miscounted : String -> Int -> Int -> String
-    miscounted x count given = case count of
-      0 -> "\(x) takes no level"
-      1 -> "\(x) takes one level, not \(given)"
-      _ -> "\(x) takes \(count) levels, not \(given)"
 
   global : Scope -> String -> String -> List LevelSyntax -> Elab (Term, Value)
   global s said x given = do
@@ -1086,7 +1076,7 @@ mutual
         ls <- levelsMeant given own
         let (t, a) = familyFunction d ls
         pure (t, closed ctx ls a)
-      Nothing -> fail "no name \(said)"
+      Nothing -> fail (NotInScope said)
 
   constructed : Scope -> Maybe Value -> String -> Elab (Term, Value)
   constructed s expected x = do
@@ -1099,7 +1089,7 @@ mutual
         ls <- maybe (levelsFor d.name d.levels) pure owner.levels
         let (t, a) = constructorFunction d owner.constructor ls
         constructorAt ctx d.name t (closed ctx ls a)
-      Nothing -> fail "no name \(x)"
+      Nothing -> fail (NotInScope x)
     where
     applyAll : Context -> Term -> Value -> List Value -> Elab (Term, Value)
     applyAll _ t a [] = pure (t, a)
@@ -1165,7 +1155,7 @@ mutual
           ctx <- context s
           application s expected count i (applied Implicit f m) (Eval.instantiate d ctx v) u
         else if x.icit /= i
-        then fail "a hidden argument given to what takes none here"
+        then fail HiddenGiven
         else do
           foreseen s expected count ty
           t <- check s u c
@@ -1181,7 +1171,7 @@ mutual
         pure (pathApplied f l m r, Eval.at c ctx j)
       _ -> do
         shown <- display s ty
-        fail "applying an element of\n  \(shown)"
+        fail (NoFunction shown)
 
   side : Scope -> String -> Value -> Value -> Scope -> Expression -> Elab Term
   side _ x ty base inner w = do

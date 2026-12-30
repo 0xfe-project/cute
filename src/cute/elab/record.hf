@@ -19,6 +19,7 @@ module cute.elab.record
   , entered
   )
 
+import cute.error
 import cute.elab.monad
 import cute.elab.scope
 import cute.elab.terms
@@ -129,19 +130,19 @@ mentions x t = case t of
   Const y _ -> x == y
   _ -> List.any (mentions x) (childrenOf t)
 
-fixing : Recorded -> List String -> Either String (List (Binder, Term), List Entry)
+fixing : Recorded -> List String -> Either Error (List (Binder, Term), List Entry)
 fixing recorded names = case parameters 0 [] recorded.entries of
   Left why -> Left why
   Right binders ->
     if List.all (\x -> List.elem x names) (fieldsIn recorded)
-    then Left "with fixes all the fields, and leaves none"
+    then Left FixesAll
     else Right (binders, kept 0 (List.length binders) [] recorded.entries)
   where
   absent : String -> String
   absent x = "." ^ x
   isFixed : Entry -> Bool
   isFixed e = isField e && List.elem e.name names
-  parameters : Int -> List Placed -> List Entry -> Either String (List (Binder, Term))
+  parameters : Int -> List Placed -> List Entry -> Either Error (List (Binder, Term))
   parameters _ _ [] = Right []
   parameters depth known (e :: rest) =
     let here : Term -> Term = substituteFrom (placedAt depth known) 0 in
@@ -152,7 +153,7 @@ fixing recorded names = case parameters 0 [] recorded.entries of
       then parameters depth ({ depth = depth, term = Const (absent e.name) [] } :: known) rest
       else let typ = here e.typ in
            case List.find (\x -> mentions (absent x) typ) (fieldsIn recorded) of
-           Just x -> Left "with fixes .\(e.name), whose type speaks of .\(x): fix .\(x) too"
+           Just x -> Left (FixesTooFew e.name x)
            Nothing -> case parameters
                (depth + 1)
                ({ depth = depth + 1, term = Var 0 } :: known)
@@ -294,12 +295,12 @@ ofRecord s global ls parameters t = do
         ( App Explicit (List.foldl (App Implicit) (Const global ls) ps) t
         , List.foldl (resultOf ctx) (closed ctx ls a) (parameters ++ [v])
         )
-    _ -> fail "no definition \(global)"
+    _ -> fail (Internal "no definition \(global)")
 
 fieldTaken : Scope -> Known -> String -> Term -> Elab (Term, Value)
 fieldTaken s r x t = do
   st <- look
-  require (List.elem x (readableIn r.recorded)) "\(recordCalled st r.name) has no field .\(x)"
+  require (List.elem x (readableIn r.recorded)) (NoField (recordCalled st r.name) x)
   ofRecord s (qualified r.name x) r.levels r.parameters t
 
 withFieldsOf : Scope -> String -> Term -> Value -> Elab Scope
@@ -312,7 +313,7 @@ withFieldsOf s x t a = do
       pure { s | names = List.reverse fields ++ s.names }
     _ -> do
       shown <- display s a
-      fail "open \(x) wants a record of \(x), and this is of\n  \(shown)"
+      fail (OpensNoRecord x shown)
   where
   field : Known -> String -> Elab (String, Held)
   field r y = do
@@ -337,4 +338,4 @@ entered s (p :: rest) ty = do
       let h = held inner (Var 0) (Element a)
       (whole, end, others) <- entered inner rest (Eval.instantiate b ctx (fresh s.kernel.ctx))
       pure (whole, end, h :: others)
-    _ -> fail "a parameter more than its type takes"
+    _ -> fail (Internal "a parameter more than its type takes")

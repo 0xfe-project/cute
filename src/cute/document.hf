@@ -644,25 +644,25 @@ localsIn r block = go [] [] [] pieces []
 builtins : List (String, String, String)
 builtins =
   [ ("Type", "Type ℓ", "the universe of types at level ℓ")
-  , ("→", "(x : A) → B", "functions, whose result may depend on x")
-  , ("×", "(x : A) × B", "pairs, whose second part may depend on x")
+  , ("→", "(x : A) → B", "functions from A to B, where B can depend on x")
+  , ("×", "(x : A) × B", "pairs of an A and a B, where B can depend on x")
   , ("≡", "a ≡ b", "the paths from a to b")
   , ("Path", "Path A a b", "the paths from a to b in A")
   , ("PathP", "PathP A a b", "the paths from a in A 0 to b in A 1, over the line A")
   , ("𝕀", "𝕀", "the interval, from 0 to 1")
-  , ("∧", "i ∧ j", "the lesser of two places on the interval")
-  , ("∨", "i ∨ j", "the greater of two places on the interval")
-  , ("~", "~ i", "the place opposite to i on the interval")
-  , ("⊔", "ℓ ⊔ ℓ'", "the higher of two levels")
-  , ("↦", "i = 0 ↦ a", "it is a where i is 0")
+  , ("∧", "i ∧ j", "the minimum of two points of the interval")
+  , ("∨", "i ∨ j", "the maximum of two points of the interval")
+  , ("~", "~ i", "the interval reversed: ~ 0 is 1, and ~ 1 is 0")
+  , ("⊔", "ℓ ⊔ ℓ'", "the maximum of two levels")
+  , ("↦", "i = 0 ↦ a", "a side of a box or system: the value is a when i is 0")
   , ("◌", "f ◌ b", "the function that takes x to f x b")
   , ("+", "ℓ + 1", "the level above ℓ")
   , ("λ", "λ x → b", "the function that takes x to b")
   , (".1", "p.1", "the first part of a pair")
   , (".2", "p.2", "the second part of a pair")
-  , ("transp", "transp A r a", "a carried along the line of types A, staying as it is where r is 1")
-  , ("hcomp", "<= box k\n  i = 0 ↦ q k\n  i = 1 ↦ r k\n  ───────────\n  p i", "the lid of a box")
-  , ("Glue", "Glue A [ … ]", "A with other types glued on along equivalences")
+  , ("transp", "transp A r a", "a transported along the line of types A; when r is 1, this is a itself")
+  , ("hcomp", "<= box k\n  i = 0 ↦ q k\n  i = 1 ↦ r k\n  ───────────\n  p i", "the side that closes an open box")
+  , ("Glue", "Glue A [ … ]", "A, with equivalent types glued to it")
   ]
 
 saidOf : String -> Maybe String
@@ -682,7 +682,7 @@ builtinsPage : Page
 builtinsPage =
   { path = pathOf builtinsNamed
   , contents =
-      "---\ntitle: Built in\n---\n\nWhat no module defines: the kernel and the syntax have these from the start.\n\n"
+      "---\ntitle: Built in\n---\n\nThese are part of cute itself, and do not have to be imported.\n\n"
       ^ String.join "\n" (List.map section builtins)
   }
   where
@@ -691,7 +691,7 @@ builtinsPage =
     "Path" ->
       String.join
         "\n"
-        [ "A path gives a point of `A` for each place on the interval: `a` at 0, and `b` at 1."
+        [ "A path is a function from the interval to `A` that is `a` at 0 and `b` at 1."
         , ""
         , "```tikzcd"
         , "a \\arrow[r, \"p\\,i\"] & b"
@@ -701,7 +701,7 @@ builtinsPage =
     "PathP" ->
       String.join
         "\n"
-        [ "A path whose ends are of different types. Each `A i` is a type, and the path has a point `p i` in each."
+        [ "A path whose endpoints can have different types. `A i` is a type for each `i`, and `p i` is an element of it."
         , ""
         , "```tikz"
         , "[thick]"
@@ -718,13 +718,13 @@ builtinsPage =
         , "\\node at (-0.65,-0.2) {$a$}; \\node at (5.75,0.3) {$b$}; \\node at (2.5,-0.2) {$p\\,i$};"
         , "```"
         , ""
-        , "Where `A` stands still, all of them are one type, and it is `Path`."
+        , "If `A` is constant, this is the same as `Path`."
         , ""
         ]
     "∧" ->
       String.join
         "\n"
-        [ "With a path `p : a ≡ b` it fills a square, where `i` goes right and `j` up. The two edges at 0 stand still at `a`."
+        [ "With a path `p : a ≡ b` this fills a square, with `i` going right and `j` going up. The two edges at 0 are constantly `a`."
         , ""
         , "```tikzcd"
         , "[sep=large]"
@@ -736,7 +736,7 @@ builtinsPage =
     "∨" ->
       String.join
         "\n"
-        [ "With a path `p : a ≡ b` it fills a square, where `i` goes right and `j` up. The two edges at 1 stand still at `b`."
+        [ "With a path `p : a ≡ b` this fills a square, with `i` going right and `j` going up. The two edges at 1 are constantly `b`."
         , ""
         , "```tikzcd"
         , "[sep=large]"
@@ -748,7 +748,7 @@ builtinsPage =
     "~" ->
       String.join
         "\n"
-        [ "It turns a path `p : a ≡ b` around."
+        [ "This reverses a path `p : a ≡ b`."
         , ""
         , "```tikzcd"
         , "b \\arrow[r, \"p\\,(\\sim i)\"] & a"
@@ -758,7 +758,7 @@ builtinsPage =
     "transp" ->
       String.join
         "\n"
-        [ "$\\mathsf{transp} : (A : \\mathbb{I} \\to \\mathsf{Type}\\ \\ell)\\ (r : \\mathbb{I}) \\to A\\,0 \\to A\\,1$. The types change along the line, and `a` is carried from the first to the last."
+        [ "$\\mathsf{transp} : (A : \\mathbb{I} \\to \\mathsf{Type}\\ \\ell)\\ (r : \\mathbb{I}) \\to A\\,0 \\to A\\,1$. `A` is a line of types, and `transp` moves `a` from the type at its start to the type at its end."
         , ""
         , "```tikz"
         , "[thick]"
@@ -775,7 +775,7 @@ builtinsPage =
         , "\\node at (-0.65,-0.2) {$a$}; \\node[right] at (5.5,0.3) {$\\mathsf{transp}\\,A\\,0\\,a$};"
         , "```"
         , ""
-        , "Where `r` is 1 the line `A` must stand still. There is nowhere to go, and `transp A 1 a` is `a` itself."
+        , "When `r` is 1, `A` must be constant, and `transp A 1 a` is `a` itself."
         , ""
         , "```tikz"
         , "[thick]"
@@ -792,7 +792,7 @@ builtinsPage =
     "hcomp" ->
       String.join
         "\n"
-        [ "A floor and walls that stand on it leave a side open, and `hcomp` is what closes it. Here the floor is `p`, the walls are `q` and `r`, and the lid goes from `c` to `d`."
+        [ "A floor and the walls on it form a box with an open top, and `hcomp` gives the lid that closes it. Here the floor is `p`, the walls are `q` and `r`, and the lid goes from `c` to `d`."
         , ""
         , "```tikzcd"
         , "c \\arrow[r, dashed, \"\\mathsf{lid}\"] & d \\\\"
@@ -805,7 +805,7 @@ builtinsPage =
     "Glue" ->
       String.join
         "\n"
-        [ "The type is `A`, and on each face it is a type equivalent to `A`, joined to it by that equivalence. With an equivalence `e : T ≃ A` at one end and the identity at the other, it is a line from `T` to `A`, which is how univalence makes a path of `e`."
+        [ "`Glue` replaces `A` on the given faces by types that are equivalent to it. With an equivalence `e : T ≃ A` at one end and the identity at the other, this is a line from `T` to `A`, which is how univalence turns `e` into a path."
         , ""
         , "```tikzcd"
         , "T \\arrow[r, dashed, \"\\mathsf{Glue}\"] \\arrow[d, \"e\"', \"\\simeq\"] & A \\arrow[d, \"\\mathsf{id}\", \"\\simeq\"'] \\\\"
@@ -1485,7 +1485,7 @@ pageOf r =
   imports : String
   imports =
     named (\(i : Importing) -> not i.public) "Imports"
-    ^ named (\(i : Importing) -> i.public) "Hands on all of"
+    ^ named (\(i : Importing) -> i.public) "Re-exports"
   section : List String -> Entry -> String
   section ls e =
     let s = shownAs r ls e in

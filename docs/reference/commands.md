@@ -4,51 +4,55 @@ title: Commands
 
 | Command                      | What it does                                                                                           |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `cute check FILE...`         | checks the files and all they import, and writes the texts the files [`#write`](programs.md#writing-c) and [`#extract`](extraction.md) |
-| `cute check --kept FILE...`  | checks the files, writes nothing, and fails if a text they write is [not up to date](extraction.md#whether-it-is-up-to-date) |
-| `cute check --times FILE...` | checks the files, and says which definitions [took long](#where-the-time-goes)                             |
-| `cute fmt FILE...`           | draws the line above the floor of each box as wide as the box                                          |
-| `cute get`                   | fetches the packages `cute.mod` requires: see [Packages](packages.md)                                  |
-| `cute get PACKAGE[@VERSION]` | requires a package, at its newest version unless one is given, and fetches it                          |
-| `cute serve`                 | answers requests, one s-expression for each: see [Talking to cute](server.md)                          |
-| `cute doc DIRECTORY FILE...` | writes a page of Markdown for each file: its definitions and their types                               |
-| `cute version`               | prints which cute it is                                                                                |
-| `cute help [COMMAND]`        | says how a command is used                                                                             |
+| `cute check FILE...`         | checks the files and everything they import, and writes the output of [`#write`](programs.md#writing-c) and [`#extract`](extraction.md) |
+| `cute check --kept FILE...`  | checks the files without writing anything, and fails if their output files are [not up to date](extraction.md#whether-it-is-up-to-date) |
+| `cute check --times FILE...` | checks the files and shows which definitions [took long](#where-the-time-goes)                         |
+| `cute fmt FILE...`           | makes the line above the floor of each box as wide as the box                                          |
+| `cute get`                   | fetches the packages listed in `cute.mod`: see [Packages](packages.md)                                 |
+| `cute get PACKAGE[@VERSION]` | adds a package to `cute.mod` and fetches it; without a version, it uses the newest one                 |
+| `cute serve`                 | runs a server for editors that answers requests as s-expressions: see [Talking to cute](server.md)     |
+| `cute doc DIRECTORY FILE...` | writes a Markdown page for each file, with its definitions and their types                             |
+| `cute version`               | prints the version of cute                                                                             |
+| `cute help [COMMAND]`        | explains how to use a command                                                                          |
 | `cute completions SHELL`     | prints a completion script for fish, bash or zsh                                                       |
 
-`check` ends with 0 when everything holds, and with 1 when there is a
-mistake or a hole. A message starts with where it is,
-`FILE:LINE:COLUMN:`. When all holds, it says which
-[postulates](trust.md#postulates) and contracts each file rests on.
+`check` exits with status 0 if everything is correct, and with status 1 if
+there is an error or an unfilled hole. Each message starts with its location,
+`FILE:LINE:COLUMN:`. Every error also has a code, such as `C0301`, which the
+[list of errors](errors.md) explains. If everything is correct, `check` also lists the
+[postulates](trust.md#postulates) and contracts that each file depends on.
 
 ## Where the time goes
 
-With `--times`, `check` first lists each definition that took 10 ms or
-more, the slowest first, and ends the list with the time for reading the
-files and for checking them:
+With `--times`, `check` first lists every definition that took 10 ms or more,
+slowest first. The last line shows the total time for reading and for
+checking the files:
 
 ```
 lib/Cute/Theorem/Primes.ct:183:1: prime-divisor took 190ms
 read in 40ms, checked in 5.2s
 ```
 
-`#normal`, `#extract` and the other statements are timed too. It is the
-time on the clock, so what else the machine does counts in. A definition
-is evaluated when it is first needed, and that counts for the one that
-needed it.
+Statements such as `#normal` and `#extract` are timed too. The times are wall
+clock times, so other programs running on the machine affect them. A
+definition is evaluated when it is first needed, and that time is counted for
+the definition that needed it.
 
 ## Examples in Markdown
 
-A file may be Markdown, as in `cute check docs/tutorial/paths.md`. What
-stands in its fences marked `cute` is checked, as one file from top to
-bottom, and a message names the line of the Markdown. `cute doc` copies
-the page with each example shown as in the pages of a library: names
-link to their definitions, and a box can be drawn.
+`check` also accepts Markdown files, as in
+`cute check docs/tutorial/paths.md`. It checks all code blocks marked `cute`
+as one file, from top to bottom. Messages refer to lines of the Markdown
+file. `cute doc` copies the page and renders its examples like the code in
+the pages of a library: names link to their definitions, and boxes can be
+shown as drawings.
 
 ## Pages of a library
 
-`cute doc docs/api $(find lib -name '*.ct')` makes the API pages of this
-site. A page has each definition with its type as written, and links
-each name in it to its own page. Lines of `-- ` right above a definition
-are its description, and those at the top of a file with an empty line
-or an import below are the module's.
+`cute doc docs/api $(find lib -name '*.ct')` generates the API pages of this
+site. Each page shows the definitions of one file with their types as
+written, and names link to where they are defined.
+
+Comments that start with `-- ` directly above a definition become its
+description. Comments at the top of a file describe the module if an empty
+line or an import follows them.

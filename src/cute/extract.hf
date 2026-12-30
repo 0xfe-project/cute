@@ -115,7 +115,7 @@ all f (x :: xs) = do
 familyIn : Context -> String -> Result Inductive
 familyIn ctx x = case OrdMap.lookup x ctx.globals of
   Just (Family d) -> pure d
-  _ -> refuse "no inductive type \(x)"
+  _ -> refuse "there is no inductive type \(x)"
 
 freshly : Context -> Int -> (Context, List Value)
 freshly ctx n =
@@ -635,8 +635,8 @@ fieldFor records x =
 declaredAt : Context -> String -> List Level -> Result Value
 declaredAt ctx x k = case OrdMap.lookup x ctx.globals of
   Just (Defined _ _ ty _ _) -> pure (Eval.eval ctx { values = [], levels = k } ty)
-  Just (Assumed _ _) -> refuse "\(x) is postulated, and has nothing to compute"
-  _ -> refuse "\(x) is no definition"
+  Just (Assumed _ _) -> refuse "\(x) is a postulate, so there is nothing to compute"
+  _ -> refuse "\(x) is not a definition"
 
 synthesized : Frame -> Term -> Result Value
 synthesized f t =
@@ -646,24 +646,24 @@ synthesized f t =
     e <- typeAt i f.scope.entries
     case e of
       Element a -> pure a
-      Dimension -> refuse "a point of 𝕀"
+      Dimension -> refuse "it uses a point of 𝕀"
   Const x k -> declaredAt ctx x (Eval.levelsIn f.scope.env k)
   Numeral x _ -> pure (VData x [] [])
   App _ g u -> do
     ty <- synthesized f g
     case Eval.whnf ctx ty of
       VPi _ _ b -> pure (b [] ctx (evaluated f u))
-      _ -> refuse "applying what is not a function"
+      _ -> refuse "it applies something that is not a function"
   Fst u -> do
     ty <- synthesized f u
     case Eval.whnf ctx ty of
       VSigma _ a _ -> pure a
-      _ -> refuse "a half of what is not a pair"
+      _ -> refuse "it takes a part of something that is not a pair"
   Snd u -> do
     ty <- synthesized f u
     case Eval.whnf ctx ty of
       VSigma _ _ b -> pure (b [] ctx (Eval.first ctx (evaluated f u)))
-      _ -> refuse "a half of what is not a pair"
+      _ -> refuse "it takes a part of something that is not a pair"
   Con x k _ ps _ _ ->
     pure
       (VData x (Eval.levelsIn f.scope.env k) (Eval.delayedAll ctx f.scope.env ps))
@@ -710,7 +710,7 @@ called used kinds x args =
 kindsOf : Context -> String -> Result (List Kind)
 kindsOf ctx x = case OrdMap.lookup x ctx.globals of
   Just (Defined _ _ ty _ _) -> pure (List.map snd (telescope ctx (Eval.eval ctx empty ty)))
-  _ -> refuse "\(x) is no definition that computes"
+  _ -> refuse "\(x) is not a definition that computes"
 
 operation : Primitive -> List Code -> Maybe Code
 operation p args = case (p, args) of
@@ -826,7 +826,7 @@ shownType records ctx types v =
   else case recordFor records ctx v of
     Just r -> recordShown r
     Nothing -> case Eval.whnf ctx v of
-      VUniv _ -> refuse "a type held as a value"
+      VUniv _ -> refuse "it uses a type as a value"
       VData x _ ps -> do
         d <- familyIn ctx x
         if List.null d.constructors then pure (Named "Unit" [])
@@ -858,8 +858,8 @@ shownType records ctx types v =
         pure (Couples s t)
       VNeutral (NVar l) _ -> case List.lookup l types of
         Just x -> pure (Named x [])
-        Nothing -> refuse "a type that depends on a value"
-      _ -> refuse "a type that depends on a value"
+        Nothing -> refuse "it uses a type that depends on a value"
+      _ -> refuse "it uses a type that depends on a value"
   where
   recordShown : (String, List Value) -> Result Shown
   recordShown (x, ps) = do
@@ -984,7 +984,7 @@ mutual
           VPi _ a _ -> do
             arg <- given f u a
             compile f g ty (arg :: args)
-          _ -> refuse "applying what is not a function"
+          _ -> refuse "it applies something that is not a function"
       Lam x b -> case Eval.whnf f.scope.ctx goal of
         VPi _ a cod -> case args of
           arg :: rest -> do
@@ -1029,7 +1029,7 @@ mutual
               pure (case body of
                 Function names deeper -> Function (name :: names) deeper
                 _ -> Function [name] body)
-        _ -> refuse "a function where none is wanted"
+        _ -> refuse "it has a function where another kind of value is expected"
       Let x a u b -> do
         let ty = evaluated f a
         arg <- given f u ty
@@ -1063,11 +1063,11 @@ mutual
             u <- given f a s
             v <- given f b (r [] f.scope.ctx u.value)
             pure (Couple u.code v.code)
-          _ -> refuse "a pair where none is wanted"
+          _ -> refuse "it has a pair where another kind of value is expected"
       Fst u -> half f "fst" u args
       Snd u -> half f "snd" u args
       Con x _ c _ us dims -> do
-        require (List.null dims) "a point of a path constructor"
+        require (List.null dims) "it uses a path constructor"
         made f x c us goal
       Elim x k ps m b bs u -> split f x k ps m b bs u args
       _ -> refuse "it computes with paths or types"
@@ -1103,7 +1103,7 @@ mutual
         first <- one field a s
         others <- built f rest b (r [] f.scope.ctx (Eval.delayed f.scope.ctx f.scope.env a))
         pure (first ++ others)
-      _ -> refuse "a record made without its fields"
+      _ -> refuse "it makes a record without giving its fields"
     where
     one : String -> Term -> Value -> Result (List (String, Code))
     one field u a = case kindOf f.scope.ctx a of
@@ -1111,7 +1111,7 @@ mutual
         g <- given f u a
         pure [(field, g.code)]
       Proof -> pure []
-      Typed -> refuse "a record that holds a type"
+      Typed -> refuse "it uses a record that holds a type"
 
   taken : Frame -> String -> List Given -> Result (Maybe Code)
   taken f x args = case fieldFor f.records x of
@@ -1164,8 +1164,8 @@ mutual
               goal
               args
           else pure (called f.used kinds x args)
-    Just (Assumed _ _) -> refuse "\(x) is postulated, and has nothing to compute"
-    _ -> refuse "\(x) is no definition"
+    Just (Assumed _ _) -> refuse "\(x) is a postulate, so there is nothing to compute"
+    _ -> refuse "\(x) is not a definition"
 
   nativeCall : Frame -> String -> Int -> Code -> Result Code
   nativeCall f x n call = case call of
@@ -1175,7 +1175,7 @@ mutual
         Function more b -> Function (names ++ more) b
         _ -> Function names inner)
     Call _ kept -> pure (whole f.used [] kept)
-    _ -> refuse "\(lastPart x) given more than it takes"
+    _ -> refuse "\(lastPart x) is given too many arguments"
     where
     written_ : List String -> List Code -> Code
     written_ used kept = case (lastPart x, kept) of
@@ -1201,14 +1201,14 @@ mutual
     d <- familyIn f.scope.ctx x
     con <- case constructorOf c d of
       Just k -> pure k
-      Nothing -> refuse "no constructor \(c)"
+      Nothing -> refuse "there is no constructor \(c)"
     env <- case Eval.whnf f.scope.ctx goal of
       VData _ ks ps -> pure (Eval.environmentOf ks ps)
-      _ -> refuse "a constructor where none is wanted"
+      _ -> refuse "it has a constructor where another kind of value is expected"
     let kinds = List.map snd (fieldsOf f.scope.ctx d con)
     require
         (x /= stringName || bytesIn (Con x [] c [] us []) /= Nothing)
-        "it puts a String together from the number inside it"
+        "it makes a String from the number inside it, which heff does not have"
     args <- if x == stringName then pure [] else fields f env (List.zip con.arguments kinds) us
     pure
         (if x == stringName
@@ -1251,9 +1251,9 @@ mutual
   split f x k ps m b bs u args = do
     let ctx = f.scope.ctx
     d <- familyIn ctx x
-    require (not d.higher) "it takes apart \(x), which has paths among its constructors"
-    require (d.indices == 0) "it takes apart \(x), a type with indices"
-    require (x /= stringName) "it looks at the number inside a String, which heff has not"
+    require (not d.higher) "it matches on \(x), which has path constructors"
+    require (d.indices == 0) "it matches on \(x), which has indices"
+    require (x /= stringName) "it uses the number inside a String, which heff does not have"
     if List.null d.constructors then pure Unreachable
     else do
       ty <- synthesized f u
@@ -1444,7 +1444,7 @@ mutual
       let kinds = List.map snd (fieldsOf f.scope.ctx d c)
       require
           (not (List.elem Typed kinds))
-          "it takes a type out of \(c.name)"
+          "it matches on the type inside \(c.name)"
       let slots : List (Maybe String) = named f.used (List.zip names kinds)
       let own = List.mapMaybe (\n -> n) slots
       let fieldCodes : List Code =
@@ -1579,7 +1579,7 @@ functionOf records taken ctx x = within x $ case OrdMap.lookup x ctx.globals of
   Just (Defined built _ ty body _) -> do
     require
         (kindOf ctx (Eval.eval ctx empty ty) == Real)
-        "it is a type or a proof, and has nothing to compute"
+        "it is a type or a proof, so there is nothing to compute"
     let frame : Frame =
       { scope = topScope ctx
       , records = records
@@ -1594,8 +1594,8 @@ functionOf records taken ctx x = within x $ case OrdMap.lookup x ctx.globals of
       Just q -> operation q (List.map (\(p : Parameter) -> Local p.name) f.parameters)
       Nothing -> Nothing
     pure (withLoops { f | body = simplified (fromMaybe f.body quick) })
-  Just (Assumed _ _) -> refuse "it is postulated, and has nothing to compute"
-  _ -> refuse "it is no definition"
+  Just (Assumed _ _) -> refuse "it is a postulate, so there is nothing to compute"
+  _ -> refuse "it is not a definition"
   where
   codeOf : Slot -> Code
   codeOf s = case s of
@@ -1691,7 +1691,7 @@ recordDeclared records ctx x = within x $ case OrdMap.lookup x ctx.globals of
         (fieldsIn records x)
         (Eval.applyAll inner (Eval.eval ctx empty term) vs)
     pure { name = x, variables = List.map snd types, constructors = [], fields = fields }
-  _ -> refuse "it is no record"
+  _ -> refuse "it is not a record"
   where
   one : List (Int, String) -> Context -> String -> Value -> Result (List (String, Shown))
   one types k name a = case kindOf k a of
@@ -1718,7 +1718,7 @@ recordDeclared records ctx x = within x $ case OrdMap.lookup x ctx.globals of
 familyShown : Records -> Context -> String -> Result Family_
 familyShown records ctx x = within x do
   d <- familyIn ctx x
-  require (not d.higher) "it has paths among its constructors"
+  require (not d.higher) "it has path constructors"
   require (d.indices == 0) "it has indices"
   let kinds = parameterKinds ctx d
   let names = List.map (\(b, _) -> binderName b) d.parameters

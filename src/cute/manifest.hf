@@ -86,14 +86,16 @@ lineOf words = case words of
     pure (Replaces { path = path_, dir = dir })
   _ ->
     refuse
-      "package PATH, cute VERSION, require PATH VERSION or replace PATH DIRECTORY is wanted"
+      "expected package PATH, cute VERSION, require PATH VERSION or replace PATH DIRECTORY"
   where
   pathIn : String -> Result String
   pathIn path =
-    if isPath path then pure path else refuse "\(path) is no path, as example.org/name is"
+    if isPath path then pure path
+    else refuse "\(path) is not a valid package path, such as example.org/name"
   versionIn : String -> Result String
   versionIn version =
-    if isVersion version then pure version else refuse "\(version) is no version, as 1.2.0 is"
+    if isVersion version then pure version
+    else refuse "\(version) is not a valid version, such as 1.2.0"
 
 wordsIn : String -> List String
 wordsIn text = List.takeWhile (\w -> not (String.startsWith "--" w)) (String.words text)
@@ -101,14 +103,14 @@ wordsIn text = List.takeWhile (\w -> not (String.startsWith "--" w)) (String.wor
 single : String -> List String -> Result String
 single what found = case found of
   [one] -> pure one
-  [] -> refuse "a line \(what) is wanted"
-  _ -> refuse "one line \(what) is wanted, not \(List.length found)"
+  [] -> refuse "there is no line \(what)"
+  _ -> refuse "there must be one line \(what), not \(List.length found)"
 
 eachOnce : String -> List String -> Result Unit
 eachOnce what paths = case paths of
   [] -> pure ()
   p :: rest ->
-    if List.elem p rest then refuse "\(what) \(p) is there more than once"
+    if List.elem p rest then refuse "\(what) \(p) is given more than once"
     else eachOnce what rest
 
 read : String -> Result Package

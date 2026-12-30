@@ -15,6 +15,7 @@ module cute.elab.program
   , refining
   )
 
+import cute.error
 import cute.stamp
 import cute.elab.clauses
 import cute.elab.lemma
@@ -128,10 +129,10 @@ solvedAlready s (MkHole h) = OrdMap.member h.meta s.solutions
 remembering : State -> Hole -> Hole
 remembering s (MkHole h) = MkHole { h | around = Just { s | holes = [], failures = [] } }
 
-notKnown : State -> Constraint -> String
+notKnown : State -> Constraint -> Error
 notKnown s c =
   let (left, right) = printedApart s c.ctx c.left c.right in
-  "\(left)\n  is not known to be\n  \(right)"
+  NotKnownEqual left right
 
 solved : Term -> Elab Term
 solved t = do
@@ -145,7 +146,7 @@ solved t = do
     MkHole first :: _ ->
       failWith
         { place = first.place
-        , message = ""
+        , error = HolesLeft
         , unfounded = False
         , open_ = List.map (remembering begun) open_
         }
@@ -157,7 +158,7 @@ solved t = do
            place
            (require
               (not (isOpen (settledLevel ctx l)))
-              "nothing before here settles the level _: write it"))
+              BlankLevelNotSettled))
       (List.reverse s.blanks)
   let done = atLevels (settledLevel ctx) (zonk (\m -> OrdMap.lookup m s.solutions) t)
   case metasIn done of
@@ -167,8 +168,8 @@ solved t = do
           c.place
           (fail (notKnown s c))
       [] -> case OrdMap.lookup m s.origins of
-        Just place -> located place (fail "something here is not determined")
-        Nothing -> fail "something here is not determined"
+        Just place -> located place (fail NotDetermined)
+        Nothing -> fail NotDetermined
     [] -> case List.reverse s.postponed of
       c :: _ ->
         located
@@ -179,7 +180,7 @@ solved t = do
           v :: _ ->
             located
               (fromMaybe s.place (OrdMap.lookup (-1 - v) s.origins))
-              (fail "nothing here settles a level: write it")
+              (fail LevelNotSettled)
           [] -> pure ()
         sighted
         glimpsed
@@ -228,7 +229,13 @@ admitting d = do
   let ctx = plain s
   case Kernel.admit ctx d of
     Right after -> modify (\t -> { t | globals = after.globals })
-    Left why -> fail "the kernel refuses \(why)"
+    Left why -> fail (rejected why)
+  where
+  rejected : String -> Error
+  rejected = case d of
+    Declared _ -> NoSuchData
+    Accelerated _ _ -> NotAccelerated
+    _ -> KernelRefuses
 
 declaredName : String -> Elab String
 declaredName x = do
@@ -236,14 +243,14 @@ declaredName x = do
   let name = qualified s.home x
   let global = qualified s.self name
   let known = at_ name s.scope
-  require (not (List.elem global known)) "\(name) is defined twice"
+  require (not (List.elem global known)) (DefinedTwice name)
   require
       (List.null known)
-      "\(name) is \(String.join " and " known) here: import it hiding (\(name))"
+      (ImportedAlready name known)
   let nearest = meaning (\y -> y == name || isWritten s y) (spacesOf s.frames) x
   require
       (nearest == name)
-      "\(x) would be hidden by \(nearest), which is open here"
+      (HiddenBy x nearest)
   modify (\t -> offering name [global] (namedAs name [global] t))
   pure global
 
@@ -259,7 +266,7 @@ unread : Body -> Elab Unit
 unread body = case body of
   Unreadable why -> do
     s <- look
-    failing { place = s.place, message = why, unfounded = False }
+    failing { place = s.place, error = why, unfounded = False }
   _ -> pure ()
 
 signed : (Elab Term -> Elab (Term, Int))
@@ -338,7 +345,7 @@ recordNamed e = do
     _ -> unknown
   where
   unknown : Elab (String, Recorded)
-  unknown = fail "include wants the name of a record and its arguments"
+  unknown = fail IncludesNoRecord
 
 newName : Inclusion -> String -> String
 newName i x = fromMaybe x (List.lookup x i.renamed)
@@ -352,8 +359,7 @@ namesOf m = case m of
     let brought = List.dropIf (\y -> List.elem y fixed) (fieldsIn r)
     s <- look
     each
-        (\(old, _) ->
-           require (List.elem old brought) "\(calledIn s x) brings no field .\(old) to rename")
+        (\(old, _) -> require (List.elem old brought) (BringsNoField (calledIn s x) old))
         i.renamed
     pure (List.map (newName i) brought ++ maybe [] (\y -> [y]) i.called)
   where
@@ -385,8 +391,7 @@ namesTogether members = do
       | isIncluded m || isIncluded before ->
         located
           (placeOfMember m)
-          (fail
-             ".\(x) comes in twice: fix it in one by with [ .\(x) => … ], or name it otherwise by renaming [ .\(x) => … ]")
+          (fail (ComesTwice x))
     _ -> pure ()
 
 type Gathered = { scope : Scope, entries : List Entry, limit : Level, level : Level }
@@ -414,7 +419,7 @@ gathering g m = located (placeOfMember m) $ case m of
     raised <- raising g l
     v <- evaluate g.scope t
     known <- recordAt g.scope v
-    r <- maybe (fail "include wants a record") pure known
+    r <- maybe (fail IncludesNoRecord) pure known
     let outer = depth g.scope
     after <- fields i raised (fieldsIn r.recorded) r.pairs
     case i.called of
@@ -537,7 +542,7 @@ fixedMade (base, names) = do
           now <- look
           inner <- opened (top (elaborating now)) binders
           size <- universeOf inner.kernel (pairsOf entries)
-          l <- maybe (fail "no universe for what with leaves of \(base)") pure size
+          l <- maybe (fail (Internal "no universe for what with leaves of \(base)")) pure size
           let typ = List.foldr (\(b, c) d -> Pi b c d) (Univ l) binders
           each
               admitting
@@ -683,14 +688,14 @@ importing : Importing -> Elab Unit
 importing i = do
   s <- look
   case OrdMap.lookup i.from s.interfaces of
-    Nothing -> fail "an import stands at the top of a file"
+    Nothing -> fail ImportNotFirst
     Just theirs -> do
       let names = OrdMap.toList theirs.names
       each
           (\x ->
              require
                (List.any (\(y, _) -> covers x y) names)
-               "\(i.from) has no \(x)")
+               (NotExported i.from x))
           (chosen i.choice ++ List.map (\(old, _) -> old) i.renamed)
       let opened : List (String, List String) =
         if i.opened
@@ -752,7 +757,7 @@ leaving before s =
   , offered = { s.offered | constructors = before.offered.constructors }
   }
 
-unreadIn : Statement -> Maybe String
+unreadIn : Statement -> Maybe Error
 unreadIn st = case st of
   Broken why -> Just why
   Define _ _ _ _ (Unreadable why) -> Just why
@@ -767,9 +772,14 @@ failingNow m = do
     why :: _ -> failWith why
     [] -> pure ()
 
+refusedNote : Note -> Note
+refusedNote n = case n.standing of
+  Wrong code -> { n | standing = Refused code }
+  _ -> n
+
 asNotes : Problem -> List Note
 asNotes why = case why.open_ of
-  [] -> [{ place = why.place, message = why.message }]
+  [] -> [noteAbout why]
   holes -> List.map said holes
   where
   said : Hole -> Note
@@ -785,9 +795,13 @@ normalising s =
   , eager = True
   , refusal = \x ->
         if List.elem x s.unfinished
-        then Just "\(calledIn s x) did not go through, so this does not compute"
+        then Just (calledIn s x)
         else Nothing
   }
+
+computed : {a : Type} -> Either String a -> Elab a
+computed (Left x) = fail (NotComputed x)
+computed (Right x) = pure x
 
 normalised : (Scope -> Elab (Term, Value)) -> Elab Term
 normalised elaborate = do
@@ -797,7 +811,7 @@ normalised elaborate = do
   u <- solved t
   forgetting
   let ctx = plain s
-  lifted (quote (normalising s) ctx (Eval.eval ctx empty u))
+  computed (quote (normalising s) ctx (Eval.eval ctx empty u))
 
 unlessMade : Statement -> String -> Elab Unit -> Elab Unit
 unlessMade st x making = do
@@ -879,7 +893,7 @@ statement st = do
     Refuse inner -> do
       s <- look
       case unreadIn inner of
-        Just why -> fail "\(why), and #refuse is for what can be read"
+        Just why -> fail (NotRefusable why)
         Nothing -> pure ()
       result <- attempt (failingNow (statement inner))
       case result of
@@ -889,11 +903,11 @@ statement st = do
                { s
                | reports =
                    List.map
-                     (\(n : Note) -> { n | message = "refused: " ^ n.message })
+                     refusedNote
                      (List.reverse (asNotes why))
                    ++ s.reports
                })
-        Right _ -> fail "accepted, though it is to be refused"
+        Right _ -> fail Accepted
     Broken why -> fail why
     Accelerate short p -> do
       x <- defined short
@@ -912,17 +926,17 @@ statement st = do
           pure (t, string))
       case bytesIn n of
         Just w -> modify (\r -> { r | files = (path, w) :: r.files })
-        Nothing -> fail "a string that does not compute to its bytes"
+        Nothing -> fail NoBytes
     Extract names called path -> do
       s <- look
       xs <- traverse defined names
-      text <-
-        lifted
-          (extracted
-             (List.map (\(x, r) -> (x, fieldsIn r)) (OrdMap.toList s.records))
-             (plain s)
-             called
-             xs)
+      text <- case extracted
+          (List.map (\(x, r) -> (x, fieldsIn r)) (OrdMap.toList s.records))
+          (plain s)
+          called
+          xs of
+        Left why -> fail (NotExtracted why)
+        Right made -> pure made
       modify (\r -> { r | files = (path, stamped text) :: r.files })
 
 data Step = Enters String | Does Located | Leaves
@@ -957,7 +971,7 @@ advanced p step = case step of
   where
   unreadAt : Located -> List Problem
   unreadAt l = case l.statement of
-    Define _ _ _ _ (Unreadable why) -> [{ place = l.position, message = why, unfounded = False }]
+    Define _ _ _ _ (Unreadable why) -> [{ place = l.position, error = why, unfounded = False }]
     _ -> []
 
 sightsOf : Progress -> Located -> List Position -> List Sight
@@ -1009,7 +1023,7 @@ normalShown scope e = do
   s <- look
   ctx <- context scope
   let v = Eval.eval ctx scope.kernel.env t
-  n <- lifted (quote (normalising s) ctx v)
+  n <- computed (quote (normalising s) ctx v)
   pure (numbered (print (styleOf s) (List.map fst scope.names) n))
 
 globalShown : State -> String -> Maybe String
@@ -1075,7 +1089,7 @@ leavingBy (MkHole h) rule = case rule of
   unfitting : {a : Type} -> String -> Value -> Elab a
   unfitting name ty = do
     shown <- display h.scope ty
-    fail "\(name) does not apply to\n  \(shown)"
+    fail (NotFitting name shown)
   shapesOf : List String
            -> Expression
            -> List Expression

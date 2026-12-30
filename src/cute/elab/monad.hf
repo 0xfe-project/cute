@@ -1,5 +1,6 @@
 module cute.elab.monad
 
+import cute.error
 import cute.elab.print
 import cute.kernel.check as Kernel
 import cute.kernel.eval as Eval
@@ -13,7 +14,12 @@ import cute.syntax.presyntax
 import std.ordmap as OrdMap
 import string as String
 
-type Note = { place : Position, message : String }
+type Note =
+  { place : Position
+  , message : String
+  , help : Maybe String = Nothing
+  , standing : Standing = Noted
+  }
 
 type Constraint =
   { ctx : Context
@@ -127,7 +133,7 @@ type Drawing =
 mutual
   type Problem =
     { place : Position
-    , message : String
+    , error : Error
     , unfounded : Bool
     , escapes : Maybe Position = Nothing
     , open_ : List Hole = []
@@ -220,9 +226,21 @@ bind m k s = case m s of
 whenSought : State -> Maybe State
 whenSought s = if List.null s.sought then Nothing else Just s
 
-fail : {a : Type} -> String -> Elab a
-fail why s =
-  Left { place = s.place, message = numbered why, unfounded = False, within = whenSought s }
+fail : {a : Type} -> Error -> Elab a
+fail why s = Left { place = s.place, error = why, unfounded = False, within = whenSought s }
+
+noteAbout : Problem -> Note
+noteAbout problem =
+  let e = explained problem.error in
+  let said = numberedTogether (e.message :: maybe [] (\h -> [h]) e.help) in
+  { place = problem.place
+  , message = fromMaybe e.message (List.head said)
+  , help = List.head (List.drop 1 said)
+  , standing = Wrong e.code
+  }
+
+motiveNoFunction : Error
+motiveNoFunction = Internal "a motive that is not a function"
 
 failWith : {a : Type} -> Problem -> Elab a
 failWith problem _ = Left problem
@@ -263,7 +281,7 @@ glancing m s = case m s of
   Left e -> Right (Left e, s)
   Right (x, _) -> Right (Right x, s)
 
-require : Bool -> String -> Elab Unit
+require : Bool -> Error -> Elab Unit
 require True _ = pure ()
 require False why = fail why
 
@@ -281,7 +299,7 @@ each f (x :: xs) = do
   each f xs
 
 lifted : {a : Type} -> Either String a -> Elab a
-lifted (Left why) = fail why
+lifted (Left why) = fail (Internal why)
 lifted (Right x) = pure x
 
 framesShow : List Frame -> List String -> String -> Bool
@@ -396,28 +414,28 @@ recordCalled s x = case fixedAs s x of
     "\(calledIn s record) with [ \(String.join " , " shown) ]"
   Nothing -> calledIn s x
 
-failAbout : {a : Type} -> String -> (String -> String) -> Elab a
+failAbout : {a : Type} -> String -> (String -> Error) -> Elab a
 failAbout global why s = fail (why (calledIn s global)) s
 
 failUnfounded : {a : Type} -> String -> Elab a
 failUnfounded name s =
   Left
     { place = s.place
-    , message = "\(calledIn s name) called on what is not structurally smaller"
+    , error = NotSmaller (calledIn s name)
     , unfounded = True
     , within = whenSought s
     }
 
 ambiguous : {a : Type} -> String -> List String -> Elab a
-ambiguous x globals = fail "\(x) may be \(String.join " or " (List.reverse globals))"
+ambiguous x globals = fail (Ambiguous x (List.reverse globals))
 
 defined : String -> Elab String
 defined x = do
   s <- look
   case meaningsIn s x of
-    [] -> fail "no definition named \(x)"
+    [] -> fail (NotInScope x)
     [global] -> do
-      require (OrdMap.member global s.globals) "no definition named \(x)"
+      require (OrdMap.member global s.globals) (NotInScope x)
       pure global
     several -> ambiguous x several
 
@@ -435,7 +453,7 @@ framed frame = do
         (List.any
            (\(x, _) -> String.startsWith (space ^ ".") x)
            (OrdMap.toList s.scope))
-        "no namespace \(space)"
+        (NoNamespace space)
     _ -> pure ()
   pure (renamed (\x -> fromMaybe x (List.head (meaningsIn s x))) frame)
 

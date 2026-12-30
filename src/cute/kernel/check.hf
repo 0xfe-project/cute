@@ -76,21 +76,21 @@ inductiveNamed ctx x = do
   g <- globalNamed ctx x
   case g of
     Family d -> pure d
-    _ -> refuse (x ^ " is no inductive type")
+    _ -> refuse (x ^ " is not an inductive type")
 
 numericNamed : Context -> String -> Result Inductive
 numericNamed ctx x = do
   g <- globalNamed ctx x
   case g of
     Family d -> do
-      require (d.levels == 0 && d.level == fixed 0 && isNumeric d) (x ^ " has no numerals")
+      require (d.levels == 0 && d.level == fixed 0 && isNumeric d) (x ^ " does not have numerals")
       pure d
-    _ -> refuse (x ^ " has no numerals")
+    _ -> refuse (x ^ " does not have numerals")
 
 constructorIn : Inductive -> String -> Result Constructor
 constructorIn d c = case constructorOf c d of
   Just k -> pure k
-  Nothing -> refuse (d.name ^ " has no constructor " ^ c)
+  Nothing -> refuse (d.name ^ " does not have a constructor " ^ c)
 
 checkDim : Scope -> Term -> Result Unit
 checkDim s t = case t of
@@ -107,7 +107,7 @@ checkDim s t = case t of
     e <- entryAt i s.entries
     case e of
       Dimension -> pure ()
-      Element _ -> refuse "an element where a point of 𝕀 is wanted"
+      Element _ -> refuse "expected a point of 𝕀, but found an element of a type"
   _ -> refuse "not a point of 𝕀"
 
 partialType : Level -> Value -> Value
@@ -122,7 +122,7 @@ partialType l a =
          (Eval.act c s a))
 
 wanted : {a : Type} -> Context -> Value -> String -> Result a
-wanted ctx v what = refuse (what ^ " where " ^ former ctx v ^ " is wanted")
+wanted ctx v what = refuse ("expected " ^ former ctx v ^ ", but found " ^ what)
   where
   former : Context -> Value -> String
   former c w = case Eval.whnf c w of
@@ -205,7 +205,7 @@ mutual
       e <- entryAt i s.entries
       case e of
         Element a -> pure a
-        Dimension -> refuse "a point of 𝕀 where an element is wanted"
+        Dimension -> refuse "expected an element of a type, but found a point of 𝕀"
     Const x k -> do
       g <- globalNamed s.ctx x
       let at : Term -> Value = Eval.eval s.ctx { values = [], levels = k }
@@ -278,7 +278,7 @@ mutual
                        t
                        (lineIn t a)
                        (\_ c _ -> Eval.at (lineIn t a) c zero))
-                    "transport along a line that varies where it is to stay"))
+                    "transport along a line that is not constant where it must be"))
           (solutions (evaluateDim s r))
       check s u (Eval.at (lineIn s a) s.ctx zero)
       pure (Eval.at (lineIn s a) s.ctx one)
@@ -390,10 +390,10 @@ mutual
     Let _ a u b -> do
       inner <- checkLet s a u
       infer inner b
-    Lam _ _ -> refuse "a function whose type is not known"
-    Tuple _ _ -> refuse "a pair whose type is not known"
-    PLam _ _ -> refuse "a path whose type is not known"
-    _ -> refuse "a point of 𝕀 where an element is wanted"
+    Lam _ _ -> refuse "cannot infer the type of a function"
+    Tuple _ _ -> refuse "cannot infer the type of a pair"
+    PLam _ _ -> refuse "cannot infer the type of a path"
+    _ -> refuse "expected an element of a type, but found a point of 𝕀"
 
   faceOnly : System Value -> System Unit
   faceOnly es = mapSystem (\_ -> ()) es
@@ -452,10 +452,10 @@ mutual
         check (bindingDim s) b (a [] (extend s.ctx) (freshDim s.ctx))
         require
             (convert s.ctx (Eval.at (lineIn s b) s.ctx zero) u)
-            "a path that does not start where it is to"
+            "a path with the wrong left end"
         require
             (convert s.ctx (Eval.at (lineIn s b) s.ctx one) v)
-            "a path that does not end where it is to"
+            "a path with the wrong right end"
       other -> wanted s.ctx other "a path"
     Let _ a u b -> do
       inner <- checkLet s a u
@@ -464,7 +464,7 @@ mutual
       got <- infer s t
       if convert s.ctx got ty then pure ()
       else case (Eval.whnf s.ctx got, Eval.whnf s.ctx ty) of
-        (VUniv _, VUniv _) -> refuse "a type of another universe than wanted"
+        (VUniv _, VUniv _) -> refuse "a type in the wrong universe"
         _ -> wanted s.ctx ty "an element of another type"
 
   bindIndices : Scope -> Inductive -> Eliminator -> (Scope, Eliminator)
@@ -494,10 +494,10 @@ mutual
   checkBranches s d e (c :: cs) ((x, names, b) :: bs) = do
     require
         (c.name == x)
-        ("a branch for " ^ x ^ " where one for " ^ c.name ^ " is wanted")
+        ("expected a branch for " ^ c.name ^ ", but found one for " ^ x)
     within ("the branch for " ^ x) (checkBranch s d e c names b)
     checkBranches s d e cs bs
-  checkBranches _ _ _ _ _ = refuse "a branch missing or too many"
+  checkBranches _ _ _ _ _ = refuse "the wrong number of branches"
 
   openBranch : Scope -> Inductive -> Eliminator -> Constructor -> Opened
   openBranch s d given c =
@@ -657,23 +657,23 @@ shapeOf d t =
     Data y s ps -> do
       require
           (y == x && s == identity d.levels && not (List.any (mentionsName x) ps))
-          (x ^ " inside its own parameters in its own constructor")
+          (x ^ " is used in its own parameters")
       pure Recursive
     Pi _ a b -> do
       require
           (not (mentionsName x a))
-          (x ^ " to the left of an arrow in its own constructor")
+          (x ^ " is used to the left of an arrow")
       r <- shapeOf d b
       pure (RecursivePi r)
     PathP _ a _ _ -> do
       r <- shapeOf d a
       require
           (r /= NonRecursive)
-          (x ^ " only in the ends of a path in its own constructor")
+          (x ^ " is used in the endpoints of a path, but not in its type")
       pure (RecursivePath r)
     _ ->
       refuse
-        (x ^ " in a place of its own constructor that is not strictly positive")
+        (x ^ " is used where it is not strictly positive")
 
 checkParameters : Scope -> List (Binder, Term) -> Result Scope
 checkParameters s [] = pure s
@@ -697,7 +697,7 @@ checkArguments s d n (a :: rest) = do
       (a.binder.name ^ " is too large for the universe of " ^ d.name)
   require
       (not (eliminatesOrInstantiates d a.typ))
-      (d.name ^ " eliminated, counted or at other levels in its own declaration")
+      (d.name ^ " is eliminated, or used at other levels, in its own declaration")
   shape <- shapeOf d a.typ
   let kept : Argument = { a | shape = shape, dependent = mentionsBelow n a.typ }
   (inner, others) <- checkArguments (binding s (evaluate s a.typ)) d (n + 1) rest
@@ -712,7 +712,7 @@ checkConstructor s d c = within ("the constructor " ^ c.name) do
       "a boundary but no points of 𝕀"
   require
       (List.all (\(_, w) -> not (eliminatesOrInstantiates d w)) c.boundary)
-      (d.name ^ " eliminated, counted or at other levels in its own declaration")
+      (d.name ^ " is eliminated, or used at other levels, in its own declaration")
   let family : Value = VData d.name (identity d.levels) (List.reverse s.env.values)
   checkSystem whole 0 c.boundary (\r w -> check r w family)
   compatible whole sameHere (Eval.evalPieces whole.ctx whole.env c.boundary)
@@ -749,7 +749,7 @@ equations ctx d named p f =
   let next : Value -> Value = \w -> VCon d.name [] (successorOf d.constructors) [] [w] [] in
   let inner = { ctx | level = ctx.level + arity p } in
   let holds : String -> Value -> Value -> Result Unit = \what a b ->
-      require (convert inner a b) ("not so accelerated: " ^ what)
+      require (convert inner a b) ("it differs from the built-in operation " ^ what)
   in
   let k = v 0 in
   let m = v 1 in
@@ -763,7 +763,7 @@ equations ctx d named p f =
     holds "at zero" (f [zeroth, m]) zeroth
     case named [m, f [k, m]] of
       Just sum -> holds "at a successor" (f [next k, m]) sum
-      Nothing -> refuse "a multiplication before any addition"
+      Nothing -> refuse "accelerate an addition first"
   Subtracts -> do
     holds "zero from zero" (f [zeroth, zeroth]) zeroth
     holds "zero from a successor" (f [next k, zeroth]) (next k)
@@ -807,12 +807,15 @@ accelerate ctx x p = do
     Defined Nothing 0 a u v -> do
       (d, result) <- domains ctx (arity p) (Eval.eval ctx empty a) Nothing
       case result of
-        VData y _ [] -> require (y == d.name || truthful) (x ^ " has another result")
-        _ -> refuse (x ^ " has a result that is no plain data type")
+        VData y _ [] ->
+          require
+            (y == d.name || truthful)
+            (x ^ " does not give back a number of the type it takes")
+        _ -> refuse (x ^ " does not give back an element of a data type without parameters")
       let f = Eval.eval ctx empty (Const x [])
       equations ctx d (addition d.name) p (Eval.applyAll ctx f)
       pure (withGlobal ctx x (Defined (Just p) 0 a u ~(force v)))
-    _ -> refuse (x ^ " is no definition to accelerate")
+    _ -> refuse (x ^ " is not a definition that can be accelerated")
   where
   truthful : Bool
   truthful = p == Compares || p == Matches
@@ -828,15 +831,15 @@ accelerate ctx x p = do
         VData y _ [] -> do
           d <- numericNamed c y
           case known of
-            Just e -> require (e.name == d.name) "arguments of two types"
+            Just e -> require (e.name == d.name) "the arguments have different types"
             Nothing -> pure ()
           domains
               (extend c)
               (n - 1)
               (Eval.instantiate b (extend c) (fresh c))
               (Just d)
-        _ -> refuse "an argument that is no numeral"
-      _ -> refuse "too few arguments"
+        _ -> refuse "an argument is not of a type of numerals"
+      _ -> refuse "the function takes too few arguments"
   addition : String -> List Value -> Maybe Value
   addition d vs = case List.find adds (OrdMap.toList ctx.globals) of
     Just (y, _) -> Just (Eval.applyAll ctx (Eval.eval ctx empty (Const y [])) vs)
@@ -852,7 +855,7 @@ admit ctx d = do
   let x = declarationName d
   require
       (not (OrdMap.member x ctx.globals) || refines d)
-      (x ^ " is defined twice")
+      (x ^ " is already defined")
   within x (admitted ctx d)
   where
   refines : Declaration -> Bool

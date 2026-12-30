@@ -1,27 +1,30 @@
 test/Programs/Inclusion.ct:143:1: 0
-test/Programs/Inclusion.ct:148:5: refused: .monoid is made of the other fields of Group, and takes no clause
-test/Programs/Inclusion.ct:153:5: refused: the type fixes .Element already
-test/Programs/Inclusion.ct:156:16: refused: with fixes .unit, whose type speaks of .Element: fix .Element too
-test/Programs/Inclusion.ct:160:21: refused: with fixes all the fields, and leaves none
-test/Programs/Inclusion.ct:164:16: refused: Monoid has no field .size
-test/Programs/Inclusion.ct:169:20: refused: Monoid with [ .Element => … ] has no field .size
-test/Programs/Inclusion.ct:172:48: refused: a numeral where an element of
+test/Programs/Inclusion.ct:148:5: refused[C0602]: .monoid is built from the other fields of Group, so it does not need a clause
+test/Programs/Inclusion.ct:153:5: refused[C0602]: the type already fixes .Element, so it does not need a clause
+test/Programs/Inclusion.ct:156:16: refused[C0603]: with fixes .unit, but its type depends on .Element
+  help: fix .Element too
+test/Programs/Inclusion.ct:160:21: refused[C0603]: with cannot fix every field of a record
+test/Programs/Inclusion.ct:164:16: refused[C0601]: Monoid does not have a field .size
+test/Programs/Inclusion.ct:169:20: refused[C0601]: Monoid with [ .Element => … ] does not have a field .size
+test/Programs/Inclusion.ct:172:48: refused[C0304]: expected an element of
   Type 0
-is wanted
-test/Programs/Inclusion.ct:176:20: refused: .Element is fixed twice
-test/Programs/Inclusion.ct:181:16: refused: with [ … ] stands after the name of a record and its arguments
-test/Programs/Inclusion.ct:185:59: refused: Monoid with [ .Element => ℕ → ℕ ]
-  is not
+  but found a numeral
+test/Programs/Inclusion.ct:176:20: refused[C0603]: with fixes .Element twice
+test/Programs/Inclusion.ct:181:16: refused[C0605]: with [ … ] must come after a record type
+test/Programs/Inclusion.ct:185:59: refused[C0301]: Monoid with [ .Element => ℕ → ℕ ]
+  is not equal to
   Monoid with [ .Element => ℕ ]
-test/Programs/Inclusion.ct:190:5: refused: .Element comes in twice: fix it in one by with [ .Element => … ], or name it otherwise by renaming [ .Element => … ]
-test/Programs/Inclusion.ct:195:5: refused: .unit comes in twice: fix it in one by with [ .unit => … ], or name it otherwise by renaming [ .unit => … ]
-test/Programs/Inclusion.ct:199:5: refused: Monoid brings no field .size to rename
-test/Programs/Inclusion.ct:203:5: refused: include wants the name of a record and its arguments
-test/Programs/Inclusion.ct:207:5: refused: Type 1
-  is not
+test/Programs/Inclusion.ct:190:5: refused[C0604]: there are two fields named .Element
+  help: fix one by with [ .Element => … ], or rename one by renaming [ .Element => … ]
+test/Programs/Inclusion.ct:195:5: refused[C0604]: there are two fields named .unit
+  help: fix one by with [ .unit => … ], or rename one by renaming [ .unit => … ]
+test/Programs/Inclusion.ct:199:5: refused[C0601]: Monoid does not have a field .size that could be renamed
+test/Programs/Inclusion.ct:203:5: refused[C0605]: include must be followed by a record type
+test/Programs/Inclusion.ct:207:5: refused[C0301]: Type 1
+  is not equal to
   Type 0
-test/Programs/Inclusion.ct:212:15: refused: Group
-  is not
+test/Programs/Inclusion.ct:212:15: refused[C0301]: Group
+  is not equal to
   Monoid
 test/Programs/Inclusion.ct:114:17: ?left
   : (x : ℕ → ℕ) → (λ n → x n) ≡ x

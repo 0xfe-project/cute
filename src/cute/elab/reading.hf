@@ -1,5 +1,6 @@
 module cute.elab.reading (Outcome(..), readBack, awaitedBy, printMeant, meant)
 
+import cute.error
 import cute.elab.monad
 import cute.elab.print
 import cute.elab.terms
@@ -193,12 +194,12 @@ mutual
     both s q c d u =
       let clauses = maybe "the clauses" (\f -> "the clauses of \(calledIn s f)") q.reader.function
       in
-      "\(clauses) for \(c.name) and for \(d.name) both read\n  \(printValue s ctx u)"
+      "\(clauses) for \(c.name) and for \(d.name) could both give\n  \(printValue s ctx u)"
 
   taking : Context -> Scrutinee -> Likeness -> Constructor -> Value -> Value -> Elab Outcome
   taking ctx r likeness c v w = do
     slots <- slotsOf ctx r.meta r.over
-    require (maybe False (\_ -> True) slots) ""
+    require (maybe False (\_ -> True) slots) (Internal "no pattern")
     ks <- traverse (\_ -> newMeta) c.arguments
     given <- traverse (\p -> lifted (quote (levels ctx) ctx p)) r.parameters
     let arity = List.length r.over

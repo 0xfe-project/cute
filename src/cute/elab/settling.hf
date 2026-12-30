@@ -1,5 +1,6 @@
 module cute.elab.settling (settle, wakeGuessing, readingAfter)
 
+import cute.error
 import cute.elab.monad
 import cute.elab.reading
 import cute.elab.readback
@@ -14,17 +15,17 @@ import cute.kernel.value
 import std.ordmap as OrdMap
 import string as String
 
-unreadIn : State -> Context -> Constraint -> Maybe String
+unreadIn : State -> Context -> Constraint -> Maybe Error
 unreadIn s ctx c = maybeMap (\r -> said r.function) (awaitedBy ctx c.left c.right)
   where
   other : Value
   other = if blocked ctx c.left then c.right else c.left
-  said : Maybe String -> String
+  said : Maybe String -> Error
   said function =
     let clauses =
       maybe "the clauses it is read by" (\f -> "the clauses of \(calledIn s f)") function
     in
-    "\(clauses) give nothing like\n  \(printValue s ctx other)"
+    Unlike clauses (printValue s ctx other)
 
 hasGrown : State -> State -> Bool
 hasGrown before after = OrdMap.size after.metas > OrdMap.size before.metas
@@ -163,7 +164,7 @@ refusedOnes = do
                  (fromMaybe [] (maybe Nothing (\(m, _) -> List.lookup m s.computedFrom) (leftOver p.term s)))
                  ctx)
               (listIn ctx why)
-           located p.place (fail (String.join "" said))
+           located p.place (fail (Refusal (String.join "" said)))
          _ -> pure ())
       (List.reverse s.typed)
 
@@ -214,7 +215,7 @@ readingRefused = do
        ctx <- refreshed c.ctx
        found <- readBack ctx c.left c.right
        case found of
-         Twice why -> located c.place (fail why)
+         Twice why -> located c.place (fail (AlikeTwice why))
          Misfit -> maybe (pure ()) (\why -> located c.place (fail why)) (unreadIn s ctx c)
          _ -> pure ())
       (List.reverse s.postponed)

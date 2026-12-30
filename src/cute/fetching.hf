@@ -35,7 +35,8 @@ newestOf path = do
       (if not (succeeded listed)
        then Left "the versions of \(path) cannot be listed: \(saidBy listed)"
        else case versions of
-         [] -> Left "\(path) has no version: no tag of \(urlOf path) is like v0.1.0"
+         [] ->
+           Left "\(path) does not have a version: \(urlOf path) does not have a tag such as v0.1.0"
          v :: vs -> Right (List.foldl (\a b -> if Package.isNewer b a then b else a) v vs))
   where
   tagged : String -> Maybe String
@@ -112,7 +113,7 @@ taking writing recorded need = do
       Just before
         | before /= sum ->
           Left
-            "\(named)is not what \(Package.sumsName) records: its tag was moved"
+            "\(named)does not match \(Package.sumsName): its tag was moved"
       _ -> Right { dir = dir, sum = Just sum })
 
 asked : {e : HFunctor}
@@ -131,7 +132,8 @@ asked spec text = case spec of
           Right v -> Right (Package.requiring path v text))
     [path, v]
       | Package.isPath path && Package.isVersion v -> pure (Right (Package.requiring path v text))
-    _ -> pure (Left "\(s) is no package, as example.org/name or example.org/name@0.1.0 is")
+    _ ->
+      pure (Left "\(s) is not a valid package, such as example.org/name or example.org/name@0.1.0")
 
 get : {e : HFunctor}
     -> {{sys : process <: e}}
@@ -144,7 +146,7 @@ get writing spec = do
   here <- workingDir
   above <- packageAbove here
   case above of
-    Nothing -> pure (Left "no \(Package.fileName) here or above")
+    Nothing -> pure (Left "there is no \(Package.fileName) in this directory or above it")
     Just root -> do
       let own = under root Package.fileName
       before <- textOf own

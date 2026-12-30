@@ -26,7 +26,7 @@ typeNamed r ws = case ws of
     Nothing ->
       bad
         r
-        "\(String.unwords ws) is no type read here: \(String.join ", " (List.map (\(x, _) -> x) scalars)) are"
+        "\(String.unwords ws) is not a supported type: the supported types are \(String.join ", " (List.map (\(x, _) -> x) scalars))"
 
 wordsOf : List Token -> Maybe (List String)
 wordsOf ts = case ts of
@@ -58,7 +58,7 @@ parameterOf r ts = case split [] ts of
   _ -> strange
   where
   strange : {a : Type} -> Result a
-  strange = bad r "an argument is wanted as int32_t x or const int32_t *xs"
+  strange = bad r "expected an argument as int32_t x or const int32_t *xs"
   plain : List String -> List String
   plain = List.dropIf (\x -> x == "const")
   split : List Token -> List Token -> (List Token, List Token)
@@ -81,7 +81,7 @@ prototypeOf r heading inside = case maybeMap List.reverse (wordsOf heading) of
     readable r x
     returns <- typeNamed r (List.dropIf qualifying (List.reverse us))
     parameters <- case inside of
-      [] -> bad r "\(x)(void) is wanted where there are no arguments"
+      [] -> bad r "expected \(x)(void) where there are no arguments"
       [Word _ "void"] -> pure []
       _ -> all (parameterOf r) (pieces [] inside)
     distinct r parameters
@@ -92,7 +92,7 @@ prototypeOf r heading inside = case maybeMap List.reverse (wordsOf heading) of
         , parameters = parameters
         , division = \m -> if m == "/" then "ℤ.quot" else "ℤ.rem"
         }
-  _ -> bad r "a function that returns a number, or nothing, is wanted after its contract"
+  _ -> bad r "expected a function that returns a number, or nothing after its contract"
   where
   qualifying : String -> Bool
   qualifying w = List.elem w ["static", "extern", "inline", "const"]
@@ -104,7 +104,7 @@ prototypeOf r heading inside = case maybeMap List.reverse (wordsOf heading) of
 
 skipped : Int -> Int -> List Token -> Result (List Token)
 skipped r depth ts = case ts of
-  [] -> bad r "a declaration never ended"
+  [] -> bad r "this declaration does not end"
   Mark _ m :: rest ->
     if List.elem m ["(", "[", "{"] then skipped r (depth + 1) rest
     else if m == "}" && depth == 1 then pure rest
@@ -138,17 +138,17 @@ functionAfter row ts = do
     Mark q "{" :: more -> do
       end <- skipped q 1 more
       pure (f, end)
-    _ -> bad r "; or a body is wanted after \(f.name)"
+    _ -> bad r "expected ; or a body after \(f.name)"
   where
   until : String -> List Token -> List Token -> Result (List Token, List Token)
   until m done us = case us of
     Mark q n :: rest ->
       if n == m then pure (List.reverse done, rest)
       else if List.elem n [";", "{", "}"]
-      then bad q "a function is wanted after its contract"
+      then bad q "expected a function after its contract"
       else until m (Mark q n :: done) rest
     u :: rest -> until m (u :: done) rest
-    [] -> bad row "a function is wanted after its contract"
+    [] -> bad row "expected a function after its contract"
 
 declarations : List Token -> Result (List Syntax.Located)
 declarations ts = case ts of
@@ -159,13 +159,13 @@ declarations ts = case ts of
     let assigning = List.keepIf (\(c : Clause) -> c.about == "assigns") clauses
     require
         (not (List.null assigning))
-        "line \(f.row): \(f.name) does not say what it assigns, as assigns \\nothing;"
+        "line \(f.row): \(f.name) does not say what it assigns, as in assigns \\nothing;"
     places <- all (assigned (entry f)) assigning
     first <- contractOf f True (List.concat places) clauses
     others <- declarations after
     pure (first :: others)
   t :: _ -> do
-    require (not (renamesType ts)) "line \(rowOf t): a type of whole numbers given another meaning"
+    require (not (renamesType ts)) "line \(rowOf t): an integer type cannot be redefined"
     after <- skipped (rowOf t) 0 ts
     declarations after
 
