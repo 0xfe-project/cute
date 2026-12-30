@@ -1,0 +1,75 @@
+open import Cute.Path
+open import Cute.Data.Nat
+import Cute.Data.Bool as B
+
+record Monoid ℓ : Type (ℓ + 1) where
+  Element : Type ℓ
+  ◌·◌ : Element → Element → Element
+  unit : Element
+
+record Pair ℓ : Type (ℓ + 1) where
+  first second : Monoid ℓ
+
+sums : Monoid 0
+sums <= split
+  .Element => ℕ
+  .◌·◌ => ℕ.◌+◌
+  .unit => 0
+
+twice-sums : Pair 0
+twice-sums <= split
+  .first => sums
+  .second => sums
+
+of-an-argument (M : Monoid ℓ) : M.Element
+of-an-argument => M.unit
+
+of-a-definition : sums.Element
+of-a-definition => sums.◌·◌ 2 sums.unit
+
+of-a-field (P : Pair ℓ) : P.first.Element
+of-a-field => P.first.unit
+
+of-a-part (p : (M : Monoid ℓ) × M.Element) : p.1.Element
+of-a-part => p.1.◌·◌ p.2 p.1.unit
+
+of-a-let (M : Monoid ℓ) : M.Element
+of-a-let => let N = M in N.◌·◌ N.unit N.unit
+
+of-a-record-type (M : Monoid ℓ) : Monoid.Element M
+of-a-record-type => Monoid.unit M
+
+of-a-module (b : B.Bool) : B.Bool
+of-a-module => B.not b
+
+of-the-nearest (B : Monoid ℓ) : B.Element
+of-the-nearest => B.unit
+
+of-a-call (f : ℕ → Monoid 0) : (f 1).Element
+of-a-call => (f 1).unit
+
+with-a-space (M : Monoid ℓ) : M .Element
+with-a-space => M .unit
+
+by-a-section : Monoid ℓ → Type ℓ
+by-a-section => (◌.Element)
+
+namespace sums where
+  unit : ℕ
+  unit => 5
+
+#normal of-a-definition
+#normal twice-sums.first.◌·◌ 3 4
+#normal sums.unit
+
+#refuse
+  no-such-field (M : Monoid ℓ) : M.Element
+  no-such-field => M.size
+
+#refuse
+  no-such-name : ℕ
+  no-such-name => nowhere.unit
+
+#refuse
+  not-in-the-module (B : Monoid ℓ) (x : B.Element) : B.Element
+  not-in-the-module => B.not x

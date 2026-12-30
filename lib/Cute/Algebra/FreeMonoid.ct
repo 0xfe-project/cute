@@ -82,16 +82,16 @@ extended <= split
   .preserves-product => product-append M f
 
 only-extension {A : Type ℓ} (h : isSet A) (M : Monoid ℓ') (g : Homomorphism (lists A h) M)
-  : (as : List A) → product M (λ a → g .map [ a ]) as ≡ g .map as
+  : (as : List A) → product M (λ a → g.map [ a ]) as ≡ g.map as
 only-extension as <= elim as
-  nil => g .preserves-unit ⁻¹
+  nil => g.preserves-unit ⁻¹
   (a ∷ as) =>
-    ap (g .map [ a ] ·◌) (only-extension h M g as) ∙ g .preserves-product [ a ] as ⁻¹
+    ap (g.map [ a ] ·◌) (only-extension h M g as) ∙ g.preserves-product [ a ] as ⁻¹
 
 -- Lists are the free monoid: a homomorphism from the lists over `A` is the same
 -- as a function on `A`.
 lists-are-free {A : Type ℓ} (h : isSet A) (M : Monoid ℓ')
   : Homomorphism (lists A h) M ≃ (A → Element M)
 lists-are-free =>
-  isoToEquiv (λ g a → g .map [ a ]) (extended h M) (λ f → funExt (λ a → unit-right (f a)))
+  isoToEquiv (λ g a → g.map [ a ]) (extended h M) (λ f → funExt (λ a → unit-right (f a)))
     (λ g → homomorphism-path (funExt (only-extension h M g)))

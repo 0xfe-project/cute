@@ -143,6 +143,12 @@ There are three ways to import a module:
 Constructors are the exception: they are always written without the module,
 as in `zero`, whichever way you import it.
 
+`N.x` always means the `x` inside `N`. What `N` is follows the usual rule
+for names, so the nearest meaning counts: an argument called `N` hides a
+module called `N`. If `N` is a module, a namespace or a record type, `x`
+is a name declared there. If `N` is an element of a record type, `x` is one
+of its [fields](#records).
+
 After an `open import` you can choose which names it brings in:
 
 - `using (a; b)` brings in only `a` and `b`;
@@ -502,12 +508,14 @@ Types and levels:
 
 Using a record:
 
-- `M .unit` is the field `unit` of `M`. Like `p.1`, it applies only to the
-  term directly before it, so `f M .unit` means `f (M .unit)`. The same
-  field is available as a function, `Monoid.unit`.
+- `M.unit` is the field `unit` of `M`. Like `p.1`, it belongs to the
+  term directly before it, so `f M.unit` means `f (M.unit)`. Fields can
+  follow each other, as in `G.monoid.unit`, and can come after brackets, as
+  in `(f x).unit`. A space before the dot is allowed; `cute fmt` removes it.
+- The same field is available as a function, `Monoid.unit`.
 - `(open M : Monoid ℓ)` takes an argument `M` and brings its fields into
   scope, including operators. You can then write `unit · x` instead of
-  `M .◌·◌ (M .unit) x`, both in the rest of the type and in every clause.
+  `M.◌·◌ (M.unit) x`, both in the rest of the type and in every clause.
 - `open Monoid M in e` does the same for the expression `e` only. It also
   works for a monoid that is not an argument, as in
   `open Monoid sums in 2 · 3`. You have to name the record type, because it
@@ -517,13 +525,15 @@ Building a record:
 
 - `<= split` needs a clause for each field, in any order. If the function
   takes arguments, they come before the field: `f x .unit => e`.
+  The space is needed here, because `x` and `.unit` are two separate
+  arguments of the clause.
 - A path between two records consists of a path for each field:
 
 ```cute
 record Point : Type 0 where
   x y : ℕ
 
-same-point (p q : Point) (a : p .x ≡ q .x) (b : p .y ≡ q .y) : p ≡ q
+same-point (p q : Point) (a : p.x ≡ q.x) (b : p.y ≡ q.y) : p ≡ q
 same-point i <= split
   i .x => a i
   i .y => b i
@@ -557,9 +567,9 @@ group-unit-idempotent => unit-idempotent monoid
 ```
 
 - Included fields behave like the other fields: `<= split` needs a clause
-  for each of them, and `G .unit` accesses one.
+  for each of them, and `G.unit` accesses one.
 - `as monoid` gives a name to the included record as a whole, so
-  `G .monoid` is the monoid that consists of these fields. `<= split` does
+  `G.monoid` is the monoid that consists of these fields. `<= split` does
   not need a clause for it. Without `as`, a group cannot be used directly
   as a monoid.
 - An included operator keeps its precedence. To give the fields other
@@ -594,10 +604,10 @@ mixed {A : Type ℓ} (M N : Monoid with [ .Element => A ]) (x : A) : A
 mixed => x M.· (x N.· x)
 ```
 
-- `x M.· y` means `M .◌·◌ x y`, with the precedence that the operator has
+- `x M.· y` means `M.◌·◌ x y`, with the precedence that the operator has
   in the record. This works if the type of `M`, as written where `M` is
   introduced, begins with the name of the record.
-- `M .Element` computes to `A`, so `<= split` needs clauses only for the
+- `M.Element` computes to `A`, so `<= split` needs clauses only for the
   other fields.
 - You can use such an `M` where a `Monoid ℓ` is expected. In the other
   direction, you can use a monoid where such an `M` is expected if its

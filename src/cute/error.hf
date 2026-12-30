@@ -33,6 +33,7 @@ data Error
   | ManyReadings String
   | NotRightAfter String String
   | FieldOfNothing String
+  | MemberMatched String
   | RunsOn
   | ChangesLast String
   | HiddenOutOfPlace
@@ -237,7 +238,12 @@ explained error = case error of
     advises "C0104" "it is not clear where this element of the list ends" "add brackets around it"
   NotRightAfter part example ->
     says "C0105" "\(part) must come directly after a term, as in \(example)"
-  FieldOfNothing field -> says "C0105" "\(field) must come after a term, as in M \(field)"
+  FieldOfNothing field -> says "C0105" "\(field) must come after a term, as in M\(field)"
+  MemberMatched x ->
+    advises
+      "C0105"
+      "\(x) cannot be used as a pattern"
+      "to define a field, put a space before it, as in x .unit => …"
   ChangesLast word ->
     says
       "C0106"

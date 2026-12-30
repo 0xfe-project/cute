@@ -74,8 +74,8 @@ record Shop (A : Type 0) : Type 0 where
 
 moved : ℕ → Point → Point
 moved n p <= split
-  n p .x => n ℕ.+ p .x
-  n p .y => p .y
+  n p .x => n ℕ.+ p.x
+  n p .y => p.y
 
 shop : List ℕ → Shop ℕ
 shop ns <= split
@@ -98,14 +98,14 @@ sums <= split
   .unit => 0
 
 both-ways {A : Type 0} (M : Loose 0 with [ .Element => A ]) (x : A) : A
-both-ways => M .◌·◌ (M .◌·◌ x x) M .unit
+both-ways => M.◌·◌ (M.◌·◌ x x) M.unit
 
 record Solid : Type 0 where
   include Point as flat
   z : ℕ
 
 raised : Solid → ℕ
-raised s => both-ways sums (moved 1 s .flat) .x ℕ.+ s .z
+raised s => both-ways sums (moved 1 s.flat).x ℕ.+ s.z
 
 mapped-by {A : Type 0} (f : A → ℕ) : List A → List ℕ
 mapped-by as <= elim as
@@ -113,7 +113,7 @@ mapped-by as <= elim as
   (a ∷ as) => f a ∷ mapped-by f as
 
 prices {A : Type 0} (s : Shop A) : List ℕ
-prices => (moved 3 (s .at)) .x ∷ mapped-by (s .price) (s .goods)
+prices => (moved 3 (s.at)).x ∷ mapped-by (s.price) (s.goods)
 
 sold : List ℕ → List ℕ
 sold ns => prices (shop ns)

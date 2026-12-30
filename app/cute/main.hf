@@ -6,7 +6,7 @@ import cute.fetching
 import cute.project
 import cute.server
 import cute.stamp
-import cute.syntax.rule
+import cute.syntax.tidy
 import cute.syntax.sexp
 import cute.timing
 import cute.trust
@@ -126,12 +126,12 @@ drawnIn paths = do
     case text of
       Left _ -> failed "\(path): cannot be read"
       Right before ->
-        if drawn before == before then pure ()
+        if tidied before == before then pure ()
         else do
           result <-
             handle
               (attempted FileError e)
-              (written [{ path = path, contents = drawn before }])
+              (written [{ path = path, contents = tidied before }])
           case result of
             Left _ -> failed "\(path) cannot be written"
             Right _ -> print "drew \(path)"

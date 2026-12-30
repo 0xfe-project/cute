@@ -23,24 +23,24 @@ open import Cute.Algebra.Modulo
 open Arithmetic
 
 -- the ring of the integers computes
-#normal ◌*◌ {integers .ring} (-3) (◌+◌ {integers .ring} 5 integers .one)
+#normal ◌*◌ {integers.ring} (-3) (◌+◌ {integers.ring} 5 integers.one)
 
 -- the sum and the product of a list are the homomorphisms that keep its elements
-#normal (undo (lists-are-free isSet-Nat nat-sum) (λ n → n)) .map [ 2 , 3 , 4 ]
-#normal (undo (lists-are-free isSet-Nat nat-product) (λ n → n)) .map [ 2 , 3 , 4 ]
+#normal (undo (lists-are-free isSet-Nat nat-sum) (λ n → n)).map [ 2 , 3 , 4 ]
+#normal (undo (lists-are-free isSet-Nat nat-product) (λ n → n)).map [ 2 , 3 , 4 ]
 
 -- a word with 5 for each letter
-#normal (undo (words-are-free integer-sum) (λ (n : ℕ) → 5)) .map (join (flipped (letter 0)) (join (letter 1) (letter 2)))
+#normal (undo (words-are-free integer-sum) (λ (n : ℕ) → 5)).map (join (flipped (letter 0)) (join (letter 1) (letter 2)))
 
 -- 5 + 4 and - 1 modulo 7
 #normal (undo (remainders 6) (class (pos 5 ℤ.+ 4))).1
 #normal (undo (remainders 6) (inverse {integers-modulo 7} (class 1))).1
 
 -- a loop of the circle, seen as an integer over the path that joins the two groups
-#normal transport (λ i → Element (circle-group i) .monoid) (el (loop ∙ loop ∙ loop ⁻¹ ∙ loop))
+#normal transport (λ i → Element (circle-group i).monoid) (el (loop ∙ loop ∙ loop ⁻¹ ∙ loop))
 
 -- multiplying by 2, back from the image under Cayley's embedding
-#normal undo (cayley integer-sum) .equivalence ((cayley integer-sum) .map 2)
+#normal undo (cayley integer-sum).equivalence ((cayley integer-sum).map 2)
 
 -- the natural numbers under addition have no inverses to be a group by
 #refuse

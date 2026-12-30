@@ -155,10 +155,13 @@ mutual
     else let (base, projections) = projectionsOf text in
          let from = p.column + width base in
          let taking : List Piece -> List Piece = \given_ ->
-             List.foldl
-               (\found (i, x) -> takenOf { p.until | column = from + 2 * (i + 1) } x found)
-               given_
-               (List.indexed projections)
+             snd
+               (List.foldl
+                  (\(column, found) x ->
+                     let end = column + width x in
+                     (end, takenOf { p.until | column = end } x found))
+                  (from, given_)
+                  projections)
          in
          if base /= ""
          then taking (Leaf { p | until = { p.until | column = from } } base :: before)

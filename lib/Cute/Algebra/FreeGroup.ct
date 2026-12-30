@@ -66,10 +66,10 @@ word-prop => go
           (λ n → go (q n))
           i j
 
-spelled {A : Type ℓ} (G : Group ℓ') (f : A → Element G .monoid) : Word A → Element G .monoid
+spelled {A : Type ℓ} (G : Group ℓ') (f : A → Element G.monoid) : Word A → Element G.monoid
 spelled w <= elim w
   (letter a) => f a
-  none => G .unit
+  none => G.unit
   (join x y) => spelled G f x · spelled G f y
   (flipped x) => inverse {G} (spelled G f x)
   (join-assoc x y z i) => assoc (spelled G f x) (spelled G f y) (spelled G f z) i
@@ -77,12 +77,12 @@ spelled w <= elim w
   (join-none x i) => unit-right (spelled G f x) i
   (join-flipped x i) => inverse-left {G} (spelled G f x) i
   (words x y p q i j) =>
-    G .isSet-Element (spelled G f x) (spelled G f y) (λ k → spelled G f (p k))
+    G.isSet-Element (spelled G f x) (spelled G f y) (λ k → spelled G f (p k))
       (λ k → spelled G f (q k))
       i j
 
-spelling {A : Type ℓ} (G : Group ℓ') (f : A → Element G .monoid)
-  : Homomorphism (free-group A) .monoid G .monoid
+spelling {A : Type ℓ} (G : Group ℓ') (f : A → Element G.monoid)
+  : Homomorphism (free-group A).monoid G.monoid
 spelling <= split
   .map => spelled G f
   .preserves-unit => refl
@@ -91,16 +91,16 @@ spelling <= split
 -- The free group: a homomorphism from the group of words over `A` is the same
 -- as a function on `A`.
 words-are-free {A : Type ℓ} (G : Group ℓ')
-  : Homomorphism (free-group A) .monoid G .monoid ≃ (A → Element G .monoid)
+  : Homomorphism (free-group A).monoid G.monoid ≃ (A → Element G.monoid)
 words-are-free =>
-  isoToEquiv (λ g a → g .map (letter a)) (spelling G) (λ f → refl)
+  isoToEquiv (λ g a → g.map (letter a)) (spelling G) (λ f → refl)
     (λ g → homomorphism-path (funExt (only g)))
   where
-    only : (g : Homomorphism (free-group A) .monoid G .monoid) (x : Word A)
-      → spelled G (λ a → g .map (letter a)) x ≡ g .map x
+    only : (g : Homomorphism (free-group A).monoid G.monoid) (x : Word A)
+      → spelled G (λ a → g.map (letter a)) x ≡ g.map x
     only g x <= word-prop x
-      .h g x y => G .isSet-Element _ (g .map y)
+      .h g x y => G.isSet-Element _ (g.map y)
       g (letter a) => refl
-      g none => g .preserves-unit ⁻¹
-      g (join x y) | p q => (λ i → p i · q i) ∙ g .preserves-product x y ⁻¹
+      g none => g.preserves-unit ⁻¹
+      g (join x y) | p q => (λ i → p i · q i) ∙ g.preserves-product x y ⁻¹
       g (flipped x) | p => ap (inverse {G}) p ∙ preserves-inverse {free-group A} {G} g x ⁻¹

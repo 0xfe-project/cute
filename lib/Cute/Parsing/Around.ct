@@ -177,21 +177,21 @@ record Around : Type 1 where
 
 -- A number that belongs to one of these signs.
 Among (W : Around) (ts : List Sign) (n : ℕ) : Type 0
-Among => (x : Sign) × Member x ts × W .used x × isTrue (overlaps x x) × number-of x ≡ n
+Among => (x : Sign) × Member x ts × W.used x × isTrue (overlaps x x) × number-of x ≡ n
 
 Starting (W : Around) (s : Start) (n : ℕ) : Type 0
 Starting <= elim s
-  | start xs ns => Among W xs n ⊎ (m : String) × Member m ns × W .starts m n
+  | start xs ns => Among W xs n ⊎ (m : String) × Member m ns × W.starts m n
 
 Going-on (W : Around) (s : Seen) (n : ℕ) : Type 0
-Going-on => Starting W (goes-on-seen s) n ⊎ (m : String) × Member m (ends-of s) × W .goes-on m n
+Going-on => Starting W (goes-on-seen s) n ⊎ (m : String) × Member m (ends-of s) × W.goes-on m n
 
 among-more (W : Around) {ts us : List Sign} {n : ℕ} (f : (x : Sign) → Member x ts → Member x us) : Among W ts n → Among W us n
 among-more (x , m , rest) => (x , f x m , rest)
 
 no-common (W : Around) {ts us : List Sign} {n : ℕ} (none-of-both : common ts us ≡ nil) : Among W ts n → ¬ Among W us n
 no-common (x , m , u , o , p) (y , l , v , r , q) =>
-  common-member {x} o ts us m (subst (λ z → Member z us) (W .apart-by-number x y u v (p ∙ q ⁻¹) ⁻¹) l) none-of-both
+  common-member {x} o ts us m (subst (λ z → Member z us) (W.apart-by-number x y u v (p ∙ q ⁻¹) ⁻¹) l) none-of-both
 
 starting-left (W : Around) {n : ℕ} : (s r : Start) → Starting W s n → Starting W (or-start s r) n
 starting-left s r m <= elim s r m
@@ -206,10 +206,10 @@ starting-right s r m <= elim s r m
 -- The surrounding recursive rules satisfy this obligation.
 Kept (W : Around) : Owed → Type 0
 Kept d <= elim d
-  (not-starting-with m blame ts) => (n : ℕ) → W .starts m n → ¬ Among W ts n
-  (not-going-on-at m ts) => (n : ℕ) → W .goes-on m n → ¬ Among W ts n
-  (not-going-on-into m k) => (n : ℕ) → W .goes-on m n → ¬ W .starts k n
-  (not-empty m) => ¬ W .may-be-nothing m
+  (not-starting-with m blame ts) => (n : ℕ) → W.starts m n → ¬ Among W ts n
+  (not-going-on-at m ts) => (n : ℕ) → W.goes-on m n → ¬ Among W ts n
+  (not-going-on-into m k) => (n : ℕ) → W.goes-on m n → ¬ W.starts k n
+  (not-empty m) => ¬ W.may-be-nothing m
 
 All-kept (W : Around) : List Owed → Type 0
 All-kept ds <= elim ds
@@ -227,23 +227,23 @@ kept-right ds es k <= elim ds
   (d ∷ ds) es (h , k) => kept-right W ds es k
 
 kept-apart (W : Around) (blame : Sign → Clash) {n : ℕ} {m : String}
-  : (ns : List String) (signs : List Sign) → All-kept W (apart-from blame ns signs) → Member m ns → W .starts m n
+  : (ns : List String) (signs : List Sign) → All-kept W (apart-from blame ns signs) → Member m ns → W.starts m n
     → ¬ Among W signs n
 kept-apart ns signs k l h a <= elim ns signs
   nil ts k l h a => l
   (n' ∷ ns) nil k l h (x , a) => a.1
   (n' ∷ ns) (t ∷ ts) (k , ks) l h a <= elim l
-    (n' ∷ ns) (t ∷ ts) (k , ks) (left p) h a => k n (subst (λ z → W .starts z n) p h) a
+    (n' ∷ ns) (t ∷ ts) (k , ks) (left p) h a => k n (subst (λ z → W.starts z n) p h) a
     (n' ∷ ns) (t ∷ ts) (k , ks) (right l) h a => kept-apart W blame ns (t ∷ ts) ks l h a
 
 kept-ending (W : Around) {n : ℕ} {m : String}
-  : (ns : List String) (signs : List Sign) → All-kept W (ending-before ns signs) → Member m ns → W .goes-on m n
+  : (ns : List String) (signs : List Sign) → All-kept W (ending-before ns signs) → Member m ns → W.goes-on m n
     → ¬ Among W signs n
 kept-ending ns signs k l h a <= elim ns signs
   nil ts k l h a => l
   (n' ∷ ns) nil k l h (x , a) => a.1
   (n' ∷ ns) (t ∷ ts) (k , ks) l h a <= elim l
-    (n' ∷ ns) (t ∷ ts) (k , ks) (left p) h a => k n (subst (λ z → W .goes-on z n) p h) a
+    (n' ∷ ns) (t ∷ ts) (k , ks) (left p) h a => k n (subst (λ z → W.goes-on z n) p h) a
     (n' ∷ ns) (t ∷ ts) (k , ks) (right l) h a => kept-ending W ns (t ∷ ts) ks l h a
 
 one-is-known {m k : String} : (ns ms : List String) → both-unknown ns ms ≡ nil → Member m ns → ¬ Member k ms
@@ -271,24 +271,24 @@ do-not-meet s r p k a b <= elim s r a b
     one-is-known ns ms (nil-right (each blame (common xs ys)) _ p) l l'
 
 kept-ending-each (W : Around) {n : ℕ} {m k : String}
-  : (ms : List String) → All-kept W (ending-before-each m ms) → Member k ms → W .goes-on m n → ¬ W .starts k n
+  : (ms : List String) → All-kept W (ending-before-each m ms) → Member k ms → W.goes-on m n → ¬ W.starts k n
 kept-ending-each ms o l h b <= elim ms
   nil o l h b => l
   (m' ∷ ms) (o , os) l h b <= elim l
-    (m' ∷ ms) (o , os) (left p) h b => o n h (subst (λ z → W .starts z n) p b)
+    (m' ∷ ms) (o , os) (left p) h b => o n h (subst (λ z → W.starts z n) p b)
     (m' ∷ ms) (o , os) (right l) h b => kept-ending-each W ms os l h b
 
 kept-ending-circles (W : Around) {n : ℕ} {m k : String} (ms : List String)
-  : (ns : List String) → All-kept W (ending-before-circles ns ms) → Member m ns → Member k ms → W .goes-on m n → ¬ W .starts k n
+  : (ns : List String) → All-kept W (ending-before-circles ns ms) → Member m ns → Member k ms → W.goes-on m n → ¬ W.starts k n
 kept-ending-circles ns o l l' h b <= elim ns
   nil o l l' h b => l
   (n' ∷ ns) o l l' h b <= elim l
     (n' ∷ ns) o (left p) l' h b =>
-      kept-ending-each W {n} {n'} {k} ms (kept-left W _ _ o) l' (subst (λ z → W .goes-on z n) p h) b
+      kept-ending-each W {n} {n'} {k} ms (kept-left W _ _ o) l' (subst (λ z → W.goes-on z n) p h) b
     (n' ∷ ns) o (right l) l' h b => kept-ending-circles W ms ns (kept-right W (ending-before-each n' ms) _ o) l l' h b
 
 does-not-follow (W : Around) (ends : List String) {n : ℕ} {m : String}
-  : (r : Start) → All-kept W (following ends r) → Member m ends → W .goes-on m n → ¬ Starting W r n
+  : (r : Start) → All-kept W (following ends r) → Member m ends → W.goes-on m n → ¬ Starting W r n
 does-not-follow r k l h b <= elim r b
   (start ys ms) k l h (left b) => kept-ending W ends ys (kept-left W _ _ k) l h b
   (start ys ms) k l h (right (m' , l' , h')) =>

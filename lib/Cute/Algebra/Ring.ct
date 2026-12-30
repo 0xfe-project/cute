@@ -22,24 +22,24 @@ record Ring ℓ : Type (ℓ + 1) where
 -- A ring with commutative multiplication.
 record CommutativeRing ℓ : Type (ℓ + 1) where
   include Ring as ring
-  commutes : Commutative ring .multiplicative
+  commutes : Commutative ring.multiplicative
 
 additive (R : Ring ℓ) : Group ℓ
-additive => R .additive .group
+additive => R.additive.group
 
 -- The operations of a ring, to be opened where `x + y` should mean addition in that ring.
 namespace Arithmetic where
   Number (R : Ring ℓ) : Type ℓ
-  Number => Element (additive R) .monoid
+  Number => Element (additive R).monoid
 
   ◌+◌ {R : Ring ℓ} (x y : Number R) : Number R
-  ◌+◌ => R .◌+◌ x y
+  ◌+◌ => R.◌+◌ x y
 
   -◌ {R : Ring ℓ} (x : Number R) : Number R
   -◌ => inverse {additive R} x
 
   ◌*◌ {R : Ring ℓ} (x y : Number R) : Number R
-  ◌*◌ => R .◌*◌ x y
+  ◌*◌ => R.◌*◌ x y
 
   left ◌+◌ stronger than ◌≡◌ ◌∙◌
   left ◌*◌ stronger than ◌+◌ ◌≡◌ ◌∙◌
@@ -48,37 +48,37 @@ namespace Arithmetic where
 open Arithmetic
 
 add-commutes {R : Ring ℓ} (x y : Number R) : x + y ≡ y + x
-add-commutes => R .plus-commutes x y
+add-commutes => R.plus-commutes x y
 
 distribute-left {R : Ring ℓ} (x y z : Number R) : x * (y + z) ≡ x * y + x * z
-distribute-left => R .distribute-left x y z
+distribute-left => R.distribute-left x y z
 
 distribute-right {R : Ring ℓ} (x y z : Number R) : (x + y) * z ≡ x * z + y * z
-distribute-right => R .distribute-right x y z
+distribute-right => R.distribute-right x y z
 
-times-zero {R : Ring ℓ} (x : Number R) : x * R .zero ≡ R .zero
+times-zero {R : Ring ℓ} (x : Number R) : x * R.zero ≡ R.zero
 times-zero =>
-  cancel-left {additive R} (x * R .zero)
-    (distribute-left x R .zero R .zero ⁻¹
-      ∙ ap (x *◌) (R .zero-plus R .zero)
-      ∙ R .plus-zero (x * R .zero) ⁻¹)
+  cancel-left {additive R} (x * R.zero)
+    (distribute-left x R.zero R.zero ⁻¹
+      ∙ ap (x *◌) (R.zero-plus R.zero)
+      ∙ R.plus-zero (x * R.zero) ⁻¹)
 
-zero-times {R : Ring ℓ} (x : Number R) : R .zero * x ≡ R .zero
+zero-times {R : Ring ℓ} (x : Number R) : R.zero * x ≡ R.zero
 zero-times =>
-  cancel-left {additive R} (R .zero * x)
-    (distribute-right R .zero R .zero x ⁻¹
-      ∙ ap (◌* x) (R .zero-plus R .zero)
-      ∙ R .plus-zero (R .zero * x) ⁻¹)
+  cancel-left {additive R} (R.zero * x)
+    (distribute-right R.zero R.zero x ⁻¹
+      ∙ ap (◌* x) (R.zero-plus R.zero)
+      ∙ R.plus-zero (R.zero * x) ⁻¹)
 
 times-negative {R : Ring ℓ} (x y : Number R) : x * - y ≡ - (x * y)
 times-negative =>
-  inverse-unique {(additive R) .monoid}
+  inverse-unique {(additive R).monoid}
     (distribute-left x (- y) y ⁻¹ ∙ ap (x *◌) (inverse-left {additive R} y) ∙ times-zero x)
     (inverse-right {additive R} (x * y))
 
 negative-times {R : Ring ℓ} (x y : Number R) : - x * y ≡ - (x * y)
 negative-times =>
-  inverse-unique {(additive R) .monoid}
+  inverse-unique {(additive R).monoid}
     (distribute-right (- x) x y ⁻¹ ∙ ap (◌* y) (inverse-left {additive R} x) ∙ zero-times y)
     (inverse-right {additive R} (x * y))
 

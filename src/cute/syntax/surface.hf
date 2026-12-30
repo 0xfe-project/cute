@@ -223,6 +223,7 @@ blanked f ts =
     isOperatorName w
     && not (isKnown f w)
     && not (isField w)
+    && not (isQualified w)
   apart : Position -> List String -> List Piece
   apart p words = case words of
     [] -> []
@@ -1116,7 +1117,9 @@ mutual
 
   patternOf : Position -> Expression -> Attempt Pattern
   patternOf here e = case unwound e [] of
-    (Name x, []) -> pure (if x == impossible then Impossible else Variable x)
+    (Name x, []) -> do
+      require (not (isQualified x)) (here, MemberMatched x)
+      pure (if x == impossible then Impossible else Variable x)
     (Unknown, []) -> pure (Variable "_")
     (Name c, args) -> do
       ps <- all (patternOf here) args

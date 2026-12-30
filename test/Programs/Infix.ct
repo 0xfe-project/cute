@@ -19,63 +19,63 @@ mixed {A : Type ℓ} (M N : Monoid with [ .Element => A ]) (x : A) : A
 mixed => x M.· (x N.· x)
 
 as-applied {A : Type ℓ} (M N : Monoid with [ .Element => A ]) (x : A)
-  : mixed M N x ≡ M .◌·◌ x (N .◌·◌ x x)
+  : mixed M N x ≡ M.◌·◌ x (N.◌·◌ x x)
 as-applied => refl
 
-to-the-left (M : Monoid ℓ) (x y z : M .Element) : x M.· y M.· z ≡ (x M.· y) M.· z
+to-the-left (M : Monoid ℓ) (x y z : M.Element) : x M.· y M.· z ≡ (x M.· y) M.· z
 to-the-left => refl
 
-implicitly {M : Monoid ℓ} (x : M .Element) : M .unit M.· x ≡ x
-implicitly => M .unit-left x
+implicitly {M : Monoid ℓ} (x : M.Element) : M.unit M.· x ≡ x
+implicitly => M.unit-left x
 
 opened (open M : Monoid ℓ) (x : Element) : x · x ≡ x M.· x
 opened => refl
 
-inverted (G : Group ℓ) (x : G .Element) : G.- x G.· x ≡ G .unit
-inverted => G .inverse-left x
+inverted (G : Group ℓ) (x : G.Element) : G.- x G.· x ≡ G.unit
+inverted => G.inverse-left x
 
-homomorphic (M N : Monoid ℓ) (f : M .Element → N .Element) : Type ℓ
-homomorphic => (x y : M .Element) → f (x M.· y) ≡ f x N.· f y
+homomorphic (M N : Monoid ℓ) (f : M.Element → N.Element) : Type ℓ
+homomorphic => (x y : M.Element) → f (x M.· y) ≡ f x N.· f y
 
 in-an-arrow : Type 1
-in-an-arrow => (M : Monoid 0) (x : M .Element) → M .unit M.· x ≡ x
+in-an-arrow => (M : Monoid 0) (x : M.Element) → M.unit M.· x ≡ x
 
 in-a-pair : Type 1
-in-a-pair => (M : Monoid 0) × M .unit M.· M .unit ≡ M .unit
+in-a-pair => (M : Monoid 0) × M.unit M.· M.unit ≡ M.unit
 
 in-a-lambda : in-an-arrow
-in-a-lambda => λ (M : Monoid 0) (x : M .Element) → M .unit-left x
+in-a-lambda => λ (M : Monoid 0) (x : M.Element) → M.unit-left x
 
-of-a-lambda : (M : Monoid 0) → M .Element → M .Element
-of-a-lambda => λ (M : Monoid 0) (x : M .Element) → x M.· x
+of-a-lambda : (M : Monoid 0) → M.Element → M.Element
+of-a-lambda => λ (M : Monoid 0) (x : M.Element) → x M.· x
 
-doubled (M : Monoid ℓ) (x : M .Element) : M .Element
+doubled (M : Monoid ℓ) (x : M.Element) : M.Element
 doubled => twice M
   where
-  twice (N : Monoid ℓ) : M .Element
+  twice (N : Monoid ℓ) : M.Element
   twice => x M.· x
 
-by-a-section (M : Monoid ℓ) (x : M .Element) : M .Element → M .Element
+by-a-section (M : Monoid ℓ) (x : M.Element) : M.Element → M.Element
 by-a-section => (◌ M.· x)
 
-by-another (M : Monoid ℓ) (x : M .Element) : M .Element → M .Element
+by-another (M : Monoid ℓ) (x : M.Element) : M.Element → M.Element
 by-another => (x M.· ◌)
 
-by-its-name (M : Monoid ℓ) : M .Element → M .Element → M .Element
+by-its-name (M : Monoid ℓ) : M.Element → M.Element → M.Element
 by-its-name => M.◌·◌
 
 record Action (M : Monoid 0) : Type 1 where
   Space : Type 0
-  act : M .Element → Space → Space
-  act-both : (x y : M .Element) (s : Space) → act (x M.· y) s ≡ act x (act y s)
+  act : M.Element → Space → Space
+  act-both : (x y : M.Element) (s : Space) → act (x M.· y) s ≡ act x (act y s)
 
 data Words (M : Monoid 0) : Type 0 where
-  word : M .Element → Words M
-  joined : (x y : M .Element) (i : 𝕀) → Words M [ i = 0 ↦ word (x M.· y) | i = 1 ↦ word (y M.· x) ]
+  word : M.Element → Words M
+  joined : (x y : M.Element) (i : 𝕀) → Words M [ i = 0 ↦ word (x M.· y) | i = 1 ↦ word (y M.· x) ]
 
-power (M : Monoid ℓ) (x : M .Element) (n : ℕ) : M .Element
+power (M : Monoid ℓ) (x : M.Element) (n : ℕ) : M.Element
 power <= elim n
-  | zero => M .unit
+  | zero => M.unit
   | (suc n) => x M.· power M x n
 
 sums : Monoid 0
@@ -101,7 +101,7 @@ namespace shadowed where
   ◌·◌ : ℕ → ℕ → ℕ
   m · n => 0
 
-before-the-namespace (shadowed : Monoid ℓ) (x : shadowed .Element) : shadowed .Element
+before-the-namespace (shadowed : Monoid ℓ) (x : shadowed.Element) : shadowed.Element
 before-the-namespace => x shadowed.· x
 
 #normal 2 shadowed.· 3

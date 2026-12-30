@@ -2,6 +2,7 @@ module cute.syntax.namespace
   ( qualified
   , memberOf
   , isQualified
+  , ownersOf
   , meaning
   , shortest
   , Choice(..)
@@ -46,6 +47,14 @@ isQualified : String -> Bool
 isQualified x = case String.cut "." x of
   Just (space, member) -> space /= "" && member /= "" && not (String.contains "◌" space)
   Nothing -> False
+
+ownersOf : String -> List String
+ownersOf x =
+  if not (isQualified x) then []
+  else let parts = String.split "." x in
+       List.map
+         (\n -> String.join "." (List.take n parts))
+         (List.range 1 (List.length parts))
 
 memberOf : String -> String -> Maybe String
 memberOf "" x = if isQualified x then Nothing else Just x

@@ -5,24 +5,29 @@
 - Every error has a code, as in `error[C0301]: …`. Advice on how to fix it is on
   a separate line, `help: …`. The new reference page Errors explains each code
   with an example. The answers of `cute serve` include `(code …)` and `(help …)`.
+- A field is written directly after its record: `M.unit`, `G.monoid.unit`.
+  `N.x` now always means the `x` inside `N`, whether `N` is a module, a
+  namespace, a record type or an element of one, and the nearest `N` counts.
+  `M .unit` still works, and `cute fmt` rewrites it. The space stays in a
+  clause that defines a field, `f x .unit => e`.
 - `(open M : Monoid ℓ)` binds an argument and opens it, so that its fields and
   operators can be used without `M .` in everything that follows. `open Monoid M
   in e` does the same for `e` only.
-- If `M` is an argument of a record type, `x M.· y` means `M .◌·◌ x y`.
+- If `M` is an argument of a record type, `x M.· y` means `M.◌·◌ x y`.
 - `Empty`, `¬◌` and `absurd` moved from `Cute.Data.Bool` to `Cute.Data.Empty`,
   and `Unit` moved to `Cute.Data.Unit`. Import these modules where you use them.
   `x ≢ y` is new, and means `¬ x ≡ y`.
-- `A ≃ B` is a record. Write `e .map` and `e .is-equivalence` for `e.1` and
+- `A ≃ B` is a record. Write `e.map` and `e.is-equivalence` for `e.1` and
   `e.2`, and `equivalence f h` for the pair `(f , h)`. `Glue` takes such a record
   as well as a pair. To compute with a transport between equivalences, start
   with `<= unfolding ◌≃◌`.
-- `Homomorphism` and `Isomorphism` are records. Write `f .map`,
-  `f .preserves-unit` and `f .preserves-product` for `f.1`, `f.2.1` and `f.2.2`,
-  and `e .equivalence` for the `e.1` of an isomorphism. `Preserves` is gone, and
+- `Homomorphism` and `Isomorphism` are records. Write `f.map`,
+  `f.preserves-unit` and `f.preserves-product` for `f.1`, `f.2.1` and `f.2.2`,
+  and `e.equivalence` for the `e.1` of an isomorphism. `Preserves` is gone, and
   `homomorphism-path` takes a path between the functions.
 - `Inverse` is a record with the fields `element`, `on-left` and `on-right`.
   `NormalSubgroup` is a record that has the fields of `Subgroup` and `is-normal`.
-  Write `N .subgroup` for `N.1`, and `normal-subgroup S h` for the pair `(S , h)`.
+  Write `N.subgroup` for `N.1`, and `normal-subgroup S h` for the pair `(S , h)`.
 - `◌` can be nested in brackets: `ap (suc (suc ◌)) p` means
   `ap (λ x → suc (suc x)) p`. The function begins at the nearest brackets where
   a function is expected. In `PathP (Vector A (e ◌)) v w` and in `transp`, it is

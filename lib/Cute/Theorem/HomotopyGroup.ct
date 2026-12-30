@@ -36,7 +36,7 @@ homotopy-group (n : ℕ) (X : Pointed ℓ) : Group ℓ
 homotopy-group => fundamental-group (loops-of X n).2
 
 -- From dimension two on, the homotopy groups are commutative.
-homotopy-group-commutes (n : ℕ) (X : Pointed ℓ) : Commutative (homotopy-group (suc n) X) .monoid
+homotopy-group-commutes (n : ℕ) (X : Pointed ℓ) : Commutative (homotopy-group (suc n) X).monoid
 homotopy-group-commutes =>
   set-prop (λ x → isProp-pi (λ y → trunc _ _))
     (λ p → set-prop (λ y → trunc _ _) (λ q → ap el (eckmann-hilton p q)))
@@ -79,7 +79,7 @@ loops-of-map n <= elim n
 
 -- The homomorphism that a function induces on homotopy groups.
 homotopy-map {X : Pointed ℓ} {Y : Pointed ℓ'} (n : ℕ) (f : X ⇒ Y)
-  : Homomorphism (homotopy-group n X) .monoid (homotopy-group n Y) .monoid
+  : Homomorphism (homotopy-group n X).monoid (homotopy-group n Y).monoid
 homotopy-map =>
   group-homomorphism {homotopy-group n X} {homotopy-group n Y}
     (set-map (loops-map (loops-of-map f n)).1)
@@ -102,16 +102,16 @@ raise => (loop-over X.2 , undone X.2)
 
 -- The suspension homomorphism, which raises the dimension by one.
 suspend (X : Pointed ℓ) (n : ℕ)
-  : Homomorphism (homotopy-group n X) .monoid (homotopy-group (suc n) (Suspended X)) .monoid
+  : Homomorphism (homotopy-group n X).monoid (homotopy-group (suc n) (Suspended X)).monoid
 suspend =>
   subst
     (λ (Y : Pointed ℓ) →
-       Homomorphism (homotopy-group n X) .monoid (fundamental-group {Y.1} Y.2) .monoid)
+       Homomorphism (homotopy-group n X).monoid (fundamental-group {Y.1} Y.2).monoid)
     (loops-first (Suspended X) n) (homotopy-map n (raise X))
 
 -- The suspension homomorphism from the third homotopy group of the 2-sphere to
 -- the fourth homotopy group of the 3-sphere.
 third-to-fourth
   : let S² : Pointed 0 = Suspended (S1 , base) in
-    Homomorphism (homotopy-group 2 S²) .monoid (homotopy-group 3 (Suspended S²)) .monoid
+    Homomorphism (homotopy-group 2 S²).monoid (homotopy-group 3 (Suspended S²)).monoid
 third-to-fourth => suspend (Suspended (S1 , base)) 2

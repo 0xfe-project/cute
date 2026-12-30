@@ -208,10 +208,10 @@ reads-made-by (M : Token → Type 0) (room : String → ℕ → Type 0) (W : Aro
   {s : Seen} (h : Reads M room W r L s)
   : Reads M room W (giving (given f) r) (made-by f L) s
 reads-made-by <= split
-  .keeps whole stop st => subst (λ s' → No-fewer st s') (giving-state (given f) r whole stop st ⁻¹) (h .keeps whole stop st)
-  .sound whole stop st so m ro => either-way whole stop st (h .sound whole stop st so m ro)
+  .keeps whole stop st => subst (λ s' → No-fewer st s') (giving-state (given f) r whole stop st ⁻¹) (h.keeps whole stop st)
+  .sound whole stop st so m ro => either-way whole stop st (h.sound whole stop st so m ro)
   .complete whole stop st so m ro us rest x p (y , a , e) w t =>
-    like whole stop st y x rest e (h .complete whole stop st so m ro us rest y p a w t)
+    like whole stop st y x rest e (h.complete whole stop st so m ro us rest y p a w t)
   where
     like : (whole : List Token) (stop : List Group) (st : State whole) (y : B) (x : A) (rest : List Token) → f y ≡ x
       → Read-as y rest st (r whole stop st) → Read-as x rest st (giving (given f) r whole stop st)
@@ -296,9 +296,9 @@ reads-the-same (M : Token → Type 0) (good : ℕ → Type 0) (W : Around) {A : 
   (onto : Included L L') (back : Included L' L) (h : Reads-at M good W r L s)
   : Reads-at M good W r L' s
 reads-the-same <= split
-  .keeps => h .keeps
-  .sound whole stop st so m ro => either-way whole stop st (h .sound whole stop st so m ro)
-  .complete whole stop st so m ro us rest x p a w t => h .complete whole stop st so m ro us rest x p (back us x a) w t
+  .keeps => h.keeps
+  .sound whole stop st so m ro => either-way whole stop st (h.sound whole stop st so m ro)
+  .complete whole stop st so m ro us rest x p a w t => h.complete whole stop st so m ro us rest x p (back us x a) w t
   where
     either-way : (whole : List Token) (stop : List Group) (st : State whole)
       → Read-well L st (r whole stop st) ⊎ One-more st (state-of (r whole stop st))
@@ -357,10 +357,10 @@ in-parts-rest vs ws rest y z a b t <= elim ws
   vs nil rest y z a b t <= elim rest vs
     vs nil nil y z a b t => ⋆
     nil nil (u ∷ rest) y z a b t => λ q → t (sequence-begins-first W s r q)
-    (v ∷ vs) nil (u ∷ rest) y z a b t => λ q → t (sequence-goes-first W s r (m .empty z b) q)
+    (v ∷ vs) nil (u ∷ rest) y z a b t => λ q → t (sequence-goes-first W s r (m.empty z b) q)
   vs (w ∷ ws) rest y z a b t <= elim vs
-    nil (w ∷ ws) rest y z a b t => λ q → sequence-starts W s r p' k (l .empty y a) q (m .begins w ws z b)
-    (v ∷ vs) (w ∷ ws) rest y z a b t => λ q → sequence-goes W s r p' k q (m .begins w ws z b)
+    nil (w ∷ ws) rest y z a b t => λ q → sequence-starts W s r p' k (l.empty y a) q (m.begins w ws z b)
+    (v ∷ vs) (w ∷ ws) rest y z a b t => λ q → sequence-goes W s r p' k q (m.begins w ws z b)
 
 behind-parts (W : Around) {A B : Type 0} {L : Language A} {M : Language B} {s r : Seen} (l : Tidy W L s) (m : Tidy W M r)
   : (vs ws rest : List Token) (y : A) (z : B) → L vs y → M ws z → At-its-end W (in-sequence s r).1 (vs ++ ws) rest
@@ -368,8 +368,8 @@ behind-parts (W : Around) {A B : Type 0} {L : Language A} {M : Language B} {s r 
 behind-parts vs ws rest y z a b t <= elim rest
   vs ws nil y z a b t => ⋆
   vs ws (u ∷ rest) y z a b t <= elim ws vs
-    nil nil (u ∷ rest) y z a b t => λ q → t (sequence-begins-second W s r (l .empty y a) q)
-    (v ∷ vs) nil (u ∷ rest) y z a b t => λ q → t (sequence-goes-between W s r (m .empty z b) q)
+    nil nil (u ∷ rest) y z a b t => λ q → t (sequence-begins-second W s r (l.empty y a) q)
+    (v ∷ vs) nil (u ∷ rest) y z a b t => λ q → t (sequence-goes-between W s r (m.empty z b) q)
     nil (w ∷ ws) (u ∷ rest) y z a b t => λ q → t (sequence-goes-second W s r q)
     (v ∷ vs) (w ∷ ws) (u ∷ rest) y z a b t => λ q → t (sequence-goes-second W s r q)
 
@@ -379,10 +379,10 @@ reads-parts (M : Token → Type 0) (room : String → ℕ → Type 0) (W : Aroun
   (h : Reads M room W (reads-of b) L s) (i : Reads M room W (reads-of c) N r)
   : Reads M room W (reads-of (side-in-turn f seek b c)) (in-parts f L N) (in-sequence s r).1
 reads-parts <= split
-  .keeps whole stop st => onto-state whole stop st (λ s' → No-fewer st s') (no-fewer-then st (first whole stop st) (second whole stop st) (h .keeps whole (next ∷ stop) st) (i .keeps whole stop (first whole stop st)))
+  .keeps whole stop st => onto-state whole stop st (λ s' → No-fewer st s') (no-fewer-then st (first whole stop st) (second whole stop st) (h.keeps whole (next ∷ stop) st) (i.keeps whole stop (first whole stop st)))
   .sound whole stop st so m ro =>
     after-first whole stop st m ro
-      (h .sound whole (next ∷ stop) st so m (room-within room s (in-sequence s r).1 _ (sequence-started-first s r) ro))
+      (h.sound whole (next ∷ stop) st so m (room-within room s (in-sequence s r).1 _ (sequence-started-first s r) ro))
   .complete whole stop st so m ro us rest x p (vs , ws , y , z , q , a , a' , e) w t =>
     all-of-it whole stop st so m ro us rest x p vs ws y z q a a' e w t
   where
@@ -398,7 +398,7 @@ reads-parts <= split
     room-for-second : (vs rest : List Token) (y : B) → L vs y → Room room (in-sequence s r).1 (length (vs ++ rest))
       → Room room r (length rest)
     room-for-second vs rest y a ro <= elim vs
-      nil rest y a ro => room-within room r (in-sequence s r).1 _ (λ m i → sequence-started-second s r m (l .empty y a) i) ro
+      nil rest y a ro => room-within room r (in-sequence s r).1 _ (λ m i → sequence-started-second s r m (l.empty y a) i) ro
       (v ∷ vs) rest y a ro => room-further room (in-sequence s r).1 r v vs rest ro
     joined : (whole : List Token) (stop : List Group) (st : State whole) (y : B) (z : C) (rest rest' : List Token)
       → Read-as y rest st (reads-of b whole (next ∷ stop) st)
@@ -415,10 +415,10 @@ reads-parts <= split
         ⊎ One-more st (state-of (in-turn f next (reads-of b) (reads-of c) whole stop st))
     after-first whole stop st m ro o <= elim o
       whole stop st m ro (right more) =>
-        right (onto-state whole stop st (λ s' → One-more st s') (one-more-then st (first whole stop st) (second whole stop st) more (i .keeps whole stop (first whole stop st))))
+        right (onto-state whole stop st (λ s' → One-more st s') (one-more-then st (first whole stop st) (second whole stop st) more (i.keeps whole stop (first whole stop st))))
       whole stop st m ro (left (vs , rest , y , p , a , g)) =>
         after-second vs rest y p a g
-          (i .sound whole stop (first whole stop st) g.2.2.1
+          (i.sound whole stop (first whole stop st) g.2.2.1
             (subst (Every M) (g.2.1 ⁻¹) (every-after M vs rest (subst (Every M) p m)))
             (subst (λ ts → Room room r (length ts)) (g.2.1 ⁻¹)
               (room-for-second vs rest y a (subst (λ ts → Room room (in-sequence s r).1 (length ts)) p ro))))
@@ -438,7 +438,7 @@ reads-parts <= split
     awaited-first stop ws rest z k a w <= elim ws
       stop nil rest z k a w => awaited-too next stop rest w
       stop (t ∷ ws) rest z k a w =>
-        first-holds _ _ (answers-first _ (starts-of c) (unsaid (late-of c)) (shows .starts-all k t ws z a))
+        first-holds _ _ (answers-first _ (starts-of c) (unsaid (late-of c)) (shows.starts-all k t ws z a))
     all-of-it : (whole : List Token) (stop : List Group) (st : State whole) → sought-in st ≡ false → Every M (ahead-in st)
       → Room room (in-sequence s r).1 (length (ahead-in st)) → (us rest : List Token) (x : A) → ahead-in st ≡ us ++ rest
       → (vs ws : List Token) (y : B) (z : C) → vs ++ ws ≡ us → L vs y → N ws z → f y z ≡ x → Awaited stop rest
@@ -449,10 +449,10 @@ reads-parts <= split
         room-for-second vs (ws ++ rest) y a (subst (λ ts → Room room (in-sequence s r).1 (length ts)) q' ro) in
       let t' : At-its-end W (in-sequence s r).1 (vs ++ ws) rest = subst (λ us → At-its-end W (in-sequence s r).1 us rest) (q ⁻¹) t in
       let g : Read-as y (ws ++ rest) st (reads-of b whole (next ∷ stop) st) =
-        h .complete whole (next ∷ stop) st so m (room-within room s (in-sequence s r).1 _ (sequence-started-first s r) ro) vs (ws ++ rest) y q' a
+        h.complete whole (next ∷ stop) st so m (room-within room s (in-sequence s r).1 _ (sequence-started-first s r) ro) vs (ws ++ rest) y q' a
           (awaited-first stop ws rest z (λ m i → says m _ (ro'.1 m i)) a' w) (in-parts-rest W l n p' k vs ws rest y z a a' t') in
       let j : Read-as z rest (first whole stop st) (reads-of c whole stop (first whole stop st)) =
-        i .complete whole stop (first whole stop st) g.2.2.1
+        i.complete whole stop (first whole stop st) g.2.2.1
           (subst (Every M) (g.2.1 ⁻¹) (every-after M vs (ws ++ rest) (subst (Every M) q' m)))
           (subst (λ ts → Room room r (length ts)) (g.2.1 ⁻¹)
             (room-for-second vs (ws ++ rest) y a (subst (λ ts → Room room (in-sequence s r).1 (length ts)) q' ro)))
@@ -477,19 +477,19 @@ no-token-fits (W : Around) (known : String → Type 0) {A : Type 0} {a : Side A}
 no-token-fits rest p t <= elim rest
   nil p t => subst (λ b → isTrue (not b)) (fits-at-end (starts-of a) st p ⁻¹) ⋆
   (u ∷ ts) p t <= elim (decide (fits (starts-of a) st))
-    (u ∷ ts) p t | left f => absurd (t (h .starts-right _ (subst isTrue (fits-at-token (starts-of a) u ts st p) f)))
+    (u ∷ ts) p t | left f => absurd (t (h.starts-right _ (subst isTrue (fits-at-token (starts-of a) u ts st p) f)))
     (u ∷ ts) p t | right n => n
 
 first-token-fits (W : Around) (known : String → Type 0) {A : Type 0} {a : Side A} {L : Language A} {s : Seen} (h : Shown W known a L s) {whole : List Token}
   (st : State whole) (t : Token) (ts rest : List Token) (x : A)
   (k : (m : String) → Member m (started-by s) → known m) (p : ahead-in st ≡ t ∷ ts ++ rest) (l : L (t ∷ ts) x)
   : isTrue (fits (starts-of a) st)
-first-token-fits => subst isTrue (fits-at-token (starts-of a) t (ts ++ rest) st p ⁻¹) (h .starts-all k t ts x l)
+first-token-fits => subst isTrue (fits-at-token (starts-of a) t (ts ++ rest) st p ⁻¹) (h.starts-all k t ts x l)
 
 what-fits (W : Around) (known : String → Type 0) {A : Type 0} {a : Side A} {L : Language A} {s : Seen} (h : Shown W known a L s) {whole : List Token}
   (st : State whole) (t : Token) (ts : List Token) (p : ahead-in st ≡ t ∷ ts) (f : isTrue (fits (starts-of a) st))
   : Starting W (starts-seen s) (number-of-token t)
-what-fits => h .starts-right _ (subst isTrue (fits-at-token (starts-of a) t ts st p) f)
+what-fits => h.starts-right _ (subst isTrue (fits-at-token (starts-of a) t ts st p) f)
 
 reads-choice (M : Token → Type 0) (room : String → ℕ → Type 0) (W : Around) (known : String → Type 0) (says : (m : String) (n : ℕ) → room m n → known m) {A : Type 0} (seek : Seek) {b c : Side A}
   {L N : Language A} {s r : Seen} (l : Tidy W L s) (n : Tidy W N r) (p' : (in-choice s r).2 ≡ nil)
@@ -498,9 +498,9 @@ reads-choice (M : Token → Type 0) (room : String → ℕ → Type 0) (W : Arou
   : Reads M room W (one-or-other seek b c) (λ us x → L us x ⊎ N us x) (in-choice s r).1
 reads-choice <= split
   .keeps whole stop st =>
-    by-cases (λ o → No-fewer st (state-of o)) (fits (starts-of b) st) (λ f → h .keeps whole stop st)
+    by-cases (λ o → No-fewer st (state-of o)) (fits (starts-of b) st) (λ f → h.keeps whole stop st)
       (λ f →
-        by-cases (λ o → No-fewer st (state-of o)) (fits (starts-of c) st) (λ f → i .keeps whole stop st)
+        by-cases (λ o → No-fewer st (state-of o)) (fits (starts-of c) st) (λ f → i.keeps whole stop st)
           (λ f →
             by-cases (λ o → No-fewer st (state-of o)) (at-end whole stop st) (λ e → no-fewer-same st st refl)
               (λ e → no-fewer-then st (then-asked whole stop st) (state-of (afterwards whole stop (then-asked whole stop st)))
@@ -532,15 +532,15 @@ reads-choice <= split
         (λ e → no-fewer-same u (lacking (wanted-by b c) u) (lacking-keeps (wanted-by b c) u))
     afterwards-keeps : (whole : List Token) (stop : List Group) (u : State whole) → No-fewer u (state-of (afterwards whole stop u))
     afterwards-keeps whole stop u =>
-      by-cases (λ o → No-fewer u (state-of o)) (fits (starts-of b) u) (λ f → h .keeps whole stop u)
+      by-cases (λ o → No-fewer u (state-of o)) (fits (starts-of b) u) (λ f → h.keeps whole stop u)
         (λ f →
-          by-cases (λ o → No-fewer u (state-of o)) (fits (starts-of c) u) (λ f → i .keeps whole stop u)
+          by-cases (λ o → No-fewer u (state-of o)) (fits (starts-of c) u) (λ f → i.keeps whole stop u)
             (λ f →
               by-cases (λ o → No-fewer u (state-of o)) (fits-any stop u) (λ f → otherwise-keeps whole u)
                 (λ f →
-                  by-cases (λ o → No-fewer u (state-of o)) (fits (late-of b) u) (λ f → h .keeps whole stop u)
+                  by-cases (λ o → No-fewer u (state-of o)) (fits (late-of b) u) (λ f → h.keeps whole stop u)
                     (λ f →
-                      by-cases (λ o → No-fewer u (state-of o)) (fits (late-of c) u) (λ f → i .keeps whole stop u)
+                      by-cases (λ o → No-fewer u (state-of o)) (fits (late-of c) u) (λ f → i.keeps whole stop u)
                         (λ f → otherwise-keeps whole u)))))
     chosen-first : (whole : List Token) (stop : List Group) (st : State whole) → isTrue (fits (starts-of b) st)
       → one-or-other seek b c whole stop st ≡ reads-of b whole stop st
@@ -562,7 +562,7 @@ reads-choice <= split
       whole st o (left (us , rest , x , p , a , g)) => left (us , rest , x , p , right a , g)
       whole st o (right more) => right more
     idles : isTrue empty → (x : A) × idle-one ≡ just x × (L nil x ⊎ N nil x)
-    idles => (shown-choice W known seek sb sc) .idle
+    idles => (shown-choice W known seek sb sc).idle
     room-first : (k : ℕ) → Room room (in-choice s r).1 k → Room room s k
     room-first k => room-within room s (in-choice s r).1 k (choice-started-first s r)
     room-second : (k : ℕ) → Room room (in-choice s r).1 k → Room room r k
@@ -571,10 +571,10 @@ reads-choice <= split
       → Room room (in-choice s r).1 (length (ahead-in st)) → Fine whole st (one-or-other seek b c whole stop st)
     sound-it whole stop st so m ro =>
       by-cases (Fine whole st) (fits (starts-of b) st)
-        (λ f → from-first whole st (reads-of b whole stop st) (h .sound whole stop st so m (room-first _ ro)))
+        (λ f → from-first whole st (reads-of b whole stop st) (h.sound whole stop st so m (room-first _ ro)))
         (λ f →
           by-cases (Fine whole st) (fits (starts-of c) st)
-            (λ f → from-second whole st (reads-of c whole stop st) (i .sound whole stop st so m (room-second _ ro)))
+            (λ f → from-second whole st (reads-of c whole stop st) (i.sound whole stop st so m (room-second _ ro)))
             (λ f →
               by-cases (Fine whole st) (at-end whole stop st)
                 (λ e →
@@ -601,8 +601,8 @@ reads-choice <= split
             (u ∷ rest) t => λ q → t (choice-begins-second W s r q)
           may-be : L nil x ⊎ N nil x → isTrue empty
           may-be a <= elim a
-            (left a) => either-left (is-empty b) (is-empty c) (subst isTrue (sb .same-empty ⁻¹) (l .empty x a))
-            (right a) => either-right (is-empty b) (is-empty c) (subst isTrue (sc .same-empty ⁻¹) (n .empty x a))
+            (left a) => either-left (is-empty b) (is-empty c) (subst isTrue (sb.same-empty ⁻¹) (l.empty x a))
+            (right a) => either-right (is-empty b) (is-empty c) (subst isTrue (sc.same-empty ⁻¹) (n.empty x a))
           nothing-there : (rest : List Token) → ahead-in st ≡ rest → L nil x ⊎ N nil x → Awaited stop rest
             → At-its-end W (in-choice s r).1 nil rest → Read-as x rest st (one-or-other seek b c whole stop st)
           nothing-there rest p a w t =>
@@ -611,11 +611,11 @@ reads-choice <= split
               ((chosen-neither whole stop st (no-token-fits W known sb st rest p (not-first rest t)) (no-token-fits W known sc st rest p (not-second rest t))
                 ∙ if-true (at-end whole stop st) (both-true empty _ (may-be a) (stops-there stop st rest p w)))
                 ⁻¹)
-              (idle.2.1 ∙ ap just ((tidy-choice W l n p' k) .one nil idle.1 x idle.2.2 a) , p , so , refl)
+              (idle.2.1 ∙ ap just ((tidy-choice W l n p' k).one nil idle.1 x idle.2.2 a) , p , so , refl)
       whole stop st so m ro (u ∷ us) rest x p a w t <= elim a
         whole stop st so m ro (u ∷ us) rest x p (left a) w t =>
           subst (λ o → Read-as x rest st o) (chosen-first whole stop st (first-token-fits W known sb st u us rest x (λ m i → says m _ ((room-first _ ro).1 m i)) p a) ⁻¹)
-            (h .complete whole stop st so m (room-first _ ro) (u ∷ us) rest x p a w (end-first rest t))
+            (h.complete whole stop st so m (room-first _ ro) (u ∷ us) rest x p a w (end-first rest t))
           where
             end-first : (rest : List Token) → At-its-end W (in-choice s r).1 (u ∷ us) rest → At-its-end W s (u ∷ us) rest
             end-first rest t <= elim rest
@@ -624,7 +624,7 @@ reads-choice <= split
         whole stop st so m ro (u ∷ us) rest x p (right a) w t =>
           subst (λ o → Read-as x rest st o)
             (chosen-second whole stop st not-the-first (first-token-fits W known sc st u us rest x (λ m i → says m _ ((room-second _ ro).1 m i)) p a) ⁻¹)
-            (i .complete whole stop st so m (room-second _ ro) (u ∷ us) rest x p a w (end-second rest t))
+            (i.complete whole stop st so m (room-second _ ro) (u ∷ us) rest x p a w (end-second rest t))
           where
             end-second : (rest : List Token) → At-its-end W (in-choice s r).1 (u ∷ us) rest → At-its-end W r (u ∷ us) rest
             end-second rest t <= elim rest
@@ -632,7 +632,7 @@ reads-choice <= split
               (v ∷ rest) t => λ q → t (choice-goes-second W s r q)
             not-the-first : isTrue (not (fits (starts-of b) st))
             not-the-first <= elim (decide (fits (starts-of b) st))
-              | left f => absurd (choice-starts W s r p' k (what-fits W known sb st u (us ++ rest) p f) (n .begins u us x a))
+              | left f => absurd (choice-starts W s r p' k (what-fits W known sb st u (us ++ rest) p f) (n.begins u us x a))
               | right n => n
 
 next-state {whole : List Token} : Next whole → State whole
@@ -714,7 +714,7 @@ reads-many <= split
       (sofar : Maybe (List B)) (nx : Next whole) → No-fewer (next-state nx) (state-of (after-next seek b stop n sofar nx))
     after-keeps whole stop n more sofar nx <= elim nx
       whole stop n more sofar (no-more u) => leNat-refl _
-      whole stop n more sofar (one-more u) => stepped (reads-of b whole (starts-of b ∷ stop) u) (h .keeps whole (starts-of b ∷ stop) u)
+      whole stop n more sofar (one-more u) => stepped (reads-of b whole (starts-of b ∷ stop) u) (h.keeps whole (starts-of b ∷ stop) u)
         where
           stepped : (o : Outcome B whole) → No-fewer u (state-of o) → No-fewer u (state-of (step-on seek b stop n sofar u o))
           stepped (gives x s') p =>
@@ -756,7 +756,7 @@ reads-many <= split
         ∙ ap (after-next seek b stop n (just sofar)) (if-false (fits (starts-of b) st) f ∙ if-true (either (fits-any stop st) (ended st)) e)
     not-nothing : (v : List Token) (y : B) → L v y → is-cons v
     not-nothing v y a <= elim v
-      nil y a => again-not-empty s p' (l .empty y a)
+      nil y a => again-not-empty s p' (l.empty y a)
       (t ∷ v) y a => ⋆
     less-room : (vs rest : List Token) (n : ℕ) → is-cons vs → isTrue (length (vs ++ rest) ℕ.≤? suc n) → isTrue (length rest ℕ.≤? n)
     less-room vs rest n c q <= elim vs
@@ -770,7 +770,7 @@ reads-many <= split
       whole stop zero sofar st so m ro q => left (nil , ahead-in st , nil , refl , refl , (refl , refl , so , refl))
       whole stop (suc n) sofar st so m ro q <= elim (decide (fits (starts-of b) st))
         whole stop (suc n) sofar st so m ro q | left f =>
-          one-read (h .sound whole (starts-of b ∷ stop) st so m ro)
+          one-read (h.sound whole (starts-of b ∷ stop) st so m ro)
           where
             u : State whole
             u => state-of (reads-of b whole (starts-of b ∷ stop) st)
@@ -843,14 +843,14 @@ reads-many <= split
       (v ∷ vs) nil nil ys c a t => ⋆
       (v ∷ vs) nil (r ∷ rest) ys c a t => t.2 ⋆
       (v ∷ vs) (w ∷ ws) rest ys c a t =>
-        λ q → again-goes W s p' k q (again-begins-with W s ((tidy-many W l p' k) .begins w ws ys a))
+        λ q → again-goes W s p' k q (again-begins-with W s ((tidy-many W l p' k).begins w ws ys a))
     awaited-item : (stop : List Group) (ws rest : List Token) (ys : List B)
       → ((m : String) → Member m (started-by (again-and-again s).1) → known m) → each-of L ws ys → Awaited stop rest
       → Awaited (starts-of b ∷ stop) (ws ++ rest)
     awaited-item stop ws rest ys k a w <= elim ws
       stop nil rest ys k a w => awaited-too (starts-of b) stop rest w
       stop (t ∷ ws) rest ys k a w =>
-        first-holds _ _ ((shown-many W known seek l p' sb) .starts-all k t ws ys a)
+        first-holds _ _ ((shown-many W known seek l p' sb).starts-all k t ws ys a)
     later-end : (vs ws rest : List Token) → is-cons vs → Loop-end W s (vs ++ ws) rest → Loop-end W s ws rest
     later-end vs ws rest c t <= elim rest vs
       vs ws nil c t => ⋆
@@ -887,7 +887,7 @@ reads-many <= split
             nil y c p a t => absurd c
             (z ∷ v) y c p a t =>
               let g : Read-as y (ws ++ rest) st (reads-of b whole (starts-of b ∷ stop) st) =
-                h .complete whole (starts-of b ∷ stop) st so m ro (z ∷ v) (ws ++ rest) y p a (awaited-item stop ws rest ys
+                h.complete whole (starts-of b ∷ stop) st so m ro (z ∷ v) (ws ++ rest) y p a (awaited-item stop ws rest ys
                     (λ m i →
                       says m _ ((room-further room s (again-and-again s).1 z v (ws ++ rest) (subst (λ ts → Room room s (length ts)) p ro)).1 m i))
                     a' w)
@@ -1044,7 +1044,7 @@ reads-between <= split
     within-keeps inner z outer im om =>
       subst (λ m → isTrue (length (mistakes-at z) ℕ.≤? length m)) (om ⁻¹)
         (subst (λ m → isTrue (length m ℕ.≤? length (done-mistakes (asks inner)))) im
-          (leNat-trans (length (mistakes-at inner)) _ _ (h .keeps _ nil inner) (completed-keeps seek (a _ nil inner))))
+          (leNat-trans (length (mistakes-at inner)) _ _ (h.keeps _ nil inner) (completed-keeps seek (a _ nil inner))))
     enclosed-keeps : (whole : List Token) (stop : List Group) (z : State whole) → No-fewer z (state-of (enclosed seek last a stop z))
     enclosed-keeps whole stop z => by-parts _ _ _ (enclosed-of seek last a stop z)
       where
@@ -1053,7 +1053,7 @@ reads-between <= split
           subst (λ o → No-fewer z (state-of o)) (e ⁻¹)
             (subst (λ u → No-fewer z u) (closed-state (done-value (asks inner)) (taking seek last whole stop outer) ⁻¹)
               (no-fewer-then z outer (state-of (taking seek last whole stop outer)) (within-keeps inner z outer im om)
-                (token-last .keeps whole stop outer)))
+                (token-last.keeps whole stop outer)))
     opened-or-not-keeps : (whole : List Token) (stop : List Group) (u : State whole)
       → No-fewer u (state-of (if fits first u then enclosed seek last a stop (accepting u) else gives none (lacking (signs-in first) u)))
     opened-or-not-keeps whole stop u =>
@@ -1081,7 +1081,7 @@ reads-between <= split
         by-parts before after o all (inner , outer , ia , im , is , oa , om , os , e) =>
           subst (λ o → Closed-as whole z o ⊎ One-more z (state-of o)) (e ⁻¹)
             (from-within
-              (h .sound before nil inner (is ∙ so)
+              (h.sound before nil inner (is ∙ so)
                 (subst (Every M) (ia ⁻¹) (every-before M before after (subst (Every M) (all ⁻¹) m)))
                 (subst (λ ts → Room room s (length ts)) (ia ⁻¹)
                   (ro (length before) (subst (λ ts → isTrue (length before ℕ.≤? length ts)) all (no-longer-before before after))))))
@@ -1091,7 +1091,7 @@ reads-between <= split
             more-then : One-more z outer → One-more z (state-of o')
             more-then more =>
               subst (λ u → One-more z u) (closed-state (done-value (asks inner)) (taking seek last whole stop outer) ⁻¹)
-                (one-more-then z outer (state-of (taking seek last whole stop outer)) more (token-last .keeps whole stop outer))
+                (one-more-then z outer (state-of (taking seek last whole stop outer)) more (token-last.keeps whole stop outer))
             more-within : isTrue (suc (length (mistakes-at inner)) ℕ.≤? length (done-mistakes (asks inner))) → One-more z outer
             more-within more =>
               subst (λ n → isTrue (suc (length (mistakes-at z)) ℕ.≤? length n)) (om ⁻¹)
@@ -1125,7 +1125,7 @@ reads-between <= split
               vs nil x p b g =>
                 closing-read vs x (p ∙ append-nothing vs) b (completed-value seek (a before nil inner) ∙ g.1)
                   (om ∙ completed-at-end seek (a before nil inner) g.2.1 ∙ g.2.2.2 ∙ im)
-                  (token-last .sound whole stop outer os
+                  (token-last.sound whole stop outer os
                     (subst (Every M) (oa ⁻¹) (every-after M before after (subst (Every M) (all ⁻¹) m)))
                     room-for-last)
               vs (r ∷ rest) x p b g =>
@@ -1207,7 +1207,7 @@ reads-between <= split
         even : before-in (up-to-closing (ahead-in z) 0) ≡ vs × after-in (up-to-closing (ahead-in z) 0) ≡ w ∷ rest
         even =>
           subst (λ ts → before-in (up-to-closing ts 0) ≡ vs × after-in (up-to-closing ts 0) ≡ w ∷ rest) (ahead ⁻¹)
-            (even-before vs w rest c'.1 (l .even vs x b))
+            (even-before vs w rest c'.1 (l.even vs x b))
         by-parts : (before after : List Token) (o : Outcome A whole) → before ≡ vs → after ≡ w ∷ rest
           → Enclosed-as seek last a stop z before after o → Read-as x rest st o
         by-parts before after o bv aw (inner , outer , ia , im , is , oa , om , os , e) =>
@@ -1222,7 +1222,7 @@ reads-between <= split
             shorter => subst (λ us → isTrue (suc (length vs) ℕ.≤? length us)) (p' ⁻¹) (no-longer-before vs (w ∷ rest))
             g : Read-as x nil inner (a before nil inner)
             g =>
-              h .complete before nil inner (is ∙ found.2.2.2.2.2)
+              h.complete before nil inner (is ∙ found.2.2.2.2.2)
                 (subst (Every M) ((ia ∙ bv) ⁻¹) (every-before M vs (w ∷ rest) m'.2))
                 (subst (λ ts → Room room s (length ts)) ((ia ∙ bv) ⁻¹) (room-within-brackets (length (ahead-in st)) ro (length vs) shorter))
                 vs nil x (ia ∙ bv ∙ append-nothing vs ⁻¹) b ⋆ ⋆

@@ -49,11 +49,11 @@ reads-beginning <= split
   .keeps whole stop st => keeps-it whole stop st
   .sound whole stop st so m ro =>
     from-sound whole stop st
-      (h .sound whole stop (anew whole st) (sought-beginning (remaining st) st ∙ so) (subst (Every M) (ahead-beginning (remaining st) st ⁻¹) m)
+      (h.sound whole stop (anew whole st) (sought-beginning (remaining st) st ∙ so) (subst (Every M) (ahead-beginning (remaining st) st ⁻¹) m)
         (subst (λ ts → good (length ts)) (ahead-beginning (remaining st) st ⁻¹) ro))
   .complete whole stop st so m ro us rest x p a w t =>
     read-too whole stop st rest x
-      (h .complete whole stop (anew whole st) (sought-beginning (remaining st) st ∙ so) (subst (Every M) (ahead-beginning (remaining st) st ⁻¹) m)
+      (h.complete whole stop (anew whole st) (sought-beginning (remaining st) st ∙ so) (subst (Every M) (ahead-beginning (remaining st) st ⁻¹) m)
         (subst (λ ts → good (length ts)) (ahead-beginning (remaining st) st ⁻¹) ro) us rest x (ahead-beginning (remaining st) st ∙ p) a w t)
   where
     anew : (whole : List Token) → State whole → State whole
@@ -66,7 +66,7 @@ reads-beginning <= split
     keeps-it whole stop st =>
       subst (λ m → isTrue (length (mistakes-at st) ℕ.≤? length m)) (mistakes-too whole stop st ⁻¹)
         (subst (λ m → isTrue (length m ℕ.≤? length (mistakes-at (state-of (r whole stop (anew whole st)))))) (mistakes-beginning (remaining st) st)
-          (h .keeps whole stop (anew whole st)))
+          (h.keeps whole stop (anew whole st)))
     read-too : (whole : List Token) (stop : List Group) (st : State whole) (rest : List Token) (x : A)
       → Read-as x rest (anew whole st) (r whole stop (anew whole st)) → Read-as x rest st (beginning r whole stop st)
     read-too whole stop st rest x g =>
@@ -91,24 +91,24 @@ reads-further-on (M : Token → Type 0) (good : ℕ → Type 0) (W : Around) {A 
   : Reads-at M good W (further-on starts r) L s
 reads-further-on <= split
   .keeps whole stop st =>
-    by-cases (λ o → No-fewer st (state-of o)) (may-begin st) (λ b → (reads-beginning M good W h) .keeps whole stop st)
+    by-cases (λ o → No-fewer st (state-of o)) (may-begin st) (λ b → (reads-beginning M good W h).keeps whole stop st)
       (λ b → no-fewer-same st (lacking starts st) (lacking-keeps starts st))
   .sound whole stop st so m ro =>
     subst (λ o → Read-well L st o ⊎ One-more st (state-of o)) (if-true (may-begin st) (begins-unless-sought st so) ⁻¹)
-      ((reads-beginning M good W h) .sound whole stop st so m ro)
+      ((reads-beginning M good W h).sound whole stop st so m ro)
   .complete whole stop st so m ro us rest x p a w t =>
     subst (λ o → Read-as x rest st o) (if-true (may-begin st) (begins-unless-sought st so) ⁻¹)
-      ((reads-beginning M good W h) .complete whole stop st so m ro us rest x p a w t)
+      ((reads-beginning M good W h).complete whole stop st so m ro us rest x p a w t)
 
 -- For every number of tokens there is an unfolding that is correct for it.
 reads-enough (M : Token → Type 0) (good : ℕ → Type 0) (W : Around) {A : Type 0} (r : ℕ → Reader A) {L : Language A} {s : Seen}
   (h : (n : ℕ) → Reads-at M (λ k → isTrue (suc k ℕ.≤? n) × good k) W (r n) L s)
   : Reads-at M good W (λ whole stop st → r (suc (remaining st)) whole stop st) L s
 reads-enough <= split
-  .keeps whole stop st => (h (suc (remaining st))) .keeps whole stop st
-  .sound whole stop st so m ro => (h (suc (remaining st))) .sound whole stop st so m (enough whole st , ro)
+  .keeps whole stop st => (h (suc (remaining st))).keeps whole stop st
+  .sound whole stop st so m ro => (h (suc (remaining st))).sound whole stop st so m (enough whole st , ro)
   .complete whole stop st so m ro us rest x p a w t =>
-    (h (suc (remaining st))) .complete whole stop st so m (enough whole st , ro) us rest x p a w t
+    (h (suc (remaining st))).complete whole stop st so m (enough whole st , ro) us rest x p a w t
   where
     enough : (whole : List Token) (st : State whole) → isTrue (suc (length (ahead-in st)) ℕ.≤? suc (remaining st))
     enough whole st => subst (λ n → isTrue (length (ahead-in st) ℕ.≤? n)) (counted-ahead st) (leNat-refl (length (ahead-in st)))
@@ -117,9 +117,9 @@ reads-less-often (M : Token → Type 0) (good good' : ℕ → Type 0) (W : Aroun
   (f : (n : ℕ) → good' n → good n) (h : Reads-at M good W r L s)
   : Reads-at M good' W r L s
 reads-less-often <= split
-  .keeps => h .keeps
-  .sound whole stop st so m ro => h .sound whole stop st so m (f _ ro)
-  .complete whole stop st so m ro => h .complete whole stop st so m (f _ ro)
+  .keeps => h.keeps
+  .sound whole stop st so m ro => h.sound whole stop st so m (f _ ro)
+  .complete whole stop st so m ro => h.complete whole stop st so m (f _ ro)
 
 -- The same reader, with a different description of what surrounds it.
 reads-seen (M : Token → Type 0) {good : ℕ → Type 0} (W W' : Around) {A : Type 0} {r : Reader A} {L : Language A} (s s' : Seen)
@@ -127,9 +127,9 @@ reads-seen (M : Token → Type 0) {good : ℕ → Type 0} (W W' : Around) {A : T
   (h : Reads-at M good W r L s)
   : Reads-at M good W' r L s'
 reads-seen <= split
-  .keeps => h .keeps
-  .sound => h .sound
-  .complete whole stop st so m ro us rest x p a w t => h .complete whole stop st so m ro us rest x p a w (end-too us rest t)
+  .keeps => h.keeps
+  .sound => h.sound
+  .complete whole stop st so m ro us rest x p a w t => h.complete whole stop st so m ro us rest x p a w (end-too us rest t)
   where
     end-too : (us rest : List Token) → At-its-end W' s' us rest → At-its-end W s us rest
     end-too us rest t <= elim rest us
@@ -179,7 +179,7 @@ starts-in-hole (W : Around) (name : String) (s : Seen) {n : ℕ} (a : Starting W
   : Starting (inside-circle W name s) (starts-seen (at-circle name)) n
 starts-in-hole => right (name , left refl , here)
   where
-    here : (inside-circle W name s) .starts name n
+    here : (inside-circle W name s).starts name n
     here <= elim (same-text name name) in q
       | true => a
       | false => absurd (subst isTrue q (string-≟-refl name))
@@ -187,7 +187,7 @@ starts-in-hole => right (name , left refl , here)
 goes-in-hole (W : Around) (name : String) (s : Seen) {n : ℕ} (a : Going-on W s n) : Going-on (inside-circle W name s) (at-circle name) n
 goes-in-hole => right (name , left refl , here)
   where
-    here : (inside-circle W name s) .goes-on name n
+    here : (inside-circle W name s).goes-on name n
     here <= elim (same-text name name) in q
       | true => a
       | false => absurd (subst isTrue q (string-≟-refl name))
@@ -390,18 +390,18 @@ reads-right g M room W known seek Ls hs says h v o k r <= elim g
     reads-made-by M _ W f (reads-of (made-in seek b hs)) (reads-right b M room W known seek Ls hs says (checked-of W f b Ls h) v o k r)
   (one-then-other B C f b c) M room W known seek Ls hs says h v o k r =>
     reads-parts M room W known says f seek (tidy b W Ls (checked-first W f b c Ls h)) (tidy c W Ls (checked-second W f b c Ls h))
-      (nil-left _ _ (h .clean)) (h .kept) (shown c W known seek Ls hs (checked-second W f b c Ls h) v.2 k)
+      (nil-left _ _ h.clean) h.kept (shown c W known seek Ls hs (checked-second W f b c Ls h) v.2 k)
       (reads-right b M room W known seek Ls hs says (checked-first W f b c Ls h) v.1 o.1 k r)
       (reads-right c M room W known seek Ls hs says (checked-second W f b c Ls h) v.2 o.2 k r)
   (one-or-another b c) M room W known seek Ls hs says h v o k r =>
     reads-choice M room W known says seek (tidy b W Ls (checked-one W b c Ls h)) (tidy c W Ls (checked-another W b c Ls h))
-      (nil-left _ _ (h .clean)) (h .kept) (shown b W known seek Ls hs (checked-one W b c Ls h) v.1 k)
+      (nil-left _ _ h.clean) h.kept (shown b W known seek Ls hs (checked-one W b c Ls h) v.1 k)
       (shown c W known seek Ls hs (checked-another W b c Ls h) v.2 k)
       (reads-right b M room W known seek Ls hs says (checked-one W b c Ls h) v.1 o.1 k r)
       (reads-right c M room W known seek Ls hs says (checked-another W b c Ls h) v.2 o.2 k r)
   (any-number B f b) M room W known seek Ls hs says h v o k r =>
     reads-made-by M _ W f (as-many seek (made-in seek b hs))
-      (reads-many M room W known says seek (tidy b W Ls (checked-each W f b Ls h)) (nil-left _ _ (h .clean)) (h .kept)
+      (reads-many M room W known says seek (tidy b W Ls (checked-each W f b Ls h)) (nil-left _ _ h.clean) h.kept
         (shown b W known seek Ls hs (checked-each W f b Ls h) v k)
         (reads-right b M room W known seek Ls hs says (checked-each W f b Ls h) v o k r))
   (within from to b) M room W known seek Ls hs says h v o k r =>
@@ -576,14 +576,14 @@ reads-all-described (M : Token → Type 0) (W : Around) {A : Type 0} {r : Reader
 reads-all-described =>
   let o : Outcome A input = r input nil (starting known input) in
   let g : Read-as x nil (starting known input) o =
-    h .complete input nil (starting known input) refl told ((λ m l → ⋆) , λ m k p → ⋆) input nil x (append-nothing input ⁻¹) a ⋆ ⋆ in
+    h.complete input nil (starting known input) refl told ((λ m l → ⋆) , λ m k p → ⋆) input nil x (append-nothing input ⁻¹) a ⋆ ⋆ in
   completed-value seek o ∙ g.1 , completed-at-end seek o g.2.1 ∙ g.2.2.2
 
 described-all-read (M : Token → Type 0) (W : Around) {A : Type 0} {r : Reader A} {L : Language A} {s : Seen}
   (h : Reads M (λ m n → Unit) W r L s) (seek : Seek) (known : List Mistake) (input : List Token) (told : Every M input)
   (clean : done-mistakes (completed seek (r input nil (starting known input))) ≡ known)
   : (x : A) × L input x
-described-all-read => as-read (h .sound input nil (starting known input) refl told ((λ m l → ⋆) , λ m k p → ⋆))
+described-all-read => as-read (h.sound input nil (starting known input) refl told ((λ m l → ⋆) , λ m k p → ⋆))
   where
     o : Outcome A input
     o => r input nil (starting known input)

@@ -68,8 +68,16 @@ primitives =
   ]
 
 projectionsOf : String -> (String, List String)
-projectionsOf w =
-  let ending : Maybe String = List.head (List.keepIf (\p -> String.endsWith p w) [".1", ".2"]) in
-  case ending of
-  Nothing -> (w, [])
-  Just p -> let (base, inner) = projectionsOf (String.trimSuffix p w) in (base, inner ++ [p])
+projectionsOf w = case String.split "." w of
+  _ :: rest | List.elem "" rest -> (w, [])
+  "" :: fields -> ("", List.map dotted fields)
+  "◌" :: fields -> ("◌", List.map dotted fields)
+  first :: rest ->
+    let (names, parts) = List.span isName rest in
+    (String.join "." (first :: names), List.map dotted parts)
+  [] -> (w, [])
+  where
+  isName : String -> Bool
+  isName part = not (List.elem part ["1", "2"])
+  dotted : String -> String
+  dotted part = "." ^ part

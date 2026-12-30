@@ -213,8 +213,11 @@ functions => [ λ n → n , suc ]
 
 **A part or field without a term**
 
-`.1`, `.2` and fields must come after a term, as in `p.1` and `M .unit`.
-To use a field as a function, write `(◌ .unit)`.
+`.1`, `.2` and fields must come after a term, as in `p.1` and `M.unit`.
+To use a field as a function, write `(◌.unit)`.
+
+A pattern cannot be a field either. In a clause that defines a field, put a
+space before it: `f x .unit => e`.
 
 ```cute fragment
 open import Cute.Data.Nat
@@ -1260,7 +1263,7 @@ record Point : Type 0 where
   x y : ℕ
 
 wrong (p : Point) : ℕ
-wrong => p .z
+wrong => p.z
 ```
 
 ### C0602
@@ -1329,7 +1332,7 @@ Fields, `open`, `include` and `with` only work with records.
 open import Cute.Data.Nat
 
 wrong (n : ℕ) : ℕ
-wrong => n .size
+wrong => n.size
 ```
 
 ## Commands

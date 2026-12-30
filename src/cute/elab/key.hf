@@ -53,7 +53,7 @@ mutual
     At _ u -> Mark "at" :: pieces u
     Reaching u -> Mark "reaching" :: pieces u
     Opened x u b -> Mark "opened" :: Mention x :: pieces u ++ pieces b
-    Name x -> [Mark "name", Mention x]
+    Name x -> Mark "name" :: List.map Mention (x :: ownersOf x)
     Unknown -> [Mark "unknown"]
     Goal x -> [Mark "goal", Mark x]
     Digits n -> [Mark "digits", Mark (show n)]

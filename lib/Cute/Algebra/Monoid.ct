@@ -16,25 +16,25 @@ record Monoid ℓ : Type (ℓ + 1) where
   unit-right : (x : Element) → x · unit ≡ x
 
 Element (M : Monoid ℓ) : Type ℓ
-Element => M .Element
+Element => M.Element
 
 isSet-Element (M : Monoid ℓ) : isSet (Element M)
-isSet-Element => M .isSet-Element
+isSet-Element => M.isSet-Element
 
 ◌·◌ {M : Monoid ℓ} (x y : Element M) : Element M
-◌·◌ => M .◌·◌ x y
+◌·◌ => M.◌·◌ x y
 
 unit (M : Monoid ℓ) : Element M
-unit => M .unit
+unit => M.unit
 
 assoc {M : Monoid ℓ} (x y z : Element M) : x · y · z ≡ x · (y · z)
-assoc => M .assoc x y z
+assoc => M.assoc x y z
 
 unit-left {M : Monoid ℓ} (x : Element M) : unit M · x ≡ x
-unit-left => M .unit-left x
+unit-left => M.unit-left x
 
 unit-right {M : Monoid ℓ} (x : Element M) : x · unit M ≡ x
-unit-right => M .unit-right x
+unit-right => M.unit-right x
 
 -- An element that leaves every element unchanged when multiplied on the left is the unit.
 unit-unique {M : Monoid ℓ} (e : Element M) (p : (x : Element M) → e · x ≡ x) : e ≡ unit M
@@ -63,14 +63,14 @@ isProp-Inverse {M : Monoid ℓ} (x : Element M) : isProp (Inverse x)
 isProp-Inverse u v i <= split
   u v i .element => same i
   u v i .on-left =>
-    isProp-over {Element M} {λ y → y · x ≡ unit M} (λ y → isSet-Element M _ _) same u .on-left
-      v .on-left i
+    isProp-over {Element M} {λ y → y · x ≡ unit M} (λ y → isSet-Element M _ _) same u.on-left
+      v.on-left i
   u v i .on-right =>
-    isProp-over {Element M} {λ y → x · y ≡ unit M} (λ y → isSet-Element M _ _) same u .on-right
-      v .on-right i
+    isProp-over {Element M} {λ y → x · y ≡ unit M} (λ y → isSet-Element M _ _) same u.on-right
+      v.on-right i
   where
-    same : u .element ≡ v .element
-    same => inverse-unique u .on-left v .on-right
+    same : u.element ≡ v.element
+    same => inverse-unique u.on-left v.on-right
 
 Inverses (M : Monoid ℓ) : Type ℓ
 Inverses => (x : Element M) → Inverse x

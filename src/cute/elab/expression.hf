@@ -36,6 +36,7 @@ import cute.kernel.value
 import cute.syntax.namespace
 import cute.syntax.presyntax
 import cute.syntax.word
+import rune as Rune
 import std.ordmap as OrdMap
 import string as String
 
@@ -1008,12 +1009,16 @@ mutual
 
   leveled : Scope -> Maybe Value -> String -> List LevelSyntax -> Elab (Term, Value)
   leveled s expected x given = do
-    noticed s x
-    case List.lookup x s.names of
-      Just h -> case h.entry of
-        Element a -> pure (here s h, a)
-        Dimension -> fail (PointNamed x)
-      Nothing -> do
+    owned <- memberOfTerm s x
+    case (List.lookup x s.names, owned) of
+      (Just h, _) -> do
+        noticed s x
+        case h.entry of
+          Element a -> pure (here s h, a)
+          Dimension -> fail (PointNamed x)
+      (Nothing, Just e) -> infer s expected e
+      (Nothing, Nothing) -> do
+        noticed s x
         st <- look
         case meaningsIn st x of
           [] -> do
@@ -1032,12 +1037,33 @@ mutual
             Nothing -> global s x y given
           several -> ambiguous x several
 
+  memberOfTerm : Scope -> String -> Elab (Maybe Expression)
+  memberOfTerm s x = do
+    st <- look
+    let isLocal : String -> Bool = \y -> List.any (\(z, _) -> z == y) s.names
+    let isMeant : String -> Bool = \y -> not (List.null (meaningsIn st y))
+    let owners = ownersOf x
+    pure (case (List.find isLocal owners, isMeant x) of
+      (Just y, _) -> Just (membersTaken st.place y x)
+      (Nothing, True) -> Nothing
+      (Nothing, False) ->
+        maybeMap (\y -> membersTaken st.place y x) (List.find isMeant (List.reverse owners)))
+
+  membersTaken : Position -> String -> String -> Expression
+  membersTaken place owner x =
+    let end : Point = { row = place.row, column = place.column + Rune.count owner } in
+    List.foldl
+      (\e field -> FieldOf field e)
+      (At { place | until = end } (Name owner))
+      (String.split "." (String.trimPrefix (owner ^ ".") x))
+
   countedLevels : Scope -> String -> Elab (Maybe (Int, Value))
   countedLevels s x = do
     st <- look
     ctx <- context s
-    pure (case (List.lookup x s.names, meaningsIn st x) of
-      (Nothing, [y]) -> case (recursing y s, OrdMap.lookup y st.globals) of
+    owned <- memberOfTerm s x
+    pure (case (List.lookup x s.names, owned, meaningsIn st x) of
+      (Nothing, Nothing, [y]) -> case (recursing y s, OrdMap.lookup y st.globals) of
         (Just r, _) -> Just (List.length st.universes, r.typ)
         (_, Just (Defined _ count a _ _)) -> Just (count, closed ctx (identity count) a)
         (_, Just (Assumed count a)) -> Just (count, closed ctx (identity count) a)

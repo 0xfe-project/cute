@@ -194,46 +194,46 @@ no-other-cut (W : Around) {A B : Type 0} {L : Language A} {M : Language B} {s r 
   : (us : List Token) (t : Token) (ts vs : List Token) (x y : A) (z : B)
     → L us x → L (us ++ (t ∷ ts)) y → ¬ M (t ∷ vs) z
 no-other-cut us t ts vs x y z a b c <= elim us
-  nil t ts vs x y z a b c => sequence-starts W s r p k (l .empty x a) (l .begins t ts y b) (m .begins t vs z c)
-  (u ∷ us) t ts vs x y z a b c => sequence-goes W s r p k (l .goes (u ∷ us) t ts x y ⋆ a b) (m .begins t vs z c)
+  nil t ts vs x y z a b c => sequence-starts W s r p k (l.empty x a) (l.begins t ts y b) (m.begins t vs z c)
+  (u ∷ us) t ts vs x y z a b c => sequence-goes W s r p k (l.goes (u ∷ us) t ts x y ⋆ a b) (m.begins t vs z c)
 
 tidy-parts (W : Around) {A B C : Type 0} (f : B → C → A) {L : Language B} {M : Language C} {s r : Seen} (l : Tidy W L s)
   (m : Tidy W M r) (p' : (in-sequence s r).2 ≡ nil) (k : All-kept W (owed-of (in-sequence s r).1))
   : Tidy W (in-parts f L M) (in-sequence s r).1
 tidy-parts <= split
   .empty x (vs , ws , y , z , q , a , b , e) =>
-    sequence-empty s r (l .empty y (subst (λ v → L v y) (nil-left vs ws q) a))
-      (m .empty z (subst (λ v → M v z) (nil-right vs ws q) b))
+    sequence-empty s r (l.empty y (subst (λ v → L v y) (nil-left vs ws q) a))
+      (m.empty z (subst (λ v → M v z) (nil-right vs ws q) b))
   .begins t ts x (vs , ws , y , z , q , a , b , e) => first-of-both t ts y z vs ws q a b
   .goes us t vs x y c (as , bs , z , w , q , a , b , e) (as' , bs' , z' , w' , q' , a' , b' , e') =>
     onwards t vs z w z' w' as bs as' bs' (subst is-cons (q ⁻¹) c) a b a' b'
       (compare-longer as bs as' bs' t vs q q')
   .one us x x' (as , bs , y , z , q , a , b , e) (as' , bs' , y' , z' , q' , a' , b' , e') =>
     e ⁻¹ ∙ same-parts y z y' z' as bs as' bs' a b a' b' (compare as bs as' bs' (q ∙ q' ⁻¹)) ∙ e'
-  .even us x (as , bs , y , z , q , a , b , e) => subst Even q (even-append as bs (l .even as y a) (m .even bs z b))
+  .even us x (as , bs , y , z , q , a , b , e) => subst Even q (even-append as bs (l.even as y a) (m.even bs z b))
   where
     first-of-both : (t : Token) (ts : List Token) (y : B) (z : C) (vs ws : List Token) → vs ++ ws ≡ t ∷ ts → L vs y → M ws z
       → Starting W (starts-seen (in-sequence s r).1) (number-of-token t)
     first-of-both t ts y z vs ws q a b <= elim vs
       t ts y z nil ws q a b =>
-        sequence-begins-second W s r (l .empty y a) (m .begins t ts z (subst (λ v → M v z) q b))
+        sequence-begins-second W s r (l.empty y a) (m.begins t ts z (subst (λ v → M v z) q b))
       t ts y z (v ∷ vs) ws q a b =>
         sequence-begins-first W s r
-          (subst (λ u → Starting W (starts-seen s) (number-of-token u)) (same-head q) (l .begins v vs y a))
+          (subst (λ u → Starting W (starts-seen s) (number-of-token u)) (same-head q) (l.begins v vs y a))
     onwards : (t : Token) (vs : List Token) (z : B) (w : C) (z' : B) (w' : C) (as bs as' bs' : List Token) → is-cons (as ++ bs)
       → L as z → M bs w → L as' z' → M bs' w' → Compared as (bs ++ (t ∷ vs)) as' bs'
       → Going-on W (in-sequence s r).1 (number-of-token t)
     onwards t vs z w z' w' as bs as' bs' c a b a' b' o <= elim o
       t vs z w z' w' as bs as' bs' c a b a' b' (at-one-place p q) <= elim bs
         t vs z w z' w' as nil as' bs' c a b a' b' (at-one-place p q) =>
-          sequence-goes-between W s r (m .empty w b) (m .begins t vs w' (subst (λ v → M v w') (q ⁻¹) b'))
+          sequence-goes-between W s r (m.empty w b) (m.begins t vs w' (subst (λ v → M v w') (q ⁻¹) b'))
         t vs z w z' w' as (v ∷ bs) as' bs' c a b a' b' (at-one-place p q) =>
-          sequence-goes-second W s r (m .goes (v ∷ bs) t vs w w' ⋆ b (subst (λ v → M v w') (q ⁻¹) b'))
+          sequence-goes-second W s r (m.goes (v ∷ bs) t vs w w' ⋆ b (subst (λ v → M v w') (q ⁻¹) b'))
       t vs z w z' w' as bs as' bs' c a b a' b' (sooner x xs p q) <= elim bs
         t vs z w z' w' as nil as' bs' c a b a' b' (sooner x xs p q) =>
-          sequence-goes-first W s r (m .empty w b)
+          sequence-goes-first W s r (m.empty w b)
             (subst (λ v → Going-on W s (number-of-token v)) (same-head q ⁻¹)
-              (l .goes as x xs z z' (subst is-cons (append-nothing as) c) a (subst (λ v → L v z') (p ⁻¹) a')))
+              (l.goes as x xs z z' (subst is-cons (append-nothing as) c) a (subst (λ v → L v z') (p ⁻¹) a')))
         t vs z w z' w' as (v ∷ bs) as' bs' c a b a' b' (sooner x xs p q) =>
           absurd
             (no-other-cut W l m p' k as x xs bs z z' w a (subst (λ v → L v z') (p ⁻¹) a')
@@ -244,7 +244,7 @@ tidy-parts <= split
       → Compared as bs as' bs' → f y z ≡ f y' z'
     same-parts y z y' z' as bs as' bs' a b a' b' o <= elim o
       y z y' z' as bs as' bs' a b a' b' (at-one-place p q) =>
-        λ i → f (l .one as' y y' (subst (λ v → L v y) p a) a' i) (m .one bs' z z' (subst (λ v → M v z) q b) b' i)
+        λ i → f (l.one as' y y' (subst (λ v → L v y) p a) a' i) (m.one bs' z z' (subst (λ v → M v z) q b) b' i)
       y z y' z' as bs as' bs' a b a' b' (sooner x xs p q) =>
         absurd (no-other-cut W l m p' k as x xs _ y y' z a (subst (λ v → L v y') (p ⁻¹) a') (subst (λ v → M v z) q b))
       y z y' z' as bs as' bs' a b a' b' (later x xs p q) =>
@@ -281,16 +281,16 @@ tidy-choice (W : Around) {A : Type 0} {L M : Language A} {s r : Seen} (l : Tidy 
   : Tidy W (λ us x → L us x ⊎ M us x) (in-choice s r).1
 tidy-choice <= split
   .empty x a <= elim a
-    .empty x (left a) => empty-left s r (l .empty x a)
-    .empty x (right b) => empty-right s r (m .empty x b)
+    .empty x (left a) => empty-left s r (l.empty x a)
+    .empty x (right b) => empty-right s r (m.empty x b)
   .begins t ts x a <= elim a
-    .begins t ts x (left a) => begins-left s r (l .begins t ts x a)
-    .begins t ts x (right b) => begins-right s r (m .begins t ts x b)
+    .begins t ts x (left a) => begins-left s r (l.begins t ts x a)
+    .begins t ts x (right b) => begins-right s r (m.begins t ts x b)
   .goes us t vs x y c a b => onwards us t vs x y c a b
   .one us x y a b => same us x y a b
   .even us x a <= elim a
-    .even us x (left a) => l .even us x a
-    .even us x (right b) => m .even us x b
+    .even us x (left a) => l.even us x a
+    .even us x (right b) => m.even us x b
   where
     empty-left : (s r : Seen) → isTrue (may-end-empty s) → isTrue (may-end-empty (in-choice s r).1)
     empty-left (seen e s g n c o) (seen e' s' g' n' c' o') p => either-left e e' p
@@ -304,20 +304,20 @@ tidy-choice <= split
       → L (us ++ (t ∷ vs)) y ⊎ M (us ++ (t ∷ vs)) y → Going-on W (in-choice s r).1 (number-of-token t)
     onwards us t vs x y c a b <= elim us a b
       nil t vs x y c a b => absurd c
-      (u ∷ us) t vs x y c (left a) (left b) => choice-goes-first W s r (l .goes (u ∷ us) t vs x y ⋆ a b)
-      (u ∷ us) t vs x y c (right a) (right b) => choice-goes-second W s r (m .goes (u ∷ us) t vs x y ⋆ a b)
+      (u ∷ us) t vs x y c (left a) (left b) => choice-goes-first W s r (l.goes (u ∷ us) t vs x y ⋆ a b)
+      (u ∷ us) t vs x y c (right a) (right b) => choice-goes-second W s r (m.goes (u ∷ us) t vs x y ⋆ a b)
       (u ∷ us) t vs x y c (left a) (right b) =>
-        absurd (choice-starts W s r p k (l .begins u us x a) (m .begins u (us ++ (t ∷ vs)) y b))
+        absurd (choice-starts W s r p k (l.begins u us x a) (m.begins u (us ++ (t ∷ vs)) y b))
       (u ∷ us) t vs x y c (right a) (left b) =>
-        absurd (choice-starts W s r p k (l .begins u (us ++ (t ∷ vs)) y b) (m .begins u us x a))
+        absurd (choice-starts W s r p k (l.begins u (us ++ (t ∷ vs)) y b) (m.begins u us x a))
     not-both : (us : List Token) (x y : A) → L us x → ¬ M us y
     not-both us x y a b <= elim us
-      nil x y a b => choice-empty s r p (l .empty x a) (m .empty y b)
-      (u ∷ us) x y a b => choice-starts W s r p k (l .begins u us x a) (m .begins u us y b)
+      nil x y a b => choice-empty s r p (l.empty x a) (m.empty y b)
+      (u ∷ us) x y a b => choice-starts W s r p k (l.begins u us x a) (m.begins u us y b)
     same : (us : List Token) (x y : A) → L us x ⊎ M us x → L us y ⊎ M us y → x ≡ y
     same us x y a b <= elim a b
-      us x y (left a) (left b) => l .one us x y a b
-      us x y (right a) (right b) => m .one us x y a b
+      us x y (left a) (left b) => l.one us x y a b
+      us x y (right a) (right b) => m.one us x y a b
       us x y (left a) (right b) => absurd (not-both us x y a b)
       us x y (right a) (left b) => absurd (not-both us y x b a)
 
@@ -364,15 +364,15 @@ tidy-many <= split
     begins-each t ts xs a <= elim xs
       t ts nil a => absurd (no-cons a)
       t ts (x ∷ xs) (as , bs , q , a , b) <= elim as
-        t ts (x ∷ xs) (nil , bs , q , a , b) => absurd (again-not-empty s p' (l .empty x a))
+        t ts (x ∷ xs) (nil , bs , q , a , b) => absurd (again-not-empty s p' (l.empty x a))
         t ts (x ∷ xs) (v ∷ as , bs , q , a , b) =>
-          subst (λ u → Starting W (starts-seen s) (number-of-token u)) (same-head q) (l .begins v as x a)
+          subst (λ u → Starting W (starts-seen s) (number-of-token u)) (same-head q) (l.begins v as x a)
     one-cut : (us : List Token) (t : Token) (ts vs : List Token) (x y : A) (zs : List A)
       → L us x → L (us ++ (t ∷ ts)) y → ¬ each-of L (t ∷ vs) zs
     one-cut us t ts vs x y zs a b c <= elim us
-      nil t ts vs x y zs a b c => again-not-empty s p' (l .empty x a)
+      nil t ts vs x y zs a b c => again-not-empty s p' (l.empty x a)
       (u ∷ us) t ts vs x y zs a b c =>
-        again-goes W s p' k (l .goes (u ∷ us) t ts x y ⋆ a b) (begins-each t vs zs c)
+        again-goes W s p' k (l.goes (u ∷ us) t ts x y ⋆ a b) (begins-each t vs zs c)
     onwards : (us : List Token) (t : Token) (vs : List Token) (xs ys : List A) → is-cons us → each-of L us xs
       → each-of L (us ++ (t ∷ vs)) ys → Going-on W (again-and-again s).1 (number-of-token t)
     onwards us t vs xs ys c a b <= elim xs ys
@@ -388,7 +388,7 @@ tidy-many <= split
           us t vs (x ∷ xs) (y ∷ ys) c (as , nil , q , a , a') (as' , bs' , q' , b , b') | sooner z zs r r' =>
             again-goes-within W s
               (subst (λ v → Going-on W s (number-of-token v)) (same-head r' ⁻¹)
-                (l .goes as z zs x y (subst is-cons (q ⁻¹ ∙ append-nothing as) c) a (subst (λ v → L v y) (r ⁻¹) b)))
+                (l.goes as z zs x y (subst is-cons (q ⁻¹ ∙ append-nothing as) c) a (subst (λ v → L v y) (r ⁻¹) b)))
           us t vs (x ∷ xs) (y ∷ ys) c (as , v ∷ bs , q , a , a') (as' , bs' , q' , b , b') | sooner z zs r r' =>
             absurd
               (one-cut as z zs bs x y xs a (subst (λ v → L v y) (r ⁻¹) b)
@@ -399,13 +399,13 @@ tidy-many <= split
     same us xs ys a b <= elim xs ys
       us nil nil a b => refl
       us nil (y ∷ ys) a (as , bs , q , b , b') =>
-        absurd (again-not-empty s p' (l .empty y (subst (λ v → L v y) (nil-left as bs (q ∙ a)) b)))
+        absurd (again-not-empty s p' (l.empty y (subst (λ v → L v y) (nil-left as bs (q ∙ a)) b)))
       us (x ∷ xs) nil (as , bs , q , a , a') b =>
-        absurd (again-not-empty s p' (l .empty x (subst (λ v → L v x) (nil-left as bs (q ∙ b)) a)))
+        absurd (again-not-empty s p' (l.empty x (subst (λ v → L v x) (nil-left as bs (q ∙ b)) a)))
       us (x ∷ xs) (y ∷ ys) (as , bs , q , a , a') (as' , bs' , q' , b , b') <= elim (compare as bs as' bs' (q ∙ q' ⁻¹))
         us (x ∷ xs) (y ∷ ys) (as , bs , q , a , a') (as' , bs' , q' , b , b') | at-one-place r r' =>
           λ i →
-            l .one as' x y (subst (λ v → L v x) r a) b i
+            l.one as' x y (subst (λ v → L v x) r a) b i
               ∷ same bs' xs ys (subst (λ v → each-of L v xs) r' a') b' i
         us (x ∷ xs) (y ∷ ys) (as , bs , q , a , a') (as' , bs' , q' , b , b') | sooner z zs r r' =>
           absurd (one-cut as z zs _ x y xs a (subst (λ v → L v y) (r ⁻¹) b) (subst (λ v → each-of L v xs) r' a'))
@@ -414,17 +414,17 @@ tidy-many <= split
     all-even : (us : List Token) (xs : List A) → each-of L us xs → Even us
     all-even us xs a <= elim xs
       us nil a => subst Even (a ⁻¹) even-nothing
-      us (x ∷ xs) (as , bs , q , a , a') => subst Even q (even-append as bs (l .even as x a) (all-even bs xs a'))
+      us (x ∷ xs) (as , bs , q , a , a') => subst Even q (even-append as bs (l.even as x a) (all-even bs xs a'))
 
 -- Rules with one part or none
 
 tidy-made-by (W : Around) {A B : Type 0} (f : B → A) {L : Language B} {s : Seen} (l : Tidy W L s) : Tidy W (made-by f L) s
 tidy-made-by <= split
-  .empty x (y , a , e) => l .empty y a
-  .begins t ts x (y , a , e) => l .begins t ts y a
-  .goes us t vs x x' c (y , a , e) (y' , a' , e') => l .goes us t vs y y' c a a'
-  .one us x x' (y , a , e) (y' , a' , e') => e ⁻¹ ∙ ap f (l .one us y y' a a') ∙ e'
-  .even us x (y , a , e) => l .even us y a
+  .empty x (y , a , e) => l.empty y a
+  .begins t ts x (y , a , e) => l.begins t ts y a
+  .goes us t vs x x' c (y , a , e) (y' , a' , e') => l.goes us t vs y y' c a a'
+  .one us x x' (y , a , e) (y' , a' , e') => e ⁻¹ ∙ ap f (l.one us y y' a a') ∙ e'
+  .even us x (y , a , e) => l.even us y a
 
 tidy-nothing (W : Around) {A : Type 0} (a : A) : Tidy W (no-token-for a) read-none
 tidy-nothing <= split
@@ -437,7 +437,7 @@ tidy-nothing <= split
 All-used (used : Sign → Type 0) (ts : List Sign) : Type 0
 All-used => (x : Sign) → Member x ts → used x
 
-answered (W : Around) (n : ℕ) : (ts : List Sign) → All-used (W .used) ts → isTrue (is-one-of n (numbers-of ts)) → Among W ts n
+answered (W : Around) (n : ℕ) : (ts : List Sign) → All-used W.used ts → isTrue (is-one-of n (numbers-of ts)) → Among W ts n
 answered ts u p <= elim ts
   nil u p => absurd p
   (word t ∷ ts) u p <= elim (n ℕ.≟ word-number t) in q
@@ -450,7 +450,7 @@ answered ts u p <= elim ts
     (kind t ∷ ts) u p | false => among-more W (λ x → right) (answered W n ts (λ x m → u x (right m)) p)
   (range a b ∷ ts) u p => among-more W (λ x → right) (answered W n ts (λ x m → u x (right m)) p)
 
-tidy-token (W : Around) {A : Type 0} (ts : List Sign) (f : Token → A) (u : All-used (W .used) ts) : Tidy W (a-token-of ts f) (read-one ts)
+tidy-token (W : Around) {A : Type 0} (ts : List Sign) (f : Token → A) (u : All-used W.used ts) : Tidy W (a-token-of ts f) (read-one ts)
 tidy-token <= split
   .empty x (t , p , a , e) => no-cons (p ⁻¹)
   .begins v vs x (t , p , (r , a) , e) =>
@@ -465,7 +465,7 @@ tidy-token <= split
       nil t v vs t' c p q => c
       (u ∷ us) t v vs t' c p q => no-cons (nil-right us (v ∷ vs) (same-tail q))
 
-tidy-between (W : Around) {A : Type 0} (from to : Sign) (u : All-used (W .used) [ from ]) {L : Language A} {s : Seen} (l : Tidy W L s)
+tidy-between (W : Around) {A : Type 0} (from to : Sign) (u : All-used W.used [ from ]) {L : Language A} {s : Seen} (l : Tidy W L s)
   : Tidy W (between-two from to L) (bracketed from s)
 tidy-between <= split
   .empty x (t , vs , w , p , a , b , c) => absurd (no-cons p)
@@ -476,20 +476,20 @@ tidy-between <= split
     absurd
       (no-cons
         (same-tail
-          ((even-before vs w (v ∷ ts) r (l .even vs x b)).2 ⁻¹
+          ((even-before vs w (v ∷ ts) r (l.even vs x b)).2 ⁻¹
             ∙ ap (λ z → after-in (up-to-closing z 0))
                 (append-assoc vs [ w ] (v ∷ ts) ⁻¹
                   ∙ same-tail (ap (◌++ (v ∷ ts)) p ∙ p' ⁻¹))
-            ∙ (even-before vs' w' nil r' (l .even vs' y b')).2)))
+            ∙ (even-before vs' w' nil r' (l.even vs' y b')).2)))
   .one us x y (t , vs , w , p , a , b , (r , d)) (t' , vs' , w' , p' , a' , b' , (r' , d')) =>
-    l .one vs' x y
+    l.one vs' x y
       (subst (λ z → L z x)
-        ((even-before vs w nil r (l .even vs x b)).1 ⁻¹
+        ((even-before vs w nil r (l.even vs x b)).1 ⁻¹
           ∙ ap (λ z → before-in (up-to-closing z 0)) (same-tail (p ∙ p' ⁻¹))
-          ∙ (even-before vs' w' nil r' (l .even vs' y b')).1)
+          ∙ (even-before vs' w' nil r' (l.even vs' y b')).1)
         b)
       b'
-  .even us x (t , vs , w , p , (o , a) , b , (r , d)) => subst Even p (even-between t w vs o r (l .even vs x b))
+  .even us x (t , vs , w , p , (o , a) , b , (r , d)) => subst Even p (even-between t w vs o r (l.even vs x b))
   where
     starting-bracket : {n : ℕ} (s : Seen) → Among W [ from ] n → Starting W (starts-seen (bracketed from s)) n
     starting-bracket (seen e s g n c o) a => left a
@@ -499,19 +499,19 @@ tidy-between <= split
 -- What is known inside a recursive rule. For the rule itself, this is what was found for all of it.
 inside-circle (W : Around) (name : String) (s : Seen) : Around
 inside-circle <= split
-  .used => W .used
-  .apart-by-number => W .apart-by-number
-  .starts m n => choose (same-text name m) (Starting W (starts-seen s) n) (W .starts m n)
-  .goes-on m n => choose (same-text name m) (Going-on W s n) (W .goes-on m n)
-  .may-be-nothing m => choose (same-text name m) (isTrue (may-end-empty s)) (W .may-be-nothing m)
+  .used => W.used
+  .apart-by-number => W.apart-by-number
+  .starts m n => choose (same-text name m) (Starting W (starts-seen s) n) (W.starts m n)
+  .goes-on m n => choose (same-text name m) (Going-on W s n) (W.goes-on m n)
+  .may-be-nothing m => choose (same-text name m) (isTrue (may-end-empty s)) (W.may-be-nothing m)
 
 -- What is known about a recursive rule holds for the language in its hole.
 Hole-tidy (W : Around) {A : Type 0} (name : String) (L : Language A) : Type 0
 Hole-tidy =>
-  ((x : A) → L nil x → W .may-be-nothing name)
-    × ((t : Token) (ts : List Token) (x : A) → L (t ∷ ts) x → W .starts name (number-of-token t))
+  ((x : A) → L nil x → W.may-be-nothing name)
+    × ((t : Token) (ts : List Token) (x : A) → L (t ∷ ts) x → W.starts name (number-of-token t))
     × ((us : List Token) (t : Token) (vs : List Token) (x y : A)
-      → is-cons us → L us x → L (us ++ (t ∷ vs)) y → W .goes-on name (number-of-token t))
+      → is-cons us → L us x → L (us ++ (t ∷ vs)) y → W.goes-on name (number-of-token t))
     × ((us : List Token) (x y : A) → L us x → L us y → x ≡ y) × ((us : List Token) (x : A) → L us x → Even us)
 
 tidy-in-hole (W : Around) {A : Type 0} (name : String) {L : Language A} (h : Hole-tidy W name L)
@@ -527,7 +527,7 @@ tidy-in-hole <= split
 inside-itself (W : Around) {A : Type 0} (name : String) (s : Seen) {L : Language A} (l : Tidy W L s)
   : Hole-tidy (inside-circle W name s) name L
 inside-itself <= elim (same-text name name) in q
-  | true => l .empty , l .begins , l .goes , l .one , l .even
+  | true => l.empty , l.begins , l.goes , l.one , l.even
   | false => absurd (subst isTrue q (string-≟-refl name))
 
 inside-another (W : Around) {A : Type 0} (name other : String) (s : Seen) (differ : other ≢ name) {L : Language A}
@@ -596,11 +596,11 @@ tidy-rounded (W : Around) {A : Type 0} (name : String) (s : Seen) (not-first : �
   {L : Language A} (l : Tidy (inside-circle W name (rounded name s)) L s)
   : Tidy W L (rounded name s)
 tidy-rounded <= split
-  .empty x a => rounded-empty name s (l .empty x a)
-  .begins t ts x a => rounded-starts W name s not-first (l .begins t ts x a)
-  .goes us t vs x y c a b => rounded-goes W name s (l .goes us t vs x y c a b)
-  .one => l .one
-  .even => l .even
+  .empty x a => rounded-empty name s (l.empty x a)
+  .begins t ts x a => rounded-starts W name s not-first (l.begins t ts x a)
+  .goes us t vs x y c a b => rounded-goes W name s (l.goes us t vs x y c a b)
+  .one => l.one
+  .even => l.even
 
 apart-holds (W : Around) (blame : Sign → Clash) (ts : List Sign) {n : ℕ} : (s : Start) → (apart blame ts s).1 ≡ nil
   → All-kept W (apart blame ts s).2 → Starting W s n → ¬ Among W ts n
@@ -778,12 +778,12 @@ tidy-turns (W : Around) {A : Type 0} (s : Seen) (L : ℕ → Language A) (more :
   (tidy : (k : ℕ) → Tidy W (L k) s)
   : Tidy W (λ us x → (k : ℕ) × L k us x) s
 tidy-turns <= split
-  .empty x (k , a) => (tidy k) .empty x a
-  .begins t ts x (k , a) => (tidy k) .begins t ts x a
+  .empty x (k , a) => (tidy k).empty x a
+  .begins t ts x (k , a) => (tidy k).begins t ts x a
   .goes us t vs x y c (k , a) (m , b) =>
-    (tidy (m ℕ.+ k)) .goes us t vs x y c (more m k us x a) (level k m _ y (more k m _ y b))
-  .one us x y (k , a) (m , b) => (tidy (m ℕ.+ k)) .one us x y (more m k us x a) (level k m us y (more k m us y b))
-  .even us x (k , a) => (tidy k) .even us x a
+    (tidy (m ℕ.+ k)).goes us t vs x y c (more m k us x a) (level k m _ y (more k m _ y b))
+  .one us x y (k , a) (m , b) => (tidy (m ℕ.+ k)).one us x y (more m k us x a) (level k m us y (more k m us y b))
+  .even us x (k , a) => (tidy k).even us x a
   where
     level : (k m : ℕ) → Included (L (k ℕ.+ m)) (L (m ℕ.+ k))
     level k m us x a => subst (λ n → L n us x) (add-comm k m) a
@@ -834,7 +834,7 @@ circle-owes (seen e (start xs ns) (start ys ms) ends c o) k => k
 
 -- Obligations do not affect the other properties of a rule.
 tidy-owing (W : Around) {A : Type 0} {L : Language A} (ds : List Owed) : (s : Seen) → Tidy W L s → Tidy W L (owing ds s)
-tidy-owing (seen e s g n c o) l => tidied (l .empty) (l .begins) (l .goes) (l .one) (l .even)
+tidy-owing (seen e s g n c o) l => tidied l.empty l.begins l.goes l.one l.even
   where
     tidied
       : ((x : A) → L nil x → isTrue e)
@@ -869,7 +869,7 @@ turn-by-turn k <= elim k
 -- The grammar has no clashes, its signs are among those in use, and what is
 -- known about its surroundings is correct for its holes.
 record Checked-in (W : Around) {Γ : Holes} {A : Type 0} (g : Shape Γ A) (Ls : Languages Γ) : Type 0 where
-  signs : Signs-used (W .used) g
+  signs : Signs-used W.used g
   clean : clashes-in g ≡ nil
   fresh : Fresh Γ (circles-of (seen-in g))
   kept : All-kept W (owed-of (seen-in g))
@@ -879,69 +879,69 @@ checked-first (W : Around) {Γ : Holes} {A B C : Type 0} (f : B → C → A) (b 
   (h : Checked-in W (one-then-other f b c) Ls)
   : Checked-in W b Ls
 checked-first <= split
-  .signs => h .signs.1
-  .clean => nil-left (clashes-in b) _ (nil-right (in-sequence (seen-in b) (seen-in c)).2 _ (h .clean))
-  .fresh => fresh-fewer (sequence-circles-first (seen-in b) (seen-in c)) _ (h .fresh)
-  .kept => sequence-owed-first W (seen-in b) (seen-in c) (h .kept)
-  .holes => h .holes
+  .signs => h.signs.1
+  .clean => nil-left (clashes-in b) _ (nil-right (in-sequence (seen-in b) (seen-in c)).2 _ h.clean)
+  .fresh => fresh-fewer (sequence-circles-first (seen-in b) (seen-in c)) _ h.fresh
+  .kept => sequence-owed-first W (seen-in b) (seen-in c) h.kept
+  .holes => h.holes
 
 checked-second (W : Around) {Γ : Holes} {A B C : Type 0} (f : B → C → A) (b : Shape Γ B) (c : Shape Γ C) (Ls : Languages Γ)
   (h : Checked-in W (one-then-other f b c) Ls)
   : Checked-in W c Ls
 checked-second <= split
-  .signs => h .signs.2
-  .clean => nil-right (clashes-in b) _ (nil-right (in-sequence (seen-in b) (seen-in c)).2 _ (h .clean))
-  .fresh => fresh-fewer (sequence-circles-second (seen-in b) (seen-in c)) _ (h .fresh)
-  .kept => sequence-owed-second W (seen-in b) (seen-in c) (h .kept)
-  .holes => h .holes
+  .signs => h.signs.2
+  .clean => nil-right (clashes-in b) _ (nil-right (in-sequence (seen-in b) (seen-in c)).2 _ h.clean)
+  .fresh => fresh-fewer (sequence-circles-second (seen-in b) (seen-in c)) _ h.fresh
+  .kept => sequence-owed-second W (seen-in b) (seen-in c) h.kept
+  .holes => h.holes
 
 checked-one (W : Around) {Γ : Holes} {A : Type 0} (b c : Shape Γ A) (Ls : Languages Γ) (h : Checked-in W (one-or-another b c) Ls)
   : Checked-in W b Ls
 checked-one <= split
-  .signs => h .signs.1
-  .clean => nil-left (clashes-in b) _ (nil-right (in-choice (seen-in b) (seen-in c)).2 _ (h .clean))
-  .fresh => fresh-fewer (choice-circles-first (seen-in b) (seen-in c)) _ (h .fresh)
-  .kept => choice-owed-first W (seen-in b) (seen-in c) (h .kept)
-  .holes => h .holes
+  .signs => h.signs.1
+  .clean => nil-left (clashes-in b) _ (nil-right (in-choice (seen-in b) (seen-in c)).2 _ h.clean)
+  .fresh => fresh-fewer (choice-circles-first (seen-in b) (seen-in c)) _ h.fresh
+  .kept => choice-owed-first W (seen-in b) (seen-in c) h.kept
+  .holes => h.holes
 
 checked-another (W : Around) {Γ : Holes} {A : Type 0} (b c : Shape Γ A) (Ls : Languages Γ)
   (h : Checked-in W (one-or-another b c) Ls)
   : Checked-in W c Ls
 checked-another <= split
-  .signs => h .signs.2
-  .clean => nil-right (clashes-in b) _ (nil-right (in-choice (seen-in b) (seen-in c)).2 _ (h .clean))
-  .fresh => fresh-fewer (choice-circles-second (seen-in b) (seen-in c)) _ (h .fresh)
-  .kept => choice-owed-second W (seen-in b) (seen-in c) (h .kept)
-  .holes => h .holes
+  .signs => h.signs.2
+  .clean => nil-right (clashes-in b) _ (nil-right (in-choice (seen-in b) (seen-in c)).2 _ h.clean)
+  .fresh => fresh-fewer (choice-circles-second (seen-in b) (seen-in c)) _ h.fresh
+  .kept => choice-owed-second W (seen-in b) (seen-in c) h.kept
+  .holes => h.holes
 
 checked-each (W : Around) {Γ : Holes} {A B : Type 0} (f : List B → A) (b : Shape Γ B) (Ls : Languages Γ)
   (h : Checked-in W (any-number f b) Ls)
   : Checked-in W b Ls
 checked-each <= split
-  .signs => h .signs
-  .clean => nil-right (again-and-again (seen-in b)).2 _ (h .clean)
-  .fresh => fresh-fewer (again-circles (seen-in b)) _ (h .fresh)
-  .kept => again-owed W (seen-in b) (h .kept)
-  .holes => h .holes
+  .signs => h.signs
+  .clean => nil-right (again-and-again (seen-in b)).2 _ h.clean
+  .fresh => fresh-fewer (again-circles (seen-in b)) _ h.fresh
+  .kept => again-owed W (seen-in b) h.kept
+  .holes => h.holes
 
 checked-within (W : Around) {Γ : Holes} {A : Type 0} (from to : Sign) (b : Shape Γ A) (Ls : Languages Γ)
   (h : Checked-in W (within from to b) Ls)
   : Checked-in W b Ls
 checked-within <= split
-  .signs => h .signs.2.2
-  .clean => h .clean
-  .fresh => fresh-fewer (bracketed-circles from (seen-in b)) _ (h .fresh)
-  .kept => bracketed-owed W from (seen-in b) (h .kept)
-  .holes => h .holes
+  .signs => h.signs.2.2
+  .clean => h.clean
+  .fresh => fresh-fewer (bracketed-circles from (seen-in b)) _ h.fresh
+  .kept => bracketed-owed W from (seen-in b) h.kept
+  .holes => h.holes
 
 checked-of (W : Around) {Γ : Holes} {A B : Type 0} (f : B → A) (b : Shape Γ B) (Ls : Languages Γ) (h : Checked-in W (what-of f b) Ls)
   : Checked-in W b Ls
 checked-of <= split
-  .signs => h .signs
-  .clean => h .clean
-  .fresh => h .fresh
-  .kept => h .kept
-  .holes => h .holes
+  .signs => h.signs
+  .clean => h.clean
+  .fresh => h.fresh
+  .kept => h.kept
+  .holes => h.holes
 
 -- All of a recursive rule, as seen from inside its body.
 all-round {Γ : Holes} {A : Type 0} (name : String) (b : Shape (with-hole name A Γ) A) : Seen
@@ -950,20 +950,20 @@ all-round => rounded name (seen-in b)
 circle-not-first (W : Around) {Γ : Holes} {A : Type 0} (name : String) (b : Shape (with-hole name A Γ) A) (Ls : Languages Γ)
   (h : Checked-in W (circle name b) Ls)
   : ¬ isTrue (has same-text name (started-by (seen-in b)))
-circle-not-first => no-when (has same-text name (started-by (seen-in b))) (nil-left _ _ (nil-left (in-circle name (seen-in b)).2 _ (h .clean)))
+circle-not-first => no-when (has same-text name (started-by (seen-in b))) (nil-left _ _ (nil-left (in-circle name (seen-in b)).2 _ h.clean))
 
 checked-inside (W : Around) {Γ : Holes} {A : Type 0} (name : String) (b : Shape (with-hole name A Γ) A) (Ls : Languages Γ)
   (h : Checked-in W (circle name b) Ls) (L : Language A) (l : Tidy W L (all-round name b))
   : Checked-in (inside-circle W name (all-round name b)) b (L , Ls)
 checked-inside <= split
-  .signs => h .signs
-  .clean => nil-right (in-circle name (seen-in b)).2 _ (h .clean)
+  .signs => h.signs
+  .clean => nil-right (in-circle name (seen-in b)).2 _ h.clean
   .fresh =>
     (λ m → no-when twice (nil-left _ _ later) (member-name name (circles-of (seen-in b)) m)) , fresh-fewer (λ m → right) _ around
   .kept =>
     settled-keeps W name (all-round name b) (owed-of (seen-in b)) (nil-right (when twice (two-circles-called name ∷ nil)) _ later)
-      (circle-owes W name judged.2 (seen-in b) (h .kept))
-  .holes => inside-itself W name (all-round name b) l , holes-inside W name (all-round name b) _ Ls around (h .holes)
+      (circle-owes W name judged.2 (seen-in b) h.kept)
+  .holes => inside-itself W name (all-round name b) l , holes-inside W name (all-round name b) _ Ls around h.holes
   where
     judged : Judged
     judged => settled name (all-round name b) (owed-of (seen-in b))
@@ -972,27 +972,27 @@ checked-inside <= split
     later : (when twice (two-circles-called name ∷ nil) ++ judged.1) ≡ nil
     later =>
       nil-right (when (has same-text name (started-by (seen-in b))) (goes-round-before-reading name ∷ nil)) _
-        (nil-left (in-circle name (seen-in b)).2 _ (h .clean))
+        (nil-left (in-circle name (seen-in b)).2 _ h.clean)
     around : Fresh Γ (name ∷ circles-of (seen-in b))
-    around => fresh-fewer (circle-around name judged.2 (seen-in b)) _ (h .fresh)
+    around => fresh-fewer (circle-around name judged.2 (seen-in b)) _ h.fresh
 
 -- If a grammar has no clashes, what the check finds about it is correct for the language it describes.
 tidy : {Γ : Holes} {A : Type 0} (g : Shape Γ A) (W : Around) (Ls : Languages Γ) → Checked-in W g Ls
   → Tidy W (describes g Ls) (seen-in g)
 tidy g W Ls h <= elim g
-  (one-token ts f) W Ls h => tidy-token W ts f (h .signs)
+  (one-token ts f) W Ls h => tidy-token W ts f h.signs
   (nothing x) W Ls h => tidy-nothing W x
   (what-of B f b) W Ls h => tidy-made-by W f (tidy b W Ls (checked-of W f b Ls h))
   (one-then-other B C f b c) W Ls h =>
     tidy-parts W f (tidy b W Ls (checked-first W f b c Ls h)) (tidy c W Ls (checked-second W f b c Ls h))
-      (nil-left _ _ (h .clean)) (h .kept)
+      (nil-left _ _ h.clean) h.kept
   (one-or-another b c) W Ls h =>
-    tidy-choice W (tidy b W Ls (checked-one W b c Ls h)) (tidy c W Ls (checked-another W b c Ls h)) (nil-left _ _ (h .clean))
-      (h .kept)
+    tidy-choice W (tidy b W Ls (checked-one W b c Ls h)) (tidy c W Ls (checked-another W b c Ls h)) (nil-left _ _ h.clean)
+      h.kept
   (any-number B f b) W Ls h =>
-    tidy-made-by W f (tidy-many W (tidy b W Ls (checked-each W f b Ls h)) (nil-left _ _ (h .clean)) (h .kept))
-  (within from to b) W Ls h => tidy-between W from to (h .signs.1) (tidy b W Ls (checked-within W from to b Ls h))
-  (at-hole i) W Ls h => tidy-at-hole W _ Ls (h .holes) i (h .kept)
+    tidy-made-by W f (tidy-many W (tidy b W Ls (checked-each W f b Ls h)) (nil-left _ _ h.clean) h.kept)
+  (within from to b) W Ls h => tidy-between W from to h.signs.1 (tidy b W Ls (checked-within W from to b Ls h))
+  (at-hole i) W Ls h => tidy-at-hole W _ Ls h.holes i h.kept
   (circle name b) W Ls h =>
     tidy-turns W (in-circle name (seen-in b)).1 (turned (λ L → describes b (L , Ls))) (more-turns b Ls)
       (λ n →
@@ -1118,4 +1118,4 @@ unambiguous {A : Type 0} (g : Shape no-holes A) (skipped : Lexis) (rule : clashe
   : describes g no-languages ts x → describes g no-languages ts y → x ≡ y
 unambiguous =>
   let p : sharing-numbers (signs-used (lexis-in g)) ≡ nil = no-numbers-shared skipped (lexis-in g) parser in
-  (tidy g (nothing-around (lexis-in g) p) no-languages (checked-whole g rule p)) .one ts x y
+  (tidy g (nothing-around (lexis-in g) p) no-languages (checked-whole g rule p)).one ts x y

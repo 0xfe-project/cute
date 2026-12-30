@@ -242,9 +242,9 @@ record Shown (W : Around) (known : String → Type 0) {A : Type 0} (a : Side A) 
 -- The same for the reader in a hole, based on what is known about the recursive rule.
 Hole-shown (W : Around) (known : String → Type 0) {A : Type 0} (name : String) (a : Side A) (L : Language A) : Type 0
 Hole-shown =>
-  ((n : ℕ) → isTrue (answers n (starts-of a)) → W .starts name n)
+  ((n : ℕ) → isTrue (answers n (starts-of a)) → W.starts name n)
     × (known name → (t : Token) (ts : List Token) (x : A) → L (t ∷ ts) x → isTrue (answers (number-of-token t) (starts-of a)))
-    × (isTrue (is-empty a) → W .may-be-nothing name)
+    × (isTrue (is-empty a) → W.may-be-nothing name)
 
 Holes-shown (W : Around) (known : String → Type 0) : (Γ : Holes) → Languages Γ → Sides Γ → Type 0
 Holes-shown Γ Ls hs <= elim Γ
@@ -257,7 +257,7 @@ is-false b p <= elim b
   false p => refl
 
 shown-token (W : Around) (known : String → Type 0) {A : Type 0} (seek : Seek) (ts : List Sign) (f : Token → A)
-  (u : All-used (W .used) ts) (v : All-used Whole-sign ts)
+  (u : All-used W.used ts) (v : All-used Whole-sign ts)
   : Shown W known (made-of (f <$> one-of ts nil) seek) (a-token-of ts f) (read-one ts)
 shown-token <= split
   .starts-right n p => left (answered W n ts u (grouped-answers n ts v p))
@@ -278,10 +278,10 @@ shown-made-by (W : Around) (known : String → Type 0) {A B : Type 0} (f : B →
   (h : Shown W known b L s)
   : Shown W known (side-giving (given f) b) (made-by f L) s
 shown-made-by <= split
-  .starts-right => h .starts-right
-  .starts-all k t ts x (y , a , e) => h .starts-all k t ts y a
-  .same-empty => h .same-empty
-  .idle e => let i = h .idle e in (f i.1 , ap (given f) i.2.1 , i.1 , i.2.2 , refl)
+  .starts-right => h.starts-right
+  .starts-all k t ts x (y , a , e) => h.starts-all k t ts y a
+  .same-empty => h.same-empty
+  .idle e => let i = h.idle e in (f i.1 , ap (given f) i.2.1 , i.1 , i.2.2 , refl)
 
 sequence-empty-is : (s r : Seen) → may-end-empty (in-sequence s r).1 ≡ both (may-end-empty s) (may-end-empty r)
 sequence-empty-is (seen e s g n c o) (seen e' s' g' n' c' o') => refl
@@ -308,20 +308,20 @@ shown-parts (W : Around) (known : String → Type 0) {A B C : Type 0} (f : B →
 shown-parts <= split
   .starts-right n p => from-one n p
   .starts-all o t ts x (vs , ws , y , z , p , a , a' , e) => first-of o t ts y z vs ws p a a'
-  .same-empty => (λ i → both (h .same-empty i) (k .same-empty i)) ∙ sequence-empty-is s r ⁻¹
+  .same-empty => (λ i → both (h.same-empty i) (k.same-empty i)) ∙ sequence-empty-is s r ⁻¹
   .idle e =>
     let e' : isTrue (is-empty b) × isTrue (is-empty c) = both-holds (is-empty b) (is-empty c) e in
-    let i : (y : B) × idle-of b ≡ just y × L nil y = h .idle e'.1 in
-    let j : (z : C) × idle-of c ≡ just z × M nil z = k .idle e'.2 in
+    let i : (y : B) × idle-of b ≡ just y × L nil y = h.idle e'.1 in
+    let j : (z : C) × idle-of c ≡ just z × M nil z = k.idle e'.2 in
     (f i.1 j.1 , (λ n → given-both f (i.2.1 n) (j.2.1 n)) , nil , nil , i.1 , j.1 , refl , i.2.2 , j.2.2 , refl)
   where
     from-one : (n : ℕ) → isTrue (answers n (starts-of (side-in-turn f seek b c))) → Starting W (starts-seen (in-sequence s r).1) n
     from-one n p <= elim (is-empty b) in q
       n p | true <= elim (answers-either n (starts-of b) (starts-of c) p)
-        n p | true | left a => sequence-begins-first W s r (h .starts-right n a)
+        n p | true | left a => sequence-begins-first W s r (h.starts-right n a)
         n p | true | right a =>
-          sequence-begins-second W s r (subst isTrue (q ⁻¹ ∙ h .same-empty) ⋆) (k .starts-right n a)
-      n p | false => sequence-begins-first W s r (h .starts-right n p)
+          sequence-begins-second W s r (subst isTrue (q ⁻¹ ∙ h.same-empty) ⋆) (k.starts-right n a)
+      n p | false => sequence-begins-first W s r (h.starts-right n p)
     in-first : (n : ℕ) → isTrue (answers n (starts-of b)) → isTrue (answers n (starts-of (side-in-turn f seek b c)))
     in-first n p <= elim (is-empty b)
       n p | true => answers-first n (starts-of b) (starts-of c) p
@@ -336,12 +336,12 @@ shown-parts <= split
       → isTrue (answers (number-of-token t) (starts-of (side-in-turn f seek b c)))
     first-of o t ts y z vs ws p a a' <= elim vs
       o t ts y z nil ws p a a' =>
-        in-second _ (subst isTrue (h .same-empty ⁻¹) (l .empty y a))
-          (k .starts-all (λ m i → o m (sequence-started-second s r m (l .empty y a) i)) t ts z (subst (λ v → M v z) p a'))
+        in-second _ (subst isTrue (h.same-empty ⁻¹) (l.empty y a))
+          (k.starts-all (λ m i → o m (sequence-started-second s r m (l.empty y a) i)) t ts z (subst (λ v → M v z) p a'))
       o t ts y z (v ∷ vs) ws p a a' =>
         in-first _
           (subst (λ u → isTrue (answers (number-of-token u) (starts-of b))) (same-head p)
-            (h .starts-all (λ m i → o m (sequence-started-first s r m i)) v vs y a))
+            (h.starts-all (λ m i → o m (sequence-started-first s r m i)) v vs y a))
 
 choice-empty-is : (s r : Seen) → may-end-empty (in-choice s r).1 ≡ either (may-end-empty s) (may-end-empty r)
 choice-empty-is (seen e s g n c o) (seen e' s' g' n' c' o') => refl
@@ -365,21 +365,21 @@ shown-choice <= split
   .starts-right n p => from-one n p
   .starts-all o t ts x a <= elim a
     .starts-all o t ts x (left a) =>
-      answers-first _ (starts-of b) (starts-of c) (h .starts-all (λ m i → o m (choice-started-first s r m i)) t ts x a)
+      answers-first _ (starts-of b) (starts-of c) (h.starts-all (λ m i → o m (choice-started-first s r m i)) t ts x a)
     .starts-all o t ts x (right a) =>
-      answers-second _ (starts-of b) (starts-of c) (k .starts-all (λ m i → o m (choice-started-second s r m i)) t ts x a)
-  .same-empty => (λ i → either (h .same-empty i) (k .same-empty i)) ∙ choice-empty-is s r ⁻¹
+      answers-second _ (starts-of b) (starts-of c) (k.starts-all (λ m i → o m (choice-started-second s r m i)) t ts x a)
+  .same-empty => (λ i → either (h.same-empty i) (k.same-empty i)) ∙ choice-empty-is s r ⁻¹
   .idle e => either-idle (is-empty b) refl e
   where
     from-one : (n : ℕ) → isTrue (answers n (both-groups (starts-of b) (starts-of c))) → Starting W (starts-seen (in-choice s r).1) n
     from-one n p <= elim (answers-either n (starts-of b) (starts-of c) p)
-      n p | left a => choice-begins-first W s r (h .starts-right n a)
-      n p | right a => choice-begins-second W s r (k .starts-right n a)
+      n p | left a => choice-begins-first W s r (h.starts-right n a)
+      n p | right a => choice-begins-second W s r (k.starts-right n a)
     either-idle : (z : Bool) → is-empty b ≡ z → isTrue (either z (is-empty c))
       → (x : A) × (if z then idle-of b else idle-of c) ≡ just x × (L nil x ⊎ M nil x)
     either-idle z q e <= elim z
-      true q e => let i : (x : A) × idle-of b ≡ just x × L nil x = h .idle (subst isTrue (q ⁻¹) ⋆) in (i.1 , i.2.1 , left i.2.2)
-      false q e => let i : (x : A) × idle-of c ≡ just x × M nil x = k .idle e in (i.1 , i.2.1 , right i.2.2)
+      true q e => let i : (x : A) × idle-of b ≡ just x × L nil x = h.idle (subst isTrue (q ⁻¹) ⋆) in (i.1 , i.2.1 , left i.2.2)
+      false q e => let i : (x : A) × idle-of c ≡ just x × M nil x = k.idle e in (i.1 , i.2.1 , right i.2.2)
 
 again-begins (W : Around) {n : ℕ} : (s : Seen) → Starting W (starts-seen s) n → Starting W (starts-seen (again-and-again s).1) n
 again-begins (seen e s g n c o) a => a
@@ -394,7 +394,7 @@ shown-many (W : Around) (known : String → Type 0) {B : Type 0} (seek : Seek) {
   (l : Tidy W L s) (p' : (again-and-again s).2 ≡ nil) (h : Shown W known b L s)
   : Shown W known (side-many seek b) (each-of L) (again-and-again s).1
 shown-many <= split
-  .starts-right n p => again-begins W s (h .starts-right n p)
+  .starts-right n p => again-begins W s (h.starts-right n p)
   .starts-all o t ts ys a => first-of (λ m i → o m (again-started s m i)) t ts ys a
   .same-empty => again-empty-is s ⁻¹
   .idle e => (nil , refl , refl)
@@ -404,11 +404,11 @@ shown-many <= split
     first-of o t ts ys a <= elim ys
       o t ts nil a => absurd (no-cons a)
       o t ts (y ∷ ys) (vs , ws , p , a , a') <= elim vs
-        o t ts (y ∷ ys) (nil , ws , p , a , a') => absurd (again-not-empty s p' (l .empty y a))
+        o t ts (y ∷ ys) (nil , ws , p , a , a') => absurd (again-not-empty s p' (l.empty y a))
         o t ts (y ∷ ys) (v ∷ vs , ws , p , a , a') =>
-          subst (λ u → isTrue (answers (number-of-token u) (starts-of b))) (same-head p) (h .starts-all o v vs y a)
+          subst (λ u → isTrue (answers (number-of-token u) (starts-of b))) (same-head p) (h.starts-all o v vs y a)
 
-shown-between (W : Around) (known : String → Type 0) {A : Type 0} (seek : Seek) (from to : Sign) (u : All-used (W .used) [ from ])
+shown-between (W : Around) (known : String → Type 0) {A : Type 0} (seek : Seek) (from to : Sign) (u : All-used W.used [ from ])
   (v : All-used Whole-sign [ from ]) (b : Side A) (L : Language A) (s : Seen)
   : Shown W known (made-of (enclosing from to (as-rule b)) seek) (between-two from to L) (bracketed from s)
 shown-between <= split
@@ -487,14 +487,14 @@ shown-turn (W : Around) (known : String → Type 0) {A : Type 0} (name : String)
   (h : Shown (inside-circle W name (rounded name s)) (in-place-of known name now) a L s)
   : Shown W known a M (rounded name s)
 shown-turn <= split
-  .starts-right n p => rounded-starts W name s not-first (h .starts-right n p)
-  .starts-all k t ts x a => h .starts-all (known-inside known name now s not-first k) t ts x (back (t ∷ ts) x a)
-  .same-empty => h .same-empty ∙ rounded-empty-is name s ⁻¹
-  .idle e => let i : (x : A) × idle-of a ≡ just x × L nil x = h .idle e in (i.1 , i.2.1 , onto nil i.1 i.2.2)
+  .starts-right n p => rounded-starts W name s not-first (h.starts-right n p)
+  .starts-all k t ts x a => h.starts-all (known-inside known name now s not-first k) t ts x (back (t ∷ ts) x a)
+  .same-empty => h.same-empty ∙ rounded-empty-is name s ⁻¹
+  .idle e => let i : (x : A) × idle-of a ≡ just x × L nil x = h.idle e in (i.1 , i.2.1 , onto nil i.1 i.2.2)
 
 shown-owing (W : Around) (known : String → Type 0) {A : Type 0} (ds : List Owed) {a : Side A} {L : Language A}
   : (s : Seen) → Shown W known a L s → Shown W known a L (owing ds s)
-shown-owing (seen e (start xs ns) g n c o) h => shown-as (h .starts-right) (h .starts-all) (h .same-empty) (h .idle)
+shown-owing (seen e (start xs ns) g n c o) h => shown-as h.starts-right h.starts-all h.same-empty h.idle
   where
     shown-as
       : ((n : ℕ) → isTrue (answers n (starts-of a)) → Starting W (start xs ns) n)
@@ -512,10 +512,10 @@ shown-by (W : Around) (known : String → Type 0) {A : Type 0} {a : Side A} {L :
   (k : Skim) (h : Shown W known a L s)
   : Shown W known (reading-by r c k a) L s
 shown-by <= split
-  .starts-right => h .starts-right
-  .starts-all => h .starts-all
-  .same-empty => h .same-empty
-  .idle => h .idle
+  .starts-right => h.starts-right
+  .starts-all => h.starts-all
+  .same-empty => h.same-empty
+  .idle => h.idle
 
 circle-tidy (W : Around) {Γ : Holes} {A : Type 0} (name : String) (b : Shape (with-hole name A Γ) A) (Ls : Languages Γ)
   (h : Checked-in W (circle name b) Ls)
@@ -534,13 +534,13 @@ circle-fresh (W : Around) {Γ : Holes} {A : Type 0} (name : String) (b : Shape (
   (h : Checked-in W (circle name b) Ls)
   : Fresh Γ (name ∷ circles-of (seen-in b))
 circle-fresh =>
-  fresh-fewer (circle-around name (settled name (all-round name b) (owed-of (seen-in b))).2 (seen-in b)) _ (h .fresh)
+  fresh-fewer (circle-around name (settled name (all-round name b) (owed-of (seen-in b))).2 (seen-in b)) _ h.fresh
 
 as-hole (W : Around) (known : String → Type 0) {A : Type 0} (name : String) (s : Seen) {a : Side A} {L : Language A}
   (h : Shown W known a L s)
   : Hole-shown (inside-circle W name s) (in-place-of known name (Known known s)) name a L
 as-hole =>
-  hole-shown-itself W known name (Known known s) s (h .starts-right) (h .starts-all) (λ e → subst isTrue (h .same-empty) e)
+  hole-shown-itself W known name (Known known s) s h.starts-right h.starts-all (λ e → subst isTrue h.same-empty e)
 
 -- One unfolding of a recursive rule, with any reader in its hole.
 shown-circle (W : Around) (known : String → Type 0) {Γ : Holes} {A : Type 0} (name : String) (b : Shape (with-hole name A Γ) A)
@@ -558,10 +558,10 @@ shown-circle now a k =>
 shown-round (W : Around) (known : String → Type 0) {A : Type 0} {a : Side A} {L : Language A} {s : Seen} (h : Shown W known a L s)
   : Shown W known (going-round a) L s
 shown-round <= split
-  .starts-right => h .starts-right
-  .starts-all => h .starts-all
-  .same-empty => h .same-empty
-  .idle => h .idle
+  .starts-right => h.starts-right
+  .starts-all => h.starts-all
+  .same-empty => h.same-empty
+  .idle => h.idle
 
 shown-from-nothing (W : Around) (known : String → Type 0) {A : Type 0} (name : String) (s : Seen) {L : Language A} (turn : Side A → Side A)
   (step : (now : Type 0) (a : Side A) → Hole-shown (inside-circle W name s) (in-place-of known name now) name a L
@@ -575,7 +575,7 @@ shown : {Γ : Holes} {A : Type 0} (g : Shape Γ A) (W : Around) (known : String 
   → Checked-in W g Ls → Signs-used Whole-sign g → Holes-shown W known Γ Ls hs
   → Shown W known (made-in seek g hs) (describes g Ls) (seen-in g)
 shown g W known seek Ls hs h v k <= elim g
-  (one-token ts f) W known seek Ls hs h v k => shown-token W known seek ts f (h .signs) v
+  (one-token ts f) W known seek Ls hs h v k => shown-token W known seek ts f h.signs v
   (nothing x) W known seek Ls hs h v k => shown-nothing W known seek x
   (what-of B f b) W known seek Ls hs h v k => shown-made-by W known f (shown b W known seek Ls hs (checked-of W f b Ls h) v k)
   (one-then-other B C f b c) W known seek Ls hs h v k =>
@@ -586,11 +586,11 @@ shown g W known seek Ls hs h v k <= elim g
       (shown c W known seek Ls hs (checked-another W b c Ls h) v.2 k)
   (any-number B f b) W known seek Ls hs h v k =>
     shown-made-by W known f
-      (shown-many W known seek (tidy b W Ls (checked-each W f b Ls h)) (nil-left _ _ (h .clean))
+      (shown-many W known seek (tidy b W Ls (checked-each W f b Ls h)) (nil-left _ _ h.clean)
         (shown b W known seek Ls hs (checked-each W f b Ls h) v k))
   (within from to b) W known seek Ls hs h v k =>
-    shown-between W known seek from to (h .signs.1) v.1 (made-in seek b hs) (describes b Ls) (seen-in b)
-  (at-hole i) W known seek Ls hs h v k => shown-at-hole W known seek _ Ls hs k i (h .kept)
+    shown-between W known seek from to h.signs.1 v.1 (made-in seek b hs) (describes b Ls) (seen-in b)
+  (at-hole i) W known seek Ls hs h v k => shown-at-hole W known seek _ Ls hs k i h.kept
   (circle name b) W known seek Ls hs h v k =>
     shown-owing W known (settled name (all-round name b) (owed-of (seen-in b))).2 (all-round name b)
       (shown-by W known _ _ _

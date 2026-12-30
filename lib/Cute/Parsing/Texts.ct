@@ -416,7 +416,7 @@ known-mistakes-stay =>
   let r : (W : Around) × Reads (Role-told (lexis-in g)) (λ m n → Unit) W (reads-of (made-in seek g no-sides)) (describes g no-languages) (seen-in g) =
     whole-reads g skipped rule faultless seek in
   subst (λ p → isTrue (length known ℕ.≤? length (done-mistakes (read-tokens p known input)))) (of-it.2.2.2 ⁻¹)
-    (leNat-trans (length known) _ _ ((r.2) .keeps input nil (starting known input)) (completed-keeps seek o))
+    (leNat-trans (length known) _ _ ((r.2).keeps input nil (starting known input)) (completed-keeps seek o))
 
 nothing-shorter {A : Type 0} : (xs : List A) → isTrue (length xs ℕ.≤? 0) → xs ≡ nil
 nothing-shorter xs p <= elim xs
@@ -436,16 +436,16 @@ text-roles {A : Type 0} {g : Shape no-holes A} {skipped : Lexis} {ks : List Lexe
 text-roles =>
   let l : Lexis = with-kinds ks (lexis-in g) in
   every-one (λ t → roles-without-kinds ks t (lexis-in g)) (tokens-in (tokens-of p text))
-    (tokens-have-their-roles l skipped (h .faultless) (subst (Kinds-used l) (kinds-given ks (lexis-in g) ⁻¹) (h .used)) p
-      (reads-of (made-in (h .of-it).1 g no-sides) , (h .of-it).1 , (h .of-it).2) text)
+    (tokens-have-their-roles l skipped h.faultless (subst (Kinds-used l) (kinds-given ks (lexis-in g) ⁻¹) h.used) p
+      (reads-of (made-in (h.of-it).1 g no-sides) , (h.of-it).1 , (h.of-it).2) text)
 
 text-parser {A : Type 0} {g : Shape no-holes A} {skipped : Lexis} {ks : List Lexeme} {p : Parser A} (h : Checked-text g skipped ks p)
   : Parser-of g p
-text-parser => _ , _ , (h .of-it).1 , (h .of-it).2
+text-parser => _ , _ , (h.of-it).1 , (h.of-it).2
 
 text-faultless {A : Type 0} {g : Shape no-holes A} {skipped : Lexis} {ks : List Lexeme} {p : Parser A} (h : Checked-text g skipped ks p)
   : faults (with-kinds nil skipped) (lexis-in g) ≡ nil
-text-faultless => faultless-tokens ks skipped (lexis-in g) (no-kinds g) (h .faultless)
+text-faultless => faultless-tokens ks skipped (lexis-in g) (no-kinds g) h.faultless
 
 -- If the grammar describes the tokens of a text, the text is parsed without mistakes, with that value.
 texts-described-are-read {A : Type 0} (g : Shape no-holes A) (skipped : Lexis) (ks : List Lexeme) (p : Parser A)
@@ -454,7 +454,7 @@ texts-described-are-read {A : Type 0} (g : Shape no-holes A) (skipped : Lexis) (
   : done-value (read p (λ ts → ts) text) ≡ just x × done-mistakes (read p (λ ts → ts) text) ≡ nil
 texts-described-are-read =>
   let r : Reads-as p (mistakes-in (tokens-of p text)) (tokens-in (tokens-of p text)) x =
-    accepts-what-is-described g (with-kinds nil skipped) (h .rule) (text-faultless h) p (text-parser h) (mistakes-in (tokens-of p text))
+    accepts-what-is-described g (with-kinds nil skipped) h.rule (text-faultless h) p (text-parser h) (mistakes-in (tokens-of p text))
       (tokens-in (tokens-of p text)) (text-roles h text) x a in
   r.1 , r.2 ∙ clean
 
@@ -467,10 +467,10 @@ texts-read-are-described =>
   let none-known : mistakes-in (tokens-of p text) ≡ nil =
     nothing-shorter (mistakes-in (tokens-of p text))
       (subst (λ ms → isTrue (length (mistakes-in (tokens-of p text)) ℕ.≤? length ms)) clean
-        (known-mistakes-stay g (with-kinds nil skipped) (h .rule) (text-faultless h) p (text-parser h) (mistakes-in (tokens-of p text))
+        (known-mistakes-stay g (with-kinds nil skipped) h.rule (text-faultless h) p (text-parser h) (mistakes-in (tokens-of p text))
           (tokens-in (tokens-of p text)))) in
   let found : (x : A) × describes g no-languages (tokens-in (tokens-of p text)) x
       × Reads-as p (mistakes-in (tokens-of p text)) (tokens-in (tokens-of p text)) x =
-    describes-what-is-accepted g (with-kinds nil skipped) (h .rule) (text-faultless h) p (text-parser h) (mistakes-in (tokens-of p text))
+    describes-what-is-accepted g (with-kinds nil skipped) h.rule (text-faultless h) p (text-parser h) (mistakes-in (tokens-of p text))
       (tokens-in (tokens-of p text)) (text-roles h text) (clean ∙ none-known ⁻¹) in
   none-known , found.1 , found.2.1 , found.2.2.1

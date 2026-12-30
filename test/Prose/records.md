@@ -1,6 +1,6 @@
 # Records
 
-`add .unit` is a field of `add`.
+`add.unit` is a field of `add`.
 
 ```cute
 open import Cute.Path
@@ -19,15 +19,15 @@ add <= split
   .unit => 0
   .unit-left n => refl
 
-unit-of (M : Monoid ℓ) : M .Element
-unit-of => M .unit
+unit-of (M : Monoid ℓ) : M.Element
+unit-of => M.unit
 
 record Group ℓ : Type (ℓ + 1) where
   include Monoid ℓ renaming [ .unit => one ] as monoid
   inverse : Element → Element
 
-one-of (G : Group ℓ) : (G .monoid) .Element
-one-of => G .one
+one-of (G : Group ℓ) : (G.monoid).Element
+one-of => G.one
 ```
 
 ```cute
@@ -42,12 +42,12 @@ record Named ℓ : Type (ℓ + 1) where
   include Pair-of-monoids ℓ as pair
   chosen : Element
 
-squared (N : Named ℓ) : N .Element
-squared => N .◌*◌ (N .unit) (N .◌·◌ (N .ones) (N .chosen))
+squared (N : Named ℓ) : N.Element
+squared => N.◌*◌ (N.unit) (N.◌·◌ (N.ones) (N.chosen))
 
 first-of (N : Named ℓ) : Monoid ℓ
-first-of => N .pair .first
+first-of => N.pair.first
 
-unit-within (N : Named ℓ) : N .Element
+unit-within (N : Named ℓ) : N.Element
 unit-within => Named.unit N
 ```

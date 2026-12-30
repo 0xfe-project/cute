@@ -1,0 +1,82 @@
+module cute.syntax.tidy (tidied)
+
+import cute.syntax.literal
+import cute.syntax.rule
+import cute.syntax.word
+import string as String
+
+type Gap = { from : Int, to : Int }
+
+type Read = { gaps : List Gap, arrow : Maybe Int }
+
+arrows : List String
+arrows = ["=>", "<="]
+
+takesNoField : List String
+takesNoField =
+  ["", "(", "[", "{", ",", ";", "|", ":", "=", "→", "↦", "with", "renaming", "in"] ++ arrows
+
+isSpace, isBracket, isEnd : Int -> Bool
+isSpace b = b <= 32
+isBracket b = List.elem b [40, 41, 91, 93, 123, 125, 44, 59]
+isEnd b = isSpace b || isBracket b || b == 34
+
+readIn : String -> Read
+readIn line = go 0 0 0 "" { gaps = [], arrow = Nothing }
+  where
+  size : Int
+  size = String.length line
+  while_ : (Int -> Bool) -> Int -> Int
+  while_ holds i = if i < size && holds (String.byteAt i line) then while_ holds (i + 1) else i
+  go : Int -> Int -> Int -> String -> Read -> Read
+  go i ended depth before found =
+    if i >= size then found
+    else let b = String.byteAt i line in
+         if isSpace b then go (while_ isSpace i) ended depth before found
+         else case literalEnd line i of
+           Just j -> go j j depth "\"" found
+           Nothing ->
+             let j : Int =
+               if isBracket b then i + 1
+               else max (i + 1) (while_ (\c -> not (isEnd c)) i)
+             in
+             let w = String.slice i j line in
+             if String.startsWith "--" w then found
+             else let deeper : Int =
+                    if List.elem w ["(", "[", "{"] then depth + 1
+                    else if List.elem w [")", "]", "}"] then depth - 1
+                    else depth
+                  in
+                  let isGap = isField w && i > ended && not (List.elem before takesNoField) in
+                  let next : Read =
+                    { gaps = if isGap then { from = ended, to = i } :: found.gaps else found.gaps
+                    , arrow =
+                        if found.arrow == Nothing && depth == 0 && List.elem w arrows
+                        then Just i
+                        else found.arrow
+                    }
+                  in
+                  go j j deeper w next
+
+joinedLine : String -> String -> String
+joinedLine line below =
+  let found = readIn line in
+  let continues = List.any (\w -> String.startsWith w (String.trimStart below)) arrows in
+  let start : Int = fromMaybe (if continues then String.length line else 0) found.arrow in
+  List.foldl
+    (\text gap ->
+       if gap.from < start then text
+       else String.slice 0 gap.from text ^ String.slice gap.to (String.length text) text)
+    line
+    found.gaps
+
+joined : String -> String
+joined text = String.join "\n" (go (String.split "\n" text))
+  where
+  go : List String -> List String
+  go [] = []
+  go (line :: rest) =
+    joinedLine line (fromMaybe "" (List.find (\l -> String.trim l /= "") rest)) :: go rest
+
+tidied : String -> String
+tidied text = drawn (joined text)

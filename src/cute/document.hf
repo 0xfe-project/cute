@@ -406,8 +406,8 @@ type Meaning = { key : String, says : String }
 
 type Locals = List (String, Meaning)
 
-piecesIn : (String -> Bool) -> String -> List Piece
-piecesIn isSection text = go 0 True []
+piecesIn : (String -> List String) -> String -> List Piece
+piecesIn wordsWithin text = go 0 True []
   where
   end : Int -> Int
   end i =
@@ -428,23 +428,28 @@ piecesIn isSection text = go 0 True []
       Nothing ->
         let j = max (i + 1) (end i) in
         let (base, projections) = projectionsOf (String.slice i j text) in
-        let words : List String =
-          if base == "" then [] else if isSection base then piecesOf base else [base]
-        in
+        let words : List String = if base == "" then [] else wordsWithin base in
         go j False (parted i first (words ++ projections) done)
 
 blockPieces : Reader -> Block -> List Piece
-blockPieces r block = piecesIn isSection block.text
+blockPieces r block = piecesIn wordsWithin block.text
   where
-  isSection : String -> Bool
-  isSection w =
-    isOperatorName w
-    && not (isField w)
-    && not (isQualified w)
-    && not (OrdMap.member w r.visible)
-    && not (OrdMap.member w r.constructors)
-    && not (OrdMap.member w builtin.members)
-    && not (List.any (\(x, _) -> x == w) block.own)
+  isWhole : String -> Bool
+  isWhole w =
+    OrdMap.member w r.visible
+    || OrdMap.member w r.constructors
+    || OrdMap.member w builtin.members
+    || List.any (\(x, _) -> x == w) block.own
+    || List.any (\(s : Source) -> s.name == w) r.sources
+  wordsWithin : String -> List String
+  wordsWithin w =
+    if isWhole w || isField w then [w]
+    else if isQualified w
+    then case String.split "." w of
+      owner :: members -> owner :: List.map (\member -> "." ^ member) members
+      [] -> [w]
+    else if isOperatorName w then piecesOf w
+    else [w]
 
 columnAt : String -> Int -> Int
 columnAt text at =
@@ -1076,7 +1081,7 @@ gapsOf signed =
        ++ placed (Rune.count (String.trim (String.slice 0 (startOf chunks) signed))) chunks)
   where
   pieces : List Piece
-  pieces = List.takeWhile (\p -> p.word /= "where") (piecesIn (\_ -> False) signed)
+  pieces = List.takeWhile (\p -> p.word /= "where") (piecesIn (\w -> [w]) signed)
   endOf : Piece -> Int
   endOf p = p.at + String.length p.word
   extent : Int
