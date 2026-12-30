@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `Cute.Theorem.FourthGroup` proves that the fourth homotopy group of the
+  3-sphere is not trivial.
 - Every error has a code, as in `error[C0301]: …`. Advice on how to fix it is on
   a separate line, `help: …`. The new reference page Errors explains each code
   with an example. The answers of `cute serve` include `(code …)` and `(help …)`.
