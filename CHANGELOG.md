@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- `Cute.Theorem.FourthGroupModuloTwo` proves that the fourth homotopy group of
+  the 3-sphere is the group of the integers modulo 2. On the way there,
+  `Cute.Theorem.ThirdGroup` proves that the third homotopy group of the 2-sphere
+  is infinite cyclic, and `Cute.Algebra.TwoElements` that any two groups with two
+  elements are isomorphic.
+
 ## 0.4.0
 
 - `Cute.Theorem.FourthGroup` proves that the fourth homotopy group of the
