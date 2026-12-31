@@ -14,6 +14,10 @@
   `require std 0.1.0 from example.org/cute-std`. `cute get` writes this line.
 - `cute sync` fetches the packages that `cute.mod` requires. Before, this was
   `cute get` without a package.
+- `cute check`, `cute fmt` and `cute doc` use all files under `lib` if no files
+  are named.
+- The Linux and macOS programs run on every processor of their kind. Before,
+  `cute` stopped with `Illegal instruction` on some x64 processors.
 - `cute doc --link Builtin=https://example.org/docs` links to pages on another
   site, so that each package can publish its own documentation.
 

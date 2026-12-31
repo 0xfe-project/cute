@@ -62,6 +62,11 @@ cd lib
 cd ..
 grep -qx 'require example.org/bottom 0.10.0' cute.mod
 says '3 files hold' "$cute" check lib/Top.ct
+says '3 files hold' "$cute" check
+"$cute" fmt
+(cd lib && says '3 files hold' "$cute" check)
+says 'wrote 2 pages' "$cute" doc "$work/pages"
+(cd "$work" && says 'so name the files' "$cute" check)
 
 cp cute.mod kept.mod
 cp cute.sum kept.sum

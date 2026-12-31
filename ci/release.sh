@@ -8,11 +8,11 @@ name=cute-$version-$platform
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
+mkdir -p "$work/$name/bin" "$work/$name/lib" "$work/c" "$out"
 heff build
-HEFF_HOME=$work/home heff install
+heff compile app/cute/main.hf "$work/c/" --name main --backend=c
+zig cc -mcpu=baseline -O2 -w "$work"/c/*.c -o "$work/$name/bin/cute" -lm
 
-mkdir -p "$work/$name/bin" "$work/$name/lib" "$out"
-cp "$work/home/bin/cute" "$work/$name/bin/"
 cp -R lib/Builtin lib/Cute "$work/$name/lib/"
 cp cute.mod LICENSE README.md CHANGELOG.md "$work/$name/"
 tar -czf "$out/$name.tar.gz" -C "$work" "$name"

@@ -3,6 +3,7 @@ module app.cute.main
 import co
 import cute.document
 import cute.fetching
+import cute.modules as Modules
 import cute.project
 import cute.server
 import cute.stamp
@@ -58,7 +59,7 @@ commands : List (Command Asked)
 commands =
   [ command
     "check"
-    "check cute files and those they import, and write the files they ask for"
+    "check cute files and those they import, and write the files they ask for; without files, check all of lib"
     ((\kept timed paths -> (Check kept timed paths : Asked))
      <$> switch
        "kept"
@@ -68,18 +69,18 @@ commands =
        "times"
        "t"
        "list the definitions that took 10 ms or more, the slowest first"
-     <*> some "FILE" (Files ".ct"))
+     <*> many "FILE" (Files ".ct"))
   , command
     "fmt"
-    "draw the line above the floor of each box as wide as the box"
-    ((\paths -> (Draw paths : Asked)) <$> some "FILE" (Files ".ct"))
+    "draw the line above the floor of each box as wide as the box; without files, in all of lib"
+    ((\paths -> (Draw paths : Asked)) <$> many "FILE" (Files ".ct"))
   , command
     "doc"
-    "write a page of Markdown under a directory for each file: its definitions and their types"
+    "write a page of Markdown under a directory for each file, or for each in lib: its definitions and their types"
     ((\links out paths -> (Document links out paths : Asked))
      <$> linksAsked
      <*> arg "DIRECTORY" Dirs
-     <*> some "FILE" (Files ".ct"))
+     <*> many "FILE" (Files ".ct"))
   , command
     "get"
     "add a package to cute.mod, at its newest version unless one is given, and fetch it"
@@ -100,6 +101,33 @@ failed : {e : HFunctor}
 failed why = do
   printErr why
   exit 1
+
+orLibrary : {e : HFunctor}
+          -> {{disk : filesystem <: e}}
+          -> {{io : stdio <: e}}
+          -> {{sys : process <: e}}
+          -> List String
+          -> (List String -> Co e Unit)
+          -> Co e Unit
+orLibrary paths k = if not (List.null paths) then k paths
+  else do
+    from <- workingDir
+    above <- Modules.packageAbove from
+    case above of
+      Nothing ->
+        failed "there is no cute.mod in this directory or above it, so name the files"
+      Just root -> do
+        let library = Modules.under root "lib"
+        found <-
+          handle
+            (attempted FileError e)
+            (findFiles
+               (Path.parse library)
+               (\p _ -> String.endsWith ".ct" (Path.render p)))
+        case found of
+          Left _ -> failed "\(Modules.shownFrom from library): cannot be read"
+          Right [] -> failed "\(Modules.shownFrom from library): has no cute files"
+          Right files -> k (List.sort (List.map (\p -> Modules.shownFrom from (Path.render p)) files))
 
 elaborated : {e : HFunctor}
            -> {{disk : filesystem <: e}}
@@ -336,13 +364,13 @@ main : Co (stdio <+> process <+> filesystem <+> custodian <+> time) Unit
 main = do
   argv <- args
   case readLine "cute" commands argv of
-    Run (Check kept areTimed paths) -> checked kept areTimed paths
-    Run (Draw paths) -> drawnIn paths
+    Run (Check kept areTimed paths) -> orLibrary paths (checked kept areTimed)
+    Run (Draw paths) -> orLibrary paths drawnIn
     Run (Document asked out paths) ->
       case List.find (\l -> linkOf l == Nothing) asked of
         Just wrong ->
           failed "\(wrong) is not a valid link, such as Builtin=https://example.org/docs"
-        Nothing -> documentedIn (List.mapMaybe linkOf asked) out paths
+        Nothing -> orLibrary paths (documentedIn (List.mapMaybe linkOf asked) out)
     Run (Get package) -> got (Just package)
     Run Sync -> got Nothing
     Run Serve -> served
