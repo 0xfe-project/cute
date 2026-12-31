@@ -1,5 +1,5 @@
 ---
-title: cute
+title: Documentation
 ---
 
 cute is a proof assistant for cubical type theory, written in
@@ -11,8 +11,10 @@ work together correctly.
   theorem.
 - The [reference](reference/commands.md) describes the commands, the
   language, and what you have to trust.
-- The [API](api/Builtin/Path.md) documents the library, with a page for each
-  module.
+- The API has a page for [what is part of the language](api/Primitives.md) and
+  for each module of `Builtin`, such as [`Builtin.Path`](api/Builtin/Path.md).
+- The [standard library](https://0xfe-project.github.io/cute-std/) has its own
+  site.
 
 ## Examples
 

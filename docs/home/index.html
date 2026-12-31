@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cute: a proof assistant for cubical type theory</title>
+<meta name="description" content="Prove theorems, and prove that programs in C and heff are correct.">
+<style>
+:root { color-scheme: light dark; --ink: #1d1a12; --text: #453d29; --page: #fff; --code: #fffbee; --edge: #e3d5ab; --link: #a84300; --key: #a84300; --name: #24743a; }
+@media (prefers-color-scheme: dark) { :root { --ink: #fff; --text: #d9cdb0; --page: #1b1710; --code: #262015; --edge: #443a24; --link: #ffc21a; --key: #ffb35c; --name: #8fdb9f; } }
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--text); background: var(--page); font: 1.0625rem/1.65 system-ui, sans-serif; }
+header, main { padding-inline: max(1.5rem, calc((100% - 57rem) / 2)); }
+header { padding-block: 4.5rem 4rem; color: #1d1a12; background: linear-gradient(100deg, #ffd84a, #ffa45c 50%, #ff7d9c); }
+h1 { margin-block: 0; font-size: clamp(3.5rem, 12vw, 6rem); line-height: 1; letter-spacing: -0.04em; }
+header p { margin-block: 1rem 2rem; font-size: 1.375rem; line-height: 1.4; }
+nav { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+nav a { padding: 0.6rem 1.1rem; border: 1.5px solid #1d1a12; border-radius: 0.5rem; color: #1d1a12; font-weight: 600; text-decoration: none; }
+nav a:first-child { color: #ffe7a3; background: #1d1a12; }
+main { padding-block: 3rem 5rem; }
+h2 { margin: 3rem 0 0.75rem; color: var(--ink); font-size: 1.5rem; line-height: 1.3; }
+h2:first-child { margin-top: 0; }
+p { max-width: 42rem; margin-block: 0.75rem; }
+a { color: var(--link); }
+pre { overflow-x: auto; padding: 1rem 1.25rem; border: 1px solid var(--edge); border-radius: 0.5rem; color: var(--ink); background: var(--code); font: 0.9375rem/1.6 JuliaMono, 'DejaVu Sans Mono', Menlo, Consolas, monospace; }
+pre b { color: var(--key); font-weight: 400; }
+pre i { color: var(--name); font-style: normal; }
+code { font-family: Menlo, Consolas, monospace; font-size: 0.9em; }
+:focus-visible { outline: 3px solid #1d1a12; outline-offset: 3px; }
+main :focus-visible { outline-color: var(--link); }
+</style>
+</head>
+<body>
+<header>
+<h1>cute</h1>
+<p>A proof assistant for cubical type theory</p>
+<nav>
+<a href="/cute/docs/tutorial/first-proof/">Start the tutorial</a>
+<a href="/cute/docs/">Documentation</a>
+<a href="/cute-std/">Standard library</a>
+<a href="https://github.com/0xfe-project/cute">GitHub</a>
+</nav>
+</header>
+<main>
+<h2>Write a function, prove a fact about it, and run it</h2>
+<pre id="example"><b>open import</b> Builtin.Path
+<b>open import</b> Builtin.Nat
+
+<b>open</b> ℕ
+
+<i>double</i> : ℕ → ℕ
+double n &lt;= <b>elim</b> n
+  zero =&gt; zero
+  (suc n) =&gt; suc (suc (double n))
+
+<i>double-is-sum</i> : (n : ℕ) → double n ≡ n + n
+double-is-sum n &lt;= <b>elim</b> n
+  zero =&gt; refl
+  (suc n) =&gt; ap suc (ap suc (double-is-sum n) ∙ add-suc n n ⁻¹)
+
+<b>#normal</b> double 21</pre>
+<p><code>cute check</code> checks the proof and prints the value of <code>double 21</code>, which is <code>42</code>.</p>
+
+<h2>Equality you can compute with</h2>
+<p>In cute, a proof that two things are equal is a path between them. Functions that are equal at every argument are equal, equivalent types are equal, and moving a value along such an equality computes.</p>
+
+<h2>Proofs about C</h2>
+<p>cute reads the contracts of C and heff functions and can prove that programs that call them use them correctly. It also translates programs that you proved correct in cute into C or heff. <a href="/cute/docs/tutorial/contracts/">See an example</a>.</p>
+
+<h2>Install</h2>
+<p>On macOS with an arm64 processor. On Linux, replace <code>macos-arm64</code> with <code>linux-x64</code> or <code>linux-arm64</code>.</p>
+<pre>mkdir -p ~/.cute
+curl -fsSL https://github.com/0xfe-project/cute/releases/download/v0.5.0/cute-0.5.0-macos-arm64.tar.gz |
+  tar -xz -C ~/.cute --strip-components 1
+export PATH="$HOME/.cute/bin:$PATH"</pre>
+</main>
+</body>
+</html>

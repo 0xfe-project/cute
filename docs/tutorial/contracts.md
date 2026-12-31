@@ -86,7 +86,7 @@ The first arguments are the arguments `a` of `clamp_sooner`, the layout `l`
 and the content `m` of the memory, and a proof `typed` that the two match.
 This proof does not use them. The last argument, `given`, is what
 `clamp_sooner` requires from its caller: `low ≤ high`. The function
-[`linear`](../reference/reasoning.md#linear-arithmetic) proves an inequality
+[`linear`](https://0xfe-project.github.io/cute-std/reference/reasoning/#linear-arithmetic) proves an inequality
 from other inequalities. The proof uses it three times:
 
 1. The first call requires `low ≤ high`, which is exactly `given`.

@@ -4,7 +4,7 @@ title: Commands
 
 | Command                        | What it does                                                                                                                            |
 | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `cute check [FILE...]`         | checks the files and everything they import, and writes the output of [`#write`](programs.md#writing-c) and [`#extract`](extraction.md) |
+| `cute check [FILE...]`         | checks the files and everything they import, and writes the output of [`#write`](syntax.md#definitions) and [`#extract`](extraction.md) |
 | `cute check --kept`            | checks the files without writing anything, and fails if their output files are [not up to date](extraction.md#whether-it-is-up-to-date) |
 | `cute check --times`           | checks the files and shows which definitions [took long](#where-the-time-goes)                                                          |
 | `cute fmt [FILE...]`           | makes the line above the floor of each box as wide as the box, and writes `M .unit` as `M.unit`                                         |

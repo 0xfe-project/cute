@@ -8,10 +8,10 @@ cute implements De Morgan cubical type theory with `transp` and `hcomp`.
   can take any number of points of `𝕀` and have a boundary. The kernel
   finds out which parameters are indices. A constructor cannot fix the
   value of an index directly. It takes an equation instead: `cons-at` of
-  [`Vector`](../api/Cute/Data/Vector.md), for example, takes a proof of
+  [`Vector`](https://0xfe-project.github.io/cute-std/api/cute/data/vector/), for example, takes a proof of
   `n ≡ suc m`.
 - **Universes** are not cumulative. To move a type to a higher universe,
-  use [`Raise A`](../api/Cute/Raise.md), which is an ordinary `data` type.
+  use [`Raise A`](https://0xfe-project.github.io/cute-std/api/cute/raise/), which is an ordinary `data` type.
 - **Levels** can be variables. A level name in a type becomes a parameter
   of the definition. A level is written as `ℓ`, a number,
   `ℓ + 1`, `ℓ ⊔ ℓ'` or `_`. Levels that you leave out are inferred. If a

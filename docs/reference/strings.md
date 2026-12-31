@@ -50,7 +50,7 @@ Reading a string never produces such an invalid rune.
 If a string contains invalid UTF-8, `runes` replaces the invalid parts with
 U+FFFD. An incomplete encoding of a rune gives one U+FFFD, and so does each
 byte that cannot start a rune. The string itself is not changed.
-[`Cute.Data.StringLaws`](../api/Cute/Data/StringLaws.md) proves that
+[`Cute.Data.StringLaws`](https://0xfe-project.github.io/cute-std/api/cute/data/stringlaws/) proves that
 `runes (from-runes cs)` is `cs`, and that `from-runes (runes s)` is `s` when
 `s` is valid.
 

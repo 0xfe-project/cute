@@ -71,7 +71,7 @@ calls, and the `ensures` of all calls together imply the `ensures` of
 The theorem `fits-is-honest` shows why this is useful: if every function that
 is called satisfies its contract, then the calls together satisfy `contract`.
 
-[`linear`](reasoning.md#linear-arithmetic) can prove the arithmetic parts of
+[`linear`](https://0xfe-project.github.io/cute-std/reference/reasoning/#linear-arithmetic) can prove the arithmetic parts of
 `Fits`. You pass it the parts of `requires` and `ensures` that it needs. For
 longer proofs, see `level-fits` in
 [`examples/Compose.ct`](examples/Compose.ct), which writes to memory, and

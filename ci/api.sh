@@ -1,4 +1,4 @@
 #!/bin/sh
 set -eu
 heff build
-.heff/bin/cute doc docs/api $(find lib -name '*.ct') docs/tutorial/*.md docs/reference/*.md
+.heff/bin/cute doc --link Cute=https://0xfe-project.github.io/cute-std/api docs/api lib/Builtin/*.ct docs/tutorial/*.md docs/reference/*.md

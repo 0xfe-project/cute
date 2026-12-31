@@ -122,4 +122,4 @@ To compute the condition, cute needs to know the plain arguments in the
 description, such as `n` in `exactly n`. These must therefore be numerals or
 other values without variables.
 
-[`linear`](reasoning.md#linear-arithmetic) is implemented this way.
+[`linear`](https://0xfe-project.github.io/cute-std/reference/reasoning/#linear-arithmetic) is implemented this way.

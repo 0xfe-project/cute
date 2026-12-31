@@ -469,7 +469,7 @@ call must be on a part of an argument, any number of constructors deep.
   arguments that are functions.
 - Mutual and nested types are not supported directly. Write them as a
   single family over an index, as in
-  [`Cute.Data.Rose`](../api/Cute/Data/Rose.md).
+  [`Cute.Data.Rose`](https://0xfe-project.github.io/cute-std/api/cute/data/rose/).
 
 ## Records
 

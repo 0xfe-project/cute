@@ -166,9 +166,15 @@ jobs:
           LIST: ${{ needs.versions.outputs.list }}
         run: printf '%s\n' "$LIST" > site/versions.json
       - run: node .look/ci/doc-moved.mjs site "$(jq -r .root docs/site.json)"
+      - run: |
+          root=$(jq -r .root docs/site.json)
+          to=public${root#"/${GITHUB_REPOSITORY#*/}"}
+          mkdir -p "$to"
+          cp -R site/. "$to"
+          if [ -d docs/home ]; then cp -R docs/home/. public/; fi
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: site
+          path: public
 
   deploy:
     needs: pages

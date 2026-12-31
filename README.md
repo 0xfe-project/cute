@@ -34,7 +34,7 @@ Double.ct:16:1: 42
 3 files hold
 ```
 
-The [tutorial](https://0xfe-project.github.io/cute/tutorial/first-proof/)
+The [tutorial](https://0xfe-project.github.io/cute/docs/tutorial/first-proof/)
 explains this example step by step and continues from there.
 
 ## Install
@@ -54,9 +54,9 @@ directory.
 
 ## Documentation
 
-The tutorial, the reference and the documentation of the library are at
-<https://0xfe-project.github.io/cute/>. [CHANGELOG.md](CHANGELOG.md) lists
-the changes in each release.
+- [Tutorial and reference](https://0xfe-project.github.io/cute/docs/)
+- [Standard library](https://0xfe-project.github.io/cute-std/)
+- [Changes in each release](CHANGELOG.md)
 
 ## Build from source
 

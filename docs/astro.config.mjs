@@ -70,6 +70,7 @@ export default defineConfig({
       sidebar: [
         ...site.sections.map(({ label, directory, first }) => ({ label, items: listed(directory, first) })),
         { label: 'API', items: [{ autogenerate: { directory: 'api' } }] },
+        ...site.links,
       ],
       expressiveCode: {
         themes,
