@@ -60,7 +60,7 @@ the changes in each release.
 
 ## Build from source
 
-You need heff 0.9.0 and zig 0.17.1:
+You need heff 0.9.1 and zig 0.17.1:
 
 ```sh
 git clone https://github.com/0xfe-project/cute
