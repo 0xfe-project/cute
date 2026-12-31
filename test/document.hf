@@ -13,12 +13,12 @@ documenting = integration "documenting" $ do
   root <- getEnv "HEFF_TEST_ROOT"
   setWorkingDir (Path.parse (fromMaybe "." root))
   let paths : List String =
-    [ "lib/Cute/Raise.ct"
+    [ "test/Pages/Raise.ct"
     , "lib/Builtin/Path.ct"
-    , "lib/Cute/Theorem/EckmannHilton.ct"
+    , "test/Pages/EckmannHilton.ct"
     , "lib/Builtin/Nat.ct"
-    , "lib/Cute/HITs/Torus.ct"
-    , "lib/Cute/Program.ct"
+    , "test/Pages/Torus.ct"
+    , "test/Pages/Exporting.ct"
     , "test/Prose/joining.md"
     , "test/Prose/records.md"
     , "test/Prose/operators.md"
@@ -40,7 +40,7 @@ linking : Test
 linking = integration "linking to pages elsewhere" $ do
   root <- getEnv "HEFF_TEST_ROOT"
   setWorkingDir (Path.parse (fromMaybe "." root))
-  let paths : List String = ["lib/Cute/Raise.ct", "lib/Cute/Univalence.ct"]
+  let paths : List String = ["test/Pages/Raise.ct", "test/Pages/EckmannHilton.ct"]
   loaded <- load paths
   case loaded of
     Left why -> failure why
@@ -49,11 +49,11 @@ linking = integration "linking to pages elsewhere" $ do
       let pages = documented [("Builtin", site)] paths sources (elaborateWatching sources)
       let whole = String.join "\n" (List.map (\(p : Page) -> p.contents) pages)
       List.map (\(p : Page) -> p.path) pages
-        `assertEqual` ["Cute/Raise.md", "Cute/Univalence.md"]
+        `assertEqual` ["Pages/Raise.md", "Pages/EckmannHilton.md"]
       List.map
           (\part -> String.contains part whole)
           [ "href=\"\(site)/Builtin/Path.md\""
-          , "href=\"\(site)/Builtin/Equiv.md#"
+          , "href=\"\(site)/Builtin/Path.md#"
           , "href=\"\(site)/Primitives.md#"
           , "href=\"../Primitives.md"
           , "href=\"../Builtin"

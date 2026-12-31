@@ -8,6 +8,7 @@ title: Commands
 | `cute check --kept`            | checks the files without writing anything, and fails if their output files are [not up to date](extraction.md#whether-it-is-up-to-date) |
 | `cute check --times`           | checks the files and shows which definitions [took long](#where-the-time-goes)                                                          |
 | `cute fmt [FILE...]`           | makes the line above the floor of each box as wide as the box, and writes `M .unit` as `M.unit`                                         |
+| `cute init [NAME]`             | makes the current directory a package that uses the standard library: see [Packages](packages.md#making-a-package)                      |
 | `cute sync`                    | fetches the packages listed in `cute.mod`: see [Packages](packages.md)                                                                  |
 | `cute get PACKAGE[@VERSION]`   | adds a package to `cute.mod` and fetches it; without a version, it uses the newest one                                                  |
 | `cute serve`                   | runs a server for editors that answers requests as s-expressions: see [Talking to cute](server.md)                                      |
@@ -34,7 +35,7 @@ more, slowest first. The last line shows the total time for reading and
 for checking the files:
 
 ```
-lib/Cute/Theorem/Primes.ct:183:1: prime-divisor took 190ms
+lib/Primes.ct:183:1: prime-divisor took 190ms
 read in 40ms, checked in 5.2s
 ```
 

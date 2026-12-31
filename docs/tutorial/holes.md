@@ -6,6 +6,25 @@ The [previous page](first-proof.md) showed a finished proof, but not how to
 find one. This page proves the same fact again, starting from an unfinished
 definition. At each step, cute tells you what is still missing.
 
+## A package
+
+This page uses the
+[standard library](https://0xfe-project.github.io/cute-std/), which is a
+package of its own. To use it, make a directory for your proofs and turn it
+into a package too:
+
+```sh
+mkdir proofs
+cd proofs
+cute init
+cute sync
+```
+
+`cute init` writes a file `cute.mod`, which says that your package requires
+the standard library, and `cute sync` downloads it. Put your files in the new
+directory `lib`. `cute check` without a file name then checks all of them.
+[Packages](../reference/packages.md) describes the details.
+
 ## Leaving a hole
 
 If you do not know yet what to write somewhere, write `?` and a name. This

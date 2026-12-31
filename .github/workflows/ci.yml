@@ -45,6 +45,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: 0xfe-project/setup-heff@v1
+      - uses: ./.github/actions/packages
       - run: heff test ${{ matrix.suite }}
 
   emit:
@@ -54,13 +55,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: 0xfe-project/setup-heff@v1
-      - name: What cute itself uses does not import the rest of the library
+      - name: Builtin does not import the standard library
         run: '! grep -rnE "import +Cute\." lib/Builtin'
+      - uses: ./.github/actions/packages
       - run: heff build
       - run: .heff/bin/cute check $(find lib examples src -name '*.ct')
       - shell: bash
         run: |
-          .heff/bin/cute check --times $(find lib -name '*.ct') | tee times.txt
+          ci/library.sh | tee times.txt
           { echo '```'; cat times.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - run: .heff/bin/cute check --kept src/Grammar/Extract.ct test/Programs/Extracting.ct test/Programs/Agreeing.ct examples/Parsing/Heff/Extract.ct
       - run: .heff/bin/cute fmt $(find lib examples src test -name '*.ct')

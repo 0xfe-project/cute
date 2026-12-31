@@ -9,6 +9,8 @@ module cute.manifest
   , isVersion
   , isNewer
   , requiring
+  , standard
+  , started
   )
 
 import cute.util.result
@@ -20,6 +22,10 @@ type Require = { name : String, version : String, path : String }
 type Replace = { name : String, dir : String }
 
 type Package = { name : String, cute : String, require : List Require, replace : List Replace }
+
+standard : Require
+standard =
+  { name = "std", version = standardVersion, path = "github.com/0xfe-project/cute-std" }
 
 data Line = Named String | For String | Requires Require | Replaces Replace
 
@@ -185,3 +191,6 @@ requiring r text =
          else List.reverse before ++ [line] ++ List.reverse after
   in
   String.join "\n" whole ^ "\n"
+
+started : String -> String
+started name = requiring standard "package \(name)\ncute \(version)\n"

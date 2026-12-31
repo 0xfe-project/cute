@@ -48,9 +48,10 @@ curl -fsSL https://github.com/0xfe-project/cute/releases/download/v0.5.0/cute-0.
 export PATH="$HOME/.cute/bin:$PATH"
 ```
 
-On Linux, replace `macos-arm64` with `linux-x64` or `linux-arm64`. The
-archive includes the library, so `cute check FILE.ct` works in any
-directory.
+On Linux, replace `macos-arm64` with `linux-x64` or `linux-arm64`. You can
+then check a file that imports only `Builtin` in any directory. To use the
+standard library, make a
+[package](https://0xfe-project.github.io/cute/docs/reference/packages/).
 
 ## Documentation
 
@@ -68,4 +69,5 @@ cd cute
 heff build
 ```
 
-The result is `.heff/bin/cute`.
+The result is `.heff/bin/cute`. Some tests and examples use the standard library.
+`.heff/bin/cute sync` fetches it.

@@ -4,10 +4,30 @@ title: Packages
 
 A package is a directory with a `cute.mod` file. Other packages can import
 the modules in its `lib/` directory, but not those in `examples/`, `test/`
-and `src/`. You do not need a package for a file that imports only the
-library that comes with cute.
+and `src/`. You do not need a package for a file that imports only modules
+whose names begin with `Builtin`, because those come with cute.
 
-This is a `cute.mod` file:
+## Making a package
+
+`cute init` makes the current directory a package. It writes this `cute.mod`
+and makes the directory `lib`:
+
+```
+package proofs
+cute 0.5.0
+
+require std 0.1.0 from github.com/0xfe-project/cute-std
+```
+
+The package is called like the directory, unless you give another name, as in
+`cute init example.org/proofs`. `std` is the
+[standard library](https://0xfe-project.github.io/cute-std/), whose modules
+have names that begin with `Cute`. Run `cute sync` to download it. If you do
+not need it, delete the line.
+
+## What cute.mod says
+
+This `cute.mod` uses every kind of line:
 
 ```
 package example.org/middle

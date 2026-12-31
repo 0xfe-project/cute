@@ -1,0 +1,14 @@
+name: Packages
+description: Fetch the packages that cute.mod requires, or restore them.
+
+runs:
+  using: composite
+  steps:
+    - id: kept
+      uses: actions/cache@v6
+      with:
+        path: ~/.cache/cute/mod
+        key: cute-packages-${{ hashFiles('cute.sum') }}
+    - if: steps.kept.outputs.cache-hit != 'true'
+      shell: bash
+      run: heff build && .heff/bin/cute sync

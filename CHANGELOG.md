@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- The standard library is no longer part of cute, but the package `std` at
+  <https://github.com/0xfe-project/cute-std>. Only the modules whose names begin
+  with `Builtin` come with cute. To keep using the others in an existing
+  package, run `cute get github.com/0xfe-project/cute-std`.
+- `cute init` makes a directory a package that requires `std`, and `cute sync`
+  then fetches it.
+
 ## 0.5.0
 
 - The 21 modules that cute itself uses are now called `Builtin`, so that the

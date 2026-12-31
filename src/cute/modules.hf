@@ -112,12 +112,13 @@ fetched root need = do
   sums <- textOf (under root Package.sumsName)
   hash <- textOf "\(dir).hash"
   let recorded = String.lines (fromMaybe "" sums)
+  let isRecorded = List.any (\l -> String.startsWith (sumOf need.require "") l) recorded
   pure (case hash of
-    Just h ->
+    Just h | isRecorded ->
       let sum = sumOf need.require h in
       if List.elem sum recorded then Right { dir = dir, sum = Just sum }
       else Left "\(dir) does not match \(Package.sumsName): run cute sync"
-    Nothing ->
+    _ ->
       Left
         "\(need.by) requires \(need.require.name) \(need.require.version), which is not fetched: run cute sync")
 
@@ -199,14 +200,26 @@ besideProgram = do
   here <- exists (Path.join library "Builtin")
   pure (if here then [(Path.render library, Path.render home)] else [])
 
+-- Where Builtin is: in the project if it is cute itself, else beside the program.
+builtinFor : {e : HFunctor}
+           -> {{disk : filesystem <: e}}
+           -> {{sys : process <: e}}
+           -> Maybe String
+           -> Co e (List (String, String))
+builtinFor above = case above of
+  Nothing -> besideProgram
+  Just root -> do
+    own <- exists (Path.parse (under root "lib/Builtin"))
+    if own then pure [(under root "lib", root)] else besideProgram
+
 projectAt : {e : HFunctor}
           -> {{disk : filesystem <: e}}
           -> {{sys : process <: e}}
           -> String
           -> Co e (Either String Project)
 projectAt path = do
-  bundled <- besideProgram
   above <- packageAbove (Path.dirname (Path.parse path))
+  bundled <- builtinFor above
   case above of
     Nothing ->
       pure
@@ -311,19 +324,29 @@ find from project package name = do
   bodies <- present (placesOf dirs "\(lowered name).c")
   programs <- present (placesOf dirs "\(lowered name).hf")
   let own = proven ++ programs ++ (if List.null headers then bodies else headers)
+  standard <- anyHolds (List.map (\(dir, _) -> under dir "Cute") dirs)
+  let unless : String =
+    if String.startsWith "Cute." name && not standard
+    then ": it may be in the standard library, which cute get \(Package.standard.path) adds"
+    else ""
   there <- if List.null own then present (placesOf project.bundled proof) else pure own
   pure (case there of
     [place] -> Right place
     [] ->
       if List.null dirs
       then Left
-          "cannot find \(name), because there is no \(Package.fileName) in this directory or above it"
+          "cannot find \(name), because there is no \(Package.fileName) in this directory or above it: run cute init to write one"
       else Left
-          "there is no module \(name) in \(String.join ", " (List.map (\(dir, _) -> shownFrom from dir) dirs))"
+          "there is no module \(name) in \(String.join ", " (List.map (\(dir, _) -> shownFrom from dir) dirs))\(unless)"
     _ ->
       Left
         "\(name) is found in more than one place: \(String.join ", " (List.map (\(p : Place) -> shownFrom from p.path) there))")
   where
+  anyHolds : List String -> Co e Bool
+  anyHolds [] = pure False
+  anyHolds (d :: rest) = do
+    here <- exists (Path.parse d)
+    if here then pure True else anyHolds rest
   present : List Place -> Co e (List Place)
   present [] = pure []
   present (p :: rest) = do

@@ -2,6 +2,7 @@
 set -eu
 
 cute=$PWD/.heff/bin/cute
+library=$PWD/lib/Builtin
 version=$("$cute" version | sed 's/^cute //')
 work=$(mktemp -d)
 trap 'chmod -R u+w "$work"; rm -rf "$work"' EXIT
@@ -140,5 +141,24 @@ says 'write require named 0.1.0 from example.org/cute-named' "$cute" sync
 printf 'package new\ncute %s\n\nrequire named 0.1.0 from example.org/nowhere\n\nreplace named ../example.org/other\n' "$version" > cute.mod
 "$cute" sync
 says '2 files hold' "$cute" check lib/New.ct
+
+standard=$work/github.com/0xfe-project/cute-std
+mkdir -p "$standard/lib/Cute" "$work/begun"
+git init -q "$standard"
+printf 'package std\ncute %s\n' "$version" > "$standard/cute.mod"
+printf 'open import Builtin.Nat\n\nfive : ℕ\nfive => 5\n' > "$standard/lib/Cute/Five.ct"
+release "$standard" 0.1.0
+cd "$work/begun"
+says 'run cute sync' "$cute" init
+says 'there is already a cute.mod here' "$cute" init
+grep -qx 'package begun' cute.mod
+printf 'open import Cute.Five\n' > lib/Uses.ct
+says 'which is not fetched: run cute sync' "$cute" check
+"$cute" sync
+mkdir -p lib/Builtin
+cp "$library"/*.ct lib/Builtin/
+says 'files hold' "$cute" check lib/Uses.ct
+printf 'package begun\ncute %s\n' "$version" > cute.mod
+says 'which cute get github.com/0xfe-project/cute-std adds' "$cute" check lib/Uses.ct
 
 echo 'packages are fetched, kept and checked'

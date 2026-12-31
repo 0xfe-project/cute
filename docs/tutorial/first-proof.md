@@ -20,8 +20,8 @@ curl -fsSL https://github.com/0xfe-project/cute/releases/download/v0.5.0/cute-0.
 export PATH="$HOME/.cute/bin:$PATH"
 ```
 
-The archive includes the library, so `cute check FILE.ct` works in any
-directory.
+cute comes with the modules whose names begin with `Builtin`. This page needs
+only those, so you can put its file in any directory.
 
 ## A function
 
@@ -44,8 +44,7 @@ definition into cases on `n`. A natural number is either `zero` or `suc n`,
 the successor of another number. So there are two cases below that line, and
 each gives its result after `=>`.
 
-The imports bring in the library's natural numbers and its lemmas about
-equality. `open ℕ` lets you write `+` instead of `ℕ.+`.
+The imports bring in the natural numbers and lemmas about equality. `open ℕ` lets you write `+` instead of `ℕ.+`.
 
 To run the function, add a `#normal` command, which prints the value of a
 term:
@@ -87,7 +86,7 @@ side to `suc (n + suc n)`. The proof that they are equal has three parts:
 
 1. `double-is-sum n` proves `double n ≡ n + n`. Here the function calls
    itself on a smaller number. This is how you write a proof by induction.
-2. `add-suc n n`, from the library, proves `n + suc n ≡ suc (n + n)`. We
+2. `add-suc n n`, from `Builtin.Nat`, proves `n + suc n ≡ suc (n + n)`. We
    need this equality in the other direction, and `⁻¹` reverses it.
 3. `∙` combines a proof of `a ≡ b` and a proof of `b ≡ c` into a proof of
    `a ≡ c`, and `ap suc` applies `suc` to both sides of an equality.

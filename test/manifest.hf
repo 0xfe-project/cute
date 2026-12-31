@@ -62,6 +62,13 @@ manifests =
         text <- textOf (under (fromMaybe "." root) Manifest.fileName)
         List.take 2 (parts (fromMaybe "" text))
           `assertEqual` ["github.com/0xfe-project/cute", version]
+    , integration "of cute itself requires the standard library that cute init does" $ do
+        root <- getEnv "HEFF_TEST_ROOT"
+        text <- textOf (under (fromMaybe "." root) Manifest.fileName)
+        List.drop 2 (parts (fromMaybe "" text))
+          `assertEqual` List.drop 2 (parts (Manifest.started "example.org/new"))
+        parts (Manifest.started "example.org/new")
+          `assertEqual` ["example.org/new", version, "std \(standardVersion) github.com/0xfe-project/cute-std"]
     , unit "tells the newer of two versions" $ do
         List.map
             (\(a, b) -> Manifest.isNewer a b)
