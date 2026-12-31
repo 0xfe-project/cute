@@ -10,6 +10,7 @@ import Model.Lifting as L
 import Model.Places as R
 import Model.Faces as E
 import Model.Functions as F
+import Model.Pairs as Q
 import Model.Paths as P
 import Model.Numbers as N
 import Model.Compositions as C
@@ -25,6 +26,7 @@ module Hold (M : Model) where
   open R.Places places
   open E.Faces faces
   open F.Functions functions
+  open Q.Pairs pairs
   open P.Paths paths
   open P.PathOperations operations
   open N.Numbers numbers
@@ -100,12 +102,13 @@ module Hold (M : Model) where
 
   postulate
     every-Π : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} → every-ty (Π A B) ≡ω Πᴹ (every-ty A) (every-ty B)
+    every-Σ : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} → every-ty (Σ A B) ≡ω Σᴹ (every-ty A) (every-ty B)
     every-Path : {A : Ty (Γ ▷I) i} {x : Tm Γ (A [ ⟨ start ⟩I ]T)} {y : Tm Γ (A [ ⟨ finish ⟩I ]T)} →
       every-ty (Path A x y) ≡ω Pathᴹ (every-ty A) (every-tm x) (every-tm y)
     every-ℕ : every-ty (ℕ {Γ}) ≡ω ℕᴹ
     every-U : every-ty (U {Γ} i) ≡ω Uᴹ i
     every-Up : {A : Ty Γ i} → every-ty (Up A) ≡ω Upᴹ (every-ty A)
-  {-# REWRITE every-Π every-Path every-ℕ every-U every-Up #-}
+  {-# REWRITE every-Π every-Σ every-Path every-ℕ every-U every-Up #-}
 
   postulate
     every-El : {a : Tm Γ (U i)} → every-ty (El a) ≡ω Elᴹ (every-tm a)
@@ -130,6 +133,17 @@ module Hold (M : Model) where
     every-lower : {A D : Ty Γ i} {X : Ty Γ (suc i)} {t : Tm Γ X} {e : X ≡ Up A} {d : D ≡ A} →
       every-tm (lower {A = A} t e d) ≡ω lowerᴹ (every-tm t) (equal e) (equal d)
   {-# REWRITE every-lam every-app every-along every-point every-ze every-su every-code every-raise every-lower #-}
+
+  postulate
+    every-pair : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {C : Ty Γ i} {t : Tm Γ A} {u : Tm Γ (B [ ⟨ t ⟩ ]T)} {e : C ≡ Σ A B} →
+      every-tm (pair {A = A} {B} t u e) ≡ω pairᴹ {Bᴹ = every-ty B} (every-tm t) (same [id]Tᴹ) (every-tm u) (equal e)
+    every-part₁ : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {C D : Ty Γ i} {t : Tm Γ C} {e : C ≡ Σ A B} {d : D ≡ A} →
+      every-tm (part₁ {A = A} {B} t e d) ≡ω part₁ᴹ {Bᴹ = every-ty B} (every-tm t) (equal e) (equal d)
+  {-# REWRITE every-pair every-part₁ #-}
+  postulate
+    every-part₂ : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {C D : Ty Γ i} {t : Tm Γ C} {e : C ≡ Σ A B} {d : D ≡ B [ ⟨ part₁ {A = A} {B} t e refl ⟩ ]T} →
+      every-tm (part₂ {A = A} {B} t e d) ≡ω part₂ᴹ {Bᴹ = every-ty B} (every-tm t) (equal e) (same [id]Tᴹ) (equal d)
+  {-# REWRITE every-part₂ #-}
 
   postulate
     every-rec : {P : Ty (Γ ▷ ℕ) i} {z : Tm Γ (P [ ⟨ ze refl ⟩ ]T)} {s : Tm (Γ ▷ ℕ ▷ P) (P [ next ]T)} {n : Tm Γ ℕ}

@@ -7,8 +7,10 @@ open import Canonical
 open import Composition
 open import Composition.Functions
 open import Composition.Paths
+open import Composition.Pairs using () renaming (pairs to composed-pairs)
 open import Transport using (Transport; Constant; Still; nowhere; transport; transport-on)
 open import Transport.Functions using () renaming (functions to carried-functions)
+open import Transport.Pairs using () renaming (pairs to carried-pairs)
 open import Transport.Paths using () renaming (paths to carried-paths)
 open Canonical.Canonical
 
@@ -139,6 +141,38 @@ standing n = ⟨ n ⟩ ∘ pI
 
 stays-the-same : {m n : Tm Γ ℕ} (a : Tm Γ (from-number m [ ⟨ n ⟩ ]T)) (r : Int Γ) → transport (carried-from m) (standing n) r (Still.on refl) a [ pF {r = r} ] refl ≡ a [ pF ] refl
 stays-the-same {m = m} {n} a r = transport-on (carried-from m) (standing n) r refl a pF on-face refl
+
+-- A number together with a path to it from a number that is a variable
+near : Ty (Γ ▷ ℕ) zero
+near = Σ ℕ (Path ℕ (q refl [ p ] refl) (q refl))
+
+carried-near : Transport (near {Γ})
+carried-near = carried-pairs refl Transport.numbers (carried-paths refl numbers Transport.numbers)
+
+composed-near : Composition (near {Γ})
+composed-near = composed-pairs refl numbers (paths refl numbers) (carried-paths refl numbers Transport.numbers)
+
+at-itself : (n : Tm Γ ℕ) → Tm Γ (near [ ⟨ n ⟩ ]T)
+at-itself n = pair {A = ℕ} {Path ℕ (n [ p ] refl) (q refl)} n (along {A = ℕ} {n} {n} (n [ pI ] refl) refl refl refl) refl
+
+near-number : {X : Ty Γ zero} {n : Tm Γ ℕ} → Tm Γ X → X ≡ near [ ⟨ n ⟩ ]T → Tm Γ ℕ
+near-number {n = n} t e = part₁ {A = ℕ} {Path ℕ (n [ p ] refl) (q refl)} t e refl
+
+near-carried : {n o : Tm Γ ℕ} → Tm Γ (Path ℕ n o) → Tm Γ (near [ ⟨ o ⟩ ]T)
+near-carried {n = n} {o} b = carry-along {n = n} {o} b carried-near (at-itself n)
+
+canonical-near : {n o : Tm ◇ ℕ} (b : Tm ◇ (Path ℕ n o)) → Canonical (near-number {n = o} (near-carried {n = n} {o} b) refl)
+canonical-near {n} {o} b = canonical (near-number {n = o} (near-carried {n = n} {o} b) refl)
+
+-- Both parts of a pair of numbers stay the same.
+carried-numbers : Transport (Σ (ℕ {Γ}) ℕ)
+carried-numbers = carried-pairs refl Transport.numbers Transport.numbers
+
+two-carried : (σ : Sub (Γ ▷I) Δ) → Tm Γ (Σ ℕ ℕ)
+two-carried σ = transport carried-numbers σ start nowhere (pair (numeral 2) (numeral 3) refl)
+
+parts-stay : (σ : Sub (Γ ▷I) Δ) → part₂ {A = ℕ} {ℕ} (two-carried σ) refl refl ≡ numeral 3
+parts-stay σ = refl
 
 -- The results about numbers hold for terms that were carried.
 joined-ends : {m n o : Tm ◇ ℕ} → Tm ◇ (Path ℕ m n) → Tm ◇ (Path ℕ n o) → m ≡ o

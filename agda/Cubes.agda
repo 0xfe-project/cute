@@ -5,6 +5,7 @@ open import Cubes.Base using (sorts; substitutions)
 open import Cubes.Contexts using (contexts)
 open import Cubes.Faces using (places; faces)
 open import Cubes.Functions using (functions)
+open import Cubes.Pairs using (pairs)
 open import Cubes.Paths using (paths)
 open import Cubes.Numbers using (numbers)
 open import Cubes.Compositions using (compositions)
@@ -19,6 +20,7 @@ cube-model = record
   ; places = places
   ; faces = faces
   ; functions = functions
+  ; pairs = pairs
   ; paths = paths
   ; numbers = numbers
   ; compositions = compositions

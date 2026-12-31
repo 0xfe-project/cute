@@ -248,6 +248,10 @@ nothing-else = record
   ; functions = record
     { Πᴹ = λ _ _ → one ; lamᴹ = λ _ _ → one ; appᴹ = λ _ _ _ _ _ → one ; Π[]ᴹ = λ _ → refl ; lam[]ᴹ = λ _ _ _ _ → refl
     ; app[]ᴹ = λ _ _ _ _ _ _ _ _ → refl ; Πβᴹ = λ _ _ _ _ → refl ; Πηᴹ = λ _ _ _ _ → one-term Πη }
+  ; pairs = record
+    { Σᴹ = λ _ _ → one ; pairᴹ = λ _ _ _ _ → one ; part₁ᴹ = λ _ _ _ → one ; part₂ᴹ = λ _ _ _ _ → one ; Σ[]ᴹ = λ _ → refl ; pair[]ᴹ = λ _ _ _ _ _ _ _ → refl
+    ; part₁[]ᴹ = λ _ _ _ _ _ _ → refl ; part₂[]ᴹ = λ _ _ _ _ _ _ _ _ → refl ; part₁-pairᴹ = λ _ _ _ _ _ → refl ; part₂-pairᴹ = λ _ _ _ _ _ _ → refl
+    ; pair-partsᴹ = λ {t = t} _ → one-term (pair-parts {t = t}) }
   ; paths = record
     { operations = record { Pathᴹ = λ _ _ _ → one ; alongᴹ = λ _ _ _ _ → one ; pointᴹ = λ _ _ _ _ → one }
     ; laws = record
