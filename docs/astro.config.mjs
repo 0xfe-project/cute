@@ -2,7 +2,7 @@ import { themes } from './src/mango.js';
 import { diagrams } from './src/diagrams.js';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
-import { globSync, readFileSync } from 'node:fs';
+import { globSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'astro/config';
@@ -18,6 +18,11 @@ function listed(section, first) {
   const written = globSync(`${section}/*.md`, { cwd: path.join(root, 'api/docs') }).map((file) => file.split(path.sep).join('/').replace(/\.md$/, '')).sort();
   const named = first.map((name) => `${section}/${name}`).filter((page) => written.includes(page));
   return [...named, ...written.filter((page) => !named.includes(page))];
+}
+
+function modules() {
+  const written = readdirSync(path.join(root, 'api'), { withFileTypes: true }).filter(({ name }) => name !== 'docs').sort((a, b) => (a.name < b.name ? -1 : 1));
+  return written.map((entry) => (entry.isDirectory() ? { label: entry.name, items: [{ autogenerate: { directory: `api/${entry.name}` } }] } : `api/${entry.name.replace(/\.md$/, '').toLowerCase()}`));
 }
 
 function pageUrl(dir, url) {
@@ -69,7 +74,7 @@ export default defineConfig({
       components: { SiteTitle: './src/components/SiteTitle.astro', Banner: './src/components/Banner.astro' },
       sidebar: [
         ...site.sections.map(({ label, directory, first }) => ({ label, items: listed(directory, first) })),
-        { label: 'API', items: [{ autogenerate: { directory: 'api' } }] },
+        { label: 'API', items: modules() },
         ...site.links,
       ],
       expressiveCode: {
