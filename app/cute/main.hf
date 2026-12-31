@@ -29,11 +29,30 @@ type Written = { path : String, contents : String }
 data Asked
   = Check Bool Bool (List String)
   | Draw (List String)
-  | Document String (List String)
+  | Document (List String) String (List String)
   | Get String
   | Sync
   | Serve
   | Version
+
+linksAsked : {{s : Args}} -> s.A (List String)
+linksAsked =
+  s.flag
+    { long = "link"
+    , short = "l"
+    , meta = "NAME=URL"
+    , doc = "link to the pages of the modules that begin with NAME, which are at URL; can be repeated"
+    , values = []
+    , repeated = True
+    , required = False
+    , complete = None
+    }
+
+linkOf : String -> Maybe (String, String)
+linkOf asked = case String.split "=" asked of
+  name :: (first :: rest) | name /= "" && first /= "" ->
+    Just (name, String.trimSuffix "/" (String.join "=" (first :: rest)))
+  _ -> Nothing
 
 commands : List (Command Asked)
 commands =
@@ -57,8 +76,9 @@ commands =
   , command
     "doc"
     "write a page of Markdown under a directory for each file: its definitions and their types"
-    ((\out paths -> (Document out paths : Asked))
-     <$> arg "DIRECTORY" Dirs
+    ((\links out paths -> (Document links out paths : Asked))
+     <$> linksAsked
+     <*> arg "DIRECTORY" Dirs
      <*> some "FILE" (Files ".ct"))
   , command
     "get"
@@ -232,15 +252,16 @@ documentedIn : {e : HFunctor}
              -> {{io : stdio <: e}}
              -> {{sys : process <: e}}
              -> {{cu : custodian <: e}}
+             -> List (String, String)
              -> String
              -> List String
              -> Co e Unit
-documentedIn out paths = do
+documentedIn links out paths = do
   elaborated (\sources -> pure (elaborateWatching sources)) paths (\sources report -> do
     let pages : List Written =
       List.map
         (\(p : Page) -> { path = "\(out)/\(p.path)", contents = p.contents })
-        (documented paths sources report)
+        (documented links paths sources report)
     result <- handle (attempted FileError e) (written pages)
     case result of
       Left _ -> failed "\(out) cannot be written"
@@ -317,7 +338,11 @@ main = do
   case readLine "cute" commands argv of
     Run (Check kept areTimed paths) -> checked kept areTimed paths
     Run (Draw paths) -> drawnIn paths
-    Run (Document out paths) -> documentedIn out paths
+    Run (Document asked out paths) ->
+      case List.find (\l -> linkOf l == Nothing) asked of
+        Just wrong ->
+          failed "\(wrong) is not a valid link, such as Builtin=https://example.org/docs"
+        Nothing -> documentedIn (List.mapMaybe linkOf asked) out paths
     Run (Get package) -> got (Just package)
     Run Sync -> got Nothing
     Run Serve -> served

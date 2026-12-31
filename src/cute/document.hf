@@ -55,6 +55,7 @@ type Reader =
   , meant : List Meant
   , broughtFrom : OrdMap.OrdMap String String
   , documented : List String
+  , elsewhere : List (String, String)
   }
 
 rowsIn : List Located -> List Int
@@ -210,6 +211,12 @@ pathOf name = String.replace "." "/" name ^ ".md"
 pathFrom : String -> String -> String
 pathFrom from to = String.repeat (List.length (String.split "." from) - 1) "../" ^ pathOf to
 
+siteOf : List (String, String) -> String -> Maybe String
+siteOf elsewhere name =
+  maybeMap
+    snd
+    (List.find (\(own, _) -> own == name || String.startsWith (own ^ ".") name) elsewhere)
+
 shortOf : String -> String
 shortOf x = fromMaybe x (List.last (String.split "." x))
 
@@ -330,6 +337,20 @@ broughtIn s names records = within "" s.statements
           (List.map (\(p, st) -> ({ position = p, statement = st } : Located)) ls)
       _ -> [])
 
+pageFor : Reader -> String -> Maybe String
+pageFor r name =
+  if List.any (\(s : Source) -> s.name == name && List.elem s.path r.documented) r.sources
+  then Just (pathFrom r.source.name name)
+  else maybeMap (\site -> "\(site)/\(pathOf name)") (siteOf r.elsewhere name)
+
+builtinsNamed : String
+builtinsNamed = "Built-in"
+
+builtinsFor : Reader -> String
+builtinsFor r = case siteOf r.elsewhere "Builtin" of
+  Just site -> "\(site)/\(pathOf builtinsNamed)"
+  Nothing -> pathFrom r.source.name builtinsNamed
+
 firstWritten : OrdMap.OrdMap String String -> String -> String
 firstWritten broughtFrom global = case OrdMap.lookup global broughtFrom of
   Just from -> firstWritten broughtFrom from
@@ -344,10 +365,10 @@ pointed r found word scope = maybeMap link (ownerOf r.sources global)
   said =
     "data-key=\"\(escaped global)\" data-sig=\"\(escaped (fromMaybe "" (OrdMap.lookup global r.signatures)))\"\(scope)"
   link : (Source, String) -> String
-  link (s, member) =
-    if List.elem s.path r.documented
-    then "<a class=\"ct-ref\" \(said) href=\"\(pathFrom r.source.name s.name)#\(escaped member)\">\(escaped word)</a>"
-    else "<span class=\"ct-ref\" \(said)>\(escaped word)</span>"
+  link (s, member) = case pageFor r s.name of
+    Just page ->
+      "<a class=\"ct-ref\" \(said) href=\"\(page)#\(escaped member)\">\(escaped word)</a>"
+    Nothing -> "<span class=\"ct-ref\" \(said)>\(escaped word)</span>"
 
 linked : Reader -> Maybe String -> String -> String -> String
 linked r defines word scope = case defines of
@@ -393,9 +414,10 @@ linked r defines word scope = case defines of
     then "<span class=\"ct-kw\">\(escaped w)</span>"
     else if List.elem w [":", "→", "λ", "=", "=>", "<=", "|", "↦"]
     then "<span class=\"ct-sym\">\(escaped w)</span>"
-    else if List.any (\(s : Source) -> s.name == w && List.elem s.path r.documented) r.sources
-    then "<a class=\"ct-ref\" data-key=\"\(escaped w)\" href=\"\(pathFrom r.source.name w)\">\(escaped w)</a>"
-    else escaped w
+    else case pageFor r w of
+      Just page ->
+        "<a class=\"ct-ref\" data-key=\"\(escaped w)\" href=\"\(page)\">\(escaped w)</a>"
+      Nothing -> escaped w
 
 isBoundary : Int -> Bool
 isBoundary b = b <= 32 || List.elem b [40, 41, 91, 93, 123, 125, 34, 44, 59]
@@ -679,9 +701,6 @@ saidOf word =
 
 titleOf : String -> String
 titleOf word = if String.startsWith "." word then "◌" ^ word else word
-
-builtinsNamed : String
-builtinsNamed = "Built-in"
 
 builtinsPage : Page
 builtinsPage =
@@ -1255,7 +1274,7 @@ inlined r block known from to =
         Nothing -> case saidOf p.word of
           Just general ->
             let m = fromMaybe { key = p.word, says = general } (OrdMap.lookup p.at known.blanks) in
-            "<a class=\"ct-ref ct-built\(coloured p.word)\" data-key=\"\(escaped m.key)\" data-sig=\"\(escaped m.says)\"\(scope) href=\"\(pathFrom r.source.name builtinsNamed)#\(escaped (titleOf p.word))\">\(escaped p.word)</a>"
+            "<a class=\"ct-ref ct-built\(coloured p.word)\" data-key=\"\(escaped m.key)\" data-sig=\"\(escaped m.says)\"\(scope) href=\"\(builtinsFor r)#\(escaped (titleOf p.word))\">\(escaped p.word)</a>"
           Nothing -> linked r Nothing p.word scope
   go : OrdMap.OrdMap Int String
      -> OrdMap.OrdMap Int String
@@ -1465,10 +1484,9 @@ pageOf r =
   prefixOf : String -> String
   prefixOf name = String.slice 0 (String.length name - String.length (shortOf name) - 1) name
   moduleLink : String -> String
-  moduleLink name =
-    if List.any (\(s : Source) -> s.name == name && List.elem s.path r.documented) r.sources
-    then "<a href=\"\(pathFrom r.source.name name)\">\(escaped (shortOf name))</a>"
-    else "<span>\(escaped (shortOf name))</span>"
+  moduleLink name = case pageFor r name of
+    Just page -> "<a href=\"\(page)\">\(escaped (shortOf name))</a>"
+    Nothing -> "<span>\(escaped (shortOf name))</span>"
   row : List String -> String -> String
   row names prefix =
     let mine = List.keepIf (\x -> prefixOf x == prefix) names in
@@ -1510,8 +1528,8 @@ pageOf r =
        else "<details class=\"cute-definition\">\n<summary>\n\n\(signature)\n\n</summary>\n\n"
          ^ "<div class=\"cute-body\">\n\n\(below)\(source)\n\n</div>\n</details>\n")
 
-documented : List String -> List Source -> Report -> List Page
-documented paths sources report =
+documented : List (String, String) -> List String -> List Source -> Report -> List Page
+documented elsewhere paths sources report =
   let broughtFrom =
     OrdMap.fromList
       (List.concatMap
@@ -1522,8 +1540,8 @@ documented paths sources report =
       let r = readerFor broughtFrom s in
       if isMarkdown s.path then woven r else pageOf r
   in
-  builtinsPage
-  :: List.map page (List.keepIf (\(s : Source) -> List.elem s.path paths) sources)
+  (if siteOf elsewhere "Builtin" == Nothing then [builtinsPage] else [])
+  ++ List.map page (List.keepIf (\(s : Source) -> List.elem s.path paths) sources)
   where
   signatures : OrdMap.OrdMap String String
   signatures =
@@ -1602,4 +1620,5 @@ documented paths sources report =
           state.constructings
     , broughtFrom = broughtFrom
     , documented = paths
+    , elsewhere = elsewhere
     }

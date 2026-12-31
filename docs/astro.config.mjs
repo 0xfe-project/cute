@@ -8,8 +8,9 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 import { base, ref } from './src/site.mjs';
+import site from './site.json' with { type: 'json' };
 
-const repository = 'https://github.com/0xfe-project/cute';
+const { repository } = site;
 const root = fileURLToPath(new URL('.', import.meta.url));
 const local = (file) => readFileSync(new URL(file, import.meta.url), 'utf8');
 
@@ -22,6 +23,8 @@ function listed(section, first) {
 function pageUrl(dir, url) {
   const absolute = `${repository}/blob/main/`;
   if (url.startsWith(absolute)) return `${repository}/blob/${ref}/${url.slice(absolute.length)}`;
+  const elsewhere = /^(https:\/\/0xfe-project\.github\.io\/[^#]+)\.md(#.*)?$/.exec(url);
+  if (elsewhere) return `${elsewhere[1].toLowerCase()}/${elsewhere[2] ?? ''}`;
   if (url.includes(':')) return url;
   const source = /^((?:lib|examples|test)\/[^#]+)(#.*)?$/.exec(url);
   if (source) return `${repository}/blob/${ref}/${source[1]}${source[2] ?? ''}`;
@@ -59,17 +62,13 @@ export default defineConfig({
   markdown: { remarkPlugins: [remarkMath, diagrams, pages], rehypePlugins: [rehypeKatex] },
   integrations: [
     starlight({
-      title: 'cute',
+      title: site.title,
       social: [{ icon: 'github', label: 'GitHub', href: repository }],
       customCss: ['@fontsource/juliamono/400.css', 'katex/dist/katex.min.css', 'node-tikzjax/css/fonts.css', './src/theme.css', './src/cute-code.css'],
       head: ['cute-code', 'boxes', 'sidebar', 'kinds'].map((name) => ({ tag: 'script', content: local(`./src/${name}.js`) })),
       components: { SiteTitle: './src/components/SiteTitle.astro', Banner: './src/components/Banner.astro' },
       sidebar: [
-        { label: 'Tutorial', items: listed('tutorial', ['first-proof', 'holes', 'paths', 'contracts']) },
-        {
-          label: 'Reference',
-          items: listed('reference', ['commands', 'packages', 'syntax', 'strings', 'theory', 'interval', 'reasoning', 'reading-back', 'contracts', 'programs', 'extraction', 'server', 'trust', 'errors']),
-        },
+        ...site.sections.map(({ label, directory, first }) => ({ label, items: listed(directory, first) })),
         { label: 'API', items: [{ autogenerate: { directory: 'api' } }] },
       ],
       expressiveCode: {

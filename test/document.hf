@@ -34,4 +34,28 @@ documenting = integration "documenting" $ do
            "\n"
            (List.map
               (\(p : Page) -> "==== \(p.path)\n\(p.contents)")
-              (documented paths sources (elaborateWatching sources))))
+              (documented [] paths sources (elaborateWatching sources))))
+
+linking : Test
+linking = integration "linking to pages elsewhere" $ do
+  root <- getEnv "HEFF_TEST_ROOT"
+  setWorkingDir (Path.parse (fromMaybe "." root))
+  let paths : List String = ["lib/Cute/Raise.ct", "lib/Cute/Univalence.ct"]
+  loaded <- load paths
+  case loaded of
+    Left why -> failure why
+    Right sources -> do
+      let site = "https://example.org/cute/api"
+      let pages = documented [("Builtin", site)] paths sources (elaborateWatching sources)
+      let whole = String.join "\n" (List.map (\(p : Page) -> p.contents) pages)
+      List.map (\(p : Page) -> p.path) pages
+        `assertEqual` ["Cute/Raise.md", "Cute/Univalence.md"]
+      List.map
+          (\part -> String.contains part whole)
+          [ "href=\"\(site)/Builtin/Path.md\""
+          , "href=\"\(site)/Builtin/Equiv.md#"
+          , "href=\"\(site)/Built-in.md#"
+          , "href=\"../Built-in.md"
+          , "href=\"../Builtin"
+          ]
+        `assertEqual` [True, True, True, False, False]

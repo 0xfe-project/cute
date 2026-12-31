@@ -12,6 +12,7 @@ title: Commands
 | `cute get PACKAGE[@VERSION]` | adds a package to `cute.mod` and fetches it; without a version, it uses the newest one                 |
 | `cute serve`                 | runs a server for editors that answers requests as s-expressions: see [Talking to cute](server.md)     |
 | `cute doc DIRECTORY FILE...` | writes a Markdown page for each file, with its definitions and their types                             |
+| `cute doc --link NAME=URL …` | links to the pages at `URL` for modules whose names begin with `NAME`, such as those of another package |
 | `cute version`               | prints the version of cute                                                                             |
 | `cute help [COMMAND]`        | explains how to use a command                                                                          |
 | `cute completions SHELL`     | prints a completion script for fish, bash or zsh                                                       |

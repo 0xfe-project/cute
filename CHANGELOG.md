@@ -14,6 +14,8 @@
   `require std 0.1.0 from example.org/cute-std`. `cute get` writes this line.
 - `cute sync` fetches the packages that `cute.mod` requires. Before, this was
   `cute get` without a package.
+- `cute doc --link Builtin=https://example.org/docs` links to pages on another
+  site, so that each package can publish its own documentation.
 
 ## 0.4.1
 
