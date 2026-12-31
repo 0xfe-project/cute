@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
 - The standard library is no longer part of cute, but the package `std` at
   <https://github.com/0xfe-project/cute-std>. Only the modules whose names begin

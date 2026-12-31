@@ -15,7 +15,7 @@ one for macOS. On Linux, replace `macos-arm64` with `linux-x64` or
 
 ```sh
 mkdir -p ~/.cute
-curl -fsSL https://github.com/0xfe-project/cute/releases/download/v0.5.0/cute-0.5.0-macos-arm64.tar.gz |
+curl -fsSL https://github.com/0xfe-project/cute/releases/download/v0.6.0/cute-0.6.0-macos-arm64.tar.gz |
   tar -xz -C ~/.cute --strip-components 1
 export PATH="$HOME/.cute/bin:$PATH"
 ```
