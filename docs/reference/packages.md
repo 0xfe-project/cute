@@ -20,10 +20,11 @@ replace example.org/bottom ../bottom
 
 | Line                     | Meaning                                                                             |
 | ------------------------ | ----------------------------------------------------------------------------------- |
-| `package PATH`           | the path of this package, which is its git URL without `https://`                   |
+| `package NAME`           | the name of this package, usually its git URL without `https://`                    |
 | `cute VERSION`           | the oldest version of cute that the package supports                                |
-| `require PATH VERSION`   | a package that this one imports from, at this version or a newer one                |
-| `replace PATH DIRECTORY` | uses a local directory for that package, so that you can work on both at once       |
+| `require NAME VERSION`   | a package that this one imports from, at this version or a newer one                |
+| `require NAME VERSION from PATH` | the same for a package whose name is not its git URL                        |
+| `replace NAME DIRECTORY` | uses a local directory for that package, so that you can work on both at once       |
 
 The `package` and `cute` lines are required and can appear only once. A
 comment starts with `--`. `replace` lines have an effect only in the
@@ -35,12 +36,26 @@ If your version of cute is too old for the package, you get an error:
 cute.mod: this package is for cute 0.3.0 or newer, and this is cute 0.2.0
 ```
 
+## Names and locations
+
+A package can have a name that is shorter than its git URL. For example, a
+package at `https://example.org/cute-tools` can start its `cute.mod` with
+`package tools`. Packages that require it write both, without `https://`:
+
+```
+require tools 0.1.0 from example.org/cute-tools
+```
+
+`cute get example.org/cute-tools` writes this line for you. All packages in
+a project have to agree on where a name comes from. If two of them require
+`tools` from different places, you get an error.
+
 ## Fetching what a package requires
 
-`cute get` downloads the required packages:
+`cute sync` downloads the required packages:
 
 ```sh
-cute get                            # what cute.mod requires
+cute sync                           # what cute.mod requires
 cute get example.org/bottom         # require the newest version, and fetch it
 cute get example.org/bottom@0.1.0   # require this version, and fetch it
 ```
@@ -50,9 +65,9 @@ a package is the git tag `v0.1.0`. If two packages require different
 versions of a third one, the newer version is used for both. `cute check`
 does not download anything; it only reports which packages are missing.
 
-`cute get` also writes `cute.sum`, which records the contents of each
+`cute sync` and `cute get` also write `cute.sum`, which records the contents of each
 version. Commit it together with `cute.mod`. If someone later moves the tag
-of a version to different contents, `cute get` reports an error.
+of a version to different contents, both report an error.
 
 Downloaded packages are stored in `~/.cache/cute/mod`, or in the directory
 given by `CUTE_MODCACHE`. Each version is downloaded only once, and without

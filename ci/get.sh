@@ -52,7 +52,7 @@ printf 'open import Bottom\n' > "$beside/lib/Beside.ct"
 release "$beside" 0.1.0
 
 cd "$work/top"
-says 'there is no cute.mod in this directory or above it' "$cute" get
+says 'there is no cute.mod in this directory or above it' "$cute" sync
 printf 'package example.org/top\ncute %s\n' "$version" > cute.mod
 printf 'open import Bottom\nopen import Middle\n\none-again : One\none-again => first\n\nsecond : Two\nsecond => two\n' > lib/Top.ct
 
@@ -67,14 +67,14 @@ cp cute.mod kept.mod
 cp cute.sum kept.sum
 
 mv "$work/example.org" "$work/away.org"
-"$cute" get
+"$cute" sync
 cmp cute.sum kept.sum
 mv "$work/away.org" "$work/example.org"
 
 printf 'package example.org/top\ncute %s\n\nrequire example.org/middle 0.1.0\nrequire example.org/beside 0.1.0\n' "$version" > cute.mod
 chmod -R u+w "$CUTE_MODCACHE"
 rm -rf "$CUTE_MODCACHE"
-"$cute" get
+"$cute" sync
 test ! -e "$CUTE_MODCACHE/example.org/bottom@0.9.0"
 printf 'open import Middle\n' > lib/Again.ct
 says '3 files hold' "$cute" check lib/Again.ct
@@ -88,12 +88,52 @@ echo 'data Three : Type 0 where' >> "$bottom/lib/Bottom.ct"
 release "$bottom" 0.10.0
 chmod -R u+w "$CUTE_MODCACHE"
 rm -rf "$CUTE_MODCACHE"
-says 'which is not fetched: run cute get' "$cute" check lib/Top.ct
-says 'its tag was moved' "$cute" get
+says 'which is not fetched: run cute sync' "$cute" check lib/Top.ct
+says 'its tag was moved' "$cute" sync
 
 printf 'package example.org/bottom\ncute 1000.0.0\n' > "$bottom/cute.mod"
 release "$bottom" 0.11.0
 says 'this package is for cute 1000.0.0 or newer' "$cute" get example.org/bottom
 cmp cute.mod kept.mod
+
+named=$work/example.org/cute-named
+other=$work/example.org/other
+for at in "$named" "$other"; do
+  mkdir -p "$at/lib"
+  git init -q "$at"
+  printf 'package named\ncute %s\n' "$version" > "$at/cute.mod"
+  printf 'data Four : Type 0 where\n  four : Four\n' > "$at/lib/Four.ct"
+  release "$at" 0.1.0
+done
+release_again() {
+  echo '-- again' >> "$named/lib/Four.ct"
+  release "$named" "$1"
+}
+release_again 0.2.0
+clash=$work/example.org/clash
+mkdir -p "$clash/lib"
+git init -q "$clash"
+printf 'package example.org/clash\ncute %s\n\nrequire named 0.1.0 from example.org/other\n' "$version" > "$clash/cute.mod"
+release "$clash" 0.1.0
+
+mkdir -p "$work/new/lib"
+cd "$work/new"
+printf 'package new\ncute %s\n' "$version" > cute.mod
+"$cute" get example.org/cute-named@0.1.0
+grep -qx 'require named 0.1.0 from example.org/cute-named' cute.mod
+grep -q '^example.org/cute-named 0.1.0 tree:' cute.sum
+printf 'open import Four\n' > lib/New.ct
+says '2 files hold' "$cute" check lib/New.ct
+"$cute" get named
+grep -qx 'require named 0.2.0 from example.org/cute-named' cute.mod
+says '2 files hold' "$cute" check lib/New.ct
+cp cute.mod kept.mod
+says 'requires named from example.org/other, but another package requires it from example.org/cute-named' "$cute" get example.org/clash
+cmp cute.mod kept.mod
+printf 'package new\ncute %s\n\nrequire example.org/cute-named 0.1.0\n' "$version" > cute.mod
+says 'write require named 0.1.0 from example.org/cute-named' "$cute" sync
+printf 'package new\ncute %s\n\nrequire named 0.1.0 from example.org/nowhere\n\nreplace named ../example.org/other\n' "$version" > cute.mod
+"$cute" sync
+says '2 files hold' "$cute" check lib/New.ct
 
 echo 'packages are fetched, kept and checked'

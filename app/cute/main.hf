@@ -30,7 +30,8 @@ data Asked
   = Check Bool Bool (List String)
   | Draw (List String)
   | Document String (List String)
-  | Get (Maybe String)
+  | Get String
+  | Sync
   | Serve
   | Version
 
@@ -61,8 +62,9 @@ commands =
      <*> some "FILE" (Files ".ct"))
   , command
     "get"
-    "fetch the packages that cute.mod requires; with PACKAGE, add it to cute.mod first, at its newest version unless one is given"
-    ((\package -> (Get package : Asked)) <$> optional "PACKAGE[@VERSION]" (None : Complete))
+    "add a package to cute.mod, at its newest version unless one is given, and fetch it"
+    ((\package -> (Get package : Asked)) <$> arg "PACKAGE[@VERSION]" (None : Complete))
+  , command "sync" "fetch the packages that cute.mod requires" (give (Sync : Asked))
   , command
     "serve"
     "answer requests read from the input, one s-expression for each"
@@ -316,7 +318,8 @@ main = do
     Run (Check kept areTimed paths) -> checked kept areTimed paths
     Run (Draw paths) -> drawnIn paths
     Run (Document out paths) -> documentedIn out paths
-    Run (Get package) -> got package
+    Run (Get package) -> got (Just package)
+    Run Sync -> got Nothing
     Run Serve -> served
     Run Version -> print "cute \(version)"
     Out text -> write text

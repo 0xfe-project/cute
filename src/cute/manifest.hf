@@ -15,11 +15,11 @@ import cute.util.result
 import cute.version
 import string as String
 
-type Require = { path : String, version : String }
+type Require = { name : String, version : String, path : String }
 
-type Replace = { path : String, dir : String }
+type Replace = { name : String, dir : String }
 
-type Package = { path : String, cute : String, require : List Require, replace : List Replace }
+type Package = { name : String, cute : String, require : List Require, replace : List Replace }
 
 data Line = Named String | For String | Requires Require | Replaces Replace
 
@@ -71,31 +71,35 @@ isNewer a b = numbersOf a > numbersOf b
 
 lineOf : List String -> Result Line
 lineOf words = case words of
-  ["package", path] -> do
-    path_ <- pathIn path
-    pure (Named path_)
+  ["package", name] -> do
+    name_ <- pathIn name
+    pure (Named name_)
   ["cute", version] -> do
     v <- versionIn version
     pure (For v)
-  ["require", path, version] -> do
-    path_ <- pathIn path
-    v <- versionIn version
-    pure (Requires { path = path_, version = v })
-  ["replace", path, dir] -> do
-    path_ <- pathIn path
-    pure (Replaces { path = path_, dir = dir })
+  ["require", name, version] -> requiredFrom name version name
+  ["require", name, version, "from", path] -> requiredFrom name version path
+  ["replace", name, dir] -> do
+    name_ <- pathIn name
+    pure (Replaces { name = name_, dir = dir })
   _ ->
     refuse
-      "expected package PATH, cute VERSION, require PATH VERSION or replace PATH DIRECTORY"
+      "expected package NAME, cute VERSION, require NAME VERSION, require NAME VERSION from PATH or replace NAME DIRECTORY"
   where
   pathIn : String -> Result String
   pathIn path =
     if isPath path then pure path
-    else refuse "\(path) is not a valid package path, such as example.org/name"
+    else refuse "\(path) is not a valid package name, such as example.org/name"
   versionIn : String -> Result String
   versionIn version =
     if isVersion version then pure version
     else refuse "\(version) is not a valid version, such as 1.2.0"
+  requiredFrom : String -> String -> String -> Result Line
+  requiredFrom name version path = do
+    name_ <- pathIn name
+    v <- versionIn version
+    path_ <- pathIn path
+    pure (Requires { name = name_, version = v, path = path_ })
 
 wordsIn : String -> List String
 wordsIn text = List.takeWhile (\w -> not (String.startsWith "--" w)) (String.words text)
@@ -107,10 +111,10 @@ single what found = case found of
   _ -> refuse "there must be one line \(what), not \(List.length found)"
 
 eachOnce : String -> List String -> Result Unit
-eachOnce what paths = case paths of
+eachOnce what names = case names of
   [] -> pure ()
-  p :: rest ->
-    if List.elem p rest then refuse "\(what) \(p) is given more than once"
+  n :: rest ->
+    if List.elem n rest then refuse "\(what) \(n) is given more than once"
     else eachOnce what rest
 
 read : String -> Result Package
@@ -118,13 +122,14 @@ read text = do
   let ls = List.map wordsIn (String.lines text)
   notTooOld (List.mapMaybe wanted ls)
   found <- readingLines (List.indexed ls)
-  path <- single "package PATH" (List.mapMaybe named found)
+  name <- single "package NAME" (List.mapMaybe named found)
   cute <- single "cute VERSION" (List.mapMaybe for_ found)
   let require = List.mapMaybe required found
   let replace = List.mapMaybe replaced found
-  eachOnce "require" (List.map (\(r : Require) -> r.path) require)
-  eachOnce "replace" (List.map (\(r : Replace) -> r.path) replace)
-  pure { path = path, cute = cute, require = require, replace = replace }
+  eachOnce "require" (List.map (\(r : Require) -> r.name) require)
+  eachOnce "a package from" (List.map (\(r : Require) -> r.path) require)
+  eachOnce "replace" (List.map (\(r : Replace) -> r.name) replace)
+  pure { name = name, cute = cute, require = require, replace = replace }
   where
   wanted : List String -> Maybe String
   wanted words = case words of
@@ -148,7 +153,7 @@ read text = do
       pure (first :: others)
   named : Line -> Maybe String
   named l = case l of
-    Named path -> Just path
+    Named name -> Just name
     _ -> Nothing
   for_ : Line -> Maybe String
   for_ l = case l of
@@ -163,11 +168,13 @@ read text = do
     Replaces r -> Just r
     _ -> Nothing
 
-requiring : String -> String -> String -> String
-requiring path version text =
+requiring : Require -> String -> String
+requiring r text =
   let ls = String.lines (String.trimSuffix "\n" text) in
-  let line = "require \(path) \(version)" in
-  let isOwn : String -> Bool = \l -> List.take 2 (wordsIn l) == ["require", path] in
+  let line =
+    "require \(r.name) \(r.version)" ^ (if r.path == r.name then "" else " from \(r.path)")
+  in
+  let isOwn : String -> Bool = \l -> List.take 2 (wordsIn l) == ["require", r.name] in
   let whole : List String =
     if List.any isOwn ls then List.map (\l -> if isOwn l then line else l) ls
     else let before =

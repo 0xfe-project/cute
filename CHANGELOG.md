@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- A package can have a name that is not its git URL. Its `cute.mod` says
+  `package std`, and packages that use it write
+  `require std 0.1.0 from example.org/cute-std`. `cute get` writes this line.
+- `cute sync` fetches the packages that `cute.mod` requires. Before, this was
+  `cute get` without a package.
+
 ## 0.4.1
 
 - `Cute.Theorem.FourthGroupModuloTwo` proves that the fourth homotopy group of

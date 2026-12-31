@@ -116,24 +116,62 @@ taking writing recorded need = do
             "\(named)does not match \(Package.sumsName): its tag was moved"
       _ -> Right { dir = dir, sum = Just sum })
 
+chosen : {e : HFunctor}
+       -> {{sys : process <: e}}
+       -> List Package.Require
+       -> String
+       -> Co e (Either String Package.Require)
+chosen require spec = case String.split "@" spec of
+  [name]
+    | Package.isPath name -> do
+      let r = known name
+      newest <- newestOf r.path
+      pure (case newest of
+        Left why -> Left why
+        Right v -> Right { name = r.name, version = v, path = r.path })
+  [name, v]
+    | Package.isPath name && Package.isVersion v ->
+      let r = known name in pure (Right { name = r.name, version = v, path = r.path })
+  _ ->
+    pure (Left "\(spec) is not a valid package, such as example.org/name or example.org/name@0.1.0")
+  where
+  known : String -> Package.Require
+  known name =
+    fromMaybe
+      { name = name, version = "", path = name }
+      (List.find (\(r : Package.Require) -> r.name == name || r.path == name) require)
+
 asked : {e : HFunctor}
       -> {{sys : process <: e}}
+      -> {{disk : filesystem <: e}}
+      -> {{ex : exception FileError <: e}}
+      -> (Package.Require -> Co e (Either String Taken))
+      -> Package.Package
       -> Maybe String
       -> String
       -> Co e (Either String String)
-asked spec text = case spec of
+asked take project spec text = case spec of
   Nothing -> pure (Right text)
-  Just s -> case String.split "@" s of
-    [path]
-      | Package.isPath path -> do
-        newest <- newestOf path
-        pure (case newest of
-          Left why -> Left why
-          Right v -> Right (Package.requiring path v text))
-    [path, v]
-      | Package.isPath path && Package.isVersion v -> pure (Right (Package.requiring path v text))
-    _ ->
-      pure (Left "\(s) is not a valid package, such as example.org/name or example.org/name@0.1.0")
+  Just s -> do
+    found <- chosen project.require s
+    case found of
+      Left why -> pure (Left why)
+      Right r ->
+        if List.any (\(o : Package.Require) -> o.path == r.path) project.require
+        then pure (Right (Package.requiring r text))
+        else do
+          taken <- take r
+          case taken of
+            Left why -> pure (Left why)
+            Right t -> do
+              read <- packageIn t.dir
+              pure (case read of
+                Left why -> Left why
+                Right package ->
+                  Right
+                    (Package.requiring
+                       { name = package.name, version = r.version, path = r.path }
+                       text))
 
 get : {e : HFunctor}
     -> {{sys : process <: e}}
@@ -150,16 +188,24 @@ get writing spec = do
     Just root -> do
       let own = under root Package.fileName
       before <- textOf own
-      wanted <- asked spec (fromMaybe "" before)
+      recorded <- textOf (under root Package.sumsName)
+      let take = taking writing (String.lines (fromMaybe "" recorded))
+      wanted <- case Package.read (fromMaybe "" before) of
+        Left why -> pure (Left "\(own): \(why)")
+        Right project ->
+          asked
+            (\r -> take { by = project.name, require = r })
+            project
+            spec
+            (fromMaybe "" before)
       case wanted of
         Left why -> pure (Left why)
         Right text -> case Package.read text of
           Left why -> pure (Left "\(own): \(why)")
           Right project -> do
-            recorded <- textOf (under root Package.sumsName)
             reached <-
               reach
-                (taking writing (String.lines (fromMaybe "" recorded)))
+                take
                 root
                 project
                 nothingReached

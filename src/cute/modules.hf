@@ -36,7 +36,7 @@ type Project =
   , bundled : List (String, String)
   }
 
-type Reached = { dir : String, version : String, package : Package.Package }
+type Reached = { dir : String, version : String, path : String, package : Package.Package }
 
 type Reaching = { packages : OrdMap.OrdMap String Reached, sums : List String }
 
@@ -116,19 +116,19 @@ fetched root need = do
     Just h ->
       let sum = sumOf need.require h in
       if List.elem sum recorded then Right { dir = dir, sum = Just sum }
-      else Left "\(dir) does not match \(Package.sumsName): run cute get"
+      else Left "\(dir) does not match \(Package.sumsName): run cute sync"
     Nothing ->
       Left
-        "\(need.by) requires \(need.require.path) \(need.require.version), which is not fetched: run cute get")
+        "\(need.by) requires \(need.require.name) \(need.require.version), which is not fetched: run cute sync")
 
 replacing : Package.Package -> String -> Maybe String
-replacing project path =
+replacing project name =
   maybeMap
     (\(r : Package.Replace) -> r.dir)
-    (List.find (\(r : Package.Replace) -> r.path == path) project.replace)
+    (List.find (\(r : Package.Replace) -> r.name == name) project.replace)
 
 needs : Package.Package -> List Needed
-needs package = List.map (\r -> { by = package.path, require = r }) package.require
+needs package = List.map (\r -> { by = package.name, require = r }) package.require
 
 reach : {e : HFunctor}
       -> {{disk : filesystem <: e}}
@@ -141,18 +141,27 @@ reach : {e : HFunctor}
       -> Co e (Either String Reaching)
 reach _ _ _ done [] = pure (Right done)
 reach take root project done (need :: rest) = do
+  let name = need.require.name
   let path = need.require.path
   let version = need.require.version
-  let known : Bool = case OrdMap.lookup path done.packages of
+  let before = OrdMap.lookup name done.packages
+  let elsewhere : Maybe String = case before of
+    Just r | r.path /= path -> Just r.path
+    _ -> Nothing
+  let known : Bool = case before of
     Just r -> not (Package.isNewer version r.version)
-    Nothing -> path == project.path
+    Nothing -> name == project.name
   let isOutdone =
     List.any
       (\(n : Needed) -> n.require.path == path && Package.isNewer n.require.version version)
       rest
-  if known || isOutdone then reach take root project done rest
+  if elsewhere /= Nothing
+  then pure
+      (Left
+         "\(need.by) requires \(name) from \(path), but another package requires it from \(fromMaybe "" elsewhere)")
+  else if known || isOutdone then reach take root project done rest
   else do
-    found <- case replacing project path of
+    found <- case replacing project name of
       Just dir -> pure (Right { dir = under root dir, sum = Nothing })
       Nothing -> take need
     case found of
@@ -162,17 +171,18 @@ reach take root project done (need :: rest) = do
         case read of
           Left why -> pure (Left why)
           Right package ->
-            if package.path /= path
+            if package.name /= name
             then pure
-                (Left "\(under taken.dir Package.fileName) is \(package.path), not \(path)")
+                (Left
+                   "\(need.by) requires \(name), but the package is named \(package.name): write require \(package.name) \(version) from \(path)")
             else reach
                 take
                 root
                 project
                 { packages =
                     OrdMap.insert
-                      path
-                      { dir = taken.dir, version = version, package = package }
+                      name
+                      { dir = taken.dir, version = version, path = path, package = package }
                       done.packages
                 , sums = maybe done.sums (\s -> s :: done.sums) taken.sum
                 }
@@ -216,8 +226,8 @@ projectAt path = do
             Right done ->
               let packages = done.packages in
               let libraryOf : Package.Require -> List (String, String) = \r ->
-                  if r.path == project.path then [(under root "lib", root)]
-                  else case OrdMap.lookup r.path packages of
+                  if r.name == project.name then [(under root "lib", root)]
+                  else case OrdMap.lookup r.name packages of
                     Just p -> [(under p.dir "lib", p.dir)]
                     Nothing -> []
               in
