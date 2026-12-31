@@ -8,6 +8,8 @@ open import Model.Places using (Places)
 open import Model.Faces using (Faces)
 open import Model.Functions using (Functions)
 open import Model.Pairs using (Pairs)
+open import Model.Sums using (Sums)
+open import Model.Small using (Small)
 open import Model.Paths using (Paths)
 open import Model.Numbers using (Numbers)
 open import Model.Compositions using (Compositions)
@@ -22,6 +24,8 @@ record Model : Setω₂ where
     faces : Faces sorts substitutions contexts places
     functions : Functions sorts substitutions contexts
     pairs : Pairs sorts substitutions contexts
+    sums : Sums sorts substitutions contexts
+    small : Small sorts substitutions contexts
     paths : Paths sorts substitutions contexts
     numbers : Numbers sorts substitutions contexts
     compositions : Compositions sorts substitutions contexts places faces numbers

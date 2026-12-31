@@ -11,6 +11,8 @@ import Model.Places as R
 import Model.Faces as E
 import Model.Functions as F
 import Model.Pairs as Q
+import Model.Sums as O
+import Model.Small as Y
 import Model.Paths as P
 import Model.Numbers as N
 import Model.Compositions as C
@@ -27,6 +29,8 @@ module Hold (M : Model) where
   open E.Faces faces
   open F.Functions functions
   open Q.Pairs pairs
+  open O.Sums sums
+  open Y.Small small
   open P.Paths paths
   open P.PathOperations operations
   open N.Numbers numbers
@@ -105,10 +109,13 @@ module Hold (M : Model) where
     every-Σ : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} → every-ty (Σ A B) ≡ω Σᴹ (every-ty A) (every-ty B)
     every-Path : {A : Ty (Γ ▷I) i} {x : Tm Γ (A [ ⟨ start ⟩I ]T)} {y : Tm Γ (A [ ⟨ finish ⟩I ]T)} →
       every-ty (Path A x y) ≡ω Pathᴹ (every-ty A) (every-tm x) (every-tm y)
+    every-Sum : {A B : Ty Γ i} → every-ty (Sum A B) ≡ω Sumᴹ (every-ty A) (every-ty B)
+    every-Empty : every-ty (Empty {Γ}) ≡ω Emptyᴹ
+    every-Unit : every-ty (Unit {Γ}) ≡ω Unitᴹ
     every-ℕ : every-ty (ℕ {Γ}) ≡ω ℕᴹ
     every-U : every-ty (U {Γ} i) ≡ω Uᴹ i
     every-Up : {A : Ty Γ i} → every-ty (Up A) ≡ω Upᴹ (every-ty A)
-  {-# REWRITE every-Π every-Σ every-Path every-ℕ every-U every-Up #-}
+  {-# REWRITE every-Π every-Σ every-Sum every-Empty every-Unit every-Path every-ℕ every-U every-Up #-}
 
   postulate
     every-El : {a : Tm Γ (U i)} → every-ty (El a) ≡ω Elᴹ (every-tm a)
@@ -144,6 +151,20 @@ module Hold (M : Model) where
     every-part₂ : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {C D : Ty Γ i} {t : Tm Γ C} {e : C ≡ Σ A B} {d : D ≡ B [ ⟨ part₁ {A = A} {B} t e refl ⟩ ]T} →
       every-tm (part₂ {A = A} {B} t e d) ≡ω part₂ᴹ {Bᴹ = every-ty B} (every-tm t) (equal e) (same [id]Tᴹ) (equal d)
   {-# REWRITE every-part₂ #-}
+
+  postulate
+    every-inl : {A B C : Ty Γ i} {t : Tm Γ A} {e : C ≡ Sum A B} → every-tm (inl {A = A} {B} t e) ≡ω inlᴹ {Bᴹ = every-ty B} (every-tm t) (equal e)
+    every-inr : {A B C : Ty Γ i} {t : Tm Γ B} {e : C ≡ Sum A B} → every-tm (inr {A = A} {B} t e) ≡ω inrᴹ {Aᴹ = every-ty A} (every-tm t) (equal e)
+    every-unit : {X : Ty Γ zero} {e : X ≡ Unit} → every-tm (unit e) ≡ω unitᴹ (equal e)
+  {-# REWRITE every-inl every-inr every-unit #-}
+  postulate
+    every-cases : {A B : Ty Γ i} {P : Ty (Γ ▷ Sum A B) j} {l : Tm (Γ ▷ A) (P [ to-inl ]T)} {r : Tm (Γ ▷ B) (P [ to-inr ]T)} {u : Tm Γ (Sum A B)} {D : Ty Γ j} {d : D ≡ P [ ⟨ u ⟩ ]T} →
+      every-tm (cases {A = A} {B} P l r u d) ≡ω
+        casesᴹ {Aᴹ = every-ty A} {every-ty B} (every-ty P) (same Sum[]ᴹ) (same Sum[]ᴹ) (every-tm l) (every-tm r) (every-tm u) (same [id]Tᴹ) (equal d)
+    every-no-case : {P : Ty (Γ ▷ Empty) j} {u : Tm Γ Empty} {D : Ty Γ j} {d : D ≡ P [ ⟨ u ⟩ ]T} → every-tm (no-case P u d) ≡ω no-caseᴹ (every-ty P) (every-tm u) (same Empty[]ᴹ) (equal d)
+    every-one-case : {P : Ty (Γ ▷ Unit) j} {t : Tm Γ (P [ ⟨ unit refl ⟩ ]T)} {u : Tm Γ Unit} {D : Ty Γ j} {d : D ≡ P [ ⟨ u ⟩ ]T} →
+      every-tm (one-case P t u d) ≡ω one-caseᴹ (every-ty P) (same Unit[]ᴹ) (every-tm t) (every-tm u) (equal d)
+  {-# REWRITE every-cases every-no-case every-one-case #-}
 
   postulate
     every-rec : {P : Ty (Γ ▷ ℕ) i} {z : Tm Γ (P [ ⟨ ze refl ⟩ ]T)} {s : Tm (Γ ▷ ℕ ▷ P) (P [ next ]T)} {n : Tm Γ ℕ}

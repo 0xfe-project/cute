@@ -65,9 +65,15 @@ same-transport : {A : Ty Γ i} (T : Transport A) {σ σ' : Sub (Δ ▷I) Γ} {r 
   (d : A [ σ ∘ ⟨ finish ⟩I ]T ≡ A [ σ' ∘ ⟨ finish ⟩I ]T) → transport T σ r h t ≡ transport T σ' r' h' t' [ id ] d
 same-transport T refl refl e refl d = refl
 
--- The type of numbers and the universes do not depend on variables, so every line of them is constant and nothing happens.
+-- The types of numbers, the unit type, the empty type and the universes do not depend on variables, so every line of them is constant and nothing happens.
 numbers : Transport (ℕ {Γ})
 numbers = record { transport = λ σ r h t → t ; transport[] = λ σ r h t δ → refl ; transport-reached = λ σ r h t f c e → refl }
+
+units : Transport (Unit {Γ})
+units = record { transport = λ σ r h t → t ; transport[] = λ σ r h t δ → refl ; transport-reached = λ σ r h t f c e → refl }
+
+empties : Transport (Empty {Γ})
+empties = record { transport = λ σ r h t → t ; transport[] = λ σ r h t δ → refl ; transport-reached = λ σ r h t f c e → refl }
 
 universes : Transport (U {Γ} i)
 universes = record { transport = λ σ r h t → t ; transport[] = λ σ r h t δ → refl ; transport-reached = λ σ r h t f c e → refl }

@@ -183,3 +183,24 @@ on-joined {m} {n} {o} a b = point {A = ℕ} {m [ pI ] refl} {o [ pI ] refl} (joi
 
 canonical-on-joined : {m n o : Tm ◇ ℕ} (a : Tm ◇ (Path ℕ m n)) (b : Tm ◇ (Path ℕ n o)) → Canonical (on-joined {m} {n} {o} a b)
 canonical-on-joined {m} {n} {o} a b = canonical-over (∙ +) (on-joined {m} {n} {o} a b)
+
+-- Swapping the two sides of a sum, which computes on each side
+swapped : {A B : Ty Γ i} → Tm Γ (Sum A B) → Tm Γ (Sum B A)
+swapped {A = A} {B} u = cases {A = A} {B} (Sum (B [ p ]T) (A [ p ]T)) (inr (q refl) refl) (inl (q refl) refl) u refl
+
+swapped-first : (t : Tm Γ ℕ) → swapped {A = ℕ} {ℕ} (inl t refl) ≡ inr t refl
+swapped-first t = refl
+
+swapped-second : (t : Tm Γ ℕ) → swapped {A = ℕ} {ℕ} (inr t refl) ≡ inl t refl
+swapped-second t = refl
+
+-- A number that is one side's number or zero
+number-or-zero : Tm Γ (Sum ℕ Unit) → Tm Γ ℕ
+number-or-zero u = cases {A = ℕ} {Unit} ℕ (q refl) (ze refl) u refl
+
+canonical-side : (u : Tm ◇ (Sum ℕ Unit)) → Canonical (number-or-zero u)
+canonical-side u = canonical (number-or-zero u)
+
+-- Everything follows from an element of the empty type.
+from-empty : (A : Ty Γ i) → Tm Γ Empty → Tm Γ A
+from-empty A u = no-case (A [ p ]T) u refl

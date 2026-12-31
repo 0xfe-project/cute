@@ -252,6 +252,12 @@ nothing-else = record
     { Σᴹ = λ _ _ → one ; pairᴹ = λ _ _ _ _ → one ; part₁ᴹ = λ _ _ _ → one ; part₂ᴹ = λ _ _ _ _ → one ; Σ[]ᴹ = λ _ → refl ; pair[]ᴹ = λ _ _ _ _ _ _ _ → refl
     ; part₁[]ᴹ = λ _ _ _ _ _ _ → refl ; part₂[]ᴹ = λ _ _ _ _ _ _ _ _ → refl ; part₁-pairᴹ = λ _ _ _ _ _ → refl ; part₂-pairᴹ = λ _ _ _ _ _ _ → refl
     ; pair-partsᴹ = λ {t = t} _ → one-term (pair-parts {t = t}) }
+  ; sums = record
+    { Sumᴹ = λ _ _ → one ; inlᴹ = λ _ _ → one ; inrᴹ = λ _ _ → one ; Sum[]ᴹ = refl ; inl[]ᴹ = λ _ _ _ → refl ; inr[]ᴹ = λ _ _ _ → refl
+    ; casesᴹ = λ _ _ _ _ _ _ _ _ → one ; cases[]ᴹ = λ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ → refl ; cases-inlᴹ = λ _ _ _ _ _ _ _ → refl ; cases-inrᴹ = λ _ _ _ _ _ _ _ → refl }
+  ; small = record
+    { Emptyᴹ = one ; Empty[]ᴹ = refl ; no-caseᴹ = λ _ _ _ _ → one ; no-case[]ᴹ = λ _ _ _ _ _ _ _ _ → refl
+    ; Unitᴹ = one ; Unit[]ᴹ = refl ; unitᴹ = λ _ → one ; unit[]ᴹ = λ _ _ _ → refl ; one-caseᴹ = λ _ _ _ _ _ → one ; one-case[]ᴹ = λ _ _ _ _ _ _ _ _ _ → refl ; one-case-unitᴹ = λ _ _ _ _ → refl }
   ; paths = record
     { operations = record { Pathᴹ = λ _ _ _ → one ; alongᴹ = λ _ _ _ _ → one ; pointᴹ = λ _ _ _ _ → one }
     ; laws = record

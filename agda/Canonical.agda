@@ -9,6 +9,8 @@ open import Cubes.Functions using (call)
 open import Cubes.Compositions using (module Sides)
 open import Cubes.Recursion using (Number; ze-number; su-number)
 open import Cubes.Universes using (unraised)
+open import Cubes.Sums using (Either; from-inl; from-inr)
+open import Cubes.Small using (Never; Only; only)
 open import Induction
 open import Numerals public
 open import Faces public using (all-equal)
@@ -100,3 +102,45 @@ nothing-from-zero-to-one t e = zero-is-not-one (filled ∙ t e)
 composed-over : ∀ Ψ {r : Int (cube Ψ)} {s : Int (cube Ψ ▷I)} (c : s ≡ r [ pI ]I) (u : Tm (cube Ψ ▷I ▷F s) ℕ) (a : Tm (cube Ψ) ℕ)
   (b : a [ pF {r = r} ] refl ≡ u [ sides-start c ] refl) → hcomp {r = r} {s} c u a b refl ≡ a
 composed-over Ψ c u a b = sym (Sides.base-is-composed c b (every-tm u) (every-tm a) Ψ id (places Ψ id))
+
+-- An element of a sum comes from one of its two types.
+data One-side {A B : Ty Γ i} : Tm Γ (Sum A B) → Set where
+  first-side : (t : Tm Γ A) → One-side (inl t refl)
+  second-side : (t : Tm Γ B) → One-side (inr t refl)
+
+one-side-over : ∀ Ψ {A B : Ty (cube Ψ) i} (u : Tm (cube Ψ) (Sum A B)) → One-side u
+one-side-over Ψ u = side (value (every-tm u) Ψ id (places Ψ id))
+  where
+  side : ∀ {A B : Ty (cube Ψ) i} {L : Local Ψ i A} {K : Local Ψ i B} {u} → Either L K u → One-side u
+  side (from-inl {t} g) = first-side t
+  side (from-inr {t} g) = second-side t
+
+one-side : {A B : Ty ◇ i} (u : Tm ◇ (Sum A B)) → One-side u
+one-side = one-side-over ∙
+
+-- The empty type has no element that depends on nothing but places.
+none-over : ∀ Ψ → Tm (cube Ψ) Empty → ⊥
+none-over Ψ u = nothing (value (every-tm u) Ψ id (places Ψ id))
+  where
+  nothing : Never → ⊥
+  nothing ()
+
+none : Tm ◇ Empty → ⊥
+none = none-over ∙
+
+-- The unit type has only one.
+only-one-over : ∀ Ψ (u : Tm (cube Ψ) Unit) → u ≡ unit refl
+only-one-over Ψ u = is-unit (value (every-tm u) Ψ id (places Ψ id))
+  where
+  is-unit : ∀ {u} → Only Ψ u → u ≡ unit refl
+  is-unit only = refl
+
+only-one : (u : Tm ◇ Unit) → u ≡ unit refl
+only-one = only-one-over ∙
+
+-- A type that has an element where the sum is on its first side and none on the second
+only-first : {A B : Ty Γ i} → Tm Γ (Sum A B) → Ty Γ zero
+only-first {A = A} {B} u = El (cases {A = A} {B} (U zero) (code Unit refl) (code Empty refl) u refl)
+
+sides-differ-over : ∀ Ψ {A B : Ty (cube Ψ) i} {t : Tm (cube Ψ) A} {u : Tm (cube Ψ) B} → inl {A = A} {B} t refl ≡ inr u refl → ⊥
+sides-differ-over Ψ {A} {B} e = none-over Ψ (unit refl [ id ] sym (cong (only-first {A = A} {B}) e))
