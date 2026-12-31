@@ -14,7 +14,8 @@ heff compile app/cute/main.hf "$work/c/" --name main --backend=c
 zig cc -mcpu=baseline -O2 -w "$work"/c/*.c -o "$work/$name/bin/cute" -lm
 
 cp -R lib/Builtin "$work/$name/lib/"
-cp cute.mod LICENSE README.md CHANGELOG.md "$work/$name/"
+cp LICENSE README.md CHANGELOG.md "$work/$name/"
+sed '/^require /d' cute.mod > "$work/$name/cute.mod"
 tar -czf "$out/$name.tar.gz" -C "$work" "$name"
 
 mkdir "$work/away"
