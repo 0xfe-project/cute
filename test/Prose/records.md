@@ -3,8 +3,8 @@
 `add.unit` is a field of `add`.
 
 ```cute
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 record Monoid ℓ : Type (ℓ + 1) where
   Element : Type ℓ

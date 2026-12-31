@@ -8,8 +8,8 @@ itself is written.
 `Double.ct` defines a function, proves a fact about it, and runs it:
 
 ```agda
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 open ℕ
 

@@ -27,14 +27,14 @@ imports : List Importing
 imports =
   List.map
     plainly
-    [ "Cute.Data.Int"
-    , "Cute.Data.Bool"
-    , "Cute.Data.Empty"
-    , "Cute.Data.Unit"
-    , "Cute.Data.Sum"
-    , "Cute.Data.Integer"
-    , "Cute.Data.Scalar"
-    , "Cute.Contract"
+    [ "Builtin.Int"
+    , "Builtin.Bool"
+    , "Builtin.Empty"
+    , "Builtin.Unit"
+    , "Builtin.Sum"
+    , "Builtin.Integer"
+    , "Builtin.Scalar"
+    , "Builtin.Contract"
     ]
 
 data Held = Whole (Maybe String) | Pointing String | Spanning (Maybe String)
@@ -74,9 +74,9 @@ apply : String -> List Expression -> Expression
 apply f args = List.foldl (\g a -> Application Explicit g a) (Name f) args
 
 contract, integer, sum : String -> String
-contract x = "Cute.Contract.\(x)"
-integer x = "Cute.Data.Integer.\(x)"
-sum x = "Cute.Data.Sum.\(x)"
+contract x = "Builtin.Contract.\(x)"
+integer x = "Builtin.Integer.\(x)"
+sum x = "Builtin.Sum.\(x)"
 
 given, layout, start, end_, result_ : String
 given = "what is given"
@@ -86,9 +86,9 @@ end_ = "memory after"
 result_ = "the result"
 
 truth, falsity, whole : Expression
-truth = Name "Cute.Data.Unit.Unit"
-falsity = Name "Cute.Data.Empty.Empty"
-whole = Name "Cute.Data.Int.ℤ"
+truth = Name "Builtin.Unit.Unit"
+falsity = Name "Builtin.Empty.Empty"
+whole = Name "Builtin.Int.ℤ"
 
 conjunction : List Expression -> Expression
 conjunction es = case es of
@@ -404,7 +404,7 @@ partsOf e xs = case xs of
 
 fits : Held -> Expression -> List Expression
 fits h e = case h of
-  Whole (Just t) -> [apply "Cute.Data.Scalar.Fits" [Name t, e]]
+  Whole (Just t) -> [apply "Builtin.Scalar.Fits" [Name t, e]]
   Whole Nothing -> []
   Pointing _ -> []
   Spanning (Just t) -> [apply (contract "Holding") [Name t, e]]

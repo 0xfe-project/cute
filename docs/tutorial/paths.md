@@ -27,8 +27,8 @@ The simplest path is constant: it returns the same value for every `i`. This
 is `refl`:
 
 ```cute
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 open ℕ
 

@@ -304,14 +304,14 @@ familyFunction d ls =
 
 integerTerm : Int -> Term
 integerTerm n =
-  if n >= 0 then Con "Cute.Data.Int.ℤ" [] "pos" [] [Numeral "Cute.Data.Nat.ℕ" n] []
-  else Con "Cute.Data.Int.ℤ" [] "negsuc" [] [Numeral "Cute.Data.Nat.ℕ" (-n - 1)] []
+  if n >= 0 then Con "Builtin.Int.ℤ" [] "pos" [] [Numeral "Builtin.Nat.ℕ" n] []
+  else Con "Builtin.Int.ℤ" [] "negsuc" [] [Numeral "Builtin.Nat.ℕ" (-n - 1)] []
 
 listTerm : Term -> List Term -> Term
 listTerm a ts =
   List.foldr
-    (\t rest -> Con "Cute.Data.List.List" [fixed 0] "◌∷◌" [a] [t, rest] [])
-    (Con "Cute.Data.List.List" [fixed 0] "nil" [a] [] [])
+    (\t rest -> Con "Builtin.List.List" [fixed 0] "◌∷◌" [a] [t, rest] [])
+    (Con "Builtin.List.List" [fixed 0] "nil" [a] [] [])
     ts
 
 literal : String -> String -> String -> Term -> Elab (Term, Value)
@@ -413,7 +413,7 @@ mutual
     Digits n -> case ty of
       VData d _ _ -> do
         ctx <- context s
-        if d == "Cute.Data.Int.ℤ" then pure (integerTerm n)
+        if d == "Builtin.Int.ℤ" then pure (integerTerm n)
         else if n >= 0 && isNumeric (Eval.familyNamed ctx d) then pure (Numeral d n)
         else case constructorOf "#◌" (Eval.familyNamed ctx d) of
           Just _ -> check s (Application Explicit (Name "#◌") (Digits n)) ty
@@ -782,8 +782,8 @@ mutual
       pure (t, v)
     Digits _ -> fail (TypeUnknown "a numeral")
     Listed _ -> fail (TypeUnknown "a list")
-    Letters w -> literal "a string" "Cute.Data.String" stringName (stringTerm w)
-    Letter code -> literal "a rune" "Cute.Data.Rune" runeName (runeTerm code)
+    Letters w -> literal "a string" "Builtin.String" stringName (stringTerm w)
+    Letter code -> literal "a rune" "Builtin.Rune" runeName (runeTerm code)
     Meet a b -> infer s expected (calling (Name "◌∧◌") [a, b])
     Join a b -> infer s expected (calling (Name "◌∨◌") [a, b])
     Universe written_ -> do

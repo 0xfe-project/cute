@@ -1,22 +1,22 @@
 -- imported without being opened, a module is reached by its whole name
-import Cute.Data.Nat
-#normal Cute.Data.Nat.ℕ.◌+◌ 1 2
+import Builtin.Nat
+#normal Builtin.Nat.ℕ.◌+◌ 1 2
 #refuse
   #normal ℕ.◌+◌ 1 2
 
 -- or by a shorter one
-import Cute.Data.Nat as Nat
+import Builtin.Nat as Nat
 #normal 1 Nat.ℕ.+ 2
 
 -- only what is named
-open import Cute.Data.Bool using (Bool; not)
+open import Builtin.Bool using (Bool; not)
 #normal not true
 #refuse
   #normal true ∧ false
 
 -- everything but what is named, and under another name; an operator keeps its place
-open import Cute.Data.Int hiding (ℤ)
-open import Cute.Path renaming (ap to cong; ◌∙◌ to ◌then◌)
+open import Builtin.Int hiding (ℤ)
+open import Builtin.Path renaming (ap to cong; ◌∙◌ to ◌then◌)
 double : {A : Type ℓ} {a : A} (p : a ≡ a) → a ≡ a
 double p => p then p
 #normal λ (f : Bool → Bool) → cong f (λ i → true)

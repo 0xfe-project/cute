@@ -1,4 +1,4 @@
-(import Cute.Data.Nat open)
+(import Builtin.Nat open)
 (def twice ((n : ℕ)) ℕ (ℕ.◌+◌ n n))
 (normal (twice 3))
 

@@ -12,8 +12,8 @@ If you do not know yet what to write somewhere, write `?` and a name. This
 is called a hole:
 
 ```cute fragment
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 open import Cute.Reasoning.Path
 
 open ℕ
@@ -80,8 +80,8 @@ with `⁻¹` and apply `suc` to both sides. With both holes filled, the file is
 complete:
 
 ```cute
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 open import Cute.Reasoning.Path
 
 open ℕ

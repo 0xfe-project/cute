@@ -62,7 +62,7 @@ see whether the copy is up to date.
 | `ℕ`, `ℤ`                               | `Int`, which is unbounded                  |
 | `Bool`, `List`, `Unit`, pairs          | the corresponding types of heff            |
 | `String`, `Rune`                       | the corresponding types of heff            |
-| the functions of `Cute.Data.String`    | the corresponding functions of heff, such as `strRuneAt` |
+| the functions of `Builtin.String`    | the corresponding functions of heff, such as `strRuneAt` |
 | any other data type                    | a new `data` type                          |
 | a record                               | a record type without the fields that are proofs; if only one field remains, just the type of that field |
 | an argument that is a type             | an implicit argument                       |

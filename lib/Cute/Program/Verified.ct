@@ -1,18 +1,18 @@
-open import Cute.Path
-open import Cute.Data.Nat
-open import Cute.Data.Int
-open import Cute.Data.Bool
-open import Cute.Data.Empty
-open import Cute.Data.Unit
-open import Cute.Data.If
-open import Cute.Data.List
-open import Cute.Data.Order
+open import Builtin.Path
+open import Builtin.Nat
+open import Builtin.Int
+open import Builtin.Bool
+open import Builtin.Empty
+open import Builtin.Unit
+open import Builtin.If
+open import Builtin.List
+open import Builtin.Order
 open import Cute.Reasoning.Linear.Checking
-open import Cute.Data.Integer renaming (◌<◌ to ◌<ᶻ◌; ◌≤◌ to ◌≤ᶻ◌)
+open import Builtin.Integer renaming (◌<◌ to ◌<ᶻ◌; ◌≤◌ to ◌≤ᶻ◌)
 open import Cute.Program.Language
 open import Cute.Program.Meaning
 open import Cute.Program.Code
-open import Cute.Data.String using (String)
+open import Builtin.String using (String)
 open import Cute.Reasoning.Linear
 
 leaves-number {t : Scalar} (y : ℕ) : Term Here t → Bool
@@ -489,7 +489,7 @@ sound c n F s may p <= elim c
          (go fuel (Passed ks given s))
          (promised fuel (Passed ks given s) fits asked))
   (if p then c else d end) n F s may (fine , yes , no) =>
-    good-checked (testable s p) (Cute.Data.If.if◌then◌else◌ (test s p) (run fuel c n s) (run fuel d n s))
+    good-checked (testable s p) (Builtin.If.if◌then◌else◌ (test s p) (run fuel c n s) (run fuel d n s))
       (isTrue-testable s p fine)
       (by-cases (Around U R (if p then c else d end) n F s) (test s p)
          (λ y →

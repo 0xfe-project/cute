@@ -1,14 +1,14 @@
-open import Cute.Path
-open import Cute.Data.Nat
-open import Cute.Data.Int
-open import Cute.Data.Bool
-open import Cute.Data.If
-open import Cute.Data.Sum
-open import Cute.Data.List
-open import Cute.Data.Order
-open import Cute.Data.Integer renaming (◌<◌ to ◌<ᶻ◌; ◌≤◌ to ◌≤ᶻ◌)
-open import Cute.Data.Scalar
-open import Cute.Data.String
+open import Builtin.Path
+open import Builtin.Nat
+open import Builtin.Int
+open import Builtin.Bool
+open import Builtin.If
+open import Builtin.Sum
+open import Builtin.List
+open import Builtin.Order
+open import Builtin.Integer renaming (◌<◌ to ◌<ᶻ◌; ◌≤◌ to ◌≤ᶻ◌)
+open import Builtin.Scalar
+open import Builtin.String
 open import Cute.Program.Language
 open import Cute.Program.Meaning
 
@@ -55,7 +55,7 @@ run c n s <= elim c
       (received (go fuel (Passed ks given s))
          (λ a u → run fuel (c (variable n)) (suc n) (keep (Back ks given s u) n a)))
   (if p then c else d end) n s =>
-    checked (testable s p) (Cute.Data.If.if◌then◌else◌ (test s p) (run fuel c n s) (run fuel d n s))
+    checked (testable s p) (Builtin.If.if◌then◌else◌ (test s p) (run fuel c n s) (run fuel d n s))
   (while◌invariant◌decreases◌do◌done p i u v c) n s =>
     loop exhausted (λ t → testable t p) (λ t → test t p) (run fuel c n) (suc (suc (magnitude (value s v)))) s
   (while◌invariant◌do◌done p i c) n s =>

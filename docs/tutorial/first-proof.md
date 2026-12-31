@@ -28,8 +28,8 @@ directory.
 Create a file `Double.ct` with this content:
 
 ```cute
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 open ℕ
 

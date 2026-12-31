@@ -33,7 +33,7 @@ top edge:
 ```
 
 ```cute
-open import Cute.Path
+open import Builtin.Path
 
 growing {A : Type ℓ} {a b : A} (p : a ≡ b)
   : PathP (a ≡ p ◌) refl p

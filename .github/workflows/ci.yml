@@ -30,6 +30,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: 0xfe-project/setup-heff@v1
+      - name: What cute itself uses does not import the rest of the library
+        run: '! grep -rnE "import +Cute\." lib/Builtin'
       - run: heff build
       - run: .heff/bin/cute check $(find lib examples src -name '*.ct')
       - shell: bash

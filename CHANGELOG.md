@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The 21 modules that cute itself uses are now called `Builtin`, so that the
+  rest of the library can become a package of its own. `Cute.Data.Nat` becomes
+  `Builtin.Nat`, and `Cute.Path` becomes `Builtin.Path`. From `Cute.Data`, this
+  concerns `Bool`, `Discrete`, `Empty`, `If`, `Int`, `Integer`, `List`, `Maybe`,
+  `Nat`, `Order`, `Rune`, `Scalar`, `String`, `Sum`, `Unit` and `Utf8`, and from
+  `Cute`, `Contract`, `Equiv`, `HLevel`, `Path` and `Refusal`. All other
+  modules keep their names.
 - A package can have a name that is not its git URL. Its `cute.mod` says
   `package std`, and packages that use it write
   `require std 0.1.0 from example.org/cute-std`. `cute get` writes this line.

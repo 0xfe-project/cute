@@ -13,7 +13,7 @@ HEFF_HOME=$work/home heff install
 
 mkdir -p "$work/$name/bin" "$work/$name/lib" "$out"
 cp "$work/home/bin/cute" "$work/$name/bin/"
-cp -R lib/Cute "$work/$name/lib/"
+cp -R lib/Builtin lib/Cute "$work/$name/lib/"
 cp cute.mod LICENSE README.md CHANGELOG.md "$work/$name/"
 tar -czf "$out/$name.tar.gz" -C "$work" "$name"
 
@@ -27,7 +27,7 @@ ln -s "$name/bin/cute" linked
 ./linked check Double.ct | grep -qx '3 files hold'
 "$name/bin/cute" check $(find "$name/lib" -name '*.ct') &
 library=$!
-(cd "$name/lib" && find Cute -name '*.ct') | sed 's/\.ct$//; s,/,.,g; s/^/import /' > All.ct
+(cd "$name/lib" && find Builtin Cute -name '*.ct') | sed 's/\.ct$//; s,/,.,g; s/^/import /' > All.ct
 "$name/bin/cute" check All.ct
 wait "$library"
 echo "$name.tar.gz"

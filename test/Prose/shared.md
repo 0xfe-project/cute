@@ -1,7 +1,7 @@
 # Constructors of one name
 
 ```cute
-open import Cute.Data.Bool
+open import Builtin.Bool
 
 right ◌and◌
 
@@ -22,7 +22,7 @@ claimed t <= elim t
 A row that begins with a bracket binds names, used after it or not:
 
 ```cute
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 data Tree : Type 0 where
   leaf : (n : ℕ) → Tree

@@ -12,7 +12,7 @@ bodies.
 `import Contracts.Bounds` looks for `Contracts/bounds.h`, and then for
 `Contracts/bounds.c`. For a module name of several words, such as
 `BinarySearch`, the file is `binary_search.h`. Each function with a contract
-in ACSL becomes a [`Contract`](../api/Cute/Contract.md) with the name of the
+in ACSL becomes a [`Contract`](../api/Builtin/Contract.md) with the name of the
 function.
 
 - **Clauses:** cute reads `requires`, `assigns` and `ensures`. They can use

@@ -9,8 +9,8 @@ proof](../tutorial/first-proof.md).
 ## Definitions
 
 ```cute
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 constant {A B : Type ℓ} (a : A) : B → A
 constant b => a
@@ -129,7 +129,7 @@ There are more examples in
 
 ## Modules
 
-`open import Cute.Data.Nat` loads the file `Cute/Data/Nat.ct`. cute looks
+`open import Builtin.Nat` loads the file `Builtin/Nat.ct`. cute looks
 for it in `lib/`, `examples/`, `test/` and `src/` of the current
 [package](packages.md), and in `lib/` of each package it requires. It is
 an error if two of these places contain the same module.
@@ -157,7 +157,7 @@ After an `open import` you can choose which names it brings in:
 - `public` also passes the names on to every file that imports this one.
 
 Every definition has a full name that includes its
-module, such as `Cute.Path.ap`. Two open modules can therefore define the
+module, such as `Builtin.Path.ap`. Two open modules can therefore define the
 same name, and it is an error only if you use that name. There are more
 examples in [`test/Programs/Modules.ct`](test/Programs/Modules.ct).
 
@@ -246,9 +246,9 @@ pattern then comes after all the arguments and a `|`. The matched value is
 replaced by the pattern in the goal and in the types of the arguments:
 
 ```cute
-open import Cute.Data.Bool
-open import Cute.Data.Empty
-open import Cute.Data.Unit
+open import Builtin.Bool
+open import Builtin.Empty
+open import Builtin.Unit
 
 isTrue-to-path : (f : ℕ → Bool) (n : ℕ) → isTrue (f n) → f n ≡ true
 isTrue-to-path f n p <= elim (f n)
@@ -334,7 +334,7 @@ premise it proves.
 is a proposition, and `k` says the same for the second part:
 
 ```cute
-open import Cute.HLevel
+open import Builtin.HLevel
 
 unit-is-prop : isProp Unit
 unit-is-prop ⋆ ⋆ => refl
@@ -422,7 +422,7 @@ rules and call itself. The arguments of the clause and the local
 definitions above it are in scope:
 
 ```cute
-open import Cute.Data.List
+open import Builtin.List
 
 reverse {A : Type ℓ} (xs : List A) : List A
 reverse => onto xs nil
@@ -544,8 +544,8 @@ same-point i <= split
 `include` adds the fields of one record to another:
 
 ```cute
-open import Cute.Data.Int
-open import Cute.Data.Integer
+open import Builtin.Int
+open import Builtin.Integer
 open import Cute.Data.IntegerLaws
 
 record Group ℓ : Type (ℓ + 1) where

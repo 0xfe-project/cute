@@ -68,7 +68,7 @@ text of FILE from the last check:
   is left out.
 - `means` is only there if the term is the name of a definition. It gives
   the full name. For a constructor, the full name includes its type, as
-  in `Cute.Data.Nat.ℕ.suc`, so you can tell apart constructors of
+  in `Builtin.Nat.ℕ.suc`, so you can tell apart constructors of
   different types that have the same name.
 - BY is one of `parameter`, `clause` for a name from the patterns of a
   clause, `equation` for the name after `in`, `lambda`, `let`, `where`,
@@ -100,7 +100,7 @@ as all of these are unchanged:
 
 A definition with a hole, a problem or a note is always checked again.
 The same is true for `#normal` and the other commands. A definition that
-uses a string is checked again if anything in `Cute.Data` has changed.
+uses a string is checked again if anything in `Builtin` has changed.
 
 The answers are the same as if cute had just been started. Nothing is
 saved to disk, so `cute check` always checks everything.

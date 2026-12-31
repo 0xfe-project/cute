@@ -50,11 +50,11 @@ first call as its lower bound. In cute, `import Contracts.Bounds` reads the
 header, and we describe the two calls like this:
 
 ```cute
-open import Cute.Path
-open import Cute.Data.Int
-open import Cute.Data.Integer
+open import Builtin.Path
+open import Builtin.Int
+open import Builtin.Integer
 open import Cute.Reasoning.Linear
-open import Cute.Contract
+open import Builtin.Contract
 open import Contracts.Bounds
 
 sooner : Arguments clamp_sooner → Steps (Returned clamp_sooner)

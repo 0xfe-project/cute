@@ -11,7 +11,7 @@ work together correctly.
   theorem.
 - The [reference](reference/commands.md) describes the commands, the
   language, and what you have to trust.
-- The [API](api/Cute/Path.md) documents the library, with a page for each
+- The [API](api/Builtin/Path.md) documents the library, with a page for each
   module.
 
 ## Examples

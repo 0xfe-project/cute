@@ -22,8 +22,8 @@ The [tutorial](../tutorial/holes.md#filling-it-in-steps) introduces chains of
 ## Order
 
 ```cute
-open import Cute.Data.Int
-open import Cute.Data.Integer
+open import Builtin.Int
+open import Builtin.Integer
 open import Cute.Reasoning.Linear
 open import Cute.Reasoning.Order
 
@@ -83,9 +83,9 @@ it, and does not search the scope for others. Pass one fact as `h`, several
 as in `linear (h1 , h2)`, or none as `linear ⋆`.
 
 ```cute
-open import Cute.Path
-open import Cute.Data.Int
-open import Cute.Data.Integer
+open import Builtin.Path
+open import Builtin.Int
+open import Builtin.Integer
 open import Cute.Reasoning.Linear
 
 open ℤ

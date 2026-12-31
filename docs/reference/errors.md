@@ -34,7 +34,7 @@ itself.
 A string or a rune must be closed on the line where it starts.
 
 ```cute fragment
-open import Cute.Data.String
+open import Builtin.String
 
 greeting : String
 greeting => "hello
@@ -49,7 +49,7 @@ A rune is a single character or a single escape between two `'`. In
 string interpolation, so `\(` is not allowed in a string.
 
 ```cute fragment
-open import Cute.Data.Rune
+open import Builtin.Rune
 
 letter : Rune
 letter => 'ab'
@@ -63,7 +63,7 @@ This word cannot appear here. If only a few things could, the message
 lists them.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 first : ℕ → ℕ → ℕ
 first m n <= elim m | n
@@ -77,7 +77,7 @@ first m n <= elim m | n
 The message says what was expected here and what was found.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 namespace Numbers
   three : ℕ
@@ -92,7 +92,7 @@ The text ends, or the next definition begins, before this one is
 complete.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 number : ℕ
 number => (3
@@ -105,7 +105,7 @@ number => (3
 Remove the bracket, or add the opening one.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 number : ℕ
 number => 3)
@@ -120,7 +120,7 @@ further only to continue the line above, or to start a block after a
 word such as `where`.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 number : ℕ
 number => 3
@@ -136,7 +136,7 @@ lines below, indented further. Below a rule such as `elim`, the `where`
 comes after all the clauses.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 number : ℕ
 number => three
@@ -154,7 +154,7 @@ Something is missing from the expression or statement. The message shows
 what its full form looks like.
 
 ```cute fragment
-open import Cute.Path
+open import Builtin.Path
 
 same {A : Type 0} (a : A) : Type 0
 same => PathP a a
@@ -168,7 +168,7 @@ Keywords such as `Type` cannot be used as names. Each part of a module
 name must begin with a capital letter.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 record Type : Type 0 where
   size : ℕ
@@ -201,9 +201,9 @@ b => a + a & a
 This expression can be read in more than one way. Add brackets.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
-open import Cute.Data.List
+open import Builtin.List
 
 functions : List (ℕ → ℕ)
 functions => [ λ n → n , suc ]
@@ -220,7 +220,7 @@ A pattern cannot be a field either. In a clause that defines a field, put a
 space before it: `f x .unit => e`.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 record Point : Type 0 where
   x y : ℕ
@@ -238,7 +238,7 @@ message says where.
 
 ```cute fragment
 namespace Numbers where
-  open import Cute.Data.Nat
+  open import Builtin.Nat
 ```
 
 ### C0107
@@ -249,7 +249,7 @@ Only `open import` can have `using`, `hiding` or `renaming`, and an
 import can have either `using` or `hiding`, but not both.
 
 ```cute fragment
-import Cute.Data.Nat using (ℕ)
+import Builtin.Nat using (ℕ)
 ```
 
 ### C0108
@@ -261,7 +261,7 @@ have one yet, write a hole: `f => ?`. A postulate cannot have parameters
 before the colon, so write them in its type.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 number : ℕ
 ```
@@ -274,7 +274,7 @@ The clauses of a function must come directly below its type and start
 with its name.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 open ℕ
 
@@ -290,7 +290,7 @@ A clause needs `=>` and a term, or `<=` and a rule. You can only leave
 them out if the clause contains the impossible pattern `()`.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 double : ℕ → ℕ
 double n
@@ -304,7 +304,7 @@ Patterns are built from constructors. Write `zero` or `(suc zero)`
 instead of `0` or `1`.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 before : ℕ → ℕ
 before n <= elim n
@@ -320,8 +320,8 @@ before n <= elim n
 of `f n`, write `elim (f n)`.
 
 ```cute fragment
-open import Cute.Data.Nat
-open import Cute.Data.Bool
+open import Builtin.Nat
+open import Builtin.Bool
 
 pick (f : ℕ → Bool) (n : ℕ) : ℕ
 pick <= elim f n
@@ -338,7 +338,7 @@ constructor takes points of `𝕀`, they must come after its other
 arguments.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 data Tree : Type 0 where
   leaf : ℕ
@@ -418,7 +418,7 @@ left ◌+◌
 `order`, `sameness`, `quotient` and `remainder`.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 open ℕ
 
@@ -438,7 +438,7 @@ Check the spelling. The name may also be defined further down, or in a
 module that is not imported.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 number : ℕ
 number => suc nmber
@@ -463,15 +463,15 @@ The module does not define this name. Check the spelling, or look at the
 page of the module.
 
 ```cute fragment
-open import Cute.Data.Nat using (double)
+open import Builtin.Nat using (double)
 ```
 
 ### C0204
 
 **Missing import for a literal**
 
-String literals need `Cute.Data.String`, and rune literals need
-`Cute.Data.Rune`.
+String literals need `Builtin.String`, and rune literals need
+`Builtin.Rune`.
 
 ```cute fragment
 #normal "hello"
@@ -498,7 +498,7 @@ open import Cute.Truncated
 Rename one of the definitions, or put them in different namespaces.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 number : ℕ
 number => 3
@@ -515,7 +515,7 @@ An open module or namespace already has this name. Hide it in the
 import, or choose another name.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 ℕ : Type 1
 ℕ => Type 0
@@ -532,8 +532,8 @@ both. If the term is `refl`, its two sides do not compute to the same
 value. They may still be equal, but you need another proof.
 
 ```cute fragment
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 open ℕ
 
@@ -550,8 +550,8 @@ Give an implicit argument, as in `f {n}`, or the type of a term, as in
 `(e : A)`.
 
 ```cute fragment
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 at-zero {f : ℕ → ℕ} (p : f 0 ≡ 0) : ℕ
 at-zero => 0
@@ -569,8 +569,8 @@ result of a function, but no clause of the function gives this result,
 or more than one does.
 
 ```cute fragment
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 data Sign : Type 0 where
   minus plus : Sign
@@ -595,7 +595,7 @@ The expected type does not allow this kind of term. For example, a `λ`
 was used where a number is expected.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 number : ℕ
 number => λ n → n
@@ -609,8 +609,8 @@ A point of `𝕀` is not an element of a type. A path must be applied to a
 point of `𝕀`, and an ordinary function to an element.
 
 ```cute fragment
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 wrong (n : ℕ) (p : n ≡ n) : ℕ
 wrong => p n
@@ -635,7 +635,7 @@ A `_` or an implicit argument could have more than one value. Write the
 value.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 number : ℕ
 number => _
@@ -650,8 +650,8 @@ in scope where the argument is given. In the example, `k` would have to
 be `n`, but it must be the same for every `n`.
 
 ```cute fragment
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 constant {k : ℕ} (p : (n : ℕ) → n ≡ k) : ℕ
 constant => k
@@ -668,7 +668,7 @@ In `PathP (F (g ◌)) a b`, if `F` takes a function, then `g ◌` is that
 function, and `PathP` does not get a line. Write the line as `λ i → …`.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 Shifted (f : ℕ → ℕ) : Type 0
 Shifted => ℕ
@@ -685,7 +685,7 @@ A term is applied to an argument, but it is not a function. There may be
 an extra argument or missing brackets.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 wrong (n : ℕ) : ℕ
 wrong => n 3
@@ -698,7 +698,7 @@ wrong => n 3
 `.1` and `.2` only work on pairs.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 wrong (n : ℕ) : ℕ
 wrong => n.1
@@ -719,7 +719,7 @@ Write `{x}` only for an implicit argument. A `λ` must also have the same
 kind of argument as its type.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 wrong : ℕ
 wrong => suc {3}
@@ -733,8 +733,8 @@ Numerals only work for types of numbers. A list literal needs a type
 with the constructors `nil` and `◌∷◌`.
 
 ```cute fragment
-open import Cute.Data.Nat
-open import Cute.Data.Bool
+open import Builtin.Nat
+open import Builtin.Bool
 
 wrong : Bool
 wrong => [ ]
@@ -749,7 +749,7 @@ wrong => [ ]
 Write the level, as in `Monoid 0`.
 
 ```cute fragment
-open import Cute.Path
+open import Builtin.Path
 
 Pointed : Type (ℓ + 1)
 Pointed => (A : Type ℓ) × A
@@ -765,7 +765,7 @@ forget P => (A : Type 0) → A
 A definition can only use levels that appear in its type.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 number : ℕ
 number => let A : Type 1 = Type ℓ in 0
@@ -779,7 +779,7 @@ A level is not a term. You can only write one directly after `Type`, or
 after a name that takes levels.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 wrong : ℕ
 wrong => suc (ℓ + 1)
@@ -792,7 +792,7 @@ wrong => suc (ℓ + 1)
 Write all the levels of a name, or none of them.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 wrong : ℕ ℓ
 wrong => 0
@@ -807,7 +807,7 @@ wrong => 0
 Add a clause for the case in the message.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 before : ℕ → ℕ
 before n <= elim n
@@ -821,7 +821,7 @@ before n <= elim n
 The clauses above this one already cover all its cases.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 first : ℕ → ℕ
 first n => n
@@ -836,7 +836,7 @@ A constructor pattern is only allowed below a rule such as `elim`. The
 help shows the rule to add.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 before : ℕ → ℕ
 before zero => 0
@@ -850,7 +850,7 @@ before (suc n) => n
 Use a different name for each argument of a clause.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 first : ℕ → ℕ → ℕ
 first n n => n
@@ -864,7 +864,7 @@ A clause needs one pattern for each argument, and a constructor pattern
 needs all the arguments of the constructor.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 open ℕ
 
@@ -880,8 +880,8 @@ This pattern does not belong to the type being matched. Use one of the
 constructors of that type, or `(a , b)` for a pair.
 
 ```cute fragment
-open import Cute.Data.Nat
-open import Cute.Data.Bool
+open import Builtin.Nat
+open import Builtin.Bool
 
 before : ℕ → ℕ
 before n <= elim n
@@ -906,7 +906,7 @@ file.
 argument, write the pattern in its place.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 before : ℕ → ℕ
 before n <= elim n
@@ -922,7 +922,7 @@ before n <= elim n
 without constructors. Write one clause for each constructor instead.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 wrong : ℕ → ℕ
 wrong n <= elim n
@@ -937,7 +937,7 @@ A clause below a rule must match the case that the rule is in. Clauses
 for other cases go below the outer rule.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 before : ℕ → ℕ
 before n <= elim n
@@ -953,7 +953,7 @@ before n <= elim n
 `elim` only works on elements of a type defined by `data`.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 wrong : (ℕ → ℕ) → ℕ
 wrong f <= elim f
@@ -967,7 +967,7 @@ wrong f <= elim f
 Write each variable only once after `elim`.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 wrong : ℕ → ℕ → ℕ
 wrong m n <= elim m m
@@ -983,7 +983,7 @@ pattern, so it only works for a single value. For several values, use
 one `elim` below another.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 wrong : ℕ → ℕ → ℕ
 wrong m n <= elim m n in p
@@ -998,8 +998,8 @@ If `e` is not an argument, each clause below `elim e` needs all the
 arguments first, then `|` and a pattern for `e`.
 
 ```cute fragment
-open import Cute.Data.Nat
-open import Cute.Data.Bool
+open import Builtin.Nat
+open import Builtin.Bool
 
 pick : (f : ℕ → Bool) (n : ℕ) → ℕ
 pick f n <= elim (f n)
@@ -1016,7 +1016,7 @@ Clauses for parts and clauses for the whole value cannot be mixed, and
 parts only work if the result is a pair or a record.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 both : ℕ × ℕ
 both <= split
@@ -1031,7 +1031,7 @@ A function can only call itself on a smaller argument, which means a
 variable from a constructor pattern of the original argument.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 forever : ℕ → ℕ
 forever n => forever (suc n)
@@ -1060,8 +1060,8 @@ The conclusion of the lemma is not the current goal. Check the arguments
 of the lemma, or use another one.
 
 ```cute fragment
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 open ℕ
 
@@ -1080,8 +1080,8 @@ The lemma has assumptions that are not proved yet. Add a clause for each
 one in the message.
 
 ```cute fragment
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 open ℕ
 
@@ -1101,8 +1101,8 @@ The lemma does not need a clause with this name. Check the spelling. You
 may also have given this argument directly already.
 
 ```cute fragment
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 joined {A : Type 0} (a b c : A) (first : a ≡ b) (second : b ≡ c) : a ≡ c
 joined => first ∙ second
@@ -1122,8 +1122,8 @@ The case has one clause with its pattern and one with its name. Remove
 one of them.
 
 ```cute fragment
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 two-steps {P : ℕ → Type ℓ} (at-zero : P 0) (at-one : P 1)
   (further : (n : ℕ) → P n → P (suc (suc n))) : (n : ℕ) → P n
@@ -1146,8 +1146,8 @@ In a case of an eliminator, extra arguments such as induction hypotheses
 come after `|`. The message shows how the clause should start.
 
 ```cute fragment
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 two-steps {P : ℕ → Type ℓ} (at-zero : P 0) (at-one : P 1)
   (further : (n : ℕ) → P n → P (suc (suc n))) : (n : ℕ) → P n
@@ -1169,8 +1169,8 @@ The eliminator does not have a case with these patterns. The message
 lists the cases it has.
 
 ```cute fragment
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 two-steps {P : ℕ → Type ℓ} (at-zero : P 0) (at-one : P 1)
   (further : (n : ℕ) → P n → P (suc (suc n))) : (n : ℕ) → P n
@@ -1193,8 +1193,8 @@ Patterns are not enough to tell which assumption of the lemma each
 clause proves. Start each clause with one of the names in the message.
 
 ```cute fragment
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 open ℕ
 
@@ -1211,8 +1211,8 @@ The remaining arguments are proved by clauses below the lemma, so do not
 write them after its name.
 
 ```cute fragment
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 two-steps {P : ℕ → Type ℓ} (at-zero : P 0) (at-one : P 1)
   (further : (n : ℕ) → P n → P (suc (suc n))) : (n : ℕ) → P n
@@ -1233,8 +1233,8 @@ same n <= two-steps n n
 Write the value to take apart after the name of the eliminator.
 
 ```cute fragment
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 two-steps {P : ℕ → Type ℓ} (at-zero : P 0) (at-one : P 1)
   (further : (n : ℕ) → P n → P (suc (suc n))) : (n : ℕ) → P n
@@ -1257,7 +1257,7 @@ same n <= two-steps
 The record does not have a field with this name. Check the spelling.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 record Point : Type 0 where
   x y : ℕ
@@ -1274,7 +1274,7 @@ The value of this field is already known, from `with` in the type or
 from the other fields. Remove the clause.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 record Pointed ℓ : Type (ℓ + 1) where
   Element : Type ℓ
@@ -1295,7 +1295,7 @@ open. If the type of a fixed field depends on another field, you must
 fix that one too.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 record Pointed ℓ : Type (ℓ + 1) where
   Element : Type ℓ
@@ -1329,7 +1329,7 @@ record Twice ℓ : Type (ℓ + 1) where
 Fields, `open`, `include` and `with` only work with records.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 wrong (n : ℕ) : ℕ
 wrong => n.size
@@ -1345,7 +1345,7 @@ The statement below `#refuse` is correct. If this is what you want,
 remove the `#refuse`.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 #refuse
   number : ℕ
@@ -1361,7 +1361,7 @@ open import Cute.Data.Nat
 string cannot depend on a postulate.
 
 ```cute fragment
-open import Cute.Data.String
+open import Builtin.String
 
 postulate greeting : String
 
@@ -1376,8 +1376,8 @@ The message names the function and explains which part of it cannot be
 translated to heff. See [Extraction](extraction.md).
 
 ```cute fragment
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 there : ℕ ≡ ℕ
 there => refl
@@ -1396,7 +1396,7 @@ moved => transp (λ i → there i) 0 n
 the built-in operation. The message says what differs.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 second : ℕ → ℕ → ℕ
 second n m => m
@@ -1423,9 +1423,9 @@ with the clauses for its ends. If your definition looks right, please
 [report it](https://github.com/0xfe-project/cute/issues).
 
 ```cute fragment
-open import Cute.Path
+open import Builtin.Path
 open import Cute.HITs.Circle
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 count : S1 → ℕ
 count x <= elim x
