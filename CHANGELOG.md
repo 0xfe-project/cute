@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Each release has a file `SHA256SUMS` with the checksums of the programs.
+
 ## 0.6.0
 
 - The standard library is no longer part of cute, but the package `std` at
