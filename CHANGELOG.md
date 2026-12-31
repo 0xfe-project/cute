@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 - The 21 modules that cute itself uses are now called `Builtin`, so that the
   rest of the library can become a package of its own. `Cute.Data.Nat` becomes
