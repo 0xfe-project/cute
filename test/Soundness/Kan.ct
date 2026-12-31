@@ -193,14 +193,6 @@ glue-reached {A B C : Type 0} (P : B ≡ C) (d : A ≃ B) (d' : A ≃ C) (e : Pa
 glue-reached => λ j →
   unglue (transp (λ i → Glue (P i) [ j = 1 ↦ A , e i ]) j (glue [ j = 1 ↦ a ] (d.map a)))
 
-glue-reached-not : Unit
-glue-reached-not =>
-  let e : PathP (λ i → Bool ≃ notPath i) _ _ =
-    λ i → transp (λ k → Bool ≃ notPath (i ∧ k)) (~ i) (idEquiv Bool) in
-  let x : Path Bool _ _ =
-    λ j → unglue (transp (λ i → Glue (notPath i) [ j = 1 ↦ Bool , e i ]) j (glue [ j = 1 ↦ true ] true)) in
-  ⋆
-
 u-hcomp-reached {A B : Type 0} (P : A ≡ B) {a b : A}
   (u : PathP (λ j → ((λ _ → A) ∙ (λ _ → A)) j) a b)
   : Unit
