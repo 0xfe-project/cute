@@ -15,7 +15,12 @@ that depend on places. This is why a path between numbers has equal ends, and wh
 | `Canonical.agda` | The results |
 | `Joined.agda` | Terms with two ways to be rewritten have equal results |
 | `Examples.agda` | Numbers that the proof computes |
+| `check-names.py` | A check that nothing in the language is missing from the model |
 
 Only `Equality.agda`, `Syntax.agda` and `Induction.agda` contain postulates.
 
 Check everything with `agda --build-library`, or `agda Canonical.agda`. This takes about five minutes the first time.
+
+Then run `python3 check-names.py`. Agda does not notice when an equality is added to `Syntax.agda` and forgotten in
+`Model/`, and the results would then say nothing about that equality. The script compares the names in both, and reports
+postulates in any other file. It does not compare what the equalities state.
