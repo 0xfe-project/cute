@@ -3,24 +3,12 @@ module Cubes.Base where
 open import Equality
 open import Syntax
 open import Model.Sorts
+open import Cubes.Cube public
 import Model.Substitutions
 
 lev : Nat → Level
 lev zero = lzero
 lev (suc i) = lsuc (lev i)
-
--- The contexts that contain nothing but places
-data Cube : Set where
-  ∙ : Cube
-  _+ : Cube → Cube
-
-cube : Cube → Con
-cube ∙ = ◇
-cube (Ψ +) = cube Ψ ▷I
-
-infix 4 _⇒_
-_⇒_ : Cube → Cube → Set
-Φ ⇒ Ψ = Sub (cube Φ) (cube Ψ)
 
 -- What is said about the elements of a type over a cube and over everything that the cube is replaced by
 record Local (Ψ : Cube) (i : Nat) (A : Ty (cube Ψ) i) : Set (lsuc (lev i)) where

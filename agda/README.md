@@ -5,12 +5,17 @@ same term there, and substitution computes by rewriting. `Canonical.agda` proves
 numeral, that no closed term is an element of every type, and that zero is not one. The first two also hold for terms
 that depend on places. This is why a path between numbers has equal ends, and why there is no path from zero to one.
 
+A face is where a place is at the finish, as in cute itself. A term can be given on two faces that cover everything, if
+both agree where they meet. A number given only at the two ends of a line extends to the whole line only if the ends are
+equal.
+
 | File | Content |
 | --- | --- |
 | `Equality.agda` | Equality as a proposition, along which values can be carried |
 | `Syntax.agda` | The language |
 | `Model.agda`, `Model/` | What has to be given to prove something about the whole language |
 | `Induction.agda` | A model holds for the whole language |
+| `Decided.agda` | A small model that decides which of two faces covers everything, if they do together |
 | `Cubes.agda`, `Cubes/` | The model that says that terms that depend on nothing but places are computable, and stay so when places are replaced |
 | `Canonical.agda` | The results |
 | `Joined.agda` | Terms with two ways to be rewritten have equal results |
@@ -19,7 +24,7 @@ that depend on places. This is why a path between numbers has equal ends, and wh
 
 Only `Equality.agda`, `Syntax.agda` and `Induction.agda` contain postulates.
 
-Check everything with `agda --build-library`, or `agda Canonical.agda`. This takes about five minutes the first time.
+Check everything with `agda --build-library`, or `agda Canonical.agda`. This takes about six minutes the first time.
 
 Then run `python3 check-names.py`. Agda does not notice when an equality is added to `Syntax.agda` and forgotten in
 `Model/`, and the results would then say nothing about that equality. The script compares the names in both, and reports

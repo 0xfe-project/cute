@@ -7,6 +7,8 @@ open import Model.Sorts
 import Model.Substitutions as V
 import Model.Contexts as W
 import Model.Lifting as L
+import Model.Places as R
+import Model.Faces as E
 import Model.Functions as F
 import Model.Paths as P
 import Model.Numbers as N
@@ -19,6 +21,8 @@ module Hold (M : Model) where
   open V.Substitutions substitutions
   open W.Contexts contexts
   open L sorts substitutions contexts
+  open R.Places places
+  open E.Faces faces
   open F.Functions functions
   open P.Paths paths
   open P.PathOperations operations
@@ -45,6 +49,9 @@ module Hold (M : Model) where
   equal-tm : {A : Ty Γ i} {s t : Tm Γ A} → s ≡ t → _≡ω_ {A = Σω (Tm Γ A) (Tmᴹ (every-con Γ) (every-ty A))} (s , every-tm s) (t , every-tm t)
   equal-tm refl = refl
 
+  equal-int : {r s : Int Γ} → r ≡ s → _≡ω_ {A = Σω (Int Γ) (Intᴹ (every-con Γ))} (r , every-int r) (s , every-int s)
+  equal-int refl = refl
+
   variable
     σ : Sub Δ Γ
     δ : Sub Θ Δ
@@ -54,7 +61,8 @@ module Hold (M : Model) where
     every-◇ : every-con ◇ ≡ω₁ ◇ᴹ
     every-▷ : {A : Ty Γ i} → every-con (Γ ▷ A) ≡ω₁ every-con Γ ▷ᴹ every-ty A
     every-▷I : every-con (Γ ▷I) ≡ω₁ every-con Γ ▷Iᴹ
-  {-# REWRITE every-◇ every-▷ every-▷I #-}
+    every-▷F : {r : Int Γ} → every-con (Γ ▷F r) ≡ω₁ every-con Γ ▷Fᴹ every-int r
+  {-# REWRITE every-◇ every-▷ every-▷I every-▷F #-}
 
   postulate
     every-id : every-sub (id {Γ}) ≡ω idᴹ
@@ -68,7 +76,16 @@ module Hold (M : Model) where
     every-[]I : every-int (r [ σ ]I) ≡ω every-int r [ every-sub σ ]Iᴹ
     every-,I : every-sub (σ ,I r) ≡ω every-sub σ ,Iᴹ every-int r
     every-[]T : {A : Ty Γ i} {σ : Sub Δ Γ} → every-ty (A [ σ ]T) ≡ω every-ty A [ every-sub σ ]Tᴹ
+    every-opposite : every-int (opposite r) ≡ω oppositeᴹ (every-int r)
+    every-∪ : {r s : Int Γ} → every-int (r ∪ s) ≡ω every-int r ∪ᴹ every-int s
+    every-∩ : {r s : Int Γ} → every-int (r ∩ s) ≡ω every-int r ∩ᴹ every-int s
+    every-pF : {r : Int Γ} → every-sub (pF {r = r}) ≡ω pFᴹ
+  {-# REWRITE every-opposite every-∪ every-∩ every-pF #-}
   {-# REWRITE every-id every-∘ every-ε every-p every-pI every-start every-finish every-qI every-[]I every-,I every-[]T #-}
+
+  postulate
+    every-,F : {r : Int Γ} {σ : Sub Δ Γ} {e : r [ σ ]I ≡ finish} → every-sub (_,F_ {r = r} σ e) ≡ω every-sub σ ,Fᴹ equal-int e
+  {-# REWRITE every-,F #-}
 
   postulate
     every-[]t : {A : Ty Γ i} {t : Tm Γ A} {B : Ty Δ i} {e : B ≡ A [ σ ]T} →
@@ -117,3 +134,23 @@ module Hold (M : Model) where
       every-tm (rec P z s n d) ≡ω
         recᴹ (every-ty P) (same ℕ[]ᴹ) (same ℕ[]ᴹ) (same ℕ[]ᴹ) (same ℕ[]ᴹ) (every-tm z) (every-tm s) (every-tm n) (equal d)
   {-# REWRITE every-rec #-}
+
+  second-is : (r s : Int Γ) → Second (every-int r) (every-int s)
+  second-is r s = equal-int (on-face' r s)
+    where
+    on-face' : (r s : Int Γ) → s [ pF {r = r} ∘ pF {r = s [ pF {r = r} ]I} ]I ≡ finish
+    on-face' r s = on-face
+
+  twice-is : (A : Ty Γ i) (r s : Int Γ) → Twice (every-ty A) (every-int r) (every-int s)
+  twice-is A r s = same [∘]Tᴹ
+
+  across-is : (A : Ty Γ i) (r s : Int Γ) → Across (every-ty A) (every-int r) (every-int s) (second-is r s)
+  across-is A r s = same (transω [∘]Tᴹ (congω (every-ty A [_]Tᴹ) (pF∘ᴹ (second-is r s))))
+
+  postulate
+    every-split : {A C : Ty Γ i} {r s : Int Γ} {h : r ∪ s ≡ finish} {t : Tm (Γ ▷F r) (A [ pF ]T)} {u : Tm (Γ ▷F s) (A [ pF ]T)}
+      {a : t [ pF ] refl ≡ u [ second ] refl} {e : C ≡ A} →
+      every-tm (split {A = A} {r} {s} h t u a e) ≡ω
+        splitᴹ (equal-int h) (every-tm t) (every-tm u) (second-is r s) (twice-is A r s) (across-is A r s) (equal-tm a) (equal e)
+    every-absurd : {A : Ty Γ i} {e : start {Γ} ≡ finish} → every-tm (absurd e A) ≡ω absurdᴹ (equal-int e) (every-ty A)
+  {-# REWRITE every-split every-absurd #-}

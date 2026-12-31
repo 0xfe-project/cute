@@ -83,3 +83,24 @@ path-ends Ψ {m} {n} t = trans (cong (λ s → s [ ⟨ start ⟩I ] refl) stays)
 
 no-path-from-zero-to-one : Tm ◇ (Path ℕ (ze refl) (su (ze refl) refl)) → ⊥
 no-path-from-zero-to-one t = zero-is-not-one (path-ends ∙ t)
+
+-- Where the start is the finish, all terms of a type are equal.
+all-equal : start {Γ} ≡ finish → (t u : Tm Γ A) → t ≡ u
+all-equal e t u = trans (sym (absurd-any e t)) (absurd-any e u)
+
+-- A number that is given only at the two ends of a line
+at-ends : Tm Γ ℕ → Tm Γ ℕ → Tm (Γ ▷I ▷F opposite qI ∪ qI) ℕ
+at-ends {Γ = Γ} m n = split {A = ℕ} {opposite (qI [ pF ]I)} {qI [ pF ]I} on-face (m [ pI ∘ pF ∘ pF ] refl) (n [ pI ∘ pF ∘ pF ] refl)
+    (all-equal (trans (sym (cong (λ r → opposite (r [ pF ]I)) at-first)) on-face) _ _) refl
+  where
+  at-first : opposite (qI [ pF ∘ pF ]I) ≡ finish {Γ ▷I ▷F opposite qI ∪ qI ▷F opposite (qI [ pF ]I)}
+  at-first = on-face
+
+-- If a number on the whole line has these ends, they are equal.
+filled : ∀ Ψ {m n : Tm (cube Ψ) ℕ} (t : Tm (cube Ψ ▷I) ℕ) → t [ pF ] refl ≡ at-ends m n → m ≡ n
+filled Ψ {m} {n} t e = path-ends Ψ (along {A = ℕ} {m} {n} t
+    (cong (λ u → u [ ⟨ start ⟩I ,F refl ] refl) e)
+    (cong (λ u → u [ ⟨ finish ⟩I ,F refl ] refl) e) refl)
+
+nothing-from-zero-to-one : (t : Tm (◇ ▷I) ℕ) → t [ pF ] refl ≡ at-ends (ze refl) (su (ze refl) refl) → ⊥
+nothing-from-zero-to-one t e = zero-is-not-one (filled ∙ t e)

@@ -40,3 +40,14 @@ stays-at-three = path-ends ∙ (along {A = ℕ} (numeral 3) refl refl refl)
 -- A number that depends on a place is computed in the same way.
 at-a-place : number (canonical-over (∙ +) (point (along {A = ℕ} (plus (numeral 1) (numeral 2)) refl refl refl) refl qI refl)) ≡ 3
 at-a-place = refl
+
+-- A number given on two faces is computed from the one that is reached.
+on-two-faces : number (canonical (split {A = ℕ} {start} {finish} refl (numeral 2) (numeral 5) (all-equal (cong (_[ pF ]I) (on-face {r = start})) _ _) refl)) ≡ 5
+on-two-faces = refl
+
+-- The two ends of a line together are not the whole line, but a number can be given on both.
+at-the-start : number (canonical (at-ends (numeral 2) (numeral 5) [ ⟨ start ⟩I ,F refl ] refl)) ≡ 2
+at-the-start = refl
+
+at-the-finish : number (canonical (at-ends (numeral 2) (numeral 5) [ ⟨ finish ⟩I ,F refl ] refl)) ≡ 5
+at-the-finish = refl

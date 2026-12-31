@@ -3,6 +3,7 @@ module Cubes where
 open import Model
 open import Cubes.Base using (sorts; substitutions)
 open import Cubes.Contexts using (contexts)
+open import Cubes.Faces using (places; faces)
 open import Cubes.Functions using (functions)
 open import Cubes.Paths using (paths)
 open import Cubes.Numbers using (numbers)
@@ -14,6 +15,8 @@ cube-model = record
   { sorts = sorts
   ; substitutions = substitutions
   ; contexts = contexts
+  ; places = places
+  ; faces = faces
   ; functions = functions
   ; paths = paths
   ; numbers = numbers

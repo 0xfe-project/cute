@@ -36,3 +36,7 @@ Upβ-Upη refl refl refl e' refl = refl
 Upη-Upβ : {A D : Ty Γ i} {X Y : Ty Γ (suc i)} {t : Tm Γ A} (e : X ≡ Up A) (d : D ≡ A) (a : Y ≡ X) (e' : Y ≡ Up D) →
   raise {A = A} t e [ id ] a ≡ raise {A = D} (t [ id ] d) e'
 Upη-Upβ refl refl refl e' = refl
+
+split-both : {A C : Ty Γ i} {t u : Tm (Γ ▷F finish) (A [ pF ]T)} (a : t [ pF ] refl ≡ u [ second ] refl) (e : C ≡ A) →
+  t [ id ,F refl ] e ≡ u [ id ,F refl ] e
+split-both a refl = cong (λ v → v [ (id ,F refl) ,F refl ] refl) a
