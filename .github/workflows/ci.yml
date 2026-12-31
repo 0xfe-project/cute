@@ -7,9 +7,31 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
+  changed:
+    runs-on: ubuntu-24.04
+    outputs:
+      emit: ${{ steps.changed.outputs.emit }}
+      test: ${{ steps.changed.outputs.test }}
+      c: ${{ steps.changed.outputs.c }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          passed=${BASE:-$(gh run list --workflow ci.yml --branch main --event push --status success --limit 1 --json headSha --jq '.[0].headSha')}
+          echo "compared with ${passed:-nothing}"
+          ci/changed.sh "$passed" | tee -a "$GITHUB_OUTPUT"
+
   test:
+    needs: changed
+    if: needs.changed.outputs.test == 'true'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -26,6 +48,8 @@ jobs:
       - run: heff test ${{ matrix.suite }}
 
   emit:
+    needs: changed
+    if: needs.changed.outputs.emit == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -49,7 +73,8 @@ jobs:
           path: examples/c
 
   emitted-c:
-    needs: emit
+    needs: [changed, emit]
+    if: needs.changed.outputs.c == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -60,7 +85,8 @@ jobs:
       - run: ci/c.sh examples/c
 
   frama-c:
-    needs: emit
+    needs: [changed, emit]
+    if: needs.changed.outputs.c == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
