@@ -59,6 +59,33 @@ standard library, make a
 - [Standard library](https://0xfe-project.github.io/cute-std/)
 - [Changes in each release](CHANGELOG.md)
 
+## Design
+
+- **Equality is a path**: a proof of `a ≡ b` is a function from the interval,
+  with `a` at one end and `b` at the other. Function extensionality and
+  univalence are theorems that compute, not axioms.
+- **No tactic language**: a proof is written like a program, in clauses. After
+  `<=` comes the rule that splits the goal, and after `=>` comes the answer.
+- **Proofs about programs that run**: cute can write a function as C or heff,
+  and can prove that C and heff functions work together correctly, based on
+  their contracts.
+
+It builds on:
+
+- Cohen, Coquand, Huber & Mörtberg, *Cubical Type Theory: a constructive
+  interpretation of the univalence axiom*,
+  [arXiv:1611.02108](https://arxiv.org/abs/1611.02108): the type theory that
+  cute implements, with its interval, faces and `Glue`.
+- Coquand, Huber & Mörtberg, *On Higher Inductive Types in Cubical Type
+  Theory*, [arXiv:1802.01170](https://arxiv.org/abs/1802.01170): higher
+  inductive types, and composition divided into `transp` and `hcomp`.
+- Sterling, [Project Pterodactyl](https://www.jonmsterling.com/019E/), and
+  [its implementation](https://tangled.org/jonmsterling.com/project-pterodactyl):
+  the syntax of clauses with `<=` and `=>`.
+- McBride & McKinna, *The view from the left*,
+  [doi.org/10.1017/S0956796803004829](https://doi.org/10.1017/S0956796803004829):
+  the idea behind `<= elim`.
+
 ## Build from source
 
 You need heff 0.9.1 and zig 0.17.1:
