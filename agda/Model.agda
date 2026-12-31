@@ -9,6 +9,7 @@ open import Model.Faces using (Faces)
 open import Model.Functions using (Functions)
 open import Model.Paths using (Paths)
 open import Model.Numbers using (Numbers)
+open import Model.Compositions using (Compositions)
 open import Model.Universes using (Universes)
 
 record Model : Setω₂ where
@@ -21,4 +22,5 @@ record Model : Setω₂ where
     functions : Functions sorts substitutions contexts
     paths : Paths sorts substitutions contexts
     numbers : Numbers sorts substitutions contexts
+    compositions : Compositions sorts substitutions contexts places faces numbers
     universes : Universes sorts substitutions contexts

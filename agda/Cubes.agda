@@ -7,6 +7,7 @@ open import Cubes.Faces using (places; faces)
 open import Cubes.Functions using (functions)
 open import Cubes.Paths using (paths)
 open import Cubes.Numbers using (numbers)
+open import Cubes.Compositions using (compositions)
 open import Cubes.Universes using (universes)
 
 -- Every term over a cube is computable, and stays so when places are replaced.
@@ -20,5 +21,6 @@ cube-model = record
   ; functions = functions
   ; paths = paths
   ; numbers = numbers
+  ; compositions = compositions
   ; universes = universes
   }

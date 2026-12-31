@@ -6,18 +6,13 @@ open import Cubes using (cube-model)
 open import Cubes.Base
 open import Cubes.Contexts using (tt)
 open import Cubes.Functions using (call)
+open import Cubes.Compositions using (module Sides)
 open import Cubes.Recursion using (Number; ze-number; su-number)
 open import Cubes.Universes using (unraised)
 open import Induction
+open import Numerals public
+open import Faces public using (all-equal)
 open Hold cube-model using (every-con; every-tm)
-
-numeral : Nat → Tm Γ ℕ
-numeral zero = ze refl
-numeral (suc n) = su (numeral n) refl
-
-numeral-kept : (n : Nat) (σ : Sub Δ Γ) → numeral n [ σ ] refl ≡ numeral n
-numeral-kept zero σ = refl
-numeral-kept (suc n) σ = cong (λ t → su t refl) (numeral-kept n σ)
 
 record Canonical (t : Tm Γ ℕ) : Set where
   constructor _,_
@@ -84,10 +79,6 @@ path-ends Ψ {m} {n} t = trans (cong (λ s → s [ ⟨ start ⟩I ] refl) stays)
 no-path-from-zero-to-one : Tm ◇ (Path ℕ (ze refl) (su (ze refl) refl)) → ⊥
 no-path-from-zero-to-one t = zero-is-not-one (path-ends ∙ t)
 
--- Where the start is the finish, all terms of a type are equal.
-all-equal : start {Γ} ≡ finish → (t u : Tm Γ A) → t ≡ u
-all-equal e t u = trans (sym (absurd-any e t)) (absurd-any e u)
-
 -- A number that is given only at the two ends of a line
 at-ends : Tm Γ ℕ → Tm Γ ℕ → Tm (Γ ▷I ▷F opposite qI ∪ qI) ℕ
 at-ends {Γ = Γ} m n = split {A = ℕ} {opposite (qI [ pF ]I)} {qI [ pF ]I} on-face (m [ pI ∘ pF ∘ pF ] refl) (n [ pI ∘ pF ∘ pF ] refl)
@@ -104,3 +95,8 @@ filled Ψ {m} {n} t e = path-ends Ψ (along {A = ℕ} {m} {n} t
 
 nothing-from-zero-to-one : (t : Tm (◇ ▷I) ℕ) → t [ pF ] refl ≡ at-ends (ze refl) (su (ze refl) refl) → ⊥
 nothing-from-zero-to-one t e = zero-is-not-one (filled ∙ t e)
+
+-- Where a composition of numbers depends on nothing but places, it is equal to its base.
+composed-over : ∀ Ψ {r : Int (cube Ψ)} {s : Int (cube Ψ ▷I)} (c : s ≡ r [ pI ]I) (u : Tm (cube Ψ ▷I ▷F s) ℕ) (a : Tm (cube Ψ) ℕ)
+  (b : a [ pF {r = r} ] refl ≡ u [ sides-start c ] refl) → hcomp {r = r} {s} c u a b refl ≡ a
+composed-over Ψ c u a b = sym (Sides.base-is-composed c b (every-tm u) (every-tm a) Ψ id (places Ψ id))

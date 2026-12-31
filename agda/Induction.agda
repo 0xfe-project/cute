@@ -12,6 +12,7 @@ import Model.Faces as E
 import Model.Functions as F
 import Model.Paths as P
 import Model.Numbers as N
+import Model.Compositions as C
 import Model.Universes as Z
 
 -- Whatever a model says holds for everything in the syntax, and is found by following the syntax.
@@ -27,6 +28,8 @@ module Hold (M : Model) where
   open P.Paths paths
   open P.PathOperations operations
   open N.Numbers numbers
+  open C sorts substitutions contexts places faces numbers
+  open C.Compositions compositions
   open Z.Universes universes
 
   infix 4 _is_
@@ -154,3 +157,16 @@ module Hold (M : Model) where
         splitᴹ (equal-int h) (every-tm t) (every-tm u) (second-is r s) (twice-is A r s) (across-is A r s) (equal-tm a) (equal e)
     every-absurd : {A : Ty Γ i} {e : start {Γ} ≡ finish} → every-tm (absurd e A) ≡ω absurdᴹ (equal-int e) (every-ty A)
   {-# REWRITE every-split every-absurd #-}
+
+  starts-is : (r : Int Γ) (s : Int (Γ ▷I)) → s ≡ r [ pI ]I → Starts (every-int r) (every-int s)
+  starts-is r s c = equal-int (at-start-is r s c)
+    where
+    at-start-is : (r : Int Γ) (s : Int (Γ ▷I)) → s ≡ r [ pI ]I → s [ pF {r = r} ,I start ]I ≡ finish
+    at-start-is r s c = trans (cong (_[ pF ,I start ]I) c) on-face
+
+  postulate
+    every-hcomp : {r : Int Γ} {s : Int (Γ ▷I)} {c : s ≡ r [ pI ]I} {u : Tm (Γ ▷I ▷F s) ℕ} {a : Tm Γ ℕ} {b : a [ pF {r = r} ] refl ≡ u [ sides-start c ] refl}
+      {X : Ty Γ zero} {e : X ≡ ℕ} →
+      every-tm (hcomp {r = r} {s} c u a b e) ≡ω
+        hcompᴹ (equal-int c) (every-tm u) (every-tm a) (starts-is r s c) (same ℕ[]ᴹ) (same ℕ[]ᴹ) (equal-tm b) (equal e)
+  {-# REWRITE every-hcomp #-}

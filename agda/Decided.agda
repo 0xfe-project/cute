@@ -6,6 +6,7 @@ open import Model
 open import Model.Sorts
 open import Induction
 open import Cubes.Cube
+open import Covered using (Covered; covered-plain; covered-opposite; covered-∪; covered-∩; plain-start; plain-finish; Simple; simple-rest; simple-last; simple-id; two-first)
 import Model.Substitutions
 import Model.Contexts
 import Model.Places
@@ -29,7 +30,8 @@ data ⊥ᵖ : Prop where
 no-yes : no ≡ yes → ⊥ᵖ
 no-yes ()
 
--- What is known about a place: whether it is certainly the finish, and whether it is certainly the start
+-- What is known about a place: whether it is certainly the finish, whether it is certainly the start,
+-- and that numbers on its face are determined by their values over cubes
 record Known {Ψ : Cube} (r : Int (cube Ψ)) : Set where
   constructor known
   field
@@ -37,10 +39,11 @@ record Known {Ψ : Cube} (r : Int (cube Ψ)) : Set where
     is-finish : at-finish ≡ yes → r ≡ finish
     is-start : at-start ≡ yes → r ≡ start
     apart : at-finish ≡ yes → at-start ≡ yes → ⊥ᵖ
+    covered : Covered Ψ r
 open Known
 
 known-equal : {Ψ : Cube} {r : Int (cube Ψ)} (k l : Known {Ψ} r) → at-finish k ≡ at-finish l → at-start k ≡ at-start l → k ≡ l
-known-equal (known a b _ _ _) (known .a .b _ _ _) refl refl = refl
+known-equal (known a b _ _ _ _) (known .a .b _ _ _ _) refl refl = refl
 
 record One : Setω where
   constructor one
@@ -88,10 +91,10 @@ record WithPlace (Γᴹ : Conᵈ Γ) (Ψ : Cube) (γ : Sub (cube Ψ) (Γ ▷I)) 
 open WithPlace
 
 start-known : {Ψ : Cube} → Known {Ψ} start
-start-known = known no yes (λ ()) (λ _ → refl) (λ ())
+start-known = known no yes (λ ()) (λ _ → refl) (λ ()) (covered-plain plain-start)
 
 finish-known : {Ψ : Cube} → Known {Ψ} finish
-finish-known = known yes no (λ _ → refl) (λ ()) (λ _ ())
+finish-known = known yes no (λ _ → refl) (λ ()) (λ _ ()) (covered-plain plain-finish)
 
 onto-empty : {Γᴹ : Conᵈ Γ} {σ : Sub Γ ◇} {σᴹ : Subᵈ Γᴹ (con (λ _ _ → One)) σ} → σ ≡ ε →
   _≡ω_ {A = Σω (Sub Γ ◇) (Subᵈ Γᴹ (con (λ _ _ → One)))} (σ , σᴹ) (ε , sub (λ _ _ _ → one))
@@ -122,7 +125,7 @@ same-place {Γ = Γ} {Γᴹ = Γᴹ} {r} {rᴹ = rᴹ} {sᴹ} refl f g = build (
 
 module _ {Ψ : Cube} where
   opposite-known : {r : Int (cube Ψ)} → Known {Ψ} r → Known {Ψ} (opposite r)
-  opposite-known k = known (at-start k) (at-finish k) (λ e → cong opposite (is-start k e)) (λ e → cong opposite (is-finish k e)) (λ a b → apart k b a)
+  opposite-known {r} k = known (at-start k) (at-finish k) (λ e → cong opposite (is-start k e)) (λ e → cong opposite (is-finish k e)) (λ a b → apart k b a) (covered-opposite {r = r} (covered k))
 
   either : {a b : Bool} {P : Prop} → (a ≡ yes → P) → (b ≡ yes → P) → a or b ≡ yes → P
   either {yes} f g e = f refl
@@ -136,12 +139,14 @@ module _ {Ψ : Cube} where
     (either (λ e → cong (_∪ s) (is-finish k e)) (λ e → cong (r ∪_) (is-finish l e)))
     (both λ a b → trans (cong (_∪ s) (is-start k a)) (is-start l b))
     (λ a → both λ b c → either (λ a → apart k a b) (λ a → apart l a c) a)
+    (covered-∪ {r = r} {s} (covered k) (covered l))
 
   meet-known : {r s : Int (cube Ψ)} → Known {Ψ} r → Known {Ψ} s → Known {Ψ} (r ∩ s)
   meet-known {r} {s} k l = known (at-finish k and at-finish l) (at-start k or at-start l)
     (both λ a b → trans (cong (_∩ s) (is-finish k a)) (is-finish l b))
     (either (λ e → cong (_∩ s) (is-start k e)) (λ e → cong (r ∩_) (is-start l e)))
     (λ a b → both (λ c d → either (λ b → apart k c b) (λ b → apart l d b) b) a)
+    (covered-∩ {r = r} {s} (covered k) (covered l))
 
 or-no : ∀ a → a or no ≡ a
 or-no yes = refl
@@ -253,6 +258,10 @@ nothing-else = record
     { ℕᴹ = one ; zeᴹ = λ _ → one ; suᴹ = λ _ _ → one ; ℕ[]ᴹ = refl ; ze[]ᴹ = λ _ _ _ → refl ; su[]ᴹ = λ _ _ _ _ → refl
     ; recᴹ = λ _ _ _ _ _ _ _ _ _ → one ; reczeᴹ = λ _ _ _ _ _ _ _ → refl ; recsuᴹ = λ _ _ _ _ _ _ _ → refl
     ; rec[]ᴹ = λ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ → refl }
+  ; compositions = record
+    { hcompᴹ = λ _ _ _ _ _ _ _ _ → one ; hcomp[]ᴹ = λ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ → refl ; hcomp-zeᴹ = λ _ _ _ _ _ _ _ _ → refl
+    ; hcomp-suᴹ = λ _ _ _ _ _ _ _ _ _ _ _ → refl
+    ; hcomp-reachedᴹ = λ {r = r} {s} {u} {a} c _ _ _ _ _ b e f _ _ → one-term (hcomp-reached {r = r} {s} {fstω c} {u} {a} {fstω b} {e = fstω e} (fstω f)) }
   ; universes = record
     { Uᴹ = λ _ → one ; Elᴹ = λ _ → one ; codeᴹ = λ _ _ → one ; U[]ᴹ = refl ; El[]ᴹ = λ _ → refl ; code[]ᴹ = λ _ _ _ → refl
     ; Elcodeᴹ = λ _ → refl ; codeElᴹ = λ _ _ → refl ; Upᴹ = λ _ → one ; raiseᴹ = λ _ _ → one ; lowerᴹ = λ _ _ _ → one
@@ -262,15 +271,15 @@ nothing-else = record
 open Hold nothing-else using (every-con; every-int; equal-int)
 
 -- Nothing is known about the places of a cube.
-unknown : ∀ Ψ {Φ} (γ : Φ ⇒ Ψ) → on (every-con (cube Ψ)) Φ γ
-unknown ∙ γ = one
-unknown (Ψ +) γ = unknown Ψ (pI ∘ γ) , known no no (λ ()) (λ ()) (λ ())
+unknown : ∀ Ψ {Φ} {γ : Φ ⇒ Ψ} → Simple Φ Ψ γ → on (every-con (cube Ψ)) Φ γ
+unknown ∙ g = one
+unknown (Ψ +) g = unknown Ψ (simple-rest g) , known no no (λ ()) (λ ()) (λ ()) (covered-plain (simple-last g))
 
 found : ∀ Ψ (r : Int (cube Ψ)) → Known {Ψ} r
-found Ψ r = about (every-int r) Ψ id (unknown Ψ id)
+found Ψ r = about (every-int r) Ψ id (unknown Ψ (simple-id Ψ))
 
 found-finish : ∀ Ψ {r : Int (cube Ψ)} → r ≡ finish → at-finish (found Ψ r) ≡ yes
-found-finish Ψ e = finish-at (equal-int e) Ψ id (unknown Ψ id)
+found-finish Ψ e = finish-at (equal-int e) Ψ id (unknown Ψ (simple-id Ψ))
 
 data Which (r s : Int Γ) : Set where
   by-first : r ≡ finish → Which r s
@@ -286,3 +295,8 @@ which Ψ r s h = pick (at-finish (found Ψ r)) (at-finish (found Ψ s)) (is-fini
 
 ends-apart : ∀ Ψ → start {cube Ψ} ≡ finish → ⊥ᵖ
 ends-apart Ψ e = no-yes (found-finish Ψ e)
+
+-- Numbers on a face of a cube are equal if they are equal over every cube that reaches the face.
+same-on-face : ∀ Ψ (r : Int (cube Ψ)) (t u : Tm (cube Ψ ▷F r) ℕ) →
+  (∀ Φ (γ : Φ ⇒ Ψ) (f : r [ γ ]I ≡ finish) → t [ γ ,F f ] refl ≡ u [ γ ,F f ] refl) → t ≡ u
+same-on-face Ψ r t u h = two-first (covered (found Ψ r) Ψ id (simple-id Ψ)) finish t u λ Φ γ _ f → cong (λ v → v [ pF ] refl) (h Φ γ f)
