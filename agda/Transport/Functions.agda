@@ -1,7 +1,11 @@
 module Transport.Functions where
 
 open import Equality
-open import Syntax
+open import Syntax.Contexts
+open import Syntax.Places
+open import Syntax.Faces
+open import Syntax.Functions
+open import Syntax.Pairs
 open import Transport
 
 same-pair : {A : Ty Γ i} {σ σ' : Sub Δ Γ} {t : Tm Δ (A [ σ ]T)} {t' : Tm Δ (A [ σ' ]T)} → σ ≡ σ' → (e : A [ σ ]T ≡ A [ σ' ]T) → t ≡ t' [ id ] e →

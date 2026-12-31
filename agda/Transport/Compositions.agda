@@ -1,7 +1,9 @@
 module Transport.Compositions where
 
 open import Equality
-open import Syntax
+open import Syntax.Contexts
+open import Syntax.Places
+open import Syntax.Faces
 open import Composition using (Composition; compose; finishes; moved)
 open import Transport
 

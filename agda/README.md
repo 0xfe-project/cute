@@ -1,6 +1,6 @@
 # The core language, up to equality
 
-`Syntax.agda` describes the core language with functions, pairs, sums, paths, the empty type, the unit type, natural
+`Syntax/` describes the core language with functions, pairs, sums, paths, the empty type, the unit type, natural
 numbers and all universes. Equal terms are the
 same term there, and substitution computes by rewriting. `Canonical.agda` proves that every closed number is equal to a
 numeral, that no closed term is an element of every type, and that zero is not one. The first two also hold for terms
@@ -36,7 +36,7 @@ known has to stay the same where the face is reached.
 | File | Content |
 | --- | --- |
 | `Equality.agda` | Equality as a proposition, along which values can be carried |
-| `Syntax.agda` | The language |
+| `Syntax.agda`, `Syntax/` | The language, with one file for each kind of type |
 | `Model.agda`, `Model/` | What has to be given to prove something about the whole language |
 | `Induction.agda` | A model holds for the whole language |
 | `Faces.agda` | Terms that are given on faces |
@@ -51,11 +51,14 @@ known has to stay the same where the face is reached.
 | `Examples.agda` | Numbers that the proof computes, and paths that are composed and carried |
 | `check-names.py` | A check that nothing in the language is missing from the model |
 
-Only `Equality.agda`, `Syntax.agda` and `Induction.agda` contain postulates.
+Only `Equality.agda`, `Induction.agda` and the files in `Syntax/` contain postulates.
 
-Check everything with `agda --build-library`, or `agda Canonical.agda`. This takes about an hour the first time.
+A file should import only the parts of `Syntax/` that it uses. Agda tries every rewrite rule that is imported each time it
+computes, so importing the whole language makes checking many times slower.
 
-Then run `python3 check-names.py`. Agda does not notice when an equality is added to `Syntax.agda` and forgotten in
+Check everything with `agda --build-library`, or `agda Canonical.agda`. This takes a few minutes the first time.
+
+Then run `python3 check-names.py`. Agda does not notice when an equality is added to `Syntax/` and forgotten in
 `Model/`, and the results would then say nothing about that equality. The script compares the names in both, and reports
 postulates in any other file. It does not compare what the equalities state.
 

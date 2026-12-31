@@ -1,6 +1,6 @@
 module Cubes.Cube where
 
-open import Syntax
+open import Syntax.Contexts
 
 -- The contexts that contain nothing but places
 data Cube : Set where

@@ -1,7 +1,7 @@
 module Model.Sorts where
 
 open import Equality
-open import Syntax
+open import Syntax.Contexts
 
 infixr 3 _,_
 record Σω (A : Set) (B : A → Setω) : Setω where

@@ -5,7 +5,8 @@ import Model.Contexts as W
 module Model.Small (S : Sorts) (K : V.Substitutions S) (L : W.Contexts S K) where
 
 open import Equality
-open import Syntax
+open import Syntax.Contexts
+open import Syntax.Small
 open Sorts S
 open V S
 open Substitutions K

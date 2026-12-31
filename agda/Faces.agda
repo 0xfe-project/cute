@@ -1,7 +1,9 @@
 module Faces where
 
 open import Equality
-open import Syntax
+open import Syntax.Contexts
+open import Syntax.Places
+open import Syntax.Faces
 
 -- Where the start is the finish, all terms of a type are equal.
 all-equal : {A : Ty Γ i} → start {Γ} ≡ finish → (t u : Tm Γ A) → t ≡ u

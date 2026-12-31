@@ -1,7 +1,11 @@
 module Cubes.Compositions where
 
 open import Equality
-open import Syntax
+open import Syntax.Contexts
+open import Syntax.Places
+open import Syntax.Faces
+open import Syntax.Numbers
+open import Syntax.Compositions
 open import Model.Sorts using (Σω; fst; snd; _,_; fstω)
 open import Decided using (same-on-face)
 open import Cubes.Base

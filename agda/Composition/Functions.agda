@@ -1,7 +1,10 @@
 module Composition.Functions where
 
 open import Equality
-open import Syntax
+open import Syntax.Contexts
+open import Syntax.Places
+open import Syntax.Faces
+open import Syntax.Functions
 open import Composition
 
 -- Functions are composed at every argument. The type P stands for the type of functions, so that it stays short.

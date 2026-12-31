@@ -1,7 +1,8 @@
 module Cubes.Numbers where
 
 open import Equality
-open import Syntax
+open import Syntax.Contexts
+open import Syntax.Numbers
 open import Model.Sorts using (Σω; fst; snd; _,_; fstω)
 open import Cubes.Base
 open import Cubes.Contexts

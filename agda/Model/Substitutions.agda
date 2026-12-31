@@ -3,7 +3,7 @@ open import Model.Sorts
 module Model.Substitutions (S : Sorts) where
 
 open import Equality
-open import Syntax
+open import Syntax.Contexts
 open Sorts S
 
 infix 4 _is_

@@ -1,7 +1,9 @@
 module Cubes.Faces where
 
 open import Equality
-open import Syntax
+open import Syntax.Contexts
+open import Syntax.Places
+open import Syntax.Faces
 open import Model.Sorts using (Σω; fst; snd; _,_; fstω)
 open import Decided using (Which; by-first; by-second; which; ends-apart; ⊥ᵖ)
 open import Cubes.Base

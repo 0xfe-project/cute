@@ -27,7 +27,7 @@ def plain(name):
     return name.replace("ᴹ", "")
 
 
-syntax = postulates(ROOT / "Syntax.agda")
+syntax = [name for path in sorted((ROOT / "Syntax").glob("*.agda")) for name in postulates(path)]
 rules = postulates(ROOT / "Induction.agda")
 model = {
     plain(name)
@@ -35,17 +35,20 @@ model = {
     for name in re.findall(r"(\S*ᴹ\S*)\s+:\s", path.read_text())
 }
 missing = [name for name in syntax if name not in model]
-allowed = {"Equality.agda", "Syntax.agda", "Induction.agda"}
+allowed = {Path("Equality.agda"), Path("Induction.agda")}
 elsewhere = [
     str(path.relative_to(ROOT))
     for path in ROOT.rglob("*.agda")
-    if "_build" not in path.parts and path.name not in allowed and re.search(r"\bpostulate\b", path.read_text())
+    if "_build" not in path.parts
+    and path.relative_to(ROOT) not in allowed
+    and path.parent != ROOT / "Syntax"
+    and re.search(r"\bpostulate\b", path.read_text())
 ]
 
 if not syntax or not rules:
     sys.exit("No postulates were found, so nothing was compared.")
 if missing:
-    print("In Syntax.agda but not in the model:", ", ".join(missing))
+    print("In Syntax/ but not in the model:", ", ".join(missing))
 if elsewhere:
     print("Postulates in other files:", ", ".join(elsewhere))
 if missing or elsewhere:

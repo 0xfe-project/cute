@@ -8,7 +8,11 @@ import Model.Numbers as N
 module Model.Compositions (S : Sorts) (K : V.Substitutions S) (L : W.Contexts S K) (P : R.Places S K L) (F : E.Faces S K L P) (M : N.Numbers S K L) where
 
 open import Equality
-open import Syntax
+open import Syntax.Contexts
+open import Syntax.Places
+open import Syntax.Faces
+open import Syntax.Numbers
+open import Syntax.Compositions
 open Sorts S
 open V S
 open Substitutions K

@@ -1,7 +1,10 @@
 module Composition.Pairs where
 
 open import Equality
-open import Syntax
+open import Syntax.Contexts
+open import Syntax.Places
+open import Syntax.Faces
+open import Syntax.Pairs
 open import Composition
 open import Composition.Fill
 open import Transport using (Transport)

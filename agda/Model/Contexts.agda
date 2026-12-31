@@ -4,7 +4,7 @@ import Model.Substitutions as V
 module Model.Contexts (S : Sorts) (K : V.Substitutions S) where
 
 open import Equality
-open import Syntax
+open import Syntax.Contexts
 open Sorts S
 open V S
 open Substitutions K

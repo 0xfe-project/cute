@@ -1,7 +1,9 @@
 module Transport where
 
 open import Equality
-open import Syntax
+open import Syntax.Contexts
+open import Syntax.Places
+open import Syntax.Faces
 open import Faces
 
 -- A line of replacements that is the same at every place of the line
@@ -64,25 +66,3 @@ same-transport : {A : Ty Γ i} (T : Transport A) {σ σ' : Sub (Δ ▷I) Γ} {r 
   {t : Tm Δ (A [ σ ∘ ⟨ start ⟩I ]T)} {t' : Tm Δ (A [ σ' ∘ ⟨ start ⟩I ]T)} → σ ≡ σ' → r ≡ r' → (e : A [ σ ∘ ⟨ start ⟩I ]T ≡ A [ σ' ∘ ⟨ start ⟩I ]T) → t ≡ t' [ id ] e →
   (d : A [ σ ∘ ⟨ finish ⟩I ]T ≡ A [ σ' ∘ ⟨ finish ⟩I ]T) → transport T σ r h t ≡ transport T σ' r' h' t' [ id ] d
 same-transport T refl refl e refl d = refl
-
--- The types of numbers, the unit type, the empty type and the universes do not depend on variables, so every line of them is constant and nothing happens.
-numbers : Transport (ℕ {Γ})
-numbers = record { transport = λ σ r h t → t ; transport[] = λ σ r h t δ → refl ; transport-reached = λ σ r h t f c e → refl }
-
-units : Transport (Unit {Γ})
-units = record { transport = λ σ r h t → t ; transport[] = λ σ r h t δ → refl ; transport-reached = λ σ r h t f c e → refl }
-
-empties : Transport (Empty {Γ})
-empties = record { transport = λ σ r h t → t ; transport[] = λ σ r h t δ → refl ; transport-reached = λ σ r h t f c e → refl }
-
-universes : Transport (U {Γ} i)
-universes = record { transport = λ σ r h t → t ; transport[] = λ σ r h t δ → refl ; transport-reached = λ σ r h t f c e → refl }
-
-raised : {A : Ty Γ i} → Transport A → Transport (Up A)
-raised {A = A} T = record
-  { transport = λ σ r h t → raise {A = A [ σ ∘ ⟨ finish ⟩I ]T} (transport T σ r h (lower {A = A [ σ ∘ ⟨ start ⟩I ]T} t refl refl)) refl
-  ; transport[] = λ σ r h t δ → cong (λ v → raise {A = A [ σ ∘ (δ ,I finish) ]T} v refl) (transport[] T σ r h (lower {A = A [ σ ∘ ⟨ start ⟩I ]T} t refl refl) δ)
-  ; transport-reached = λ σ r h t f c e → trans
-      (cong (λ v → raise {A = A [ σ ∘ ⟨ finish ⟩I ]T} v refl)
-        (transport-reached T σ r h (lower {A = A [ σ ∘ ⟨ start ⟩I ]T} t refl refl) f c (cong (A [_]T) (constant-places c id finish start))))
-      refl }

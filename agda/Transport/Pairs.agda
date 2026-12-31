@@ -1,7 +1,10 @@
 module Transport.Pairs where
 
 open import Equality
-open import Syntax
+open import Syntax.Contexts
+open import Syntax.Places
+open import Syntax.Faces
+open import Syntax.Pairs
 open import Transport
 open import Transport.Functions using (same-pair)
 

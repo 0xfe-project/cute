@@ -1,7 +1,7 @@
 module Cubes.Base where
 
 open import Equality
-open import Syntax
+open import Syntax.Contexts
 open import Model.Sorts
 open import Cubes.Cube public
 import Model.Substitutions

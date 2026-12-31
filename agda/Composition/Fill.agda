@@ -1,7 +1,9 @@
 module Composition.Fill where
 
 open import Equality
-open import Syntax
+open import Syntax.Contexts
+open import Syntax.Places
+open import Syntax.Faces
 open import Faces
 open import Composition
 

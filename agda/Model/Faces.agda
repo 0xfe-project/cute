@@ -6,7 +6,9 @@ import Model.Places as R
 module Model.Faces (S : Sorts) (K : V.Substitutions S) (L : W.Contexts S K) (P : R.Places S K L) where
 
 open import Equality
-open import Syntax
+open import Syntax.Contexts
+open import Syntax.Faces
+open import Syntax.Places
 open Sorts S
 open V S
 open Substitutions K

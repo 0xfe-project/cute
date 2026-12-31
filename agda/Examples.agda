@@ -5,10 +5,12 @@ open import Syntax
 open import Cubes.Base using (∙; _+)
 open import Canonical
 open import Composition
+open import Composition.Basic using (numbers)
 open import Composition.Functions
 open import Composition.Paths
 open import Composition.Pairs using () renaming (pairs to composed-pairs)
 open import Transport using (Transport; Constant; Still; nowhere; transport; transport-on)
+open import Transport.Basic using () renaming (numbers to numbers-stay)
 open import Transport.Functions using () renaming (functions to carried-functions)
 open import Transport.Pairs using () renaming (pairs to carried-pairs)
 open import Transport.Paths using () renaming (paths to carried-paths)
@@ -105,7 +107,7 @@ from-number : Tm Γ ℕ → Ty (Γ ▷ ℕ) zero
 from-number m = Path ℕ (m [ p ] refl) (q refl)
 
 carried-from : (m : Tm Γ ℕ) → Transport (from-number m)
-carried-from m = carried-paths refl numbers Transport.numbers
+carried-from m = carried-paths refl numbers numbers-stay
 
 along-path : {n o : Tm Γ ℕ} → Tm Γ (Path ℕ n o) → Sub (Γ ▷I) (Γ ▷ ℕ)
 along-path {n = n} {o} b = pI , point {A = ℕ} {n [ pI ] refl} {o [ pI ] refl} (b [ pI ] refl) refl qI refl [ refl ]
@@ -130,7 +132,7 @@ from-both : Tm Γ ℕ → Ty (Γ ▷ ℕ) zero
 from-both m = Π (from-number m) (from-number m [ p ]T)
 
 carried-both : (m : Tm Γ ℕ) → Transport (from-both m)
-carried-both m = carried-functions refl (carried-from m) (carried-paths refl numbers Transport.numbers)
+carried-both m = carried-functions refl (carried-from m) (carried-paths refl numbers numbers-stay)
 
 carried-function : {m n o : Tm Γ ℕ} → Tm Γ (Path ℕ n o) → Tm Γ (from-both m [ ⟨ n ⟩ ]T) → Tm Γ (from-both m [ ⟨ o ⟩ ]T)
 carried-function {m = m} {n} {o} b f = carry-along {n = n} {o} b (carried-both m) f
@@ -147,10 +149,10 @@ near : Ty (Γ ▷ ℕ) zero
 near = Σ ℕ (Path ℕ (q refl [ p ] refl) (q refl))
 
 carried-near : Transport (near {Γ})
-carried-near = carried-pairs refl Transport.numbers (carried-paths refl numbers Transport.numbers)
+carried-near = carried-pairs refl numbers-stay (carried-paths refl numbers numbers-stay)
 
 composed-near : Composition (near {Γ})
-composed-near = composed-pairs refl numbers (paths refl numbers) (carried-paths refl numbers Transport.numbers)
+composed-near = composed-pairs refl numbers (paths refl numbers) (carried-paths refl numbers numbers-stay)
 
 at-itself : (n : Tm Γ ℕ) → Tm Γ (near [ ⟨ n ⟩ ]T)
 at-itself n = pair {A = ℕ} {Path ℕ (n [ p ] refl) (q refl)} n (along {A = ℕ} {n} {n} (n [ pI ] refl) refl refl refl) refl
@@ -166,7 +168,7 @@ canonical-near {n} {o} b = canonical (near-number {n = o} (near-carried {n = n} 
 
 -- Both parts of a pair of numbers stay the same.
 carried-numbers : Transport (Σ (ℕ {Γ}) ℕ)
-carried-numbers = carried-pairs refl Transport.numbers Transport.numbers
+carried-numbers = carried-pairs refl numbers-stay numbers-stay
 
 two-carried : (σ : Sub (Γ ▷I) Δ) → Tm Γ (Σ ℕ ℕ)
 two-carried σ = transport carried-numbers σ start nowhere (pair (numeral 2) (numeral 3) refl)

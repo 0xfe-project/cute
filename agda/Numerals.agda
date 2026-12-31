@@ -1,7 +1,8 @@
 module Numerals where
 
 open import Equality
-open import Syntax
+open import Syntax.Contexts
+open import Syntax.Numbers
 
 numeral : Nat → Tm Γ ℕ
 numeral zero = ze refl

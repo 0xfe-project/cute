@@ -1,7 +1,8 @@
 module Cubes.Recursion where
 
 open import Equality
-open import Syntax
+open import Syntax.Contexts
+open import Syntax.Numbers
 open import Cubes.Base
 
 -- The numbers over a cube that are equal to a numeral
