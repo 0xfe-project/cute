@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fixed a bug in the kernel: transport along a line of `Glue` types, or of
+  compositions of types, could give a wrong value or stop cute with
+  `unglueing what is not glued`. This happened if the types were constant on
+  the face that `transp` was given, but their parts were not.
 - Each release has a file `SHA256SUMS` with the checksums of the programs.
 
 ## 0.6.0

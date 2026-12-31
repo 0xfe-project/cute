@@ -187,3 +187,24 @@ glue-in-path =>
   let t : PathP (λ j → Path (ua e j) _ _) _ _ =
     λ j k → transp (λ i → ua e (i ∧ j)) (~ j) (f k) in
   ⋆
+
+glue-reached {A B C : Type 0} (P : B ≡ C) (d : A ≃ B) (d' : A ≃ C) (e : PathP (λ i → A ≃ P i) d d') (a : A)
+  : Path C (transp (λ i → P i) 0 (d.map a)) (d'.map a)
+glue-reached => λ j →
+  unglue (transp (λ i → Glue (P i) [ j = 1 ↦ A , e i ]) j (glue [ j = 1 ↦ a ] (d.map a)))
+
+glue-reached-not : Unit
+glue-reached-not =>
+  let e : PathP (λ i → Bool ≃ notPath i) _ _ =
+    λ i → transp (λ k → Bool ≃ notPath (i ∧ k)) (~ i) (idEquiv Bool) in
+  let x : Path Bool _ _ =
+    λ j → unglue (transp (λ i → Glue (notPath i) [ j = 1 ↦ Bool , e i ]) j (glue [ j = 1 ↦ true ] true)) in
+  ⋆
+
+u-hcomp-reached {A B : Type 0} (P : A ≡ B) {a b : A}
+  (u : PathP (λ j → ((λ _ → A) ∙ (λ _ → A)) j) a b)
+  : Unit
+u-hcomp-reached =>
+  let x : PathP (λ j → ((λ _ → B) ∙ (λ k → P (~ k))) j) _ _ =
+    λ j → transp (λ i → ((λ _ → P i) ∙ (λ k → P (i ∧ ~ k))) j) j (u j) in
+  ⋆
