@@ -7,6 +7,9 @@ open import Canonical
 open import Composition
 open import Composition.Functions
 open import Composition.Paths
+open import Transport using (Transport; Constant; Still; nowhere; transport; transport-on)
+open import Transport.Functions using () renaming (functions to carried-functions)
+open import Transport.Paths using () renaming (paths to carried-paths)
 open Canonical.Canonical
 
 plus : Tm Γ ℕ → Tm Γ ℕ → Tm Γ ℕ
@@ -94,3 +97,55 @@ composed-line = composed-over (∙ + +) {Composed.face} {Composed.faces} Compose
 
 composed-path-stays : composed-path ≡ at-one
 composed-path-stays = Paths.same-along {◇ ▷I} {A = ℕ} {numeral 1} {numeral 1} refl numbers {σ = id} {t = Composed.line} {numeral 1} {d' = refl} {refl} composed-line
+
+-- The type of paths from m to a number that is a variable. It changes along every path of numbers.
+from-number : Tm Γ ℕ → Ty (Γ ▷ ℕ) zero
+from-number m = Path ℕ (m [ p ] refl) (q refl)
+
+carried-from : (m : Tm Γ ℕ) → Transport (from-number m)
+carried-from m = carried-paths refl numbers Transport.numbers
+
+along-path : {n o : Tm Γ ℕ} → Tm Γ (Path ℕ n o) → Sub (Γ ▷I) (Γ ▷ ℕ)
+along-path {n = n} {o} b = pI , point {A = ℕ} {n [ pI ] refl} {o [ pI ] refl} (b [ pI ] refl) refl qI refl [ refl ]
+
+module _ {n o : Tm Γ ℕ} (b : Tm Γ (Path ℕ n o)) where
+  from-start : along-path {n = n} {o} b ∘ ⟨ start ⟩I ≡ ⟨ n ⟩
+  from-start = refl
+
+  to-finish : along-path {n = n} {o} b ∘ ⟨ finish ⟩I ≡ ⟨ o ⟩
+  to-finish = refl
+
+  -- An element is carried from the type for the start of the path to the type for its finish.
+  carry-along : {A : Ty (Γ ▷ ℕ) i} → Transport A → Tm Γ (A [ ⟨ n ⟩ ]T) → Tm Γ (A [ ⟨ o ⟩ ]T)
+  carry-along {A = A} T a = transport T (along-path {n = n} {o} b) start nowhere (a [ id ] cong (A [_]T) from-start) [ id ] cong (A [_]T) (sym to-finish)
+
+-- A path that is carried along another one is both of them, one after the other.
+joined : {m n o : Tm Γ ℕ} → Tm Γ (Path ℕ m n) → Tm Γ (Path ℕ n o) → Tm Γ (Path ℕ m o)
+joined {m = m} {n} {o} a b = carry-along {n = n} {o} b (carried-from m) a
+
+-- Functions whose arguments and results both change along the line
+from-both : Tm Γ ℕ → Ty (Γ ▷ ℕ) zero
+from-both m = Π (from-number m) (from-number m [ p ]T)
+
+carried-both : (m : Tm Γ ℕ) → Transport (from-both m)
+carried-both m = carried-functions refl (carried-from m) (carried-paths refl numbers Transport.numbers)
+
+carried-function : {m n o : Tm Γ ℕ} → Tm Γ (Path ℕ n o) → Tm Γ (from-both m [ ⟨ n ⟩ ]T) → Tm Γ (from-both m [ ⟨ o ⟩ ]T)
+carried-function {m = m} {n} {o} b f = carry-along {n = n} {o} b (carried-both m) f
+
+-- Along a constant line, a path stays the same where the face is reached.
+standing : Tm Γ ℕ → Sub (Γ ▷I) (Γ ▷ ℕ)
+standing n = ⟨ n ⟩ ∘ pI
+
+stays-the-same : {m n : Tm Γ ℕ} (a : Tm Γ (from-number m [ ⟨ n ⟩ ]T)) (r : Int Γ) → transport (carried-from m) (standing n) r (Still.on refl) a [ pF {r = r} ] refl ≡ a [ pF ] refl
+stays-the-same {m = m} {n} a r = transport-on (carried-from m) (standing n) r refl a pF on-face refl
+
+-- The results about numbers hold for terms that were carried.
+joined-ends : {m n o : Tm ◇ ℕ} → Tm ◇ (Path ℕ m n) → Tm ◇ (Path ℕ n o) → m ≡ o
+joined-ends {m} {n} {o} a b = path-ends ∙ (joined {m = m} {n} {o} a b)
+
+on-joined : {m n o : Tm ◇ ℕ} → Tm ◇ (Path ℕ m n) → Tm ◇ (Path ℕ n o) → Tm (◇ ▷I) ℕ
+on-joined {m} {n} {o} a b = point {A = ℕ} {m [ pI ] refl} {o [ pI ] refl} (joined {m = m} {n} {o} a b [ pI ] refl) refl qI refl
+
+canonical-on-joined : {m n o : Tm ◇ ℕ} (a : Tm ◇ (Path ℕ m n)) (b : Tm ◇ (Path ℕ n o)) → Canonical (on-joined {m} {n} {o} a b)
+canonical-on-joined {m} {n} {o} a b = canonical-over (∙ +) (on-joined {m} {n} {o} a b)

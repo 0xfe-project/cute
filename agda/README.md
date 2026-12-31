@@ -16,6 +16,17 @@ it for numbers. A type of functions or paths has compositions if the types it is
 every argument and at every place, by the same rules that cute uses. Compositions of types, and compositions in a type
 that is only a variable, are not covered.
 
+An element of a type can be carried along a line on which the variables of the type change. `Transport.agda` says what
+it means that this works for a type. There is a face on which the line does not change, and the element stays the same
+where that face is reached. A face can consist of several parts, and the line has to be constant on each part, as in
+cute. "Constant" means here that the variables stay the same along the line. cute asks for less: only the type has to
+stay the same.
+
+Carrying is defined from the structure of the type, so the language and the model need nothing new for it. Numbers and
+universes do not depend on variables, so nothing happens to their elements. Types only change along a line because the
+ends of a path type do, and this reaches function types whose arguments or results are such paths. Elements of a type
+that is only a variable, or that is given by an element of a universe that changes, cannot be carried yet.
+
 | File | Content |
 | --- | --- |
 | `Equality.agda` | Equality as a proposition, along which values can be carried |
@@ -23,19 +34,20 @@ that is only a variable, are not covered.
 | `Model.agda`, `Model/` | What has to be given to prove something about the whole language |
 | `Induction.agda` | A model holds for the whole language |
 | `Faces.agda` | Terms that are given on faces |
-| `Composition.agda`, `Composition/` | Compositions of numbers, functions and paths |
+| `Composition.agda`, `Composition/` | Compositions of numbers, functions, paths and raised types |
+| `Transport.agda`, `Transport/` | Elements carried along lines of types, and compositions along such lines |
 | `Covered.agda` | Numbers on a face are equal if they are equal wherever places are put so that the face is reached |
 | `Decided.agda` | A small model that decides which of two faces covers everything, if they do together |
 | `Cubes.agda`, `Cubes/` | The model that says that terms that depend on nothing but places are computable, and stay so when places are replaced |
 | `Numerals.agda` | Numbers that are written out |
 | `Canonical.agda` | The results |
 | `Joined.agda` | Terms with two ways to be rewritten have equal results |
-| `Examples.agda` | Numbers that the proof computes |
+| `Examples.agda` | Numbers that the proof computes, and paths that are composed and carried |
 | `check-names.py` | A check that nothing in the language is missing from the model |
 
 Only `Equality.agda`, `Syntax.agda` and `Induction.agda` contain postulates.
 
-Check everything with `agda --build-library`, or `agda Canonical.agda`. This takes about nine minutes the first time.
+Check everything with `agda --build-library`, or `agda Canonical.agda`. This takes about ten minutes the first time.
 
 Then run `python3 check-names.py`. Agda does not notice when an equality is added to `Syntax.agda` and forgotten in
 `Model/`, and the results would then say nothing about that equality. The script compares the names in both, and reports
