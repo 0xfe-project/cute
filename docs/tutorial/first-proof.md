@@ -8,17 +8,15 @@ to find it step by step, and the second explains the lemmas it uses.
 
 ## Installing
 
-Each [release](https://github.com/0xfe-project/cute/releases) has archives
-for macOS (arm64) and Linux (x64 and arm64). The commands below install the
-one for macOS. On Linux, replace `macos-arm64` with `linux-x64` or
-`linux-arm64`:
+On macOS (arm64) or Linux (x64 and arm64), run:
 
 ```sh
-mkdir -p ~/.cute
-curl -fsSL https://github.com/0xfe-project/cute/releases/download/v0.6.1/cute-0.6.1-macos-arm64.tar.gz |
-  tar -xz -C ~/.cute --strip-components 1
-export PATH="$HOME/.cute/bin:$PATH"
+curl -fsSL https://0xfe-project.github.io/cute/install.sh | sh
 ```
+
+This installs the newest release in `~/.cute` and prints how to add it to your
+`PATH`. Run it again to update, or set `CUTE_VERSION` to install another
+[release](https://github.com/0xfe-project/cute/releases).
 
 cute comes with the modules whose names begin with `Builtin`. This page needs
 only those, so you can put its file in any directory.

@@ -39,17 +39,16 @@ explains this example step by step and continues from there.
 
 ## Install
 
-On macOS with an arm64 processor, run:
+On macOS (arm64) or Linux (x64 and arm64), run:
 
 ```sh
-mkdir -p ~/.cute
-curl -fsSL https://github.com/0xfe-project/cute/releases/download/v0.6.1/cute-0.6.1-macos-arm64.tar.gz |
-  tar -xz -C ~/.cute --strip-components 1
-export PATH="$HOME/.cute/bin:$PATH"
+curl -fsSL https://0xfe-project.github.io/cute/install.sh | sh
 ```
 
-On Linux, replace `macos-arm64` with `linux-x64` or `linux-arm64`. You can
-then check a file that imports only `Builtin` in any directory. To use the
+This installs the newest release in `~/.cute` and prints how to add it to your
+`PATH`. Run it again to update.
+
+You can then check a file that imports only `Builtin` in any directory. To use the
 standard library, make a
 [package](https://0xfe-project.github.io/cute/docs/reference/packages/).
 

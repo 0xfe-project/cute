@@ -7,3 +7,4 @@ rm -rf .heff/pages
 .heff/bin/cute doc --link Cute=https://0xfe-project.github.io/cute-std/api .heff/pages lib/Builtin/*.ct docs/tutorial/*.md docs/reference/*.md
 node ci/doc-links.mjs .heff/pages
 awk '/^```agda/{f=1;next}/^```/{f=0}f' README.md | node ci/doc-home.mjs docs/home/index.html
+HOME=$(mktemp -d) sh docs/home/install.sh
