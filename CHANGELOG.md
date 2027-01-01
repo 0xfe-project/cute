@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.2
 
 - `cute init NAME` makes a new directory `NAME` for the package. Before, it wrote
   the files into the current directory. `cute init` without a name still does.
