@@ -1,0 +1,45 @@
+[
+  {"name": "Functions", "stages": [
+    {"title": "In the kernel", "says": "To carry a function along a line of types, carry its argument back, apply the function, and carry the result forth.", "kernel": ["transportFunction"]},
+    {"title": "The rule", "says": "The rule states that transport in a function type equals a term of the language. The premise <code>c₂</code> is the one that the kernel does not have.", "code": ["Syntax.FunctionTransport#transp-Π"]},
+    {"title": "The long term", "says": "That term is written once, in its own module. Compare it with <code>transportFunction</code>: <code>back</code> carries the argument, and <code>carried</code> is the whole function.", "code": ["Terms.CarriedFunctions#Carry-function.back", "Terms.CarriedFunctions#Carry-function.carried"]},
+    {"title": "What is computable", "says": "A function over a cube is computable if it has a value at every computable argument, also after the places of the cube are replaced, and if those values agree with each other.", "code": ["Cubes.Functions#Fun", "Cubes.Functions#Πᶜ"]},
+    {"title": "The operations", "says": "The type of functions gets its operations from those of its two parts. <code>Πᴷ</code> is the type with its meaning and its operations.", "code": ["Valued.FunctionType#Πᴷ"]},
+    {"title": "The rule holds", "says": "The rule, now for terms together with their values. The name is the name of the rule with <code>ᵛ</code>.", "code": ["Valued.FunctionRules#transp-Πᵛ"]},
+    {"title": "In the model", "says": "Everything about functions becomes one field of the model.", "code": ["Model.Functions#Functions.Πβᴹ", "Moving.Functions#functions"]}
+  ]},
+  {"name": "Pairs", "stages": [
+    {"title": "In the kernel", "says": "Carry the first part. Then carry the second part along the way that the first one took, because its type depends on it.", "kernel": ["transportPair"]},
+    {"title": "The rule", "says": "As for functions, transport equals a term of the language.", "code": ["Syntax.PairOperations#transp-Σ"]},
+    {"title": "The long term", "says": "<code>forth</code> is the way of the first part, as in <code>transportPair</code>.", "code": ["Terms.CarriedPairs#Carry-pair.forth", "Terms.CarriedPairs#Carry-pair.carried"]},
+    {"title": "What is computable", "says": "A pair is computable if both of its parts are.", "code": ["Cubes.Pairs#Both"]},
+    {"title": "The operations", "says": "The type of pairs with its meaning and its operations.", "code": ["Valued.PairType#Σᴷ"]},
+    {"title": "The rule holds", "says": "The rule for terms together with their values.", "code": ["Valued.PairRules#transp-Σᵛ"]},
+    {"title": "In the model", "says": "Everything about pairs becomes one field of the model.", "code": ["Moving.Pairs#pairs"]}
+  ]},
+  {"name": "Paths", "stages": [
+    {"title": "In the kernel", "says": "Carrying a path is a composition of its points, with the two ends of the path as further sides.", "kernel": ["transportPath"]},
+    {"title": "The rule", "says": "As for functions, transport equals a term of the language.", "code": ["Syntax.PathOperations#transp-Path"]},
+    {"title": "The long term", "says": "The sides are the path itself where the line stays the same, and the two ends of the path.", "code": ["Terms.PathMoves#Carry-path.carried-line", "Terms.PathMoves#Carry-path.carried"]},
+    {"title": "The operations", "says": "The type of paths with its meaning and its operations.", "code": ["Valued.PathType#Pathᴷ"]},
+    {"title": "The rule holds", "says": "The rule for terms together with their values.", "code": ["Valued.PathRules#transp-Pathᵛ"]},
+    {"title": "In the model", "says": "Everything about paths becomes one field of the model.", "code": ["Moving.Paths#paths"]}
+  ]},
+  {"name": "Numbers", "stages": [
+    {"title": "In the kernel", "says": "The type of numbers has no parameters, so nothing happens along its lines. A composition of numbers that all start with a successor starts with one too.", "kernel": ["transport"]},
+    {"title": "The rules", "says": "These rules are short. The two for composition are rewrite rules, so Agda applies them by itself.", "code": ["Syntax.NumberOperations#transp-ℕ", "Syntax.NumberOperations#comp-su"]},
+    {"title": "What is computable", "says": "A number is computable if it is zero or the successor of a computable number. This definition is what makes the main result readable from the model.", "code": ["Cubes.Recursion#Number"]},
+    {"title": "The operations", "says": "The type of numbers with its meaning and its operations.", "code": ["Valued.NumberType#ℕᴷ"]},
+    {"title": "The rule holds", "says": "The rule for terms together with their values.", "code": ["Valued.SmallRules#transp-ℕᵛ"]},
+    {"title": "In the model", "says": "Everything about numbers becomes one field of the model.", "code": ["Moving.Numbers#numbers"]}
+  ]},
+  {"name": "Glued types", "stages": [
+    {"title": "In the kernel", "says": "This is the longest rule. It makes equivalences into paths between types, and it is also how types themselves are composed.", "kernel": ["transportGlue", "composeGlue"]},
+    {"title": "The type", "says": "A glued type is given on a face, together with a type below it and a map between them. The map comes from an equivalence or from a composition of types.", "code": ["Terms.Gluing#Source", "Terms.Gluing#Gluing", "Syntax.Glued#Glued"]},
+    {"title": "The rules", "says": "There is one rule for each source of the map. Where the face holds, the glued type is the type that was given there.", "code": ["Syntax.Glued#Glued-reached", "Syntax.GluedTransport#transp-given", "Syntax.GluedTransport#transp-composed"]},
+    {"title": "The long term", "says": "The result is carried in the type below, corrected on the face with the equivalence, and glued again.", "code": ["Syntax.GluedTransport#move-given", "Terms.GlueMove#Given.given-result"]},
+    {"title": "What is computable", "says": "What a value is depends on whether the face is the whole cube. This is why it must be decidable.", "code": ["Valued.GluedType#ValueAt", "Cubes.Decisions#Reached?"]},
+    {"title": "The rules hold", "says": "Both rules for terms together with their values.", "code": ["Valued.GluedRules#transp-givenᵛ", "Valued.GluedRules#transp-composedᵛ"]},
+    {"title": "In the model", "says": "The type becomes part of the model, equal to the given type where the face holds.", "code": ["Moving.GluedTypes#Glued-with", "Moving.GluedTypes#Glued-with-reached"]}
+  ]}
+]

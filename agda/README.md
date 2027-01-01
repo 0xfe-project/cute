@@ -39,6 +39,7 @@ and a composition in a universe is the second.
 | `Terms/Levels.agda` | cute's operations on levels with variables, and what they mean once the variables are numbers |
 | `Joined.agda` | Terms with two ways to be rewritten have equal results |
 | `Examples.agda` | Numbers that the proof computes, and elements that are composed and carried |
+| `site/` | A guide to the proof, with the source of every module as linked pages |
 | `check-names.py` | A check that nothing in the language is missing from the model |
 
 Only `Equality.agda`, `Induction.agda` and the files in `Syntax/` contain postulates.
@@ -52,6 +53,12 @@ once. With `-j9` on 14 cores, next to other work, a build from scratch took 35 m
 Then run `python3 check-names.py`. Agda does not notice when an equality is added to `Syntax/` and forgotten in
 `Model/`, and the results would then say nothing about that equality. The script compares the names in both, and reports
 postulates in any other file. It does not compare what the equalities state.
+
+## Reading it in a browser
+
+`python3 site/build.py DIRECTORY` writes a guide to the proof, with the source of every module as pages where each name
+links to its definition. It takes a few seconds once everything is checked. Start at `index.html`. To see what a name
+stands for by pointing at it, serve the directory, for example with `python3 -m http.server -d DIRECTORY`.
 
 ## How the long rules are covered
 
@@ -103,6 +110,10 @@ and `A` have the same elements up to `raise` and `lower`, but they are not equal
 own equations.
 
 ## What is missing
+
+The goal is a proof that the kernel is correct: if it accepts a term at a type, the term has that type by the rules. That
+is not proved yet. Everything here is about the rules, and the code that checks proofs is not mentioned in Agda. The guide
+lists what has to be proved about each part of the kernel.
 
 This part of cute's kernel is not covered, so nothing here says anything about it:
 

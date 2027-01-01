@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What is proved about cute</title>
+<meta name="claude:search" content="A guide to the proof in Agda about the rules of cute, a cubical proof assistant. Choose a step of the argument, follow one rule from the kernel to the model, and see what is assumed and what is not proved. Every module of the proof is listed by its role, with linked source.">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="guide">
+<header class="top">
+<nav>
+<a href="#results">Results</a>
+<a href="#rule">Follow a rule</a>
+<a href="#assumed">Assumptions</a>
+<a href="#kernel">The kernel</a>
+<a href="#modules">All modules</a>
+</nav>
+<h1>What is proved about cute</h1>
+<p>The rules of cute's core language are consistent, and every closed number is equal to a numeral. This is proved in Agda, in {{modules}} modules with {{lines}} lines. It is a proof about the <em>rules</em>. The kernel, which is the program that checks your proofs, was compared with the rules by reading it, and is not yet proved to follow them.</p>
+<div class="argument" role="tablist" aria-label="The argument">
+<button role="tab" id="tab-program" aria-controls="program"><b>The kernel</b><span>{{kernel}} lines of heff</span></button>
+<i class="open">compared by reading, not proved</i>
+<button role="tab" id="tab-rules" aria-controls="rules"><b>The rules</b><span>{{syntax}} constants and equations</span></button>
+<i>by induction</i>
+<button role="tab" id="tab-model" aria-controls="model"><b>What a model is</b><span>what every rule requires</span></button>
+<i>given for every type</i>
+<button role="tab" id="tab-cubes" aria-controls="cubes"><b>The cube model</b><span>every term is computable</span></button>
+<i>read off</i>
+<button role="tab" id="tab-canonical" aria-controls="canonical"><b>The results</b><span>numerals, consistency</span></button>
+</div>
+</header>
+<main>
+<section class="parts">
+<div role="tabpanel" id="program" aria-labelledby="tab-program">
+<h2>The kernel</h2>
+<p>The kernel evaluates terms, compares values and checks types. Three functions do most of the work: {{kernel:transport}} and {{kernel:compose}} compute, and {{kernel:convert}} decides whether two values are equal. Nothing in Agda mentions this code. The rules were written by following it, function by function. A mistake in the program that is not in the rules would not be found by this proof.</p>
+<p><a href="#kernel">What it takes to prove the kernel correct</a></p>
+</div>
+<div role="tabpanel" id="rules" aria-labelledby="tab-rules">
+<h2>The rules</h2>
+<p>Contexts, types and terms are postulated together with their equations. There are no untyped terms and no separate judgement of equality: terms that the rules make equal are the same element of <code>Tm Γ A</code>. So whatever is proved about a term also holds for every term equal to it. Substitution computes, because its equations are rewrite rules.</p>
+{{code:Syntax.Functions#app}}
+{{code:Syntax.Functions#Πβ}}
+<p>The extra arguments such as <code>C ≡ Π A B</code> let a term be used at any type that is equal to the one it was built with. Equality is a proposition, so these arguments never make two terms different.</p>
+</div>
+<div role="tabpanel" id="model" aria-labelledby="tab-model">
+<h2>What a model is</h2>
+<p>To prove something about all terms, give a meaning to every type former and every term former, and show that the meanings satisfy the equations. <code>Model</code> is the record of everything that has to be given. Each field is over the part of the language that it is about.</p>
+{{code:Model#Model}}
+<p><code>Hold</code> then says that every term has its meaning. This is the induction principle of the rules, and it is postulated along with them.</p>
+{{code:Induction#Hold.every-tm}}
+</div>
+<div role="tabpanel" id="cubes" aria-labelledby="tab-cubes">
+<h2>The cube model</h2>
+<p>A cube is a context that contains only places. A term over a cube is <em>computable</em> in a sense that depends on its type: a number is computable if it is zero or the successor of a computable number, and a function is computable if it takes computable arguments to computable results.</p>
+{{code:Cubes.Recursion#Number}}
+{{code:Cubes.Functions#Fun}}
+<p>Transport and composition have to keep this property in every type, including a type that is a variable. So the meaning of a type contains, next to what its computable elements are, how elements are carried along lines and how sides are composed.</p>
+{{code:Cubes.Kan#Moves}}
+<p>Glued types need more: it must be decidable whether a face is the whole cube. That is proved with a second, small model, in which every term has the same value.</p>
+{{code:Cubes.Decisions#Decisions}}
+</div>
+<div role="tabpanel" id="canonical" aria-labelledby="tab-canonical">
+<h2>The results</h2>
+<p>A closed term has a value in the model. For a number, the value is a list of successors that ends in zero, and reading it gives the numeral.</p>
+{{code:Canonical#read}}
+{{code:Canonical#canonical-over}}
+<p>The proof is also a program: <code>canonical</code> finds the numeral of a given term, and Agda can run it.</p>
+{{code:Examples#two-and-three}}
+</div>
+</section>
+
+<section id="results">
+<h2>Results</h2>
+<p>A statement whose name ends in <code>-over</code> also holds for terms that depend on places. Open a statement to see it in Agda.</p>
+<details><summary>Every closed number is equal to a numeral</summary>{{code:Canonical#canonical}}</details>
+<details><summary>No closed term is an element of every type</summary>{{code:Canonical#Everything}}{{code:Canonical#consistent}}</details>
+<details><summary>The empty type has no closed element</summary>{{code:Canonical#none}}</details>
+<details><summary>Zero is not one, and there is no path between them</summary>{{code:Canonical#zero-is-not-one}}{{code:Canonical#no-path-from-zero-to-one}}</details>
+<details><summary>A path between numbers has equal ends</summary>{{code:Canonical#path-ends}}</details>
+<details><summary>A composition of numbers is equal to its base</summary>{{code:Canonical#composed-over}}</details>
+<details><summary>Every closed element of a sum comes from one side, and never from both</summary>{{code:Canonical#one-side}}{{code:Canonical#sides-differ-over}}</details>
+<details><summary>Carrying an element along the path that an equivalence gives applies the equivalence</summary><p>This is a path in the language itself. It holds for all types and equivalences, closed or not.</p>{{code:Terms.Univalence#univalence-computes}}</details>
+<h3>Not proved</h3>
+<ul>
+<li>That evaluation ends. Every closed number has a numeral, but nothing says that the kernel's way of computing reaches it.</li>
+<li>That equality of open terms can be decided, or that equal function types have equal parts.</li>
+<li>Anything about inductive types in general. Numbers, sums, the empty type and the unit type are the only ones.</li>
+</ul>
+</section>
+
+<section id="rule">
+<h2>Follow a rule through the proof</h2>
+<p>Every type needs the same steps, and most of the work is in transport. Choose a type to see its rule at each step.</p>
+<div class="choose" id="types" role="group" aria-label="Type"></div>
+<ol class="steps" id="steps"></ol>
+<div id="stage" aria-live="polite"></div>
+<div class="choose"><button id="before">Previous step</button><button id="after">Next step</button></div>
+</section>
+
+<section id="assumed">
+<h2>What you have to trust</h2>
+<table>
+<thead><tr><th>Assumption</th><th>Where</th><th>Why it is there</th></tr></thead>
+<tbody>
+<tr><td>{{equality}} postulates about equality</td><td><a href="Equality.html">Equality</a></td><td>Values can be carried along an equality that is a proposition, and functions with equal values are equal</td></tr>
+<tr><td>{{syntax}} postulates for the language</td><td><a href="Syntax.html">Syntax</a></td><td>They are the object of study: its constructors and its equations</td></tr>
+<tr><td>{{induction}} postulates for induction</td><td><a href="Induction.html">Induction</a></td><td>The language is the smallest thing with these constructors and equations, so a model has a value for each term</td></tr>
+<tr><td>Agda with <code>--prop</code> and <code>--rewriting</code></td><td></td><td>Agda does not check that the rewrite rules are confluent. <a href="Joined.html">Joined</a> proves that terms with two ways to be rewritten have equal results, for the cases listed there</td></tr>
+</tbody>
+</table>
+<p>No other module has a postulate. A script checks this, and also that no name of the language is missing from the model. It compares names, not statements.</p>
+<p>The {{long}} long rules for transport and composition are not fields of <code>Model</code>. They are proved as equations of the cube model. So the induction is justified for the two models used here, and not for an arbitrary one.</p>
+</section>
+
+<section id="kernel">
+<h2>From the rules to the kernel</h2>
+<p>The theorem that matters to a user of cute is this: <strong>if the kernel accepts a term at a type, then the term has that type by the rules.</strong> Together with the results above, it would follow that the kernel accepts no closed proof of the empty type. It is not proved, and these are the steps that are left.</p>
+<table>
+<thead><tr><th>Part of the kernel</th><th>What has to be proved</th><th>State</th></tr></thead>
+<tbody>
+<tr><td><code>syntax.hf</code>, <code>value.hf</code></td><td>Define the kernel's own terms and values in Agda, and which term of the language each one stands for</td><td class="open">Not started</td></tr>
+<tr><td><code>level.hf</code></td><td>Equal levels are the same number for every choice of the variables</td><td>Proved for a copy written by hand: <a href="Terms.Levels.html">Terms.Levels</a></td></tr>
+<tr><td><code>interval.hf</code></td><td>Places and faces that compare as equal are equal</td><td class="open">Not started</td></tr>
+<tr><td><code>eval.hf</code></td><td>The value of a term stands for an equal term</td><td class="open">Not started. The rules it uses are in the language</td></tr>
+<tr><td><code>conversion.hf</code></td><td>If {{kernel:convert}} answers yes, the two terms are equal</td><td class="open">Not started</td></tr>
+<tr><td><code>check.hf</code></td><td>If {{kernel:checkArguments}} and the functions around it accept a term, it has the type</td><td class="open">Not started</td></tr>
+<tr><td>The program that runs</td><td>It is the code that was proved, and not a second version of it</td><td class="open">Not started</td></tr>
+</tbody>
+</table>
+<p>None of this needs a proof that evaluation ends. The theorem is about the answer yes, and a kernel that runs forever does not give it. Gödel's theorem does not stand in the way either: the proof is in Agda, which is a stronger system than the language it is about.</p>
+<h3>Where the rules differ from the kernel</h3>
+<ul>
+<li>Six rules for transport ask that the parts of a type stay the same where the face is reached. The kernel asks this only of the whole type. It compares types by their parts, so the second condition should follow, but this is not proved.</li>
+<li>In cute the two parts of a function type can be in different universes. Here they are in the same one, and <code>Up</code> moves a type to the next universe.</li>
+<li>The language here has no names for definitions. A term that uses a definition is the term with the definition written out.</li>
+</ul>
+</section>
+
+<section id="modules">
+<h2>All modules</h2>
+<p>Point at a module to see <b class="uses">what it uses</b> and <b class="used">what uses it</b>. Choose it to read the source, where every name links to its definition.</p>
+<div class="choose"><input id="find" type="search" placeholder="Find a module" aria-label="Find a module"><select id="kind" aria-label="Kind of type"></select></div>
+<p id="about">&nbsp;</p>
+<div id="map"></div>
+</section>
+</main>
+<script>const data = /*data*/;</script>
+<script src="guide.js"></script>
+<script src="preview.js"></script>
+</body>
+</html>
