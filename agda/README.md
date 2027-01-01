@@ -108,6 +108,8 @@ This part of cute's kernel is not covered, so nothing here says anything about i
 
 - inductive types in general, with parameters, indices, recursive arguments and paths; numbers, sums, the empty type and
   the unit type are the only ones here
+- the code in `src/cute/kernel/interval.hf` that compares points of the interval and faces; here a face is where it holds
+  for every choice of ends for its places
 
 The functions in `Terms/Arithmetic.agda` and `Terms/Levels.agda` are written after the kernel by hand. Nothing checks that
 they are the same as the code in `src/cute/kernel`.
