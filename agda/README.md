@@ -122,9 +122,9 @@ checking and definitions in `Kernel/` say nothing until the assumption is correc
 evaluation as it is stated, but its proof does not use the wrong part.
 
 The goal is a proof that the kernel is correct: if it accepts a term at a type, the term has that type by the rules. This is
-proved for a part of the language, under an assumption.
+not proved. There are proofs for a part of the language, under the assumption above:
 
-- Covered are functions, pairs, paths, universes, points of the interval, `let` and definitions.
+- They are about functions, pairs, paths, universes, points of the interval, `let` and definitions.
 - The whole kernel is translated, but nothing is proved about these parts: transport, composition, glued types, data types
   with their constructors and eliminations, numerals, operations that are computed on numerals directly, postulates that are
   added, metavariables and holes.
@@ -133,7 +133,7 @@ proved for a part of the language, under an assumption.
 - `check-right` in `Kernel/CheckCorrect.agda` says that a term that the kernel accepts has the type, or that one of its
   parts is not covered. `Beyond` lists what this can be.
 - The theorems take `Equal-parts` from `Kernel/Parts.agda` as an assumption: equal types of functions, pairs or paths have
-  equal parts, and none of them is a universe. This is not proved for the language here.
+  equal parts, and none of them is a universe. As said above, this is false.
 
 The last chapter of the book says what the theorems state and what is left for each part of the kernel.
 
