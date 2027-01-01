@@ -1,5 +1,5 @@
 ---
-title: Talking to cute
+title: Server for editors
 ---
 
 `cute serve` keeps running and answers requests. It reads one

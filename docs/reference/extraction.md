@@ -1,5 +1,5 @@
 ---
-title: Functions as heff
+title: Translating to heff
 ---
 
 `#extract` translates a function to

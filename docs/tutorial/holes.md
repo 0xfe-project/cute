@@ -144,7 +144,7 @@ The lines that begin with `>` are the questions:
 hole. `try` tells you whether a term fits the hole, and if not, why. The
 term may contain new holes, as `?inner` in the last question, and these are
 then left to fill. There is also `refine`, which lists the cases that remain
-after a rule such as `<= elim n`. [Talking to cute](../reference/server.md)
+after a rule such as `<= elim n`. [Server for editors](../reference/server.md)
 describes all the questions.
 
 You can now find proofs with the lemmas of the library. The next page,

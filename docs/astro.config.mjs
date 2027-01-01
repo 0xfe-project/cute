@@ -14,10 +14,13 @@ const { repository } = site;
 const root = fileURLToPath(new URL('.', import.meta.url));
 const local = (file) => readFileSync(new URL(file, import.meta.url), 'utf8');
 
-function listed(section, first) {
+function listed({ directory: section, first }, index, sections) {
   const written = globSync(`${section}/*.md`, { cwd: path.join(root, 'api/docs') }).map((file) => file.split(path.sep).join('/').replace(/\.md$/, '')).sort();
   const named = first.map((name) => `${section}/${name}`).filter((page) => written.includes(page));
-  return [...named, ...written.filter((page) => !named.includes(page))];
+  const shared = sections.filter(({ directory }) => directory === section);
+  if (shared.at(-1) !== sections[index]) return named;
+  const placed = shared.flatMap((each) => each.first.map((name) => `${section}/${name}`));
+  return [...named, ...written.filter((page) => !placed.includes(page))];
 }
 
 function modules() {
@@ -73,7 +76,7 @@ export default defineConfig({
       head: ['cute-code', 'boxes', 'sidebar', 'kinds'].map((name) => ({ tag: 'script', content: local(`./src/${name}.js`) })),
       components: { SiteTitle: './src/components/SiteTitle.astro', Banner: './src/components/Banner.astro' },
       sidebar: [
-        ...site.sections.map(({ label, directory, first }) => ({ label, items: listed(directory, first) })),
+        ...site.sections.map((section, index, sections) => ({ label: section.label, items: listed(section, index, sections) })),
         { label: 'API', items: modules() },
         ...site.links,
       ],

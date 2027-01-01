@@ -179,7 +179,7 @@ record Type : Type 0 where
 **Operators that cannot be combined**
 
 No precedence is declared between these operators. Add brackets, or
-[declare one](syntax.md#operators).
+[declare one](operators.md#precedence).
 
 ```cute fragment
 order sums
@@ -1373,7 +1373,7 @@ postulate greeting : String
 **Cannot be extracted**
 
 The message names the function and explains which part of it cannot be
-translated to heff. See [Extraction](extraction.md).
+translated to heff. See [Translating to heff](extraction.md).
 
 ```cute fragment
 open import Builtin.Path
