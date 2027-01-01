@@ -26,13 +26,13 @@ seen-twice : (σ : Sub Δ Γ) (δ : Sub Θ Δ) (S : Entries Γ) → seen δ (see
 seen-twice σ δ [] = refl
 seen-twice σ δ (x ∷ S) = trans (cong (_∷ seen δ (seen σ S)) (moved-twice σ δ x)) (cong (moved (σ ∘ δ) x ∷_) (seen-twice σ δ S))
 
+moved-body-twice : (σ : Sub Δ Γ) (δ : Sub Θ Δ) (w : Body Γ) → moved-body δ (moved-body σ w) ≡ moved-body (σ ∘ δ) w
+moved-body-twice σ δ (body A x) = cong (body (A [ σ ∘ δ ]T)) (moved-twice (σ ↑) (δ ↑) x)
+
+body-on : {w : Body Δ} {σ : Sub Δ Γ} (δ : Sub Θ Δ) (w' : Body Γ) → w ≡ moved-body σ w' → moved-body δ w ≡ moved-body (σ ∘ δ) w'
+body-on {σ = σ} δ w' e = trans (cong (moved-body δ) e) (moved-body-twice σ δ w')
+
 module _ (means : Definitions) where
-  moved-body-twice : (σ : Sub Δ Γ) (δ : Sub Θ Δ) (w : Body means Γ) → moved-body means δ (moved-body means σ w) ≡ moved-body means (σ ∘ δ) w
-  moved-body-twice σ δ (body A x) = cong (body (A [ σ ∘ δ ]T)) (moved-twice (σ ↑) (δ ↑) x)
-
-  body-on : {w : Body means Δ} {σ : Sub Δ Γ} (δ : Sub Θ Δ) (w' : Body means Γ) → w ≡ moved-body means σ w' → moved-body means δ w ≡ moved-body means (σ ∘ δ) w'
-  body-on {σ = σ} δ w' e = trans (cong (moved-body means δ) e) (moved-body-twice σ δ w')
-
   module _ (at : Nat → Nat) where
     private
       moved-values : (σ : Sub Γ Δ) (δ : Sub Θ Γ) {ρ' : World Θ} {vs : List Value} (S : Entries Δ) →
@@ -47,8 +47,8 @@ module _ (means : Definitions) where
       Neutral-is means at ρ n x → Neutral-is means at ρ' n (moved σ x)
     unfolding-moves : {ρ : World Γ} {ρ' : World Δ} {σ : Sub Δ Γ} {u : Unfolding} {x : Entry Γ} → Through ρ [] ρ' σ →
       Unfolding-is means at ρ u x → Unfolding-is means at ρ' u (moved σ x)
-    closure-moves : {ρ : World Γ} {ρ' : World Δ} {σ : Sub Δ Γ} {b : Clo} {w : Body means Γ} → Through ρ [] ρ' σ →
-      Closure-is means at ρ b w → Closure-is means at ρ' b (moved-body means σ w)
+    closure-moves : {ρ : World Γ} {ρ' : World Δ} {σ : Sub Δ Γ} {b : Clo} {w : Body Γ} → Through ρ [] ρ' σ →
+      Closure-is means at ρ b w → Closure-is means at ρ' b (moved-body σ w)
     line-moves : {ρ : World Γ} {ρ' : World Δ} {σ : Sub Δ Γ} {b : Line} {x : Entry (Γ ▷I)} → Through ρ [] ρ' σ →
       Line-is means at ρ b x → Line-is means at ρ' b (moved (σ ↑I) x)
     values-move : {ρ : World Γ} {ρ' : World Δ} {σ : Sub Δ Γ} {vs : List Value} {S : Entries Γ} → Through ρ [] ρ' σ →
@@ -70,7 +70,7 @@ module _ (means : Definitions) where
     later-moves h stuck-is = stuck-is
 
     neutral-moves h (var-is e e') = var-is (h .elements _ e) (cong (moved _) e')
-    neutral-moves {σ = σ} h (const-is e) = const-is (moved-on σ _ e)
+    neutral-moves {σ = σ} h (const-is known e) = const-is known (moved-on σ _ e)
     neutral-moves h (app-is n u e) = app-is (neutral-moves h n) (value-moves h u) (cong (moved _) e)
     neutral-moves h (fst-is n e) = fst-is (neutral-moves h n) (cong (moved _) e)
     neutral-moves h (snd-is n e) = snd-is (neutral-moves h n) (cong (moved _) e)
@@ -82,8 +82,8 @@ module _ (means : Definitions) where
     closure-moves {σ = δ} h (closure-is {S = S} {σ} {A = A} {x} vs l t e) =
       closure-is (moved-values σ δ S (values-move h vs)) l t (body-on δ (body A x) e)
     closure-moves {σ = δ} h (afterward-is {w' = w'} b k e) = afterward-is b (past k h) (body-on δ w' e)
-    closure-moves {σ = δ} h (applied-is v e) = applied-is (value-moves h v) (cong (moved-body means δ) e)
-    closure-moves {σ = δ} h (applied-too-is v e) = applied-too-is (value-moves h v) (cong (moved-body means δ) e)
+    closure-moves {σ = δ} h (applied-is v e) = applied-is (value-moves h v) (cong (moved-body δ) e)
+    closure-moves {σ = δ} h (applied-too-is v e) = applied-too-is (value-moves h v) (cong (moved-body δ) e)
 
     line-moves {σ = δ} h (line-is {S = S} {σ} {y} vs l t e) = line-is (moved-values σ δ S (values-move h vs)) l t (moved-on (δ ↑I) y e)
     line-moves {σ = δ} h (afterward-is {y = y} b k e) = afterward-is b (past k h) (moved-on (δ ↑I) y e)

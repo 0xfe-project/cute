@@ -27,7 +27,7 @@ open import Kernel.Conversion
 open import Kernel.Check hiding (Entry)
 import Kernel.Check as C
 
-module _ (means : Definitions) (at : Nat → Nat) where
+module _ (means : Definitions) (count : Nat) (at : Nat → Nat) where
   -- A term that is not covered. Either one of its parts has a form that the relation leaves out, or it is a type of functions or pairs whose
   -- two parts are in different universes. The kernel accepts the latter, but in the language here both parts are in one universe.
   data Beyond {Γ : Con} (S : Entries Γ) : Term → Set where
@@ -40,17 +40,17 @@ module _ (means : Definitions) (at : Nat → Nat) where
     constructor-beyond : ∀ {n ks c ps us rs} → Beyond S (Term.Con n ks c ps us rs)
     elimination-beyond : ∀ {n ks ps ns m bs u} → Beyond S (Elim n ks ps ns m bs u)
     numeral-beyond : ∀ {n k} → Beyond S (Numeral n k)
-    mixed-functions : ∀ {n a b i j} {A : Ty Γ i} {B : Ty (Γ ▷ A) j} → Term-is means at S a (type A) → Term-is means at (with-element A S) b (type B) →
+    mixed-functions : ∀ {n a b i j} {A : Ty Γ i} {B : Ty (Γ ▷ A) j} → Term-is means count at S a (type A) → Term-is means count at (with-element A S) b (type B) →
       (i == j) ≡ False → Beyond S (Pi n a b)
-    mixed-pairs : ∀ {n a b i j} {A : Ty Γ i} {B : Ty (Γ ▷ A) j} → Term-is means at S a (type A) → Term-is means at (with-element A S) b (type B) →
+    mixed-pairs : ∀ {n a b i j} {A : Ty Γ i} {B : Ty (Γ ▷ A) j} → Term-is means count at S a (type A) → Term-is means count at (with-element A S) b (type B) →
       (i == j) ≡ False → Beyond S (Sigma n a b)
     in-domain : ∀ {n a b} → Beyond S a → Beyond S (Pi n a b)
-    in-codomain : ∀ {n a b i} {A : Ty Γ i} → Term-is means at S a (type A) → Beyond (with-element A S) b → Beyond S (Pi n a b)
+    in-codomain : ∀ {n a b i} {A : Ty Γ i} → Term-is means count at S a (type A) → Beyond (with-element A S) b → Beyond S (Pi n a b)
     in-function-body : ∀ {n b i} {A : Ty Γ i} → Beyond (with-element A S) b → Beyond S (Lam n b)
     in-function : ∀ {o f u} → Beyond S f → Beyond S (App o f u)
     in-argument : ∀ {o f u} → Beyond S u → Beyond S (App o f u)
     in-first-type : ∀ {n a b} → Beyond S a → Beyond S (Sigma n a b)
-    in-second-type : ∀ {n a b i} {A : Ty Γ i} → Term-is means at S a (type A) → Beyond (with-element A S) b → Beyond S (Sigma n a b)
+    in-second-type : ∀ {n a b i} {A : Ty Γ i} → Term-is means count at S a (type A) → Beyond (with-element A S) b → Beyond S (Sigma n a b)
     in-first : ∀ {a b} → Beyond S a → Beyond S (Tuple a b)
     in-second : ∀ {a b} → Beyond S b → Beyond S (Tuple a b)
     under-fst : ∀ {u} → Beyond S u → Beyond S (Fst u)
@@ -64,23 +64,23 @@ module _ (means : Definitions) (at : Nat → Nat) where
     in-finish-of-path : ∀ {t u v r} → Beyond S v → Beyond S (PApp t u v r)
     in-let-type : ∀ {n a u b} → Beyond S a → Beyond S (Let n a u b)
     in-let-term : ∀ {n a u b} → Beyond S u → Beyond S (Let n a u b)
-    in-let-body : ∀ {n a u b i} {A : Ty Γ i} {t : Tm Γ A} → Term-is means at S a (type A) → Term-is means at S u (element A t) →
+    in-let-body : ∀ {n a u b i} {A : Ty Γ i} {t : Tm Γ A} → Term-is means count at S a (type A) → Term-is means count at S u (element A t) →
       Beyond (element A t ∷ S) b → Beyond S (Let n a u b)
 
   -- The term has the type A.
   data Checked {Γ : Con} (S : Entries Γ) (t : Term) {i : Nat} (A : Ty Γ i) : Set where
     beyond : Beyond S t → Checked S t A
-    checked : {u : Tm Γ A} → Term-is means at S t (element A u) → Checked S t A
+    checked : {u : Tm Γ A} → Term-is means count at S t (element A u) → Checked S t A
 
   -- The term is a type in the universe l.
   data In-universe {Γ : Con} (S : Entries Γ) (t : Term) (l : K.Level) : Set where
     beyond : Beyond S t → In-universe S t l
-    a-type : {A : Ty Γ (level at l)} → Term-is means at S t (type A) → In-universe S t l
+    a-type : {A : Ty Γ (level at l)} → Term-is means count at S t (type A) → In-universe S t l
 
   -- The term has the type that the value stands for.
   data Inferred {Γ : Con} (ρ : World Γ) (S : Entries Γ) (t : Term) (ty : Value) : Set where
     beyond : Beyond S t → Inferred ρ S t ty
-    inferred : ∀ {i} {A : Ty Γ i} {u : Tm Γ A} → Term-is means at S t (element A u) → Value-is means at ρ ty (type A) → Inferred ρ S t ty
+    inferred : ∀ {i} {A : Ty Γ i} {u : Tm Γ A} → Term-is means count at S t (element A u) → Value-is means at ρ ty (type A) → Inferred ρ S t ty
 
   -- The types that the kernel keeps for the variables are the types of what they stand for.
   data Entries-are {Γ : Con} (ρ : World Γ) : List C.Entry → Entries Γ → Set where
@@ -121,10 +121,10 @@ module _ (means : Definitions) (at : Nat → Nat) where
   anyway refused h = refuses
   anyway stuck h = stops
 
-  as-checked : {S : Entries Γ} {t : Term} {x : Entry Γ} {A : Ty Γ i} → Has A x → Term-is means at S t x → Checked S t A
+  as-checked : {S : Entries Γ} {t : Term} {x : Entry Γ} {A : Ty Γ i} → Has A x → Term-is means count at S t x → Checked S t A
   as-checked (has u) h = checked h
 
-  as-universe : {S : Entries Γ} {t : Term} {x : Entry Γ} {l : K.Level} → Has (U (level at l)) x → Term-is means at S t x → In-universe S t l
+  as-universe : {S : Entries Γ} {t : Term} {x : Entry Γ} {l : K.Level} → Has (U (level at l)) x → Term-is means count at S t x → In-universe S t l
   as-universe (has u) h = a-type {A = El u} h
 
   -- An element of a type is an element of every type that is the same.
@@ -139,11 +139,11 @@ module _ (means : Definitions) (at : Nat → Nat) where
     {True} s → yields (s refl)
     {False} s → refuses
 
-  on-type : {S : Entries Γ} {t : Term} {A : Ty Γ i} {B : Ty Γ j} {u : Tm Γ A} {P : Set} → some-type A ≡ some-type B → Term-is means at S t (element A u) →
-    (∀ {u'} → Term-is means at S t (element B u') → P) → P
+  on-type : {S : Entries Γ} {t : Term} {A : Ty Γ i} {B : Ty Γ j} {u : Tm Γ A} {P : Set} → some-type A ≡ some-type B → Term-is means count at S t (element A u) →
+    (∀ {u'} → Term-is means count at S t (element B u') → P) → P
   on-type {S = S} {t} {B = B} {P = P} e h k = by (retyped e) h
     where
-    by : ∀ {x} → Has B x → Term-is means at S t x → P
+    by : ∀ {x} → Has B x → Term-is means count at S t x → P
     by (has u) h = k h
 
   path-ends : {A : Ty (Γ ▷I) i} {s s' : Tm Γ (A [ ⟨ start ⟩I ]T)} {e e' : Tm Γ (A [ ⟨ finish ⟩I ]T)} → element (A [ ⟨ start ⟩I ]T) s ≡ element (A [ ⟨ start ⟩I ]T) s' →
@@ -160,22 +160,23 @@ module _ (means : Definitions) (at : Nat → Nat) where
         in-context : Fits-in means parts at (Scope.ctx s) ρ
         values-are : Values-are means at ρ (Environment.values (Scope.env s)) S
         levels-are : Sure (chosen at (Environment.levels (Scope.env s)) ≡ at)
+        universes-are : Sure (Context.universes (Scope.ctx s) ≡ count)
         entries-are : Entries-are ρ (Scope.entries s) S
     open Scope-is
 
     seen-values : {s : Scope} {ρ : World Γ} {S : Entries Γ} → Scope-is s ρ S → Values-are means at ρ (Environment.values (Scope.env s)) (seen id S)
     seen-values {ρ = ρ} {S} F = taken (Values-are means at ρ _) (sym (seen-same S)) (F .values-are)
 
-    evaluate-right : ∀ f {s} {ρ : World Γ} {S t x} → Scope-is s ρ S → Term-is means at S t x → Holds (λ v → Value-is means at ρ v x) (evaluate f s t)
+    evaluate-right : ∀ f {s} {ρ : World Γ} {S t x} → Scope-is s ρ S → Term-is means count at S t x → Holds (λ v → Value-is means at ρ v x) (evaluate f s t)
     evaluate-right f {x = x} F t = holds-as means parts at (moved-id x) (evaluated means parts at f (F .in-context) (seen-values F) (Sure.known (F .levels-are)) t)
 
-    delayed-in : ∀ f {s} {ρ : World Γ} {S t x} → Scope-is s ρ S → Term-is means at S t x → Holds (λ v → Value-is means at ρ v x) (delayed f (Scope.ctx s) (Scope.env s) t)
+    delayed-in : ∀ f {s} {ρ : World Γ} {S t x} → Scope-is s ρ S → Term-is means count at S t x → Holds (λ v → Value-is means at ρ v x) (delayed f (Scope.ctx s) (Scope.env s) t)
     delayed-in f {x = x} F t = holds-as means parts at (moved-id x) (delayed-right means parts at f (F .in-context) (seen-values F) (Sure.known (F .levels-are)) t)
 
-    evaluateDim-right : ∀ f {s} {ρ : World Γ} {S t k} → Scope-is s ρ S → Term-is means at S t (place k) → Holds (λ r → Sure (Point-is ρ r k)) (evaluateDim f s t)
+    evaluateDim-right : ∀ f {s} {ρ : World Γ} {S t k} → Scope-is s ρ S → Term-is means count at S t (place k) → Holds (λ r → Sure (Point-is ρ r k)) (evaluateDim f s t)
     evaluateDim-right f F t = evalDim-right means parts at f (F .in-context) (seen-values F) (Sure.known (F .levels-are)) t
 
-    lineIn-right : ∀ {s} {ρ : World Γ} {S t x} → Scope-is s ρ S → Term-is means at (with-place S) t x → Line-is means at ρ (lineIn s t) x
+    lineIn-right : ∀ {s} {ρ : World Γ} {S t x} → Scope-is s ρ S → Term-is means count at (with-place S) t x → Line-is means at ρ (lineIn s t) x
     lineIn-right {x = x} F t = line-is (seen-values F) (Sure.known (F .levels-are)) t (sym (moved-id x))
 
     with-variable : ∀ {s a} {ρ : World Γ} {S} {A : Ty Γ i} → Scope-is s ρ S → Value-is means at ρ a (type A) → Scope-is (binding s a) (ρ ▷[ Context.level (Scope.ctx s) ] A) (with-element A S)
@@ -183,6 +184,7 @@ module _ (means : Definitions) (at : Nat → Nat) where
       { in-context = fits (inside means parts at A (F .in-context) .fit)
       ; values-are = fresh-right means parts at {ctx = Scope.ctx s} {ρ} A ∷ values-move means at new (F .values-are)
       ; levels-are = F .levels-are
+      ; universes-are = F .universes-are
       ; entries-are = element-is (value-moves means at new a) (entries-move new (F .entries-are)) }
       where new = past-element ρ (Context.level (Scope.ctx s)) A (free means parts at (F .in-context))
 
@@ -191,16 +193,17 @@ module _ (means : Definitions) (at : Nat → Nat) where
       { in-context = fits (insideI means parts at (F .in-context) .fit)
       ; values-are = dim-is (new-point (Context.level (Scope.ctx s))) refl ∷ values-move means at new (F .values-are)
       ; levels-are = F .levels-are
+      ; universes-are = F .universes-are
       ; entries-are = place-is (entries-move new (F .entries-are)) }
       where new = past-place ρ (Context.level (Scope.ctx s)) (free means parts at (F .in-context))
 
     with-definition : ∀ {s v a} {ρ : World Γ} {S} {A : Ty Γ i} {t : Tm Γ A} → Scope-is s ρ S → Value-is means at ρ v (element A t) → Value-is means at ρ a (type A) →
       Scope-is (defining s v (Element a)) ρ (element A t ∷ S)
-    with-definition F v a = record { in-context = F .in-context ; values-are = v ∷ F .values-are ; levels-are = F .levels-are ; entries-are = element-is a (F .entries-are) }
+    with-definition F v a = record { in-context = F .in-context ; values-are = v ∷ F .values-are ; levels-are = F .levels-are ; universes-are = F .universes-are ; entries-are = element-is a (F .entries-are) }
 
     -- Points
     data A-place (S : Entries Γ) (t : Term) : Set where
-      a-place : ∀ {k} → Term-is means at S t (place k) → A-place S t
+      a-place : ∀ {k} → Term-is means count at S t (place k) → A-place S t
 
     checkDim-right : ∀ {s} {ρ : World Γ} {S} (t : Term) → Scope-is s ρ S → Holds (λ _ → A-place S t) (checkDim s t)
     checkDim-right DimZero F = yields (a-place (start-is refl))
@@ -235,33 +238,51 @@ module _ (means : Definitions) (at : Nat → Nat) where
     checkDim-right (Numeral _ _) F = refuses
     checkDim-right (Let _ _ _ _) F = refuses
 
-    known-at : ∀ {n count count'} → count' ≡ count → Known means n count → Known means n count'
-    known-at refl h = h
-
     globalNamed-right : ∀ {s} {ρ : World Γ} {S} n → Scope-is s ρ S → Holds (Global-is means at n) (globalNamed (Scope.ctx s) n)
     globalNamed-right {s = s} n F with map-lookup n (Context.globals (Scope.ctx s)) | F .in-context .fit .globals-are n
     ... | Nothing | g = refuses
     ... | Just _ | g = yields (g refl)
 
-    atLevels-right : ∀ s n count ks → Holds (λ _ → Sure (list-length ks ≡ count)) (atLevels s n count ks)
-    atLevels-right s n count ks = and-then (required (list-length ks == count)) λ e → implied (λ _ → sure (same (list-length ks) count (Sure.known e))) (anyway {P = λ _ → Unit} (Heff.each (inScope s) ks) unit)
+    required : ∀ b → Holds (λ _ → Sure (b ≡ True)) (require b)
+    required True = yields (sure refl)
+    required False = refuses
+
+    inScope-right : ∀ {s} {ρ : World Γ} {S} l → Scope-is s ρ S → Holds (λ _ → Sure (Below count l)) (inScope s l)
+    inScope-right {s = s} l F = and-then (required ((K.leastOf l >= 0) && list-all (λ k → k >= 0) (K.offsetsIn l))) λ _ →
+      implied (λ e → sure (taken-at (Sure.known (F .universes-are)) (each-below (K.variablesIn l) (Sure.known e)))) (required _)
       where
-      required : ∀ b → Holds (λ _ → Sure (b ≡ True)) (require b)
-      required True = yields (sure refl)
-      required False = refuses
+      count' = Context.universes (Scope.ctx s)
+      natural : ∀ {x y : Bool} v → (if v < 0 then x else y) ≡ y
+      natural zero = refl
+      natural (suc v) = refl
+      each-below : ∀ vs → list-all (λ v → (if (v < 0) then Context.volatile (Scope.ctx s) else (v < count'))) vs ≡ True → list-all (λ v → v < count') vs ≡ True
+      each-below [] e = refl
+      each-below (v ∷ vs) e = trans (cong (λ b → b && list-all (λ v → v < count') vs) (sym (natural v))) (rest (if (v < 0) then Context.volatile (Scope.ctx s) else (v < count')) e)
+        where
+        rest : ∀ b → (b && list-all (λ v → (if (v < 0) then Context.volatile (Scope.ctx s) else (v < count'))) vs) ≡ True → (b && list-all (λ v → v < count') vs) ≡ True
+        rest True e = each-below vs e
+      taken-at : ∀ {k} → k ≡ count → list-all (λ v → v < k) (K.variablesIn l) ≡ True → Below count l
+      taken-at refl e = e
+
+    atLevels-right : ∀ {s} {ρ : World Γ} {S} n k ks → Scope-is s ρ S → Holds (λ _ → Sure (list-length ks ≡ k) × Sure (All-below count ks)) (atLevels s n k ks)
+    atLevels-right {s = s} n k ks F = and-then (required (list-length ks == k)) λ e → implied (λ b → sure (same (list-length ks) k (Sure.known e)) , b) (all ks)
+      where
+      all : ∀ ks → Holds (λ _ → Sure (All-below count ks)) (Heff.each (inScope s) ks)
+      all [] = yields (sure [])
+      all (l ∷ ks) = and-then (inScope-right l F) λ b → implied (λ bs → sure (Sure.known b ∷ Sure.known bs)) (all ks)
 
     -- What checking a definition inside a term gives
     data Let-checked {Γ : Con} (ρ : World Γ) (S : Entries Γ) (a u : Term) (s : Scope) : Set where
       type-beyond : Beyond S a → Let-checked ρ S a u s
       term-beyond : Beyond S u → Let-checked ρ S a u s
-      let-checked : ∀ {i} {A : Ty Γ i} {t : Tm Γ A} → Term-is means at S a (type A) → Term-is means at S u (element A t) → Scope-is s ρ (element A t ∷ S) → Let-checked ρ S a u s
+      let-checked : ∀ {i} {A : Ty Γ i} {t : Tm Γ A} → Term-is means count at S a (type A) → Term-is means count at S u (element A t) → Scope-is s ρ (element A t ∷ S) → Let-checked ρ S a u s
 
     -- What checking a type and another one that depends on it gives
     data Formed {Γ : Con} (ρ : World Γ) (S : Entries Γ) (a b : Term) (ty : Value) : Set where
       domain-beyond : Beyond S a → Formed ρ S a b ty
-      codomain-beyond : ∀ {i} {A : Ty Γ i} → Term-is means at S a (type A) → Beyond (with-element A S) b → Formed ρ S a b ty
-      mixed : ∀ {i j} {A : Ty Γ i} {B : Ty (Γ ▷ A) j} → Term-is means at S a (type A) → Term-is means at (with-element A S) b (type B) → (i == j) ≡ False → Formed ρ S a b ty
-      formed : ∀ {i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} → Term-is means at S a (type A) → Term-is means at (with-element A S) b (type B) → Value-is means at ρ ty (type (U i)) → Formed ρ S a b ty
+      codomain-beyond : ∀ {i} {A : Ty Γ i} → Term-is means count at S a (type A) → Beyond (with-element A S) b → Formed ρ S a b ty
+      mixed : ∀ {i j} {A : Ty Γ i} {B : Ty (Γ ▷ A) j} → Term-is means count at S a (type A) → Term-is means count at (with-element A S) b (type B) → (i == j) ≡ False → Formed ρ S a b ty
+      formed : ∀ {i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} → Term-is means count at S a (type A) → Term-is means count at (with-element A S) b (type B) → Value-is means at ρ ty (type (U i)) → Formed ρ S a b ty
 
     -- What the kernel accepts has the type, unless it is not covered.
     universeOf-right : ∀ f {s} {ρ : World Γ} {S} (t : Term) → Scope-is s ρ S → Holds (In-universe S t) (universeOf f s t)
@@ -291,18 +312,18 @@ module _ (means : Definitions) (at : Nat → Nat) where
       (found-element h a) → yields (inferred (var-is h) a)
       (found-place h) → refuses
     infer-right (more f) {s} {ρ} {S} (Const n ks) F = and-then (globalNamed-right n F) λ where
-        (defined-is {count} known ty _ _) → and-then (atLevels-right s n count ks) λ c → and-then (kept (ty (chosen at ks))) (named c known (ty (chosen at ks)))
-        (assumed-is {count} known ty) → and-then (atLevels-right s n count ks) λ c → and-then (kept (ty (chosen at ks))) (named c known (ty (chosen at ks)))
+        (defined-is {k} known ty _ _) → and-then (atLevels-right n k ks F) λ c → and-then (kept (ty (chosen at ks))) (named c known (ty (chosen at ks)))
+        (assumed-is {k} known ty) → and-then (atLevels-right n k ks F) λ c → and-then (kept (ty (chosen at ks))) (named c known (ty (chosen at ks)))
         family-is → refuses
       where
-      Kept : ∀ {a} → Typed-by means n a (chosen at ks) → Value → Set
+      Kept : ∀ {k a} → Typed-by means n k a (chosen at ks) → Value → Set
       Kept (typed-by {A = A} _ _) v = Value-is means at ρ v (type (A [ ε ]T))
-      kept : ∀ {a} (ty : Typed-by means n a (chosen at ks)) → Holds (Kept ty) (eval f (Scope.ctx s) (record { values = [] ; levels = ks }) a)
+      kept : ∀ {k a} (ty : Typed-by means n k a (chosen at ks)) → Holds (Kept ty) (eval f (Scope.ctx s) (record { values = [] ; levels = ks }) a)
       kept (typed-by _ h) = evaluated means parts at f (F .in-context) [] refl h
-      named : ∀ {a count v} → Sure (list-length ks ≡ count) → Sure (Known means n count) → (ty : Typed-by means n a (chosen at ks)) → Kept ty v → Holds (Inferred ρ S (Const n ks)) (done v)
-      named c known (typed-by e _) v = yields (inferred (const-is (known-at (Sure.known c) (Sure.known known)) (cong (moved ε) (sym e))) v)
-    infer-right (more f) {s} (Univ l) F = and-then (anyway {P = λ _ → Unit} (inScope s l) unit) λ _ →
-      yields (inferred (univ-is refl) (univ-is (cong (λ i → type (U i)) (sym (trans (raised-right at 1 l) (trans (+-next _ 0) (cong suc (+-zero _))))))))
+      named : ∀ {k a v} → Sure (list-length ks ≡ k) × Sure (All-below count ks) → Sure (Known means n k) → (ty : Typed-by means n k a (chosen at ks)) → Kept ty v → Holds (Inferred ρ S (Const n ks)) (done v)
+      named (c , b) known (typed-by e _) v = yields (inferred (const-is (known-at means (Sure.known c) (Sure.known known)) (Sure.known b) (cong (moved ε) (sym e))) v)
+    infer-right (more f) {s} (Univ l) F = and-then (inScope-right l F) λ b →
+      yields (inferred (univ-is (Sure.known b) refl) (univ-is (cong (λ i → type (U i)) (sym (trans (raised-right at 1 l) (trans (+-next _ 0) (cong suc (+-zero _))))))))
     infer-right (more f) (Pi n a b) F = implied (λ where
       (domain-beyond h) → beyond (in-domain h)
       (codomain-beyond {A = A} h k) → beyond (in-codomain {A = A} h k)
@@ -374,7 +395,7 @@ module _ (means : Definitions) (at : Nat → Nat) where
                 (checked k') → and-then (and-then (evaluate-right f F k) λ w → sure-if (convert-right means parts at f (F .in-context) alike w l)) λ e₁ →
                   and-then (and-then (evaluate-right f F k') λ w → sure-if (convert-right means parts at f (F .in-context) alike w m)) λ e₂ →
                   and-then (evaluateDim-right f F q) λ p → and-then (applyLine-right means parts at f a (through-same _) (F .in-context) (Sure.known p)) λ w →
-                  yields (inferred (point-is h (taken (Term-is means at S u) (Sure.known e₁) k) (taken (Term-is means at S v) (Sure.known e₂) k') q refl) w)
+                  yields (inferred (point-is h (taken (Term-is means count at S u) (Sure.known e₁) k) (taken (Term-is means count at S v) (Sure.known e₂) k') q refl) w)
           (univ-is _) → refuses
           (pi-is _ _ _) → refuses
           (lam-is _ _) → refuses
@@ -416,10 +437,10 @@ module _ (means : Definitions) (at : Nat → Nat) where
           (beyond k) → yields (codomain-beyond {A = A} h k)
           {k} (a-type {B} h') → yields (by {A = A} {B} h h' (level at l == level at k) refl)
       where
-      by : ∀ {l k A B} → Term-is means at S a (type {i = level at l} A) → Term-is means at (with-element A S) b (type {i = level at k} B) →
+      by : ∀ {l k A B} → Term-is means count at S a (type {i = level at l} A) → Term-is means count at (with-element A S) b (type {i = level at k} B) →
         ∀ r → (level at l == level at k) ≡ r → Formed ρ S a b (VUniv (K.highest l k))
       by {A = A} {B} h h' False e = mixed {A = A} {B} h h' e
-      by {l} {k} {A} {B} h h' True e = taken (λ j → (B : Ty (_ ▷ A) j) → Term-is means at (with-element A S) b (type B) → Formed ρ S a b (VUniv (K.highest l k))) (same (level at l) (level at k) e)
+      by {l} {k} {A} {B} h h' True e = taken (λ j → (B : Ty (_ ▷ A) j) → Term-is means count at (with-element A S) b (type B) → Formed ρ S a b (VUniv (K.highest l k))) (same (level at l) (level at k) e)
         (λ B h' → formed {A = A} {B} h h' (univ-is (cong (λ i → type (U i)) (sym (trans (highest-right at l k) (trans (cong (max (level at l)) (sym (same (level at l) (level at k) e))) (max-same (level at l)))))))) B h'
 
     checkLet-right none a u F = stops

@@ -32,29 +32,28 @@ record Equal-parts : Prop where
     pairs-apart : {A : Ty Γ (suc i)} {B : Ty (Γ ▷ A) (suc i)} → U i ≡ Σ A B → Never
     paths-apart : {A : Ty (Γ ▷I) (suc i)} {s : Tm Γ (A [ ⟨ start ⟩I ]T)} {e : Tm Γ (A [ ⟨ finish ⟩I ]T)} → U i ≡ Path A s e → Never
 
-module _ (means : Definitions) where
-  -- A function as what is under its binder, and a path as what is at a point of its line
-  opened : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} → Tm Γ (Π A B) → Body means Γ
-  opened {A = A} {B} t = body A (element B (app (t [ p ] refl) refl (q refl) refl))
+-- A function as what is under its binder, and a path as what is at a point of its line
+opened : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} → Tm Γ (Π A B) → Body Γ
+opened {A = A} {B} t = body A (element B (app (t [ p ] refl) refl (q refl) refl))
 
-  module _ (parts : Equal-parts) where
-    open Equal-parts parts
+module _ (parts : Equal-parts) where
+  open Equal-parts parts
 
-    function-parts : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Π A B)} {A' : Ty Γ j} {B' : Ty (Γ ▷ A') j} {t' : Tm (Γ ▷ A') B'} →
-      element (Π A B) t ≡ element (Π A' B') (lam t' refl) → body {means} A' (element B' t') ≡ opened t
-    function-parts {i = i} {j = j} e = sized (same-size e) e
+  function-parts : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Π A B)} {A' : Ty Γ j} {B' : Ty (Γ ▷ A') j} {t' : Tm (Γ ▷ A') B'} →
+    element (Π A B) t ≡ element (Π A' B') (lam t' refl) → body A' (element B' t') ≡ opened t
+  function-parts {i = i} {j = j} e = sized (same-size e) e
+    where
+    sized : {i j : Nat} → i ≡ j → {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Π A B)} {A' : Ty Γ j} {B' : Ty (Γ ▷ A') j} {t' : Tm (Γ ▷ A') B'} →
+      element (Π A B) t ≡ element (Π A' B') (lam t' refl) → body A' (element B' t') ≡ opened t
+    sized refl e = typed (of-functions (same-type e)) e
       where
-      sized : {i j : Nat} → i ≡ j → {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Π A B)} {A' : Ty Γ j} {B' : Ty (Γ ▷ A') j} {t' : Tm (Γ ▷ A') B'} →
-        element (Π A B) t ≡ element (Π A' B') (lam t' refl) → body {means} A' (element B' t') ≡ opened t
-      sized refl e = typed (of-functions (same-type e)) e
-        where
-        typed : {i : Nat} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Π A B)} {A' : Ty Γ i} {B' : Ty (Γ ▷ A') i} {t' : Tm (Γ ▷ A') B'} →
-          dependent A B ≡ dependent A' B' → element (Π A B) t ≡ element (Π A' B') (lam t' refl) → body {means} A' (element B' t') ≡ opened t
-        typed refl e with same-term e
-        ... | refl = refl
+      typed : {i : Nat} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Π A B)} {A' : Ty Γ i} {B' : Ty (Γ ▷ A') i} {t' : Tm (Γ ▷ A') B'} →
+        dependent A B ≡ dependent A' B' → element (Π A B) t ≡ element (Π A' B') (lam t' refl) → body A' (element B' t') ≡ opened t
+      typed refl e with same-term e
+      ... | refl = refl
 
-  Path-at : {A : Ty (Γ ▷I) i} {s : Tm Γ (A [ ⟨ start ⟩I ]T)} {e : Tm Γ (A [ ⟨ finish ⟩I ]T)} → Tm Γ (Path A s e) → Entry (Γ ▷I)
-  Path-at {A = A} w = element A (point (w [ pI ] refl) refl qI refl)
+Path-at : {A : Ty (Γ ▷I) i} {s : Tm Γ (A [ ⟨ start ⟩I ]T)} {e : Tm Γ (A [ ⟨ finish ⟩I ]T)} → Tm Γ (Path A s e) → Entry (Γ ▷I)
+Path-at {A = A} w = element A (point (w [ pI ] refl) refl qI refl)
 
 module _ (parts : Equal-parts) where
   open Equal-parts parts

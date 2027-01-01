@@ -106,20 +106,27 @@ chosen-in at env {at'} h ks v = within ks v
   within (k ∷ ks) zero e = levelIn-right at env h k
   within (k ∷ ks) (suc v) e = within ks v e
 
-module _ (means : Definitions) where
-  -- The type that is kept for a name is the type of what it means.
-  data Typed-by (n : String) (a : Term) (at : Nat → Nat) : Set where
-    typed-by : ∀ {i} {A : Ty ◇ i} {t : Tm ◇ A} → means n at ≡ element A t → Term-is means at [] a (type A) → Typed-by n a at
+levels-long : (env : Environment) (ks : List K.Level) → list-length (levelsIn env ks) ≡ list-length ks
+levels-long env [] = refl
+levels-long env (k ∷ ks) = cong suc (levels-long env ks)
 
-  Defined-by : String → Term → (Nat → Nat) → Set
-  Defined-by n b at = Term-is means at ([] {Entry ◇}) b (means n at)
+module _ (means : Definitions) where
+  known-at : ∀ {n k l} → l ≡ k → Known means n k → Known means n l
+  known-at refl h = h
+
+  -- The type that is kept for a name is the type of what it means.
+  data Typed-by (n : String) (count : Nat) (a : Term) (at : Nat → Nat) : Set where
+    typed-by : ∀ {i} {A : Ty ◇ i} {t : Tm ◇ A} → means n at ≡ element A t → Term-is means count at [] a (type A) → Typed-by n count a at
+
+  Defined-by : String → Nat → Term → (Nat → Nat) → Set
+  Defined-by n count b at = Term-is means count at ([] {Entry ◇}) b (means n at)
 
   -- What the kernel keeps for a name is right: its type is the type of what the name means, a definition stands for what its name means at
   -- every choice of its level variables, and so does its value. A definition that is computed on numerals directly is not covered.
   data Global-is (at : Nat → Nat) (n : String) : Global → Set where
-    defined-is : ∀ {count a b v} → Sure (Known means n count) → (∀ at' → Typed-by n a at') → (∀ at' → Defined-by n b at') →
+    defined-is : ∀ {count a b v} → Sure (Known means n count) → (∀ at' → Typed-by n count a at') → (∀ at' → Defined-by n count b at') →
       Later-is means at (λ _ → nothing {◇}) v (means n at) → Global-is at n (Defined Nothing count a b v)
-    assumed-is : ∀ {count a} → Sure (Known means n count) → (∀ at' → Typed-by n a at') → Global-is at n (Assumed count a)
+    assumed-is : ∀ {count a} → Sure (Known means n count) → (∀ at' → Typed-by n count a at') → Global-is at n (Assumed count a)
     family-is : ∀ {d} → Global-is at n (Family d)
 
   -- A world fits what the kernel knows: the variables from the level on have no meaning yet, and the known face holds.
@@ -161,18 +168,18 @@ module _ (means : Definitions) where
     nth-right (v ∷ vs) (there a) = nth-right vs a
 
     -- What is under a binder, filled with a value
-    Filled : World Δ → (σ : Sub Δ Γ) → Value → Run Value → Body means Γ → Set
+    Filled : World Δ → (σ : Sub Δ Γ) → Value → Run Value → Body Γ → Set
     Filled {Δ = Δ} ρ σ v r (body A x) = (a : Tm Δ (A [ σ ]T)) → Gives ρ (element (A [ σ ]T) a) v → Holds (Gives ρ (moved (σ , a [ refl ]) x)) r
 
-    filled-before : {ρ : World Θ} {v : Value} {r : Run Value} (σ : Sub Δ Γ) (δ : Sub Θ Δ) (w : Body means Γ) →
-      Filled ρ (σ ∘ δ) v r w → Filled ρ δ v r (moved-body means σ w)
+    filled-before : {ρ : World Θ} {v : Value} {r : Run Value} (σ : Sub Δ Γ) (δ : Sub Θ Δ) (w : Body Γ) →
+      Filled ρ (σ ∘ δ) v r w → Filled ρ δ v r (moved-body σ w)
     filled-before {r = r} σ δ (body A x) h a va = holds-as {r = r} (sym (moved-twice (σ ↑) (δ , a [ refl ]) x)) (h a va)
 
     -- What the variables of an environment stand for after a substitution
     Acted : World Δ → Sub Δ Γ → Entry Γ → Value → Set
     Acted ρ σ x v = Gives ρ (moved σ x) v
 
-    filled-none : {ρ : World Δ} {σ : Sub Δ Γ} {v : Value} (w : Body means Γ) → Filled ρ σ v stuck w
+    filled-none : {ρ : World Δ} {σ : Sub Δ Γ} {v : Value} (w : Body Γ) → Filled ρ σ v stuck w
     filled-none (body A x) a va = stops
 
     acted-levels : ∀ f ctx s env → Environment.levels (actEnvironment f ctx s env) ≡ Environment.levels env
@@ -208,16 +215,16 @@ module _ (means : Definitions) where
       at-place : Int _ → Entry _
       at-place k = element (A [ ⟨ k ⟩I ]T) (point w refl k refl)
 
-    evaluated : ∀ f {ctx} {ρ : World Γ} {env at'} {S : Entries Δ} {σ : Sub Γ Δ} {t x} → Fits-in ctx ρ → Values-are means at ρ (Environment.values env) (seen σ S) →
-      chosen at (Environment.levels env) ≡ at' → Term-is means at' S t x → Holds (Gives ρ (moved σ x)) (eval f ctx env t)
-    delayed-right : ∀ f {ctx} {ρ : World Γ} {env at'} {S : Entries Δ} {σ : Sub Γ Δ} {t x} → Fits-in ctx ρ → Values-are means at ρ (Environment.values env) (seen σ S) →
-      chosen at (Environment.levels env) ≡ at' → Term-is means at' S t x → Holds (Gives ρ (moved σ x)) (delayed f ctx env t)
-    evalDim-right : ∀ f {ctx} {ρ : World Γ} {env at'} {S : Entries Δ} {σ : Sub Γ Δ} {t k} → Fits-in ctx ρ → Values-are means at ρ (Environment.values env) (seen σ S) →
-      chosen at (Environment.levels env) ≡ at' → Term-is means at' S t (place k) → Holds (λ r → Sure (Point-is ρ r (k [ σ ]I))) (evalDim f ctx env t)
+    evaluated : ∀ f {ctx} {ρ : World Γ} {env count at'} {S : Entries Δ} {σ : Sub Γ Δ} {t x} → Fits-in ctx ρ → Values-are means at ρ (Environment.values env) (seen σ S) →
+      chosen at (Environment.levels env) ≡ at' → Term-is means count at' S t x → Holds (Gives ρ (moved σ x)) (eval f ctx env t)
+    delayed-right : ∀ f {ctx} {ρ : World Γ} {env count at'} {S : Entries Δ} {σ : Sub Γ Δ} {t x} → Fits-in ctx ρ → Values-are means at ρ (Environment.values env) (seen σ S) →
+      chosen at (Environment.levels env) ≡ at' → Term-is means count at' S t x → Holds (Gives ρ (moved σ x)) (delayed f ctx env t)
+    evalDim-right : ∀ f {ctx} {ρ : World Γ} {env count at'} {S : Entries Δ} {σ : Sub Γ Δ} {t k} → Fits-in ctx ρ → Values-are means at ρ (Environment.values env) (seen σ S) →
+      chosen at (Environment.levels env) ≡ at' → Term-is means count at' S t (place k) → Holds (λ r → Sure (Point-is ρ r (k [ σ ]I))) (evalDim f ctx env t)
     intervalOf-right : ∀ f {ctx} {ρ : World Γ} {v k} → Fits-in ctx ρ → Gives ρ (place k) v → Holds (λ r → Sure (Point-is ρ r k)) (intervalOf f ctx v)
     instantiate-right : ∀ f {ctx} {ρ : World Γ} {b w v} → Closure-is means at ρ b w → Fits-in ctx ρ → Filled ρ id v (instantiate f b ctx v) w
     at-right : ∀ f {ctx} {ρ : World Γ} {b x r k} → Line-is means at ρ b x → Fits-in ctx ρ → Point-is ρ r k → Holds (Gives ρ (moved ⟨ k ⟩I x)) (E.at f b ctx r)
-    constant-right : ∀ f {ctx} {ρ : World Γ} {n ks x} → Fits-in ctx ρ → x ≡ moved ε (means n (chosen at ks)) → Holds (Gives ρ x) (constant f ctx n ks)
+    constant-right : ∀ f {ctx} {ρ : World Γ} {n ks x} → Fits-in ctx ρ → Known means n (list-length ks) → x ≡ moved ε (means n (chosen at ks)) → Holds (Gives ρ x) (constant f ctx n ks)
     act-right : ∀ f {ctx} {ρ : World Γ} {s} {ρ' : World Δ} {σ : Sub Δ Γ} {x v} → Fits-in ctx ρ' → Through ρ s ρ' σ → Gives ρ x v → Acted ρ' σ x (act f ctx s v)
     acted-right : ∀ f {ctx} {ρ : World Γ} {s} {ρ' : World Δ} {σ : Sub Δ Γ} {x v} → Fits-in ctx ρ' → Through ρ s ρ' σ → Gives ρ x v → Holds (Acted ρ' σ x) (acted f ctx s v)
     act-values : ∀ f {ctx} {ρ : World Γ} {s} {ρ' : World Δ} {σ : Sub Δ Γ} {vs S} → Fits-in ctx ρ' → Through ρ s ρ' σ → Values-are means at ρ vs S →
@@ -245,9 +252,9 @@ module _ (means : Definitions) where
 
     evaluated none F vs l t = stops
     evaluated (more f) F vs l (var-is a) = nth-right vs a
-    evaluated (more f) {env = env} {σ = σ} F vs l (const-is {n} {ks} known e) = constant-right f F
+    evaluated (more f) {env = env} {σ = σ} F vs l (const-is {n} {ks} known _ e) = constant-right f F (known-at (levels-long env ks) known)
       (trans (moved-on σ (means n _) e) (cong (moved ε) (known .fixed λ v h → sym (chosen-in at env l ks v h))))
-    evaluated (more f) {env = env} {σ = σ} F vs l (univ-is {k} e) = yields (univ-is (trans (cong (moved σ) e) (cong (λ i → type (U i)) (sym (levelIn-right at env l k)))))
+    evaluated (more f) {env = env} {σ = σ} F vs l (univ-is {k} _ e) = yields (univ-is (trans (cong (moved σ) e) (cong (λ i → type (U i)) (sym (levelIn-right at env l k)))))
     evaluated (more f) {σ = σ} F vs l (pi-is {A = A} a b e) = and-then (delayed-right f F vs l a) λ va → yields (pi-is va (closure-is vs l b refl) (cong (moved σ) e))
     evaluated (more f) {σ = σ} F vs l (lam-is b e) = yields (lam-is (closure-is vs l b refl) (cong (moved σ) e))
     evaluated (more f) {σ = σ} F vs l (app-is {f = g} {u} t a e) = and-then (evaluated f F vs l t) λ vt →
@@ -274,10 +281,10 @@ module _ (means : Definitions) where
 
     delayed-right none F vs l t = stops
     delayed-right (more f) F vs l (var-is a) = nth-right vs a
-    delayed-right (more f) {env = env} {σ = σ} F vs l (univ-is {k} e) = yields (univ-is (trans (cong (moved σ) e) (cong (λ i → type (U i)) (sym (levelIn-right at env l k)))))
+    delayed-right (more f) {env = env} {σ = σ} F vs l (univ-is {k} _ e) = yields (univ-is (trans (cong (moved σ) e) (cong (λ i → type (U i)) (sym (levelIn-right at env l k)))))
     delayed-right (more f) {σ = σ} F vs l (lam-is b e) = yields (lam-is (closure-is vs l b refl) (cong (moved σ) e))
     delayed-right (more f) {σ = σ} F vs l (along-is b e) = yields (along-is (line-is vs l b refl) (cong (moved σ) e))
-    delayed-right (more f) F vs l t@(const-is _ _) = yields (lazy-is (later (evaluated f F vs l t)))
+    delayed-right (more f) F vs l t@(const-is _ _ _) = yields (lazy-is (later (evaluated f F vs l t)))
     delayed-right (more f) F vs l t@(pi-is _ _ _) = yields (lazy-is (later (evaluated f F vs l t)))
     delayed-right (more f) F vs l t@(app-is _ _ _) = yields (lazy-is (later (evaluated f F vs l t)))
     delayed-right (more f) F vs l t@(sigma-is _ _ _) = yields (lazy-is (later (evaluated f F vs l t)))
@@ -308,13 +315,13 @@ module _ (means : Definitions) where
     intervalOf-right (more f) F (along-is _ _) = stops
     intervalOf-right (more f) F (neutral-is _ _ _) = stops
 
-    constant-right none F e = stops
-    constant-right (more f) {ctx} {ρ} {n} {ks} {x} F e with map-lookup n (Context.globals ctx) | F .fit .globals-are n
+    constant-right none F known e = stops
+    constant-right (more f) {ctx} {ρ} {n} {ks} {x} F known e with map-lookup n (Context.globals ctx) | F .fit .globals-are n
     ... | Nothing | g = stops
     ... | Just (Family d) | g = stops
-    ... | Just (Assumed c a) | g = yields (neutral-is (const-is e) rigid-is unit)
+    ... | Just (Assumed c a) | g = yields (neutral-is (const-is known e) rigid-is unit)
     ... | Just (Defined faster c a b v) | g with g refl
-    ...   | defined-is _ _ d h = yields (neutral-is (const-is e) (unfolds-is (value ks e)) unit)
+    ...   | defined-is _ _ d h = yields (neutral-is (const-is known e) (unfolds-is (value ks e)) unit)
       where
       value : (ks : List K.Level) → x ≡ moved ε (means n (chosen at ks)) →
         Later-is means at ρ (if list-null ks then v else eval f (record ctx { faces = [] }) (record { values = [] ; levels = ks }) b) x
@@ -334,7 +341,7 @@ module _ (means : Definitions) where
     act-right f {s = y ∷ s} F h v@(path-is _ _ _ _) = lazy-is (later (acted-right f F h v))
     act-right f {s = y ∷ s} F h v@(along-is _ _) = lazy-is (later (acted-right f F h v))
     act-right f {s = y ∷ s} F h v@(lazy-is _) = lazy-is (later (acted-right f F h v))
-    act-right f {s = y ∷ s} F h v@(neutral-is (const-is _) _ _) = lazy-is (later (acted-right f F h v))
+    act-right f {s = y ∷ s} F h v@(neutral-is (const-is _ _) _ _) = lazy-is (later (acted-right f F h v))
     act-right f {s = y ∷ s} F h v@(neutral-is (app-is _ _ _) _ _) = lazy-is (later (acted-right f F h v))
     act-right f {s = y ∷ s} F h v@(neutral-is (fst-is _ _) _ _) = lazy-is (later (acted-right f F h v))
     act-right f {s = y ∷ s} F h v@(neutral-is (snd-is _ _) _ _) = lazy-is (later (acted-right f F h v))
@@ -360,7 +367,7 @@ module _ (means : Definitions) where
 
     rebuilt-right none F h n = stops
     rebuilt-right (more f) {σ = σ} F h (var-is e e') = yields (neutral-is (var-is (h .elements _ e) (cong (moved σ) e')) rigid-is unit)
-    rebuilt-right (more f) {σ = σ} F h (const-is e) = constant-right f F (moved-on σ _ e)
+    rebuilt-right (more f) {σ = σ} F h (const-is known e) = constant-right f F known (moved-on σ _ e)
     rebuilt-right (more f) {σ = σ} F h (app-is n u e) = and-then (rebuilt-right f F h n) λ v → holds-as (sym (cong (moved σ) e)) (apply-right f F v (act-right f F h u))
     rebuilt-right (more f) {σ = σ} F h (fst-is n e) = and-then (rebuilt-right f F h n) λ v → holds-as (sym (cong (moved σ) e)) (first-right f F v)
     rebuilt-right (more f) {σ = σ} F h (snd-is n e) = and-then (rebuilt-right f F h n) λ v → holds-as (sym (cong (moved σ) e)) (second-right f F v)
@@ -410,10 +417,10 @@ module _ (means : Definitions) where
       v@(lazy-is _) → yields v
 
     apply-right none F g a = stops
-    apply-right (more f) {a = a} F (lam-is b e) u = instantiate-right f (taken (Closure-is means at _ _) (function-parts means parts e) b) F a u
+    apply-right (more f) {a = a} F (lam-is b e) u = instantiate-right f (taken (Closure-is means at _ _) (function-parts parts e) b) F a u
     apply-right (more f) F (neutral-is n g c) u = yields (neutral-is (app-is n u refl) (applying-right f F g u) unit)
     apply-right (more f) {a = a} F (lazy-is r) u = and-then (exposed-right f F (lazy-is r)) λ where
-      (lam-is b e) → instantiate-right f (taken (Closure-is means at _ _) (function-parts means parts e) b) F a u
+      (lam-is b e) → instantiate-right f (taken (Closure-is means at _ _) (function-parts parts e) b) F a u
       (neutral-is n g c) → yields (neutral-is (app-is n u refl) (applying-right f F g u) unit)
       (univ-is _) → stops
       (pi-is _ _ _) → stops

@@ -247,7 +247,7 @@ module _ (means : Definitions) (parts : Equal-parts) (at : Nat → Nat) where
   lam-same {A = A} {B} e = trans (cong (λ t → element (Π A B) (lam t refl)) (same-term e)) (cong (element (Π A B)) Πη)
 
   along-same : {A : Ty (Γ ▷I) i} {t : Tm (Γ ▷I) A} {s : Tm Γ (Path A (t [ ⟨ start ⟩I ] refl) (t [ ⟨ finish ⟩I ] refl))} →
-    element A t ≡ Path-at means s → element (Path A (t [ ⟨ start ⟩I ] refl) (t [ ⟨ finish ⟩I ] refl)) (along t refl refl refl) ≡ element (Path A (t [ ⟨ start ⟩I ] refl) (t [ ⟨ finish ⟩I ] refl)) s
+    element A t ≡ Path-at s → element (Path A (t [ ⟨ start ⟩I ] refl) (t [ ⟨ finish ⟩I ] refl)) (along t refl refl refl) ≡ element (Path A (t [ ⟨ start ⟩I ] refl) (t [ ⟨ finish ⟩I ] refl)) s
   along-same {A = A} {t} {s} e = by (same-term e) refl refl
     where
     Whole = Path A (t [ ⟨ start ⟩I ] refl) (t [ ⟨ finish ⟩I ] refl)
@@ -392,7 +392,7 @@ module _ (means : Definitions) (parts : Equal-parts) (at : Nat → Nat) where
   line-of : Fuel → Context → Line → Value → Line
   line-of f ctx b w = lineBy ctx (λ c r → E.at f b c K.zero >>= λ u → E.at f b c K.one >>= λ v → pathApply f c w u v r)
   path-line : ∀ f {ctx} {ρ : World Γ} {b w} {A : Ty (Γ ▷I) i} {t : Tm (Γ ▷I) A} {s : Tm Γ (Path A (t [ ⟨ start ⟩I ] refl) (t [ ⟨ finish ⟩I ] refl))} → Fits' ctx ρ →
-    Line-is means at ρ b (element A t) → Gives' ρ (element (Path A (t [ ⟨ start ⟩I ] refl) (t [ ⟨ finish ⟩I ] refl)) s) w → Line-is means at ρ (line-of f ctx b w) (Path-at means s)
+    Line-is means at ρ b (element A t) → Gives' ρ (element (Path A (t [ ⟨ start ⟩I ] refl) (t [ ⟨ finish ⟩I ] refl)) s) w → Line-is means at ρ (line-of f ctx b w) (Path-at s)
   along-left : ∀ f {ctx} {ρ : World Γ} {x y b w} {A : Ty (Γ ▷I) i} {t : Tm (Γ ▷I) A} → Fits' ctx ρ → Alike x y → Line-is means at ρ b (element A t) →
     x ≡ element (Path A (t [ ⟨ start ⟩I ] refl) (t [ ⟨ finish ⟩I ] refl)) (along t refl refl refl) → Gives' ρ y w → Holds (Same-if x y) (convertLine f ctx b (line-of f ctx b w))
   along-right : ∀ f {ctx} {ρ : World Γ} {x y b v} {A : Ty (Γ ▷I) i} {t : Tm (Γ ▷I) A} → Fits' ctx ρ → Alike x y → Gives' ρ x v → Line-is means at ρ b (element A t) →
@@ -452,7 +452,7 @@ module _ (means : Definitions) (parts : Equal-parts) (at : Nat → Nat) where
 
   neutral-right none F n m = stops
   neutral-right (more f) {ρ = ρ} F (var-is {n} e e') (var-is {m} d d') = yields λ t → sure (trans e' (trans (trans (sym e) (trans (cong ρ (same n m t)) d)) (sym d')))
-  neutral-right (more f) {ctx} F (const-is {n} {ks} e) (const-is {m} {ls} d) = when (n == m) λ s → implied (λ h t → sure
+  neutral-right (more f) {ctx} F (const-is {n} {ks} _ e) (const-is {m} {ls} _ d) = when (n == m) λ s → implied (λ h t → sure
     (trans e (trans (cong (moved ε) (trans (cong (λ n → means n (chosen at ks)) (same n m s)) (cong (means m) (Sure.known (h t))))) (sym d)))) (chosen-same at ctx ks ls)
   neutral-right (more f) F (app-is n u e) (app-is m w d) = same-as (sym e) (sym d)
     (both (neutral-right f F n m) λ h → follows (app-same h) (convert-right f F (alike-at (domain-same h)) u w))
@@ -461,33 +461,33 @@ module _ (means : Definitions) (parts : Equal-parts) (at : Nat → Nat) where
   neutral-right (more f) {ctx} {ρ} F (point-is {r = r} n u v p' e) (point-is {r = s} m w z k d) = same-as (sym e) (sym d)
     (when (K.sameInterval (K.restrict (Context.faces ctx) r) (K.restrict (Context.faces ctx) s)) λ t →
       follows (point-same (places-same F p' k t)) (neutral-right f F n m))
-  neutral-right (more f) F (var-is _ _) (const-is _) = different
+  neutral-right (more f) F (var-is _ _) (const-is _ _) = different
   neutral-right (more f) F (var-is _ _) (app-is _ _ _) = different
   neutral-right (more f) F (var-is _ _) (fst-is _ _) = different
   neutral-right (more f) F (var-is _ _) (snd-is _ _) = different
   neutral-right (more f) F (var-is _ _) (point-is _ _ _ _ _) = different
-  neutral-right (more f) F (const-is _) (var-is _ _) = different
-  neutral-right (more f) F (const-is _) (app-is _ _ _) = different
-  neutral-right (more f) F (const-is _) (fst-is _ _) = different
-  neutral-right (more f) F (const-is _) (snd-is _ _) = different
-  neutral-right (more f) F (const-is _) (point-is _ _ _ _ _) = different
+  neutral-right (more f) F (const-is _ _) (var-is _ _) = different
+  neutral-right (more f) F (const-is _ _) (app-is _ _ _) = different
+  neutral-right (more f) F (const-is _ _) (fst-is _ _) = different
+  neutral-right (more f) F (const-is _ _) (snd-is _ _) = different
+  neutral-right (more f) F (const-is _ _) (point-is _ _ _ _ _) = different
   neutral-right (more f) F (app-is _ _ _) (var-is _ _) = different
-  neutral-right (more f) F (app-is _ _ _) (const-is _) = different
+  neutral-right (more f) F (app-is _ _ _) (const-is _ _) = different
   neutral-right (more f) F (app-is _ _ _) (fst-is _ _) = different
   neutral-right (more f) F (app-is _ _ _) (snd-is _ _) = different
   neutral-right (more f) F (app-is _ _ _) (point-is _ _ _ _ _) = different
   neutral-right (more f) F (fst-is _ _) (var-is _ _) = different
-  neutral-right (more f) F (fst-is _ _) (const-is _) = different
+  neutral-right (more f) F (fst-is _ _) (const-is _ _) = different
   neutral-right (more f) F (fst-is _ _) (app-is _ _ _) = different
   neutral-right (more f) F (fst-is _ _) (snd-is _ _) = different
   neutral-right (more f) F (fst-is _ _) (point-is _ _ _ _ _) = different
   neutral-right (more f) F (snd-is _ _) (var-is _ _) = different
-  neutral-right (more f) F (snd-is _ _) (const-is _) = different
+  neutral-right (more f) F (snd-is _ _) (const-is _ _) = different
   neutral-right (more f) F (snd-is _ _) (app-is _ _ _) = different
   neutral-right (more f) F (snd-is _ _) (fst-is _ _) = different
   neutral-right (more f) F (snd-is _ _) (point-is _ _ _ _ _) = different
   neutral-right (more f) F (point-is _ _ _ _ _) (var-is _ _) = different
-  neutral-right (more f) F (point-is _ _ _ _ _) (const-is _) = different
+  neutral-right (more f) F (point-is _ _ _ _ _) (const-is _ _) = different
   neutral-right (more f) F (point-is _ _ _ _ _) (app-is _ _ _) = different
   neutral-right (more f) F (point-is _ _ _ _ _) (fst-is _ _) = different
   neutral-right (more f) F (point-is _ _ _ _ _) (snd-is _ _) = different
@@ -532,7 +532,7 @@ module _ (means : Definitions) (parts : Equal-parts) (at : Nat → Nat) where
   rigid-right (more f) {ctx} {ρ} F h (dim-is p' e) (dim-is k d) = yields λ t → sure (trans e (trans (cong place (places-same F p' k t)) (sym d)))
   rigid-right (more f) F h (neutral-is n _ _) (neutral-is m _ _) = neutral-right f F n m
   rigid-right (more f) F h (lam-is b e) (lam-is c d) with has-left functions-are-apart e h
-  ... | has s = same-as (sym e) refl (follows lam-same (closure-right f F alike b (taken (Closure-is means at _ _) (function-parts means parts d) c)))
+  ... | has s = same-as (sym e) refl (follows lam-same (closure-right f F alike b (taken (Closure-is means at _ _) (function-parts parts d) c)))
   rigid-right (more f) F h (lam-is b e) w@(univ-is _) = lam-left f F h b e w
   rigid-right (more f) F h (lam-is b e) w@(pi-is _ _ _) = lam-left f F h b e w
   rigid-right (more f) F h (lam-is b e) w@(sigma-is _ _ _) = lam-left f F h b e w
