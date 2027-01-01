@@ -227,12 +227,12 @@ isWrittenName : (String, Held) -> Bool
 isWrittenName (x, _) = not (String.contains " " x)
 
 resolved : String -> String -> Elab Unit
-resolved x family =
+resolved x global =
   modify
     (\st ->
        if st.watching
        then { st
-            | constructings = { place = st.place, name = x, family = family } :: st.constructings
+            | meant = { place = st.place, name = x, global = global } :: st.meant
             }
        else st)
 

@@ -10,6 +10,8 @@ module cute.elab.record
   , fixing
   , recordMade
   , conversions
+  , baseOf
+  , fieldMeant
   , fieldTaken
   , ofRecord
   , resultOf
@@ -296,6 +298,12 @@ ofRecord s global ls parameters t = do
         , List.foldl (resultOf ctx) (closed ctx ls a) (parameters ++ [v])
         )
     _ -> fail (Internal "no definition \(global)")
+
+baseOf : Known -> String
+baseOf r = maybe r.name (\(f : Fixed) -> f.record) r.recorded.fixed
+
+fieldMeant : Known -> String -> Elab Unit
+fieldMeant r x = resolved ".\(x)" (qualified (baseOf r) x)
 
 fieldTaken : Scope -> Known -> String -> Term -> Elab (Term, Value)
 fieldTaken s r x t = do

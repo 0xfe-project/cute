@@ -14,6 +14,9 @@
 - `x M.· y` also works if `M` is a definition or bound by `let`.
 - `open M in e` opens a record as well as a namespace. Write this instead of
   `open Monoid M in e`.
+- In the pages that `cute doc` writes, operators and fields link to the
+  definition that is meant. Before, `*` on ℕ could link to the one on ℤ.
+- `cute init` uses version 0.1.1 of the standard library.
 
 ## 0.6.1
 

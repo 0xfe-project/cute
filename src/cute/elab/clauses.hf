@@ -488,7 +488,7 @@ matchedRow old new f family c whole count r = located r.position $ case firstPat
       require
           (List.length ps == count)
           (ArgumentCount x count (List.length ps))
-      resolved x family
+      resolved x (qualified family x)
       pure [kept ps]
     else pure []
   Variable x -> do
@@ -1239,7 +1239,9 @@ mutual
         each
             (\(q : Row) ->
                located q.position (case fieldAt place q of
-                 Just x -> require (List.elem x fields) (unasked r name x)
+                 Just x -> do
+                   require (List.elem x fields) (unasked r name x)
+                   fieldMeant r x
                  Nothing -> fail (FieldWanted name)))
             p.rows
         let given = List.mapMaybe (fieldAt place) p.rows

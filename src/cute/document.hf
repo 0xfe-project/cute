@@ -34,16 +34,12 @@ type Block =
   , laid : Bool
   }
 
-type Names = { visible : OrdMap.OrdMap String String, leading : OrdMap.OrdMap String String }
-
 type Meant = { place : Position, words : List String, global : String }
 
 type Reader =
   { source : Source
   , sources : List Source
-  , visible : OrdMap.OrdMap String String
-  , leading : OrdMap.OrdMap String String
-  , within : String -> Names
+  , state : Elab.State
   , signatures : OrdMap.OrdMap String String
   , drawings : List Elab.Drawing
   , around : OrdMap.OrdMap (Int, Int) (List (String, String))
@@ -215,52 +211,17 @@ piecesFor (x, global) =
     first :: others -> (space ^ first, global) :: List.map (\part -> (part, global)) others
     [] -> []
 
-startsWithHole : (String, String) -> Bool
-startsWithHole (x, _) = String.startsWith holeOf (shortOf x)
-
-namesIn : List Source -> List String -> Elab.State -> Names
-namesIn sources spaces state =
-  { visible = OrdMap.fromList (fields ++ spelled infixLast whole)
-  , leading = OrdMap.fromList (fields ++ spelled prefixLast whole)
-  }
-  where
-  infixLast, prefixLast : List (String, String) -> List (String, String)
-  prefixLast named = List.keepIf startsWithHole named ++ List.dropIf startsWithHole named
-  infixLast named = List.dropIf startsWithHole named ++ List.keepIf startsWithHole named
-  spelled : (List (String, String) -> List (String, String))
-          -> List (String, String)
-          -> List (String, String)
-  spelled ordered named = List.concatMap piecesFor (ordered named) ++ named
-  fieldsWritten : (Source, String) -> List (String, String)
-  fieldsWritten (s, record) =
-    List.concatMap
-      (\(e : Entry) ->
-         if e.name == record
-         then List.map (\(x, name) -> ("." ^ x, qualified s.name name)) e.members
-         else [])
-      (entriesIn s.statements)
-  allFields : List (String, String)
-  allFields =
-    List.concatMap
-      (\(record, _) -> maybe [] fieldsWritten (ownerOf sources record))
-      (OrdMap.toList state.records)
-  fields : List (String, String)
-  fields =
-    List.keepIf
-      (\(x, _) -> List.length (List.keepIf (\(y, _) -> y == x) allFields) == 1)
-      allFields
-  scoped : List (String, String)
-  scoped =
-    List.mapMaybe
-      (\(x, globals) -> maybeMap (\global -> (x, global)) (List.head globals))
-      (OrdMap.toList state.scope)
-  inside : String -> (String, String) -> Maybe (String, String)
-  inside space (x, global) = maybeMap (\member -> (member, global)) (memberOf space x)
-  whole : List (String, String)
-  whole = scoped ++ List.concatMap (\space -> List.mapMaybe (inside space) scoped) spaces
-
 isDefined : Maybe String -> Bool
 isDefined = maybe False (\_ -> True)
+
+seen : Elab.State -> String -> Maybe String
+seen state x = List.head (Elab.meaningsIn state x)
+
+isSeen : Elab.State -> String -> Bool
+isSeen state x = isDefined (seen state x)
+
+opening : List String -> Elab.State -> Elab.State
+opening spaces state = { state | frames = List.map Opening spaces ++ state.frames }
 
 recordIncluded : Expression -> String
 recordIncluded e = case e of
@@ -268,23 +229,20 @@ recordIncluded e = case e of
   Fixing u _ -> recordIncluded u
   _ -> nameLeading e
 
-broughtIn : Source
-          -> Names
-          -> OrdMap.OrdMap String Elab.Recorded
-          -> List (String, String)
-broughtIn s names records = within "" s.statements
+broughtIn : Source -> Elab.State -> List (String, String)
+broughtIn s state = within "" s.statements
   where
   bringing : String -> Member -> List (String, String)
   bringing record m = case m of
     Single _ -> []
-    Included i -> case OrdMap.lookup (recordIncluded i.record) names.visible of
+    Included i -> case seen state (recordIncluded i.record) of
       Nothing -> []
       Just from ->
         List.map
           (\x -> (qualified record x, qualified from x))
           (List.dropIf
              (\x -> isDefined (List.lookup x i.renamed))
-             (maybe [] Elab.fieldsIn (OrdMap.lookup from records)))
+             (maybe [] Elab.fieldsIn (OrdMap.lookup from state.records)))
   within : String -> List Located -> List (String, String)
   within space =
     List.concatMap (\(l : Located) -> case l.statement of
@@ -338,7 +296,7 @@ linked r defines word scope = case defines of
   Just own ->
     let global = qualified r.source.name own in
     "<span class=\"ct-def ct-ref\" id=\"\(escaped own)\" data-key=\"\(escaped global)\" data-sig=\"\(escaped (fromMaybe "" (OrdMap.lookup global r.signatures)))\">\(escaped word)</span>"
-  Nothing -> case OrdMap.lookup word r.visible of
+  Nothing -> case seen r.state word of
     Nothing -> classed word
     Just global -> fromMaybe (classed word) (pointed r global word scope)
   where
@@ -420,8 +378,9 @@ blockPieces r block = piecesIn wordsWithin block.text
   where
   isWhole : String -> Bool
   isWhole w =
-    OrdMap.member w r.visible
+    isSeen r.state w
     || OrdMap.member w builtin.operators
+    || (isQualified w && List.any (\(m : Meant) -> List.elem w m.words) r.meant)
     || List.any (\(x, _) -> x == w) block.own
     || List.any (\(s : Source) -> s.name == w) r.sources
   wordsWithin : String -> List String
@@ -486,7 +445,8 @@ localsIn r block = go [] [] [] pieces []
   isNew : Piece -> Bool
   isNew p =
     isName p
-    && not (OrdMap.member p.word r.visible)
+    && not (isSeen r.state p.word)
+    && not (isPart r.state.fixities p.word)
     && not (p.word == shortOf block.place)
     && not (startsWithDigit p.word)
     && not (isField p.word)
@@ -494,7 +454,7 @@ localsIn r block = go [] [] [] pieces []
   isTerm : Locals -> List Piece -> Bool
   isTerm locals names = case names of
     f :: _ :: _ ->
-      OrdMap.member f.word r.visible
+      isSeen r.state f.word
       && not (List.any (\(x, _) -> x == f.word) locals)
     _ -> False
   annotation : Piece -> List Piece -> Int -> String
@@ -953,44 +913,10 @@ knownIn r block =
       OrdMap.fromList
         (List.map (typed around rows words types) found
          ++ List.mapMaybe (unmarked around marked) pieces)
-  , operators =
-      OrdMap.fromList (operatorsAlong True [] pieces ++ List.mapMaybe constructorMeant pieces)
+  , operators = OrdMap.fromList (List.mapMaybe nearestMeant pieces)
   , included = if List.null block.own then [] else namedByInclude block.text pieces
   }
   where
-  takesNext : String -> String -> Bool
-  takesNext word global =
-    let member = shortOf global in
-    member /= word && isOperatorName member && String.contains (word ^ holeOf) member
-  awaitsOperand : Piece -> Bool
-  awaitsOperand p =
-    isOpening p.word
-    || List.elem
-      p.word
-      [",", ";", ":", "=", "=>", "<=", "|", "→", "↦", "×", "≡", "∧", "∨", "in", "let", "where"]
-    || maybe False (takesNext (shortOf p.word)) (OrdMap.lookup p.word r.visible)
-  partsAfter : String -> String -> List String
-  partsAfter word global =
-    List.drop
-      1
-      (List.dropWhile
-         (\part -> part /= shortOf word)
-         (List.dropIf (\part -> part == holeOf) (piecesOf (shortOf global))))
-  awaited : String -> String -> List (String, List String)
-  awaited word global = case partsAfter word global of
-    [] -> []
-    parts -> [(global, parts)]
-  operatorsAlong : Bool -> List (String, List String) -> List Piece -> List (Int, String)
-  operatorsAlong _ _ [] = []
-  operatorsAlong first begun (p :: ps) =
-    let (later, outer) = List.span (\(_, parts) -> not (List.elem p.word parts)) begun in
-    let next = awaitsOperand p in
-    case outer of
-    (global, _) :: others ->
-      (p.at, global) :: operatorsAlong next (awaited p.word global ++ others) ps
-    [] -> case OrdMap.lookup p.word (if first then r.leading else r.visible) of
-      Just global -> (p.at, global) :: operatorsAlong next (awaited p.word global ++ begun) ps
-      Nothing -> operatorsAlong next begun ps
   positionOf : Piece -> Point
   positionOf p =
     { row = block.row + String.occurrences "\n" (String.slice 0 p.at block.text)
@@ -1002,15 +928,25 @@ knownIn r block =
   narrower found m = case found of
     Just n -> if isWithin m.place n.place then found else Just m
     Nothing -> Just m
-  constructorMeant : Piece -> Maybe (Int, String)
-  constructorMeant p =
-    let around = List.keepIf (\(m : Meant) -> List.elem p.word m.words) r.meant in
-    maybeMap
-      (\(m : Meant) -> (p.at, m.global))
-      (List.foldl
-         narrower
-         Nothing
-         (List.keepIf (\(m : Meant) -> spans m.place (positionOf p)) around))
+  nearestMeant : Piece -> Maybe (Int, String)
+  nearestMeant p =
+    let whole = qualified r.source.name block.place in
+    let around =
+      List.keepIf
+        (\(m : Meant) -> List.elem p.word m.words && spans m.place (positionOf p))
+        r.meant
+    in
+    maybeMap (\global -> (p.at, global)) (case List.foldl narrower Nothing around of
+      Just m -> Just m.global
+      Nothing ->
+        List.lookup
+          p.word
+          (List.concatMap
+             (\(x, global) -> (x, global) :: piecesFor (x, global))
+             ((shortOf block.place, whole)
+              :: List.map
+                (\x -> (x, qualified whole x))
+                (maybe [] Elab.fieldsIn (OrdMap.lookup whole r.state.records)))))
   seenAt : {a : Type} -> OrdMap.OrdMap (Int, Int) a -> Piece -> Maybe (Int, a)
   seenAt seen p =
     let at = positionOf p in
@@ -1287,7 +1223,7 @@ paragraph r ls = String.join "\n" (told False ls) ^ "\n\n"
   where
   called : String -> String
   called word =
-    if OrdMap.member word r.visible
+    if isSeen r.state word
     then "<code class=\"cute-code\">\(linked r Nothing word "")</code>"
     else "`\(word)`"
   quoted : List String -> List String
@@ -1315,7 +1251,7 @@ distinct ds = case ds of
 readerWithin : Reader -> Entry -> Reader
 readerWithin r e =
   if e.kind == "record"
-  then let names = r.within e.name in { r | visible = names.visible, leading = names.leading }
+  then { r | state = opening [e.name] r.state }
   else r
 
 type Shown = { block : Block, cut : Int, clauses : Bool, pictures : String }
@@ -1501,7 +1437,7 @@ documented elsewhere paths sources report =
   let broughtFrom =
     OrdMap.fromList
       (List.concatMap
-         (\(s : Source) -> broughtIn s (namesFor s) (stateOf report s.path).records)
+         (\(s : Source) -> broughtIn s (stateFor s))
          sources)
   in
   let page : Source -> Page = \s ->
@@ -1531,17 +1467,14 @@ documented elsewhere paths sources report =
        Namespace x _ -> [x]
        _ -> [])
       s.statements
-  namesFor : Source -> Names
-  namesFor s = namesIn sources (spacesIn s ++ [""]) (stateOf report s.path)
+  stateFor : Source -> Elab.State
+  stateFor s = opening (spacesIn s) (stateOf report s.path)
   readerFor : OrdMap.OrdMap String String -> Source -> Reader
   readerFor broughtFrom s =
-    let state = stateOf report s.path in
-    let names = namesFor s in
+    let state = stateFor s in
     { source = s
     , sources = sources
-    , visible = names.visible
-    , leading = names.leading
-    , within = \space -> namesIn sources (space :: spacesIn s ++ [""]) state
+    , state = state
     , signatures = signatures
     , drawings = List.reverse state.drawings
     , around =
@@ -1571,12 +1504,12 @@ documented elsewhere paths sources report =
              state.widenings)
     , meant =
         List.map
-          (\(k : Elab.Constructing) ->
+          (\(k : Elab.Meant) ->
              { place = k.place
              , words = k.name :: List.map fst (piecesFor (k.name, k.name))
-             , global = qualified k.family k.name
+             , global = k.global
              })
-          state.constructings
+          state.meant
     , broughtFrom = broughtFrom
     , documented = paths
     , elsewhere = elsewhere

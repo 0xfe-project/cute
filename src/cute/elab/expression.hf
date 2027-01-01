@@ -810,7 +810,9 @@ mutual
         Nothing -> do
           shown <- display s a
           fail (NotOfRecord x shown)
-        Just r -> fieldTaken s r x t
+        Just r -> do
+          fieldMeant r x
+          fieldTaken s r x t
     Fixing u changes -> fixed_ s u changes
     Path a b -> do
       attempted <- attempt (inferred s a)
@@ -969,9 +971,6 @@ mutual
           if List.null (fixedIn q.recorded) then pure (u, a)
           else ofRecord s (bareOf q.name) r.levels ps u
       _ -> pure (t, got)
-    where
-    baseOf : Known -> String
-    baseOf r = maybe r.name (\(f : Fixed) -> f.record) r.recorded.fixed
 
   fixed_ : Scope -> Expression -> List (String, Expression) -> Elab (Term, Value)
   fixed_ s e changes = do
@@ -987,6 +986,7 @@ mutual
     each
         (\(x, _) -> do
          require (List.elem x (fieldsIn r.recorded)) (NoField name x)
+         fieldMeant r x
          require
              (List.length (List.keepIf (\(y, _) -> x == y) changes) == 1)
              (FixedTwice x))
@@ -1051,6 +1051,7 @@ mutual
     case (List.lookup x s.names, owned) of
       (Just h, _) -> do
         noticed s x
+        maybe (pure ()) (resolved x) (fieldNamed x h.term)
         case h.entry of
           Element a -> pure (here s h, a)
           Dimension -> fail (PointNamed x)
@@ -1076,12 +1077,20 @@ mutual
       VData d _ _ -> meaningsIn st (qualified (calledIn st d) x)
       _ -> []
     meant : State -> Maybe Value -> String -> Elab (Term, Value)
-    meant st goal y = case (ownerOf st y, recursing y s) of
-      (Just (d, c), _) -> constructed s goal d c
-      (_, Just r) -> do
-        ls <- levelsMeant given (identity (List.length st.universes))
-        pure (Const y ls, r.typ)
-      _ -> global s x y given
+    meant st goal y = do
+      resolved x y
+      case (ownerOf st y, recursing y s) of
+        (Just (d, c), _) -> constructed s goal d c
+        (_, Just r) -> do
+          ls <- levelsMeant given (identity (List.length st.universes))
+          pure (Const y ls, r.typ)
+        _ -> global s x y given
+
+  fieldNamed : String -> Term -> Maybe String
+  fieldNamed x t = case t of
+    App _ f _ -> fieldNamed x f
+    Const y _ | shortOf y == x -> Just y
+    _ -> Nothing
 
   memberOfTerm : Scope -> String -> Elab (Maybe Expression)
   memberOfTerm s x = do
@@ -1171,7 +1180,6 @@ mutual
   constructed : Scope -> Maybe Value -> Inductive -> Constructor -> Elab (Term, Value)
   constructed s expected d c = do
     ctx <- context s
-    resolved c.name d.name
     ls <- case expected of
       Just (VData y given _) | y == d.name -> pure given
       _ -> levelsFor d.name d.levels

@@ -86,7 +86,7 @@ start =
   , aim = Nothing
   , occurrences = []
   , sightings = []
-  , constructings = []
+  , meant = []
   , widenings = []
   , sought = []
   , passed = []
@@ -372,7 +372,9 @@ namesOf m = case m of
     let brought = List.dropIf (\y -> List.elem y fixed) (fieldsIn r)
     s <- look
     each
-        (\(old, _) -> require (List.elem old brought) (BringsNoField (calledIn s x) old))
+        (\(old, _) -> do
+         require (List.elem old brought) (BringsNoField (calledIn s x) old)
+         resolved ".\(old)" (qualified x old))
         i.renamed
     pure (List.map (newName i) brought ++ maybe [] (\y -> [y]) i.called)
   where
