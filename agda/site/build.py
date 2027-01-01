@@ -103,6 +103,10 @@ def code_of(page):
     return re.search(r'<pre class="Agda">(.*)</pre>', page, re.S)[1]
 
 
+def with_definitions(page):
+    return re.sub(r'(<a id="(\d+)" href="[^"]*#\2" class=")(?!Bound|Generalizable|Module)', r"\1defined ", page)
+
+
 def definition(pages, module, name):
     page = pages[module]
     named = re.search(rf'<a id="{re.escape(html.escape(name))}"></a><a id="(\d+)"', page)
@@ -202,7 +206,7 @@ def sections(names):
 
 
 def sidebar(modules, chapter, module=None):
-    shown = ['<nav><a class="home" href="index.html">What is proved about cute</a><ol>']
+    shown = ['<nav><ol>']
     for key, title, _ in CHAPTERS:
         here = ' aria-current="page"' if key == chapter and not module else ""
         shown.append(f'<li><a href="{key}.html"{here}>{title}</a>')
@@ -214,10 +218,17 @@ def sidebar(modules, chapter, module=None):
     return "".join(shown) + "</ol></nav>"
 
 
+TOP = f'''<header>
+<a class="brand" href="https://0xfe-project.github.io/cute/">cute</a>
+<a href="index.html">What is proved</a>
+<a class="code" href="{REPOSITORY}" aria-label="cute on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a>
+</header>'''
+
+
 def page(title, side, content):
     return (
         f'<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-        f'<title>{title}</title>\n<link rel="stylesheet" href="site.css">\n</head>\n<body>\n{side}\n<main>\n{content}\n</main>\n<script src="preview.js"></script>\n</body>\n</html>\n'
+        f'<title>{title}</title>\n<link rel="stylesheet" href="site.css">\n</head>\n<body>\n{TOP}\n{side}\n<main>\n{content}\n</main>\n<script src="preview.js"></script>\n</body>\n</html>\n'
     )
 
 
@@ -262,7 +273,7 @@ def main():
     commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, check=True, capture_output=True, text=True).stdout.strip()
 
     written = {"index", *(key for key, _, _ in CHAPTERS)}
-    pages = {path.stem: path.read_text() for path in to.glob("*.html") if path.stem not in written}
+    pages = {path.stem: with_definitions(path.read_text()) for path in to.glob("*.html") if path.stem not in written}
     assumed = {name: postulated(text) for name, text in texts.items()}
     numbers = {
         "syntax": sum(len(names) for name, names in assumed.items() if name.startswith("Syntax.")),
