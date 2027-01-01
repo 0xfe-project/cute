@@ -36,7 +36,7 @@ and a composition in a universe is the second.
 | `Canonical.agda` | The results |
 | `Terms/Univalence.agda` | The path between types that an equivalence gives, and a proof that carrying along it is applying the equivalence |
 | `Terms/Arithmetic.agda` | What cute computes directly on numerals is what the functions give |
-| `Kernel/` | The kernel's own code, translated by `Kernel/translate.py`, and proofs that what it accepts follows the rules, for the parts that are covered so far |
+| `Kernel/` | The kernel's own code, translated by `Kernel/translate.py`, proofs that its points, faces and levels are right, and unfinished proofs about the rest |
 | `Joined.agda` | Terms with two ways to be rewritten have equal results |
 | `Examples.agda` | Numbers that the proof computes, and elements that are composed and carried |
 | `site/` | The proof as a book for the browser: a chapter for each large module, and the source of every module |
