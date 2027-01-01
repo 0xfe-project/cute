@@ -14,7 +14,7 @@ and makes the directory `lib`:
 
 ```
 package proofs
-cute 0.6.0
+cute 0.6.1
 
 require std 0.1.0 from github.com/0xfe-project/cute-std
 ```

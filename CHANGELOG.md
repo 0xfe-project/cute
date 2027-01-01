@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.1
 
 - Fixed a bug in the kernel: transport along a line of `Glue` types, or of
   compositions of types, could give a wrong value or stop cute with
