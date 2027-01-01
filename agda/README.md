@@ -34,6 +34,9 @@ and a composition in a universe is the second.
 | `Valued/` | The terms of `Terms/` with their values, the operations of each type, and the long rules as equations |
 | `Cubes.agda`, `Moving/` | The model that is made of these values |
 | `Canonical.agda` | The results |
+| `Terms/Univalence.agda` | The path between types that an equivalence gives, and a proof that carrying along it is applying the equivalence |
+| `Terms/Arithmetic.agda` | What cute computes directly on numerals is what the functions give |
+| `Terms/Levels.agda` | cute's operations on levels with variables, and what they mean once the variables are numbers |
 | `Joined.agda` | Terms with two ways to be rewritten have equal results |
 | `Examples.agda` | Numbers that the proof computes, and elements that are composed and carried |
 | `check-names.py` | A check that nothing in the language is missing from the model |
@@ -62,6 +65,21 @@ So `Induction.agda` is justified for the cube model, which is what the results a
 `Decided.agda`, where all terms have the same value. Another model would have to satisfy the long rules as well, and
 nothing here would ask for that.
 
+## Numerals, levels and definitions
+
+cute computes addition, multiplication, subtraction, division, remainders and comparisons of numerals directly. It does so
+only for functions that satisfy certain equations, which the kernel checks. `Terms/Arithmetic.agda` proves that such a
+function gives the numeral that cute computes, and that the quotient and the remainder are those of division. A
+numeral is a number that is written out with `su` and `ze`.
+
+A definition in cute can have level variables. It stands for what it becomes when they are replaced by numbers, and
+`Syntax/` describes the types and terms at each number. So the results hold for every such choice. `Terms/Levels.agda`
+follows the operations on levels in `src/cute/kernel/level.hf` and proves that they give the right number for every
+choice, and that two levels that cute takes to be equal are then the same number.
+
+A definition is equal to what it stands for, so a term with definitions is the term in which they are written out. The
+language here has no names for definitions, and the results say nothing about a term that uses a postulate.
+
 ## Differences from the kernel
 
 The rules `transp-Π`, `transp-Σ`, `transp-Path`, `transp-Up`, `transp-inl` and `transp-inr` have a premise that the
@@ -86,9 +104,10 @@ own equations.
 
 ## What is missing
 
-These parts of cute's kernel are not covered, so nothing here says anything about them:
+This part of cute's kernel is not covered, so nothing here says anything about it:
 
-- a proof that univalence computes; the rules that it needs are here
 - inductive types in general, with parameters, indices, recursive arguments and paths; numbers, sums, the empty type and
   the unit type are the only ones here
-- numerals and arithmetic that the kernel computes directly, level variables, and definitions
+
+The functions in `Terms/Arithmetic.agda` and `Terms/Levels.agda` are written after the kernel by hand. Nothing checks that
+they are the same as the code in `src/cute/kernel`.

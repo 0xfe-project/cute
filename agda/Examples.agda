@@ -6,6 +6,9 @@ open import Cubes.Base using (∙; _+)
 open import Canonical
 open import Terms.TypesEqual using (unchanging-nowhere)
 open import Terms.Gluing
+open import Terms.Equivalences using (Equivalence; map-of; call)
+open import Terms.Arithmetic using (Adds; addition)
+open import Terms.Univalence using (carried; univalence-computes)
 open Canonical.Canonical
 
 plus : Tm Γ ℕ → Tm Γ ℕ → Tm Γ ℕ
@@ -158,3 +161,14 @@ canonical-side u = canonical (number-or-zero u)
 -- Everything follows from an element of the empty type.
 from-empty : (A : Ty Γ i) → Tm Γ Empty → Tm Γ A
 from-empty A u = no-case (A [ p ]T) u refl
+
+-- Carrying a number along the line that an equivalence gives is applying the equivalence.
+carried-number : (e : Tm ◇ (Equivalence ℕ ℕ)) (n : Tm ◇ ℕ) → carried ℕ ℕ e n ≡ call (map-of e) n
+carried-number e n = path-ends ∙ (univalence-computes ℕ ℕ e n)
+
+-- Adding numbers by recursion on the second one satisfies the equations that cute asks for, so cute may compute it directly.
+plus-adds : Adds {Γ} (λ k m → plus m k)
+plus-adds = record { at-zero = λ m → refl ; at-after = λ k m → refl }
+
+added : plus {Γ} (numeral 22) (numeral 20) ≡ numeral 42
+added = addition plus-adds 20 22
