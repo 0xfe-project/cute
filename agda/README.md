@@ -39,7 +39,7 @@ and a composition in a universe is the second.
 | `Terms/Levels.agda` | cute's operations on levels with variables, and what they mean once the variables are numbers |
 | `Joined.agda` | Terms with two ways to be rewritten have equal results |
 | `Examples.agda` | Numbers that the proof computes, and elements that are composed and carried |
-| `site/` | The proof as a book for the browser: a chapter for each step, and the source of every module |
+| `site/` | The proof as a book for the browser: a chapter for each large module, and the source of every module |
 | `check-names.py` | A check that nothing in the language is missing from the model |
 
 Only `Equality.agda`, `Induction.agda` and the files in `Syntax/` contain postulates.

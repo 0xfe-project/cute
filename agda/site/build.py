@@ -9,16 +9,22 @@ ROOT = HERE.parent
 REPOSITORY = "https://github.com/0xfe-project/cute"
 
 CHAPTERS = [
+    ("Equality", "Equality", "what equal means", "Defines equality, and how things are carried along it"),
     ("Syntax", "Syntax", "the language", "Writes down the types, the terms and their equations"),
-    ("Terms", "Terms", "what transport computes to", "Writes the terms that the rules for transport and composition need"),
-    ("Model", "Model", "what has to be proved", "Says what has to be given for each rule, so that something holds for every term"),
+    ("Terms", "Terms", "terms of the language", "Writes the terms that the rules for transport and composition need"),
+    ("Joined", "Joined", "a check of the equations", "Checks that equations which apply to the same term agree"),
+    ("Model", "Model", "what has to be given", "Says what has to be given for each rule, so that something holds for every term"),
+    ("Induction", "Induction", "from a model to every term", "Gives every term its meaning in a model"),
+    ("Covered", "Covered", "equal terms on a face", "Says when it is enough to compare two terms at the ends of the places"),
+    ("Assignments", "Assignments", "values of places", "Computes with places by giving them values"),
+    ("Decided", "Decided", "is a face the whole cube?", "Decides whether a face of a cube is the whole cube"),
     ("Cubes", "Cubes", "what computable means", "Defines, for each type, what a computable element is"),
     ("Valued", "Valued", "transport stays computable", "Proves that transport and composition give computable elements in every type"),
     ("Moving", "Moving", "the parts put together", "Makes a model of the parts, so that every term is computable"),
     ("Canonical", "Canonical", "the results", "Reads off that closed numbers are numerals, and that the language is consistent"),
+    ("Examples", "Examples", "the proof as a program", "Runs the proof on some terms"),
     ("kernel", "The kernel", "what is left to prove", "Is the program itself. It is not proved yet, and this chapter says what is missing"),
 ]
-RESULTS = {"Canonical", "Examples", "Joined", "Terms.Univalence", "Terms.Arithmetic", "Terms.Levels"}
 KINDS = [
     ("Glued types", r"Glue|Gluing|Grounded|Nearest"),
     ("Functions", r"Function"),
@@ -28,28 +34,19 @@ KINDS = [
     ("Numbers and small types", r"Number|Small"),
     ("Universes", r"Universe|Raised|Codes"),
 ]
-SECTIONS = ["For every type", "Functions", "Pairs", "Paths", "Sums", "Numbers and small types", "Universes", "Glued types"]
+SECTIONS = ["General", "Functions", "Pairs", "Paths", "Sums", "Numbers and small types", "Universes", "Glued types"]
 
 
 def chapter_of(module):
-    if module in RESULTS:
-        return "Canonical"
-    if module in ("Equality", "Syntax") or module.startswith("Syntax."):
-        return "Syntax"
-    if module in ("Model", "Induction") or module.startswith("Model."):
-        return "Model"
-    if module in ("Assignments", "Covered", "Decided") or module == "Cubes" or module.startswith("Cubes."):
-        return "Cubes"
-    if module.startswith("Moving."):
-        return "Moving"
-    return "Terms" if module.startswith("Terms.") else "Valued"
+    return module.split(".")[0]
 
 
 def section_of(module):
-    if module in RESULTS:
-        return "For every type"
-    name = module.split(".")[-1]
-    return next((kind for kind, pattern in KINDS if re.search(pattern, name)), "For every type")
+    return next((kind for kind, pattern in KINDS if re.search(pattern, module.split(".")[-1])), "General")
+
+
+def within(module):
+    return module.split(".", 1)[-1]
 
 
 def sources():
@@ -212,7 +209,7 @@ def sidebar(modules, chapter, module=None):
         shown.append(f'<li><a href="{key}.html"{here}>{title}<small>{about}</small></a>')
         if key == chapter:
             for section, names in sections([name for name in modules if chapter_of(name) == key and name != key]).items():
-                links = "".join(f'<a href="{name}.html"{" aria-current=page" if name == module else ""}>{name}</a>' for name in names)
+                links = "".join(f'<a href="{name}.html"{" aria-current=page" if name == module else ""}>{within(name)}</a>' for name in names)
                 shown.append(f'<details{" open" if module in names else ""}><summary>{section}</summary>{links}</details>')
         shown.append("</li>")
     return "".join(shown) + "</ol></nav>"
@@ -236,7 +233,7 @@ def listing(names, texts):
     shown = ["<h2>Modules</h2>"] if names else []
     grouped = sections(names)
     for section, own in grouped.items():
-        rows = "".join(f'<dt><a href="{name}.html">{name}</a></dt><dd>{html.escape(first_remark(texts[name]))}</dd>' for name in own)
+        rows = "".join(f'<dt><a href="{name}.html">{within(name)}</a></dt><dd>{html.escape(first_remark(texts[name]))}</dd>' for name in own)
         shown.append((f"<h3>{section}</h3>" if len(grouped) > 1 else "") + f"<dl>{rows}</dl>")
     return "".join(shown)
 
@@ -263,6 +260,9 @@ def main():
         sys.exit("usage: build.py DIRECTORY")
     to = Path(sys.argv[1]).resolve()
     texts = sources()
+    left_out = {chapter_of(name) for name in texts} - {key for key, *_ in CHAPTERS}
+    if left_out:
+        sys.exit(f"these modules have no chapter: {', '.join(sorted(left_out))}")
     everything = ROOT / "Everything.agda"
     everything.write_text("module Everything where\n\n" + "".join(f"import {name}\n" for name in texts))
     try:
