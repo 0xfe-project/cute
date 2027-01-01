@@ -116,6 +116,11 @@ own equations.
 
 ## What is missing
 
+**The assumption `Equal-parts` is contradictory as it is stated now**, as `Kernel/Contradiction.agda` proves: on a face that
+never holds, all types of one size are equal, also a universe and a type of functions. So the theorems about conversion,
+checking and definitions in `Kernel/` say nothing until the assumption is corrected. The same holds for the theorem about
+evaluation as it is stated, but its proof does not use the wrong part.
+
 The goal is a proof that the kernel is correct: if it accepts a term at a type, the term has that type by the rules. This is
 proved for a part of the language, under an assumption.
 
