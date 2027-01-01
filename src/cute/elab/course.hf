@@ -1,4 +1,10 @@
-module cute.elab.course (belowName, coursesOf, earlierValue, firstWorking)
+module cute.elab.course
+  ( belowName
+  , coursesOf
+  , earlierValue
+  , firstWorking
+  , hasEarlier
+  )
 
 import cute.elab.monad
 import cute.elab.scope
@@ -210,6 +216,15 @@ coursesOf scope skipped level typ = go scope 0 [] typ
       others <- go inner (n + 1) (before ++ [(b, a)]) rest
       pure (here_ ++ others)
     _ -> pure []
+
+hasEarlier : Context -> Value -> Bool
+hasEarlier ctx whole = case Eval.whnf ctx whole of
+  VCon d _ x _ _ _ ->
+    maybe
+      False
+      (\(c : Constructor) -> List.any direct c.arguments)
+      (constructorOf x (Eval.familyNamed ctx d))
+  _ -> False
 
 earlierValue : Context -> Value -> Value -> Term -> Maybe Term
 earlierValue ctx wanted whole below = case Eval.whnf ctx whole of

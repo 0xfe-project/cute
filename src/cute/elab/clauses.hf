@@ -1758,9 +1758,11 @@ appliedTerm : Applied -> Term
 appliedTerm (ToElement _ u) = u
 appliedTerm (ToDimension _ _ r) = r
 
-recursiveCall : Scope -> Term -> Elab Term
-recursiveCall s t = case spineOf t [] of
-  (Const x _, args) -> maybe (pure t) (\r -> called r args r.recursions r.courses) (recursing x s)
+data Call = Smaller Term | NotKnown | Larger
+
+recursiveCall : Scope -> Term -> Value -> Elab Term
+recursiveCall s t typ = case spineOf t [] of
+  (Const x _, args) -> maybe (pure t) (\r -> called r args) (recursing x s)
   _ -> pure t
   where
   known : Context -> Value -> List (Held, Held) -> Elab (Maybe Term)
@@ -1790,7 +1792,17 @@ recursiveCall s t = case spineOf t [] of
     ctx <- context s
     unify ctx w v
 
-  callBy : Recursion -> List Applied -> Elab (Maybe Term)
+  withoutEarlier : Bool -> Value -> Elab Call
+  withoutEarlier anyEarlier v = do
+    t <- readIn s v
+    pure (if anyEarlier && not (List.null (metasIn t)) then NotKnown else Larger)
+
+  hasHypotheses : Recursion -> Bool
+  hasHypotheses c =
+    not (List.null c.exact)
+    || List.any (\(_, shape, _, _) -> shape /= NonRecursive) c.eliminator.hypotheses
+
+  callBy : Recursion -> List Applied -> Elab Call
   callBy c args =
     let n = List.length c.prefix in
     case List.index c.position args of
@@ -1811,16 +1823,15 @@ recursiveCall s t = case spineOf t [] of
         case found of
           Just h ->
             let varying = List.mapMaybe (\position -> List.index position args) c.general in
-            pure
-              (Just (respine h (varying ++ List.drop n args)))
-          Nothing -> pure Nothing
-    _ -> pure Nothing
+            pure (Smaller (respine h (varying ++ List.drop n args)))
+          Nothing -> withoutEarlier (hasHypotheses c) w
+    _ -> pure Larger
 
-  callAlong : Course -> List Applied -> Elab (Maybe Term)
+  callAlong : Course -> List Applied -> Elab Call
   callAlong c args =
     let n = List.length c.fixed in
     case List.index n args of
-    Nothing -> pure Nothing
+    Nothing -> pure Larger
     Just a -> do
       each agreeing (List.zip c.fixed args)
       v <- evaluate s (appliedTerm a)
@@ -1828,22 +1839,52 @@ recursiveCall s t = case spineOf t [] of
       whole <- evaluate s (here s c.whole)
       ctx <- context s
       case earlierValue ctx w whole (here s c.below) of
-        Just u -> pure (Just (respine u (List.drop (n + 1) args)))
-        Nothing -> pure Nothing
+        Just u -> pure (Smaller (respine u (List.drop (n + 1) args)))
+        Nothing -> withoutEarlier (hasEarlier ctx whole) w
 
-  called : Recursing
-         -> List Applied
-         -> List Recursion
-         -> List Course
-         -> Elab Term
-  called r args (c :: rest) courses = do
-    result <- attempt (callBy c args)
-    case result of
-      Right (Just u) -> pure u
-      _ -> called r args rest courses
-  called r args [] (c :: rest) = do
-    result <- attempt (callAlong c args)
-    case result of
-      Right (Just u) -> pure u
-      _ -> called r args [] rest
-  called r _ [] [] = failUnfounded r.name
+  firstSmaller : List (Elab Call) -> Elab Call
+  firstSmaller [] = pure Larger
+  firstSmaller (call :: rest) = \st -> case call st of
+    Right (Smaller u, after) -> Right (Smaller u, after)
+    Right (NotKnown, _) ->
+      (do
+       found <- firstSmaller rest
+       pure (case found of
+         Smaller u -> Smaller u
+         _ -> NotKnown))
+        st
+    _ -> firstSmaller rest st
+
+  decided : Recursing -> List Applied -> Elab Call
+  decided r args =
+    firstSmaller
+      (List.map (\c -> callBy c args) r.recursions ++ List.map (\c -> callAlong c args) r.courses)
+
+  decidedAs : Recursing -> List Applied -> Term -> Elab Bool
+  decidedAs r args result = do
+    found <- decided r args
+    case found of
+      Smaller u -> do
+        v <- evaluate s result
+        w <- evaluate s u
+        ctx <- context s
+        unify ctx v w
+        pure True
+      Larger -> failUnfounded r.name
+      NotKnown -> pure False
+
+  called : Recursing -> List Applied -> Elab Term
+  called r args = do
+    found <- decided r args
+    case found of
+      Smaller u -> pure u
+      Larger -> failUnfounded r.name
+      NotKnown -> do
+        result <- unknownOf s typ
+        modify
+            (\st ->
+               { st
+               | undecided =
+                   MkUndecided st.place st.frames r.name (decidedAs r args result) :: st.undecided
+               })
+        pure result

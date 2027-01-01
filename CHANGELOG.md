@@ -17,6 +17,10 @@
 - In the pages that `cute doc` writes, operators and fields link to the
   definition that is meant. Before, `*` on ℕ could link to the one on ℤ.
 - `cute init` uses version 0.1.1 of the standard library.
+- A call of a function in its own definition can have holes for its arguments,
+  as in `add ?k ?m`. Before, this was an error, and none of the other holes of
+  the definition were reported. Whether the argument is smaller is checked when
+  the hole is filled.
 
 ## 0.6.1
 

@@ -683,7 +683,7 @@ mutual
   leaf _ =
     { checks = check
     , infers = inferredAs
-    , names = \s e -> infer s Nothing e
+    , names = infer
     , defines = accompaniedThroughout
     }
 
@@ -728,7 +728,7 @@ mutual
     (u, b) <-
       if hiddenAbstraction (stripped e) then pure (t, a)
       else inserted s expected t a
-    w <- recursiveCall s u
+    w <- recursiveCall s u b
     pure (w, b)
 
   inserted : Scope -> Maybe Value -> Term -> Value -> Elab (Term, Value)

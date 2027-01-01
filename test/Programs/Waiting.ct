@@ -1,0 +1,51 @@
+open import Builtin.Nat
+open import Builtin.Path
+
+open ℕ
+
+add : ℕ → ℕ → ℕ
+add n m <= elim n
+  zero m => ?base
+  (suc k) m => suc (add ?k ?m)
+
+not-smaller : ℕ → ℕ → ℕ
+not-smaller n m <= elim n
+  zero m => ?base
+  (suc k) m => not-smaller (suc k) ?m
+
+nothing-smaller : ℕ → ℕ → ℕ
+nothing-smaller n m <= elim n
+  zero m => nothing-smaller ?k m
+  (suc k) m => m
+
+two-before : ℕ → ℕ
+two-before n <= elim n
+  zero => 0
+  (suc zero) => 0
+  (suc (suc k)) => two-before (suc ?j)
+
+either-smaller : ℕ → ℕ → ℕ
+either-smaller n m <= elim n m
+  zero m => m
+  (suc k) zero => k
+  (suc k) (suc l) => either-smaller ?a ?b
+
+unknown : ℕ → ℕ
+unknown n <= elim n
+  zero => 0
+  (suc k) => unknown _
+
+reflexive : (n : ℕ) → n ≡ n
+reflexive n <= elim n
+  zero => refl
+  (suc k) => ap suc (reflexive ?k)
+
+found-by-type : (n : ℕ) → n ≡ n
+found-by-type n <= elim n
+  zero => refl
+  (suc k) => let same : k ≡ k = found-by-type ?k in ap suc same
+
+larger-by-type : (n : ℕ) → n ≡ n
+larger-by-type n <= elim n
+  zero => refl
+  (suc k) => let same : suc k ≡ suc k = larger-by-type ?k in same

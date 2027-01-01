@@ -139,6 +139,8 @@ mutual
 
   data Hole = MkHole HoleParts
 
+  data Undecided = MkUndecided Position (List Frame) String (State -> Either Problem (Bool, State))
+
   type HoleParts =
     { place : Position
     , name : String
@@ -191,6 +193,7 @@ mutual
     , unread : List Int
     , readers : List String
     , meanings : List Meaning
+    , undecided : List Undecided
     , failures : List Problem
     , labels : OrdMap.OrdMap Int String
     , reached : List Int

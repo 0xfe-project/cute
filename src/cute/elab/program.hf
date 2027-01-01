@@ -101,6 +101,7 @@ start =
   , unread = []
   , readers = []
   , meanings = []
+  , undecided = []
   , failures = []
   , labels = (OrdMap.empty : OrdMap.OrdMap Int String)
   , reached = []
@@ -151,6 +152,9 @@ solved t = do
         , open_ = List.map (remembering begun) open_
         }
   s <- look
+  each
+      (\(MkUndecided place _ name _) -> located place (failUnfounded name))
+      (List.reverse s.undecided)
   ctx <- refreshed emptyContext
   each
       (\(place, l) ->
@@ -203,6 +207,7 @@ forgetting =
        , levels = (OrdMap.empty : OrdMap.OrdMap Int Level)
        , reached = []
        , holes = []
+       , undecided = []
        , asked = []
        , conditions = []
        , computedFrom = []
@@ -1118,7 +1123,8 @@ refining (MkHole h) rule = case rule of
   Refining r -> leavingBy (MkHole h) r
   Applying e equation -> do
     fixedFirst (Evaluate e)
-    lemma <- lemmaOf (leaf ()) h.scope h.scope equation e h.goal
+    let calls = leaf ()
+    lemma <- lemmaOf { calls | infers = calls.names } h.scope h.scope equation e h.goal
     let asking =
       List.keepIf (\(p : Premise) -> p.binder.icit == Explicit && not (isGiven p)) lemma.premises
     case lemma.abstracted of

@@ -159,11 +159,14 @@ refusedOnes = do
        case filling of
          Impossible [why] -> do
            ctx <- refreshed p.scope.ctx
-           said <- traverse
-              (reasonIn
-                 (fromMaybe [] (maybe Nothing (\(m, _) -> List.lookup m s.computedFrom) (leftOver p.term s)))
-                 ctx)
-              (listIn ctx why)
+           said <-
+             traverse
+               (reasonIn
+                  (fromMaybe
+                     []
+                     (maybe Nothing (\(m, _) -> List.lookup m s.computedFrom) (leftOver p.term s)))
+                  ctx)
+               (listIn ctx why)
            located p.place (fail (Refusal (String.join "" said)))
          _ -> pure ())
       (List.reverse s.typed)
@@ -220,6 +223,18 @@ readingRefused = do
          _ -> pure ())
       (List.reverse s.postponed)
 
+callsDecided : Elab Unit
+callsDecided = do
+  s <- look
+  modify (\u -> { u | undecided = [] })
+  each
+      (\(MkUndecided place frames name decide) -> do
+       isDecided <- located place (seeing frames decide)
+       if isDecided then pure ()
+       else modify
+           (\u -> { u | undecided = MkUndecided place frames name decide :: u.undecided }))
+      (List.reverse s.undecided)
+
 mutual
   settle : Elab Unit
   settle = do
@@ -227,6 +242,7 @@ mutual
     wakeReading
     before <- look
     filledIn
+    callsDecided
     after <- look
     if hasGrown before after then settle
     else do
