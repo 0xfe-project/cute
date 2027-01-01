@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.1
 
 - A hole stays a hole if its value follows from the goal, as in
   `ap suc (same ?m)`. Before, the file was accepted although `?m` was still
