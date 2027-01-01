@@ -1,4 +1,4 @@
-<p><code>Kernel</code> is about the program that checks your proofs, and not only about the rules. The theorem that matters to a user of cute is this: <strong>if the kernel accepts a term at a type, then the term has that type by the rules.</strong> Together with <a href="Canonical.html"><code>Canonical</code></a>, it would follow that the kernel accepts no closed proof of the empty type. The theorem is not proved yet. Two files are done.</p>
+<p><code>Kernel</code> is about the program that checks your proofs, and not only about the rules. The theorem that matters to a user of cute is this: <strong>if the kernel accepts a term at a type, then the term has that type by the rules.</strong> Together with <a href="Canonical.html"><code>Canonical</code></a>, it would follow that the kernel accepts no closed proof of the empty type. The theorem is proved for functions, pairs, paths, universes and definitions, under an assumption that is stated below. Transport, composition, glued types and data types are left.</p>
 <h2>Points and faces</h2>
 <p>The kernel computes with points of the interval and with faces in <code>interval.hf</code>. This is how it joins two points:</p>
 {{kernel:join}}
@@ -13,27 +13,51 @@
 <h2>Levels</h2>
 <p>A level is a number that can depend on variables. A definition with such variables stands for what it becomes at every choice of numbers. If the kernel says that a level fits in another one, it is at most the other one for every choice:</p>
 {{code:Kernel.LevelCorrect#fitsIn-right}}
+<h2>Programs that may not end</h2>
+<p>Evaluation in the kernel can abort, and Agda cannot see that it ends. So the translated functions get an amount of fuel, and each call in a circle of functions uses up some of it. A result is a value, a refusal, or nothing because the program aborted or ran out of fuel. The theorems hold for every amount, and they only speak about a value that was found:</p>
+{{code:Kernel.EvalCorrect#Holds}}
+<p>The kernel's values contain functions. In the translation each of them is a piece of data: the variables that it uses, and a name for what it does with them.</p>
+<h2>What terms and values stand for</h2>
+<p>A term of the kernel is a tree that may make no sense, and a term of the language always has a type. This relation says which term of the language a term of the kernel stands for. It has a rule for each form that is covered:</p>
+{{code:Kernel.Meanings#Term-is}}
+<p>A similar relation says what a value stands for. Evaluation does not change it:</p>
+{{code:Kernel.EvalCorrect#evaluated}}
+<h2>Equal values</h2>
+<p>If the kernel finds two values equal, they stand for the same term. It only compares two elements of one type, or two types:</p>
+{{code:Kernel.ConversionCorrect#convert-right}}
+<h2>Accepted terms</h2>
+<p>If the kernel accepts a term at a type, the term stands for an element of that type, or a part of it is not covered:</p>
+{{code:Kernel.CheckCorrect#Checked}}
+{{code:Kernel.CheckCorrect#check-right}}
+<p>A part that is not covered has one of these forms. The list follows the term, and says at which type each part is checked:</p>
+{{code:Kernel.CheckCorrect#Beyond}}
+<p>The theorem for a whole definition has no such way out. It asks that all parts are covered. Then the name of the definition gets a meaning of the right type, and everything that the kernel knew before is still right:</p>
+{{code:Kernel.AdmitCorrect#admit-right}}
+<p>Before any definition nothing has to be right, so this applies to a program of any number of definitions, one after the other. <a href="Kernel.Examples.html"><code>Kernel.Examples</code></a> runs the translated kernel on some small ones.</p>
 <h2>What is taken for granted</h2>
-<p>Two things are taken for granted. The functions of heff that the files use, such as those on lists, are written by hand in <a href="Kernel.Heff.html"><code>Kernel.Heff</code></a>. There, whole numbers are natural numbers without a limit. In the kernel they have a limit, and negative numbers stand for levels that are not known yet, which a finished term does not contain. And the script that translates the files has to be correct.</p>
-<p>It is not proved that the kernel finds all equal places equal. If it did not, it would refuse a correct term, and never accept a wrong one.</p>
+<p>The theorems rest on an assumption about the language that is not proved:</p>
+{{code:Kernel.Parts#Equal-parts}}
+<p>The functions of heff that the files use, such as those on lists and maps, are written by hand in <a href="Kernel.Heff.html"><code>Kernel.Heff</code></a>. There, whole numbers are natural numbers without a limit. In the kernel they have a limit, and negative numbers stand for levels that are not known yet, which a finished term does not contain. A value that the kernel computes only when it is needed is computed at once there, with the fuel that is left. The script that translates the files has to be correct, and so has the compiler of heff.</p>
+<p>It is not proved that the kernel finds all equal terms equal. If it did not, it would refuse a correct term, and never accept a wrong one.</p>
 <h2>What is left</h2>
-<p>The kernel has {{kernel}} lines of heff. This is the state of each part:</p>
+<p>The kernel has {{kernel}} lines of heff. All of them are translated except <code>reach.hf</code>, which the checker does not use. This is the state of each part:</p>
 <table>
 <thead><tr><th>Part</th><th>What has to be proved</th><th>State</th></tr></thead>
 <tbody>
-<tr><td><code>syntax.hf</code> <code>value.hf</code></td><td>Define the kernel's terms and values in Agda, and say which term of the language each one stands for</td><td>Not started</td></tr>
-<tr><td><code>level.hf</code></td><td>Equal levels are the same number for every choice of the variables, and every operation on them is right</td><td><a href="Kernel.LevelCorrect.html">Proved</a> for the translated code</td></tr>
-<tr><td><code>interval.hf</code></td><td>Points that compare as equal are equal, and every operation on them is right</td><td><a href="Kernel.IntervalCorrect.html">Proved</a> for the translated code</td></tr>
-<tr><td><code>eval.hf</code></td><td>The value of a term stands for an equal term</td><td>Not started</td></tr>
-<tr><td><code>conversion.hf</code></td><td>If it answers yes, the two terms are equal</td><td>Not started</td></tr>
-<tr><td><code>check.hf</code></td><td>If it accepts a term, the term has the type</td><td>Not started</td></tr>
-<tr><td>The program that runs</td><td>It is the code that was proved, and not a second version of it</td><td><code>interval.hf</code> and <code>level.hf</code> are translated by a script, the rest is not started</td></tr>
+<tr><td><code>syntax.hf</code> <code>value.hf</code></td><td>Say which term of the language each term and value of the kernel stands for</td><td>Done for functions, pairs, paths, universes and definitions</td></tr>
+<tr><td><code>level.hf</code></td><td>Equal levels are the same number for every choice of the variables, and every operation on them is right</td><td><a href="Kernel.LevelCorrect.html">Proved</a></td></tr>
+<tr><td><code>interval.hf</code></td><td>Points that compare as equal are equal, and every operation on them is right</td><td><a href="Kernel.IntervalCorrect.html">Proved</a></td></tr>
+<tr><td><code>eval.hf</code></td><td>The value of a term stands for an equal term</td><td><a href="Kernel.EvalCorrect.html">Proved</a> for these forms. Transport, composition, glued types and data types are left</td></tr>
+<tr><td><code>conversion.hf</code></td><td>If it answers yes, the two terms are equal</td><td><a href="Kernel.ConversionCorrect.html">Proved</a> for these forms</td></tr>
+<tr><td><code>check.hf</code></td><td>If it accepts a term, the term has the type</td><td><a href="Kernel.CheckCorrect.html">Proved</a> for these forms, and for <a href="Kernel.AdmitCorrect.html">definitions</a>. Types of functions and pairs whose parts are in different universes are left</td></tr>
+<tr><td>The language</td><td>Equal types of functions, pairs and paths have equal parts</td><td>Assumed</td></tr>
+<tr><td>The program that runs</td><td>It is the code that was proved, and not a second version of it</td><td>All files of this table are translated by a script</td></tr>
 </tbody>
 </table>
 <p>None of this needs a proof that evaluation ends. The theorem is about the answer yes, and a kernel that runs forever does not give it.</p>
 <h2>Where the rules differ from the kernel</h2>
 <ul>
-<li>Six rules for transport ask that the parts of a type stay the same where the face is reached. The kernel asks this only of the whole type. It compares types by their parts, so the second condition should follow, but this is not proved.</li>
-<li>In cute the two parts of a function type can be in different universes. Here they are in the same one, and <code>Up</code> moves a type to the next universe.</li>
-<li>The language here has no names for definitions. A term that uses a definition is the term with the definition written out.</li>
+<li>Six rules for transport ask that the parts of a type stay the same where the face is reached. The kernel asks this only of the whole type. It compares types by their parts, so the second condition should follow, but this is not proved for transport.</li>
+<li>In cute the two parts of a function type can be in different universes, as in <code>(A : U) -&gt; A -&gt; A</code>. Here they are in the same one, and <code>Up</code> moves a type to the next universe. The theorem does not cover such types yet.</li>
+<li>The language here has no names for definitions. A name stands for the term that the definition gives it.</li>
 </ul>

@@ -36,7 +36,7 @@ and a composition in a universe is the second.
 | `Canonical.agda` | The results |
 | `Terms/Univalence.agda` | The path between types that an equivalence gives, and a proof that carrying along it is applying the equivalence |
 | `Terms/Arithmetic.agda` | What cute computes directly on numerals is what the functions give |
-| `Kernel/` | The kernel's own code for points, faces and levels, translated by `Kernel/translate.py`, and proofs that it does what it should |
+| `Kernel/` | The kernel's own code, translated by `Kernel/translate.py`, and proofs that what it accepts follows the rules, for the parts that are covered so far |
 | `Joined.agda` | Terms with two ways to be rewritten have equal results |
 | `Examples.agda` | Numbers that the proof computes, and elements that are composed and carried |
 | `site/` | The proof as a book for the browser: a chapter for each large module, and the source of every module |
@@ -54,8 +54,10 @@ Then run `python3 check-names.py`. Agda does not notice when an equality is adde
 `Model/`, and the results would then say nothing about that equality. The script compares the names in both, and reports
 postulates in any other file. It does not compare what the equalities state.
 
-`python3 Kernel/translate.py` writes `Kernel/Interval.agda` and `Kernel/Level.agda` from `interval.hf` and `level.hf` in
-`src/cute/kernel`. Run it after one of them changes. With `--check` it only says whether they still agree.
+`python3 Kernel/translate.py` writes `Interval.agda`, `Level.agda`, `Syntax.agda`, `Value.agda`, `Equivalence.agda`,
+`Eval.agda`, `Conversion.agda` and `Check.agda` in `Kernel/` from the files of the same names in `src/cute/kernel`. Run it
+after one of them changes. With `--check` it only says whether they still agree. `Kernel/heff.py` reads heff, and
+`Kernel/running.py` translates the parts that may abort or run forever.
 
 ## Reading it in a browser
 
@@ -97,7 +99,7 @@ kernel does not have. Where the face is reached, the kernel asks that the type s
 here ask this of the parts of the type too. In the kernel the second follows from the first: `convertRigid` in
 `src/cute/kernel/conversion.hf` compares two types of functions, pairs or paths, or two uses of a data type, by comparing
 their parts. So every transport that the kernel accepts satisfies the premise. This comes from reading the kernel and is
-not proved in Agda, where equal types of functions are not known to have equal parts. Where only the whole type is known
+not proved in Agda, where equal types of functions are only assumed to have equal parts, and only in `Kernel/`. Where only the whole type is known
 to stay the same, the rules here give no equation, so they state less than the kernel computes. The results about closed
 terms still cover those terms, since the model gives every transport a value.
 
@@ -114,14 +116,24 @@ own equations.
 
 ## What is missing
 
-The goal is a proof that the kernel is correct: if it accepts a term at a type, the term has that type by the rules. That
-is not proved yet. Only `interval.hf` and `level.hf` in `src/cute/kernel` are proved: the code for points of the interval, faces
-and levels. The last chapter of the book lists what has to be proved about each part of the kernel.
+The goal is a proof that the kernel is correct: if it accepts a term at a type, the term has that type by the rules. This is
+proved for a part of the language, under an assumption.
 
-This part of cute's kernel is not covered, so nothing here says anything about it:
+- Covered are functions, pairs, paths, universes, points of the interval, `let` and definitions.
+- The whole kernel is translated, but nothing is proved about these parts: transport, composition, glued types, data types
+  with their constructors and eliminations, numerals, operations that are computed on numerals directly, postulates that are
+  added, metavariables and holes.
+- A type of functions or pairs whose two parts are in different universes is not covered either. Many definitions have such
+  a type: in `(A : U) -> A -> A`, the first part is in a larger universe than the second.
+- `check-right` in `Kernel/CheckCorrect.agda` says that a term that the kernel accepts has the type, or that one of its
+  parts is not covered. `Beyond` lists what this can be.
+- The theorems take `Equal-parts` from `Kernel/Parts.agda` as an assumption: equal types of functions, pairs or paths have
+  equal parts, and none of them is a universe. This is not proved for the language here.
 
-- inductive types in general, with parameters, indices, recursive arguments and paths; numbers, sums, the empty type and
-  the unit type are the only ones here
+The last chapter of the book says what the theorems state and what is left for each part of the kernel.
+
+Inductive types in general are not part of the language here: types with parameters, indices, recursive arguments and paths.
+Numbers, sums, the empty type and the unit type are the only ones. So nothing here says anything about the others.
 
 The functions in `Terms/Arithmetic.agda` are written after the kernel by hand. Nothing checks that they are the same as the
 code in `src/cute/kernel`.

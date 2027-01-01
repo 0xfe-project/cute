@@ -23,7 +23,7 @@ CHAPTERS = [
     ("Moving", "Moving", "the parts put together", "Makes a model of the parts, so that every term is computable"),
     ("Canonical", "Canonical", "the results", "Reads off that closed numbers are numerals, and that the language is consistent"),
     ("Examples", "Examples", "the proof as a program", "Runs the proof on some terms"),
-    ("Kernel", "Kernel", "the program itself", "Proves that the program follows the rules. So far this is done for its points, faces and levels"),
+    ("Kernel", "Kernel", "the program itself", "Proves that the program follows the rules. So far this is done for functions, pairs, paths, universes and definitions"),
 ]
 KINDS = [
     ("Glued types", r"Glue|Gluing|Grounded|Nearest"),
