@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `cute serve` says which module and definition a hole, problem or note is in, as
+  `(in "Algebra.Group" "inverse")`.
 - A recursive call with holes as its arguments is accepted where the goal says
   what they are, as in `ap suc (comm ?a ?b)`. Before, `add ?a ?b = add n m` was
   read as `?a = 0` and `?b = add n m`, for other calls as well.

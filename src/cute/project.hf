@@ -22,6 +22,7 @@ module cute.project
   , Glimpse
   , glimpsedAt
   , stateOf
+  , definedAt
   )
 
 import co
@@ -303,6 +304,26 @@ type Checked =
   , notes : List Said
   , holes : List Elab.Hole
   }
+
+definedAt : List Located -> Position -> Maybe String
+definedAt ls place = maybe Nothing named (List.last (List.keepIf isBefore ls))
+  where
+  isBefore : Located -> Bool
+  isBefore l = (l.position.row, l.position.column) <= (place.row, place.column)
+  named : Located -> Maybe String
+  named l = case l.statement of
+    Define _ x _ _ _ -> Just x
+    Assume x _ -> Just x
+    Inductively x _ _ _ -> Just x
+    Record x _ _ _ _ -> Just x
+    Refuse inner -> named { l | statement = inner }
+    Namespace x inner ->
+      Just
+        (maybe
+           x
+           (qualified x)
+           (definedAt (List.map (\(p, s) -> { position = p, statement = s }) inner) place))
+    _ -> Nothing
 
 type Report =
   { modules : OrdMap.OrdMap String Checked
