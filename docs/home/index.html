@@ -3,46 +3,56 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>cute: a proof assistant for cubical type theory</title>
-<meta name="description" content="Prove theorems, and prove that programs in C and heff are correct.">
+<title>cute: write programs and prove them correct</title>
+<meta name="description" content="A language for writing programs and mathematical proofs that the computer checks.">
 <style>
 :root { color-scheme: light dark; --ink: #1d1a12; --text: #453d29; --page: #fff; --code: #fffbee; --edge: #e3d5ab; --link: #a84300; --key: #a84300; --name: #24743a; }
 @media (prefers-color-scheme: dark) { :root { --ink: #fff; --text: #d9cdb0; --page: #1b1710; --code: #262015; --edge: #443a24; --link: #ffc21a; --key: #ffb35c; --name: #8fdb9f; } }
 * { box-sizing: border-box; }
-body { margin: 0; color: var(--text); background: var(--page); font: 1.0625rem/1.65 system-ui, sans-serif; }
-header, main { padding-inline: max(1.5rem, calc((100% - 57rem) / 2)); }
-header { padding-block: 4.5rem 4rem; color: #1d1a12; background: linear-gradient(100deg, #ffd84a, #ffa45c 50%, #ff7d9c); }
-h1 { margin-block: 0; font-size: clamp(3.5rem, 12vw, 6rem); line-height: 1; letter-spacing: -0.04em; }
-header p { margin-block: 1rem 2rem; font-size: 1.375rem; line-height: 1.4; }
-nav { display: flex; flex-wrap: wrap; gap: 0.75rem; }
-nav a { padding: 0.6rem 1.1rem; border: 1.5px solid #1d1a12; border-radius: 0.5rem; color: #1d1a12; font-weight: 600; text-decoration: none; }
-nav a:first-child { color: #ffe7a3; background: #1d1a12; }
-main { padding-block: 3rem 5rem; }
-h2 { margin: 3rem 0 0.75rem; color: var(--ink); font-size: 1.5rem; line-height: 1.3; }
-h2:first-child { margin-top: 0; }
-p { max-width: 42rem; margin-block: 0.75rem; }
+body { margin: 0; color: var(--text); background: var(--page); font: 1.0625rem/1.6 system-ui, sans-serif; }
+header, main { padding-inline: max(1.25rem, calc((100% - 72rem) / 2)); }
+header { padding-bottom: 4rem; color: #1d1a12; background: linear-gradient(100deg, #ffd84a, #ffa45c 50%, #ff7d9c); }
+nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1.75rem; padding-block: 1.25rem; }
+nav a { display: inline-flex; padding-block: 0.25rem; color: inherit; font-weight: 600; text-decoration: none; }
+nav a:hover { text-decoration: underline; text-underline-offset: 0.3em; }
+nav .brand { margin-right: auto; font-size: 1.625rem; font-weight: 800; letter-spacing: -0.03em; }
+nav svg { width: 1.625rem; height: 1.625rem; fill: currentColor; }
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 37rem); gap: 3rem; align-items: center; padding-top: 2.5rem; }
+h1 { margin: 0; font-size: clamp(2.25rem, 5vw, 3.25rem); line-height: 1.08; letter-spacing: -0.03em; text-wrap: balance; }
+.hero p { margin-block: 1.25rem 1.75rem; font-size: 1.1875rem; line-height: 1.5; }
+.start { display: inline-block; padding: 0.7rem 1.3rem; border-radius: 0.5rem; color: #ffe7a3; background: #1d1a12; font-weight: 600; text-decoration: none; }
+.hero pre { box-shadow: 0 1rem 2.5rem rgb(90 40 0 / 0.18); }
+main { padding-block: 3.5rem 5rem; }
+h2 { margin: 0 0 0.5rem; color: var(--ink); font-size: 1.25rem; line-height: 1.3; }
+.points { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2.5rem; }
+.install { margin-top: 3.5rem; padding-top: 3rem; border-top: 1px solid var(--edge); }
+p { margin-block: 0.5rem; }
 a { color: var(--link); }
-pre { overflow-x: auto; padding: 1rem 1.25rem; border: 1px solid var(--edge); border-radius: 0.5rem; color: var(--ink); background: var(--code); font: 0.9375rem/1.6 JuliaMono, 'DejaVu Sans Mono', Menlo, Consolas, monospace; }
+pre { overflow-x: auto; margin: 0; padding: 1.1rem 1.25rem; border: 1px solid var(--edge); border-radius: 0.5rem; color: var(--ink); background: var(--code); font: 0.875rem/1.6 JuliaMono, 'DejaVu Sans Mono', Menlo, Consolas, monospace; }
+.install pre { margin-block: 1rem; font-size: 1rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 pre b { color: var(--key); font-weight: 400; }
 pre i { color: var(--name); font-style: normal; }
-code { font-family: Menlo, Consolas, monospace; font-size: 0.9em; }
+code { font-family: Menlo, Consolas, monospace; font-size: 0.9em; white-space: nowrap; }
 :focus-visible { outline: 3px solid #1d1a12; outline-offset: 3px; }
 main :focus-visible { outline-color: var(--link); }
+@media (max-width: 62rem) { .hero, .points { grid-template-columns: minmax(0, 1fr); } .hero { gap: 2.5rem; padding-top: 1.5rem; } .points { gap: 2rem; } }
+@media (max-width: 30rem) { nav { column-gap: 1.25rem; } nav .brand { width: 100%; } nav a:last-child { margin-left: auto; } }
 </style>
 </head>
 <body>
 <header>
-<h1>cute</h1>
-<p>A proof assistant for cubical type theory</p>
 <nav>
-<a href="/cute/docs/tutorial/first-proof/">Start the tutorial</a>
+<a class="brand" href="/cute/">cute</a>
 <a href="/cute/docs/">Documentation</a>
 <a href="/cute-std/">Standard library</a>
-<a href="https://github.com/0xfe-project/cute">GitHub</a>
+<a href="https://github.com/0xfe-project/cute" aria-label="cute on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a>
 </nav>
-</header>
-<main>
-<h2>Write a function, prove a fact about it, and run it</h2>
+<div class="hero">
+<div>
+<h1>Write programs, and prove that they are correct</h1>
+<p>cute is a programming language and a proof assistant. You write a function, state a fact about it, and cute checks your proof.</p>
+<a class="start" href="/cute/docs/tutorial/first-proof/">Start the tutorial</a>
+</div>
 <pre id="example"><b>open import</b> Builtin.Path
 <b>open import</b> Builtin.Nat
 
@@ -59,18 +69,29 @@ double-is-sum n &lt;= <b>elim</b> n
   (suc n) =&gt; ap suc (ap suc (double-is-sum n) ∙ add-suc n n ⁻¹)
 
 <b>#normal</b> double 21</pre>
-<p><code>cute check</code> checks the proof and prints the value of <code>double 21</code>, which is <code>42</code>.</p>
-
-<h2>Equality you can compute with</h2>
-<p>In cute, a proof that two things are equal is a path between them. Functions that are equal at every argument are equal, equivalent types are equal, and moving a value along such an equality computes.</p>
-
-<h2>Proofs about C</h2>
-<p>cute reads the contracts of C and heff functions and can prove that programs that call them use them correctly. It also translates programs that you proved correct in cute into C or heff. <a href="/cute/docs/tutorial/contracts/">See an example</a>.</p>
-
+</div>
+</header>
+<main>
+<div class="points">
+<section>
+<h2>What the example says</h2>
+<p><code>double</code> is a function on natural numbers. <code>double-is-sum</code> proves that <code>double n</code> equals <code>n + n</code> for every <code>n</code>. The last line computes <code>double 21</code> and prints <code>42</code>.</p>
+</section>
+<section>
+<h2>Proofs about C programs</h2>
+<p>cute reads the contracts of C functions, and proves that code which calls them meets their conditions. It can also turn a program that you proved correct into C. <a href="/cute/docs/tutorial/contracts/">See an example</a>.</p>
+</section>
+<section>
+<h2>Modern mathematics</h2>
+<p>cute is based on cubical type theory. Functions that agree on every argument are equal, and so are equivalent types. These are theorems, not assumptions, so proofs that use them still compute. <a href="/cute/docs/tutorial/paths/">Read about paths</a>.</p>
+</section>
+</div>
+<section class="install">
 <h2>Install</h2>
 <p>On macOS (arm64) or Linux (x64 and arm64), run:</p>
 <pre>curl -fsSL https://0xfe-project.github.io/cute/install.sh | sh</pre>
 <p>This installs the newest release in <code>~/.cute</code> and prints how to add it to your <code>PATH</code>. Run it again to update.</p>
+</section>
 </main>
 </body>
 </html>
