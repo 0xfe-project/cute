@@ -11,7 +11,8 @@ correct. This page does so for a sequence of two calls.
 
 ## A contract
 
-Contracts are written in ACSL, the language of the C checker Frama-C. The
+Contracts are written in [ACSL](https://frama-c.com/html/acsl.html),
+the language of the C checker [Frama-C](https://frama-c.com/). The
 following one is in
 [`examples/Contracts/bounds.h`](examples/Contracts/bounds.h):
 
