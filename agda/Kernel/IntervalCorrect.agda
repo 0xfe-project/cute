@@ -370,7 +370,7 @@ module _ {Γ : Con} (at : Nat → Int Γ) where
   andThen-right (x ∷ s) [] n = refl
   andThen-right (x ∷ s) (y ∷ t) n = each (x ∷ s)
     where
-    each : (s : K.Substitution) → put at (list-map (λ { (k , r) → (k , K.substitute (y ∷ t) r) }) s ++ y ∷ t) n ≡ put (put at (y ∷ t)) s n
+    each : (s : K.Substitution) → put at (list-map (λ (k , r) → (k , K.substitute (y ∷ t) r)) s ++ y ∷ t) n ≡ put (put at (y ∷ t)) s n
     each [] = refl
     each ((k , r) ∷ s) with k == n
     ... | True = substitute-right (y ∷ t) r

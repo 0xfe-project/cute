@@ -1,4 +1,4 @@
-<p><code>Kernel</code> is about the program that checks your proofs, and not only about the rules. The theorem that matters to a user of cute is this: <strong>if the kernel accepts a term at a type, then the term has that type by the rules.</strong> Together with <a href="Canonical.html"><code>Canonical</code></a>, it would follow that the kernel accepts no closed proof of the empty type. The theorem is not proved yet. The first file is done.</p>
+<p><code>Kernel</code> is about the program that checks your proofs, and not only about the rules. The theorem that matters to a user of cute is this: <strong>if the kernel accepts a term at a type, then the term has that type by the rules.</strong> Together with <a href="Canonical.html"><code>Canonical</code></a>, it would follow that the kernel accepts no closed proof of the empty type. The theorem is not proved yet. Two files are done.</p>
 <h2>Points and faces</h2>
 <p>The kernel computes with points of the interval and with faces in <code>interval.hf</code>. This is how it joins two points:</p>
 {{kernel:join}}
@@ -10,7 +10,11 @@
 {{code:Kernel.IntervalCorrect#sameInterval-right}}
 <p>Where a face holds, restricting a point to the face does not change it:</p>
 {{code:Kernel.IntervalCorrect#on-known}}
-<p>Two things are taken for granted. The functions of heff that the file uses, such as those on lists, are written by hand in <a href="Kernel.Heff.html"><code>Kernel.Heff</code></a>. There, whole numbers are natural numbers without a limit, which is right as long as the kernel numbers its variables from zero and does not run out of numbers. And the script that translates the file has to be correct.</p>
+<h2>Levels</h2>
+<p>A level is a number that can depend on variables. A definition with such variables stands for what it becomes at every choice of numbers. If the kernel says that a level fits in another one, it is at most the other one for every choice:</p>
+{{code:Kernel.LevelCorrect#fitsIn-right}}
+<h2>What is taken for granted</h2>
+<p>Two things are taken for granted. The functions of heff that the files use, such as those on lists, are written by hand in <a href="Kernel.Heff.html"><code>Kernel.Heff</code></a>. There, whole numbers are natural numbers without a limit. In the kernel they have a limit, and negative numbers stand for levels that are not known yet, which a finished term does not contain. And the script that translates the files has to be correct.</p>
 <p>It is not proved that the kernel finds all equal places equal. If it did not, it would refuse a correct term, and never accept a wrong one.</p>
 <h2>What is left</h2>
 <p>The kernel has {{kernel}} lines of heff. This is the state of each part:</p>
@@ -18,12 +22,12 @@
 <thead><tr><th>Part</th><th>What has to be proved</th><th>State</th></tr></thead>
 <tbody>
 <tr><td><code>syntax.hf</code> <code>value.hf</code></td><td>Define the kernel's terms and values in Agda, and say which term of the language each one stands for</td><td>Not started</td></tr>
-<tr><td><code>level.hf</code></td><td>Equal levels are the same number for every choice of the variables</td><td>Proved for <a href="Terms.Levels.html">a copy written by hand</a></td></tr>
+<tr><td><code>level.hf</code></td><td>Equal levels are the same number for every choice of the variables, and every operation on them is right</td><td><a href="Kernel.LevelCorrect.html">Proved</a> for the translated code</td></tr>
 <tr><td><code>interval.hf</code></td><td>Points that compare as equal are equal, and every operation on them is right</td><td><a href="Kernel.IntervalCorrect.html">Proved</a> for the translated code</td></tr>
 <tr><td><code>eval.hf</code></td><td>The value of a term stands for an equal term</td><td>Not started</td></tr>
 <tr><td><code>conversion.hf</code></td><td>If it answers yes, the two terms are equal</td><td>Not started</td></tr>
 <tr><td><code>check.hf</code></td><td>If it accepts a term, the term has the type</td><td>Not started</td></tr>
-<tr><td>The program that runs</td><td>It is the code that was proved, and not a second version of it</td><td><code>interval.hf</code> is translated by a script, the rest is not started</td></tr>
+<tr><td>The program that runs</td><td>It is the code that was proved, and not a second version of it</td><td><code>interval.hf</code> and <code>level.hf</code> are translated by a script, the rest is not started</td></tr>
 </tbody>
 </table>
 <p>None of this needs a proof that evaluation ends. The theorem is about the answer yes, and a kernel that runs forever does not give it.</p>

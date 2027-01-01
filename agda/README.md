@@ -36,8 +36,7 @@ and a composition in a universe is the second.
 | `Canonical.agda` | The results |
 | `Terms/Univalence.agda` | The path between types that an equivalence gives, and a proof that carrying along it is applying the equivalence |
 | `Terms/Arithmetic.agda` | What cute computes directly on numerals is what the functions give |
-| `Terms/Levels.agda` | cute's operations on levels with variables, and what they mean once the variables are numbers |
-| `Kernel/` | The kernel's own code for points and faces, translated by `Kernel/translate.py`, and a proof that it follows the rules |
+| `Kernel/` | The kernel's own code for points, faces and levels, translated by `Kernel/translate.py`, and proofs that it does what it should |
 | `Joined.agda` | Terms with two ways to be rewritten have equal results |
 | `Examples.agda` | Numbers that the proof computes, and elements that are composed and carried |
 | `site/` | The proof as a book for the browser: a chapter for each large module, and the source of every module |
@@ -55,8 +54,8 @@ Then run `python3 check-names.py`. Agda does not notice when an equality is adde
 `Model/`, and the results would then say nothing about that equality. The script compares the names in both, and reports
 postulates in any other file. It does not compare what the equalities state.
 
-`python3 Kernel/translate.py` writes `Kernel/Interval.agda` from `src/cute/kernel/interval.hf`. Run it after that file changes.
-With `--check` it only says whether the two still agree.
+`python3 Kernel/translate.py` writes `Kernel/Interval.agda` and `Kernel/Level.agda` from `interval.hf` and `level.hf` in
+`src/cute/kernel`. Run it after one of them changes. With `--check` it only says whether they still agree.
 
 ## Reading it in a browser
 
@@ -84,7 +83,7 @@ function gives the numeral that cute computes, and that the quotient and the rem
 numeral is a number that is written out with `su` and `ze`.
 
 A definition in cute can have level variables. It stands for what it becomes when they are replaced by numbers, and
-`Syntax/` describes the types and terms at each number. So the results hold for every such choice. `Terms/Levels.agda`
+`Syntax/` describes the types and terms at each number. So the results hold for every such choice. `Kernel/LevelCorrect.agda`
 follows the operations on levels in `src/cute/kernel/level.hf` and proves that they give the right number for every
 choice, and that two levels that cute takes to be equal are then the same number.
 
@@ -116,13 +115,13 @@ own equations.
 ## What is missing
 
 The goal is a proof that the kernel is correct: if it accepts a term at a type, the term has that type by the rules. That
-is not proved yet. Only `src/cute/kernel/interval.hf`, the code for points of the interval and faces, is proved to follow the
-rules. The last chapter of the book lists what has to be proved about each part of the kernel.
+is not proved yet. Only `interval.hf` and `level.hf` in `src/cute/kernel` are proved: the code for points of the interval, faces
+and levels. The last chapter of the book lists what has to be proved about each part of the kernel.
 
 This part of cute's kernel is not covered, so nothing here says anything about it:
 
 - inductive types in general, with parameters, indices, recursive arguments and paths; numbers, sums, the empty type and
   the unit type are the only ones here
 
-The functions in `Terms/Arithmetic.agda` and `Terms/Levels.agda` are written after the kernel by hand. Nothing checks that
-they are the same as the code in `src/cute/kernel`.
+The functions in `Terms/Arithmetic.agda` are written after the kernel by hand. Nothing checks that they are the same as the
+code in `src/cute/kernel`.

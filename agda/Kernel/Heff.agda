@@ -4,8 +4,8 @@ open import Agda.Builtin.Nat public using (_+_; _*_; _-_)
 open import Agda.Builtin.Nat using (Nat; zero; suc; div-helper; mod-helper)
 open import Equality
 
--- The parts of heff that the kernel uses, written by hand. A whole number is a natural number here, since the kernel has no negative
--- variables.
+-- The parts of heff that the kernel uses, written by hand. A whole number is a natural number here. In the kernel, negative numbers
+-- stand only for levels that are not known yet, and there are none in a finished term.
 Int : Set
 Int = Nat
 
@@ -31,6 +31,7 @@ record _×_ (A B : Set) : Set where
   field
     fst : A
     snd : B
+open _×_ public
 
 infix 1 if_then_else_
 if_then_else_ : {A : Set} → Bool → A → A → A
@@ -68,6 +69,17 @@ compare zero (suc n) = LT
 compare (suc m) zero = GT
 compare (suc m) (suc n) = compare m n
 
+infix 4 _<_ _>=_
+_<_ _>=_ : Int → Int → Bool
+m < n = case compare m n less True equal False greater False
+m >= n = not (m < n)
+
+max : Int → Int → Int
+max m n = if m < n then n else m
+
+and-both : {a b : Bool} {P : Prop} → (a && b) ≡ True → (a ≡ True → b ≡ True → P) → P
+and-both {True} e f = f refl e
+
 -- A type whose elements can be compared with ==. If the answer is True, they are the same.
 record Eq (A : Set) : Set where
   infix 4 _==_
@@ -95,11 +107,17 @@ instance
     equal [] [] = True
     equal (x ∷ xs) (y ∷ ys) = (x == y) && equal xs ys
     equal _ _ = False
-    both : {a b : Bool} {P : Prop} → (a && b) ≡ True → (a ≡ True → b ≡ True → P) → P
-    both {True} e f = f refl e
     equal-same : (xs ys : List A) → equal xs ys ≡ True → xs ≡ ys
     equal-same [] [] e = refl
-    equal-same (x ∷ xs) (y ∷ ys) e = both {x == y} e λ a b → trans (cong (_∷ xs) (same x y a)) (cong (y ∷_) (equal-same xs ys b))
+    equal-same (x ∷ xs) (y ∷ ys) e = and-both {x == y} e λ a b → trans (cong (_∷ xs) (same x y a)) (cong (y ∷_) (equal-same xs ys b))
+
+  eq-pair : {A B : Set} {{_ : Eq A}} {{_ : Eq B}} → Eq (A × B)
+  eq-pair {A} {B} = record { _==_ = equal ; same = equal-same }
+    where
+    equal : A × B → A × B → Bool
+    equal (a , b) (c , d) = (a == c) && (b == d)
+    equal-same : (x y : A × B) → equal x y ≡ True → x ≡ y
+    equal-same (a , b) (c , d) e = and-both {a == c} e λ p q → trans (cong (_, b) (same a c p)) (cong (c ,_) (same b d q))
 
 maybe : {A B : Set} → B → (A → B) → Maybe A → B
 maybe y f Nothing = y
@@ -136,3 +154,10 @@ module _ {A : Set} where
     list-foldl : (B → A → B) → B → List A → B
     list-foldl f y [] = y
     list-foldl f y (x ∷ xs) = list-foldl f (f y x) xs
+
+list-generate : {A : Set} → Int → (Int → A) → List A
+list-generate {A} count f = from count 0
+  where
+  from : Int → Int → List A
+  from zero n = []
+  from (suc left) n = f n ∷ from left (suc n)

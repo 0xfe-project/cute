@@ -1,5 +1,6 @@
 module Kernel.Interval where
 
+open import Equality using (_≡_; cong; trans)
 open import Kernel.Heff
 
 -- Translated from src/cute/kernel/interval.hf by Kernel/translate.py. Do not edit it here.
@@ -11,7 +12,7 @@ Face : Set
 Face = List Literal
 
 data Interval : Set where
-  Join : List Face → Interval
+  Join : (List Face) → Interval
 
 zero : Interval
 zero = Join []
@@ -107,7 +108,7 @@ restrictFace known f =
 restrict : Face → Interval → Interval
 restrict [] r = r
 restrict known (Join fs) = fromFaces (list-concatMap kept fs)
-  where
+  module restrict-parts where
   kept : Face → List Face
   kept f = maybe [] (λ g → (g ∷ [])) (restrictFace known f)
 
@@ -136,11 +137,11 @@ imageOf ((k , r) ∷ rest) l =
 substitute : Substitution → Interval → Interval
 substitute [] r = r
 substitute s (Join fs) = list-foldl (λ acc f → join acc (image f)) zero fs
-  where
+  module substitute-parts where
   image : Face → Interval
   image f = list-foldl (λ acc l → meet acc (imageOf s l)) one f
 
 andThen : Substitution → Substitution → Substitution
 andThen [] t = t
 andThen s [] = s
-andThen s t = list-map (λ { (k , r) → (k , substitute t r) }) s ++ t
+andThen s t = list-map (λ (k , r) → (k , substitute t r)) s ++ t
