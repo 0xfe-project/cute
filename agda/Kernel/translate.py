@@ -2,9 +2,24 @@ import re
 import sys
 from pathlib import Path
 
+sys.dont_write_bytecode = True
+
+from running import Translation
+
 HERE = Path(__file__).parent
 KERNEL = HERE.parent.parent / "src/cute/kernel"
 TRANSLATED = {"interval": "Interval", "level": "Level"}
+RUNNING = {
+    "syntax": ("Syntax", ["Level"]),
+    "value": ("Value", ["Interval", "Level", "Syntax"]),
+    "equivalence": ("Equivalence", ["Syntax"]),
+    "eval": ("Eval", ["Equivalence", "Interval", "Level", "Syntax", "Value"]),
+    "conversion": ("Conversion", ["Eval", "Interval", "Level", "Syntax", "Value"]),
+    "check": ("Check", ["Conversion", "Equivalence", "Eval", "Interval", "Level", "Syntax", "Value"]),
+}
+LEFT_OUT = {"instanceEqualityLevel", "instanceDebugLevel"}
+NOT_STRUCTURAL = {"occurs", "intervalOf", "accelerate-domains", "shapeOf", "folded", "unfoldingsOf", "convertRigid"}
+ABORTING = {"settledLevel"}
 RENAMED = {"variable": "level-variable"}
 ORDERINGS = {"LT": "less", "EQ": "equal", "GT": "greater"}
 
@@ -174,17 +189,34 @@ def translated(source, name):
     return with_named_parts("\n".join(shown)) + "\n"
 
 
+def running():
+    sources = {name: (KERNEL / f"{name}.hf").read_text() for name in [*TRANSLATED, *RUNNING]}
+    made = Translation(sources, LEFT_OUT, NOT_STRUCTURAL, ABORTING)
+    for source, (name, imports) in RUNNING.items():
+        header = [
+            f"module Kernel.{name} where",
+            "",
+            "open import Equality using (_≡_; refl; cong)",
+            "open import Kernel.Heff",
+            *(f"open import Kernel.{each}" for each in imports),
+            "",
+            f"-- Translated from src/cute/kernel/{source}.hf by Kernel/translate.py. Do not edit it here.",
+        ]
+        parts = [part for part in (made.types(source), made.functions(source)) if part]
+        yield name, "\n".join(header) + "\n\n" + "\n\n".join(parts) + "\n"
+
+
 def main():
     checking = sys.argv[1:] == ["--check"]
     if sys.argv[1:] and not checking:
         sys.exit("usage: translate.py [--check]")
-    for source, name in TRANSLATED.items():
-        text = translated((KERNEL / f"{source}.hf").read_text(), name)
+    found = [(name, translated((KERNEL / f"{source}.hf").read_text(), name)) for source, name in TRANSLATED.items()]
+    for name, text in [*found, *running()]:
         to = HERE / f"{name}.agda"
         if not checking:
             to.write_text(text)
         elif not to.exists() or to.read_text() != text:
-            sys.exit(f"Kernel/{name}.agda is not the translation of {source}.hf: run Kernel/translate.py")
+            sys.exit(f"Kernel/{name}.agda is not the translation of the kernel: run Kernel/translate.py")
 
 
 main()

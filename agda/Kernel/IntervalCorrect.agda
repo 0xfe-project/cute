@@ -6,7 +6,7 @@ open import Syntax.Contexts
 open import Syntax.Places
 open import Syntax.Faces
 open import Covered using (∩-swap; ∩-regroup; ∪-over-∩; both; left; right)
-open import Kernel.Heff hiding (Int)
+open import Kernel.Heff hiding (Int; each)
 import Kernel.Interval as K
 
 -- What a face and a point of the kernel stand for, when each variable of the kernel stands for a place

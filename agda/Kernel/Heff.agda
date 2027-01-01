@@ -161,3 +161,204 @@ list-generate {A} count f = from count 0
   from : Int → Int → List A
   from zero n = []
   from (suc left) n = f n ∷ from left (suc n)
+
+-- The rest is used by the evaluator, conversion and the checker.
+infix 4 _/=_ _>_ _<=_
+_/=_ : {A : Set} {{_ : Eq A}} → A → A → Bool
+x /= y = not (x == y)
+
+_>_ _<=_ : Int → Int → Bool
+m > n = n < m
+m <= n = not (n < m)
+
+min : Int → Int → Int
+min m n = if m < n then m else n
+
+infix 0 case_of_
+case_of_ : {A B : Set} → A → (A → B) → B
+case x of f = f x
+
+data Unit : Set where
+  unit : Unit
+
+module _ {A : Set} where
+  list-length : List A → Int
+  list-length [] = 0
+  list-length (x ∷ xs) = suc (list-length xs)
+
+  list-null : List A → Bool
+  list-null [] = True
+  list-null (x ∷ xs) = False
+
+  list-all : (A → Bool) → List A → Bool
+  list-all f [] = True
+  list-all f (x ∷ xs) = f x && list-all f xs
+
+  list-find : (A → Bool) → List A → Maybe A
+  list-find f [] = Nothing
+  list-find f (x ∷ xs) = if f x then Just x else list-find f xs
+
+  list-head : List A → Maybe A
+  list-head [] = Nothing
+  list-head (x ∷ xs) = Just x
+
+  list-index : Int → List A → Maybe A
+  list-index n [] = Nothing
+  list-index zero (x ∷ xs) = Just x
+  list-index (suc n) (x ∷ xs) = list-index n xs
+
+  list-take list-drop : Int → List A → List A
+  list-take zero xs = []
+  list-take (suc n) [] = []
+  list-take (suc n) (x ∷ xs) = x ∷ list-take n xs
+  list-drop zero xs = xs
+  list-drop (suc n) [] = []
+  list-drop (suc n) (x ∷ xs) = list-drop n xs
+
+  list-replicate : Int → A → List A
+  list-replicate zero x = []
+  list-replicate (suc n) x = x ∷ list-replicate n x
+
+  list-reverse : List A → List A
+  list-reverse xs = list-foldl (λ ys x → x ∷ ys) [] xs
+
+  list-zip : {B : Set} → List A → List B → List (A × B)
+  list-zip (x ∷ xs) (y ∷ ys) = (x , y) ∷ list-zip xs ys
+  list-zip _ _ = []
+
+  list-indexed : List A → List (Int × A)
+  list-indexed xs = from 0 xs
+    where
+    from : Int → List A → List (Int × A)
+    from n [] = []
+    from n (x ∷ xs) = (n , x) ∷ from (suc n) xs
+
+fromMaybe : {A : Set} → A → Maybe A → A
+fromMaybe y m = maybe y (λ x → x) m
+
+maybeMap : {A B : Set} → (A → B) → Maybe A → Maybe B
+maybeMap f m = maybe Nothing (λ x → Just (f x)) m
+
+-- Texts, which the kernel only compares
+open import Agda.Builtin.String public using (String)
+open import Agda.Builtin.String using (primStringToList)
+open import Agda.Builtin.String.Properties using (primStringToListInjective)
+open import Agda.Builtin.Char using (Char; primCharToNat)
+open import Agda.Builtin.Char.Properties using (primCharToNatInjective)
+import Agda.Builtin.List as Listed
+import Agda.Builtin.Equality as Equal
+
+instance
+  eq-text : Eq String
+  eq-text = record { _==_ = λ s t → equal (primStringToList s) (primStringToList t) ; same = λ s t e → texts s t (lists (primStringToList s) (primStringToList t) e) }
+    where
+    data Same {A : Set} (x : A) : A → Prop where
+      same-one : Same x x
+    equal : Listed.List Char → Listed.List Char → Bool
+    equal Listed.[] Listed.[] = True
+    equal (c Listed.∷ s) (d Listed.∷ t) = (primCharToNat c == primCharToNat d) && equal s t
+    equal _ _ = False
+    letter : (m n : Nat) → (m == n) ≡ True → m Equal.≡ n
+    letter zero zero e = Equal.refl
+    letter (suc m) (suc n) e = next (letter m n e)
+      where
+      next : {m n : Nat} → m Equal.≡ n → suc m Equal.≡ suc n
+      next Equal.refl = Equal.refl
+    both : {a b : Bool} → (a && b) ≡ True → a ≡ True
+    both {True} e = refl
+    rest : {a b : Bool} → (a && b) ≡ True → b ≡ True
+    rest {True} e = e
+    joined : {c d : Char} {s t : Listed.List Char} → c Equal.≡ d → s Equal.≡ t → (c Listed.∷ s) Equal.≡ (d Listed.∷ t)
+    joined Equal.refl Equal.refl = Equal.refl
+    lists : (s t : Listed.List Char) → equal s t ≡ True → s Equal.≡ t
+    lists Listed.[] Listed.[] e = Equal.refl
+    lists (c Listed.∷ s) (d Listed.∷ t) e = joined (primCharToNatInjective c d (letter (primCharToNat c) (primCharToNat d) (both e)))
+      (lists s t (rest {primCharToNat c == primCharToNat d} e))
+    texts : (s t : String) → primStringToList s Equal.≡ primStringToList t → s ≡ t
+    texts s t e = plain (primStringToListInjective s t e)
+      where
+      plain : {s t : String} → s Equal.≡ t → s ≡ t
+      plain Equal.refl = refl
+
+-- A map from names or numbers, as the list of what was put into it. What was put in last comes first.
+OrdMap : Set → Set → Set
+OrdMap A B = List (A × B)
+
+map-empty : {A B : Set} → OrdMap A B
+map-empty = []
+
+map-toList : {A B : Set} → OrdMap A B → List (A × B)
+map-toList m = m
+
+module _ {A B : Set} {{_ : Eq A}} where
+  map-lookup : A → OrdMap A B → Maybe B
+  map-lookup x [] = Nothing
+  map-lookup x ((y , b) ∷ m) = if y == x then Just b else map-lookup x m
+
+  map-member : A → OrdMap A B → Bool
+  map-member x m = maybe False (λ _ → True) (map-lookup x m)
+
+  map-insert : A → B → OrdMap A B → OrdMap A B
+  map-insert x b m = (x , b) ∷ m
+
+-- How much a program may still do. Each call in a circle of functions that may run forever uses up one step.
+data Fuel : Set where
+  none : Fuel
+  more : Fuel → Fuel
+
+-- What a program comes to: a result, a refusal, or nothing, because it aborted or ran out of fuel
+data Run (A : Set) : Set where
+  done : A → Run A
+  refused stuck : Run A
+
+infixl 1 _>>=_ _>>_
+_>>=_ : {A B : Set} → Run A → (A → Run B) → Run B
+done x >>= f = f x
+refused >>= f = refused
+stuck >>= f = stuck
+
+_>>_ : {A B : Set} → Run A → Run B → Run B
+m >> n = m >>= λ _ → n
+
+accepted : {A : Set} → Run A → Bool
+accepted (done x) = True
+accepted _ = False
+
+require : Bool → Run Unit
+require True = done unit
+require False = refused
+
+module _ {A : Set} where
+  each : (A → Run Unit) → List A → Run Unit
+  each f [] = done unit
+  each f (x ∷ xs) = f x >> each f xs
+
+  list-any! list-all! : (A → Run Bool) → List A → Run Bool
+  list-any! f [] = done False
+  list-any! f (x ∷ xs) = f x >>= λ b → if b then done True else list-any! f xs
+  list-all! f [] = done True
+  list-all! f (x ∷ xs) = f x >>= λ b → if b then list-all! f xs else done False
+
+  list-keepIf! : (A → Run Bool) → List A → Run (List A)
+  list-keepIf! f [] = done []
+  list-keepIf! f (x ∷ xs) = f x >>= λ b → list-keepIf! f xs >>= λ ys → done (if b then x ∷ ys else ys)
+
+  module _ {B : Set} where
+    list-map! : (A → Run B) → List A → Run (List B)
+    list-map! f [] = done []
+    list-map! f (x ∷ xs) = f x >>= λ y → list-map! f xs >>= λ ys → done (y ∷ ys)
+
+    list-concatMap! : (A → Run (List B)) → List A → Run (List B)
+    list-concatMap! f [] = done []
+    list-concatMap! f (x ∷ xs) = f x >>= λ ys → list-concatMap! f xs >>= λ zs → done (ys ++ zs)
+
+    list-foldl! : (B → A → Run B) → B → List A → Run B
+    list-foldl! f y [] = done y
+    list-foldl! f y (x ∷ xs) = f y x >>= λ z → list-foldl! f z xs
+
+list-generate! : {A : Set} → Int → (Int → Run A) → Run (List A)
+list-generate! {A} count f = from count 0
+  where
+  from : Int → Int → Run (List A)
+  from zero n = done []
+  from (suc left) n = f n >>= λ x → from left (suc n) >>= λ xs → done (x ∷ xs)
