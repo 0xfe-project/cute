@@ -37,6 +37,7 @@ and a composition in a universe is the second.
 | `Terms/Univalence.agda` | The path between types that an equivalence gives, and a proof that carrying along it is applying the equivalence |
 | `Terms/Arithmetic.agda` | What cute computes directly on numerals is what the functions give |
 | `Terms/Levels.agda` | cute's operations on levels with variables, and what they mean once the variables are numbers |
+| `Kernel/` | The kernel's own code for points and faces, translated by `Kernel/translate.py`, and a proof that it follows the rules |
 | `Joined.agda` | Terms with two ways to be rewritten have equal results |
 | `Examples.agda` | Numbers that the proof computes, and elements that are composed and carried |
 | `site/` | The proof as a book for the browser: a chapter for each large module, and the source of every module |
@@ -53,6 +54,9 @@ once. With `-j9` on 14 cores, next to other work, a build from scratch took 35 m
 Then run `python3 check-names.py`. Agda does not notice when an equality is added to `Syntax/` and forgotten in
 `Model/`, and the results would then say nothing about that equality. The script compares the names in both, and reports
 postulates in any other file. It does not compare what the equalities state.
+
+`python3 Kernel/translate.py` writes `Kernel/Interval.agda` from `src/cute/kernel/interval.hf`. Run it after that file changes.
+With `--check` it only says whether the two still agree.
 
 ## Reading it in a browser
 
@@ -112,15 +116,13 @@ own equations.
 ## What is missing
 
 The goal is a proof that the kernel is correct: if it accepts a term at a type, the term has that type by the rules. That
-is not proved yet. Everything here is about the rules, and the code that checks proofs is not mentioned in Agda. The last
-chapter of the book lists what has to be proved about each part of the kernel.
+is not proved yet. Only `src/cute/kernel/interval.hf`, the code for points of the interval and faces, is proved to follow the
+rules. The last chapter of the book lists what has to be proved about each part of the kernel.
 
 This part of cute's kernel is not covered, so nothing here says anything about it:
 
 - inductive types in general, with parameters, indices, recursive arguments and paths; numbers, sums, the empty type and
   the unit type are the only ones here
-- the code in `src/cute/kernel/interval.hf` that compares points of the interval and faces; here a face is where it holds
-  for every choice of ends for its places
 
 The functions in `Terms/Arithmetic.agda` and `Terms/Levels.agda` are written after the kernel by hand. Nothing checks that
 they are the same as the code in `src/cute/kernel`.
