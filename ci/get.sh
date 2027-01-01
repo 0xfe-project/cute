@@ -147,9 +147,9 @@ mkdir -p "$standard/lib/Cute" "$work/begun"
 git init -q "$standard"
 printf 'package std\ncute %s\n' "$version" > "$standard/cute.mod"
 printf 'open import Builtin.Nat\n\nfive : ℕ\nfive => 5\n' > "$standard/lib/Cute/Five.ct"
-release "$standard" 0.1.0
 cd "$work/begun"
 says 'run cute sync' "$cute" init
+release "$standard" "$(sed -n 's/^require std \([^ ]*\) from .*/\1/p' cute.mod)"
 says 'there is already a cute.mod here' "$cute" init
 grep -qx 'package begun' cute.mod
 printf 'open import Cute.Five\n' > lib/Uses.ct
