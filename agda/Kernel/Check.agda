@@ -213,6 +213,7 @@ checkLet : Fuel → Scope → Term → Term → Run Scope
 inferFormer : Fuel → Scope → Term → Term → Run Value
 checkTelescope : Fuel → Scope → Environment → (List Term) → (List Term) → Run Environment
 check : Fuel → Scope → Term → Value → Run Unit
+check-otherwise : Fuel → Scope → Term → Value → Run Unit
 checkBranches : Fuel → Scope → Inductive → Eliminator → (List Constructor) → (List (String × (List String) × Term)) → Run Unit
 checkBranch : Fuel → Scope → Inductive → Eliminator → Constructor → (List String) → Term → Run Unit
 
@@ -495,13 +496,16 @@ check (more fuel) s (PLam _ b) ty = do
 check (more fuel) s (Let _ a u b) ty = do
     inner ← checkLet fuel s a u
     check fuel inner b ty
-check (more fuel) s t ty = do
+check (more fuel) s t ty = check-otherwise fuel s t ty
+
+check-otherwise none _ _ _ = stuck
+check-otherwise (more fuel) s t ty = do
     got ← infer fuel s t
-    v12 ← convert fuel (Scope.ctx s) got ty
-    if v12 then (done unit) else (do
-      v13 ← whnf fuel (Scope.ctx s) got
-      v14 ← whnf fuel (Scope.ctx s) ty
-      case (v13 , v14) of λ where
+    v1 ← convert fuel (Scope.ctx s) got ty
+    if v1 then (done unit) else (do
+      v2 ← whnf fuel (Scope.ctx s) got
+      v3 ← whnf fuel (Scope.ctx s) ty
+      case (v2 , v3) of λ where
         ((VUniv _) , (VUniv _)) → refused
         _ → refused)
 

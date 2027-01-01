@@ -42,19 +42,25 @@ data At {Γ : Con} : Entries Γ → Nat → Entry Γ → Set where
 
 data Nowhere : Set where
 
+data Is-element {Γ : Con} : Entry Γ → Prop where
+  is-element : {A : Ty Γ i} {t : Tm Γ A} → Is-element (element A t)
+
 type : Ty Γ i → Entry Γ
 type {i = i} A = element (U i) (code A refl)
 
 module _ (means : Definitions) where
-  -- A definition depends only on its own level variables.
-  Fixed-by : String → Nat → Prop
-  Fixed-by n count = ∀ {at at' : Nat → Nat} → (∀ v → (v < count) ≡ True → at v ≡ at' v) → means n at ≡ means n at'
+  -- A name that means an element of a type at every choice of its level variables, and depends on no others
+  record Known (n : String) (count : Nat) : Prop where
+    field
+      an-element : ∀ at → Is-element (means n at)
+      fixed : ∀ {at at' : Nat → Nat} → (∀ v → (v < count) ≡ True → at v ≡ at' v) → means n at ≡ means n at'
+  open Known public
 
   -- Which term of the language a term of the kernel stands for. There is a rule for each part of the kernel's language that is
   -- covered. A term with any other part stands for nothing.
   data Term-is (at : Nat → Nat) {Γ : Con} (S : Entries Γ) : Term → Entry Γ → Set where
     var-is : ∀ {n x} → At S n x → Term-is at S (Var n) x
-    const-is : ∀ {n ks x} → Fixed-by n (list-length ks) → x ≡ moved ε (means n (chosen at ks)) → Term-is at S (Const n ks) x
+    const-is : ∀ {n ks x} → Known n (list-length ks) → x ≡ moved ε (means n (chosen at ks)) → Term-is at S (Const n ks) x
     univ-is : ∀ {l x} → x ≡ type (U (level at l)) → Term-is at S (Univ l) x
     pi-is : ∀ {n a b x i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} → Term-is at S a (type A) → Term-is at (with-element A S) b (type B) →
       x ≡ type (Π A B) → Term-is at S (Pi n a b) x

@@ -17,14 +17,20 @@ data Dependent (Γ : Con) (i : Nat) : Set where
 data Between (Γ : Con) (i : Nat) : Set where
   between : (A : Ty (Γ ▷I) i) → Tm Γ (A [ ⟨ start ⟩I ]T) → Tm Γ (A [ ⟨ finish ⟩I ]T) → Between Γ i
 
--- Equal types of functions, pairs and paths have equal parts. This is not proved. The kernel relies on it: when it applies a function, it
--- takes the parts of the type that it computed for the function, and not those that the function was defined with.
+data Never : Prop where
+
+-- Equal types of functions, pairs and paths have equal parts, and none of these types is a universe. This is not proved. The kernel relies on
+-- it: when it applies a function, it takes the parts of the type that it computed for the function, and not those that the function was
+-- defined with. When it compares two types, it does not look first whether they are in the same universe.
 record Equal-parts : Prop where
   field
     of-functions : {A A' : Ty Γ i} {B : Ty (Γ ▷ A) i} {B' : Ty (Γ ▷ A') i} → Π A B ≡ Π A' B' → dependent A B ≡ dependent A' B'
     of-pairs : {A A' : Ty Γ i} {B : Ty (Γ ▷ A) i} {B' : Ty (Γ ▷ A') i} → Σ A B ≡ Σ A' B' → dependent A B ≡ dependent A' B'
     of-paths : {A A' : Ty (Γ ▷I) i} {s : Tm Γ (A [ ⟨ start ⟩I ]T)} {e : Tm Γ (A [ ⟨ finish ⟩I ]T)} {s' : Tm Γ (A' [ ⟨ start ⟩I ]T)}
       {e' : Tm Γ (A' [ ⟨ finish ⟩I ]T)} → Path A s e ≡ Path A' s' e' → between A s e ≡ between A' s' e'
+    functions-apart : {A : Ty Γ (suc i)} {B : Ty (Γ ▷ A) (suc i)} → U i ≡ Π A B → Never
+    pairs-apart : {A : Ty Γ (suc i)} {B : Ty (Γ ▷ A) (suc i)} → U i ≡ Σ A B → Never
+    paths-apart : {A : Ty (Γ ▷I) (suc i)} {s : Tm Γ (A [ ⟨ start ⟩I ]T)} {e : Tm Γ (A [ ⟨ finish ⟩I ]T)} → U i ≡ Path A s e → Never
 
 module _ (means : Definitions) where
   -- A function as what is under its binder, and a path as what is at a point of its line

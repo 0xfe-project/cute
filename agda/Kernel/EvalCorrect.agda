@@ -241,8 +241,8 @@ module _ (means : Definitions) where
 
     evaluated none F vs l t = stops
     evaluated (more f) F vs l (var-is a) = nth-right vs a
-    evaluated (more f) {env = env} {σ = σ} F vs l (const-is {n} {ks} fixed e) = constant-right f F
-      (trans (moved-on σ (means n _) e) (cong (moved ε) (fixed λ v h → sym (chosen-in at env l ks v h))))
+    evaluated (more f) {env = env} {σ = σ} F vs l (const-is {n} {ks} known e) = constant-right f F
+      (trans (moved-on σ (means n _) e) (cong (moved ε) (known .fixed λ v h → sym (chosen-in at env l ks v h))))
     evaluated (more f) {env = env} {σ = σ} F vs l (univ-is {k} e) = yields (univ-is (trans (cong (moved σ) e) (cong (λ i → type (U i)) (sym (levelIn-right at env l k)))))
     evaluated (more f) {σ = σ} F vs l (pi-is {A = A} a b e) = and-then (delayed-right f F vs l a) λ va → yields (pi-is va (closure-is vs l b refl) (cong (moved σ) e))
     evaluated (more f) {σ = σ} F vs l (lam-is b e) = yields (lam-is (closure-is vs l b refl) (cong (moved σ) e))

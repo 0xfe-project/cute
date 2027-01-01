@@ -13,6 +13,7 @@ RENAMED = {"abstract": "abstracted", "variable": "level-variable", "done": "fini
 STOPS = {"panicking": "stuck", "abandonWith": "stuck", "refuse": "refused", "wanted": "refused"}
 INLINED = {"lineIn"}
 PLACED = {"hypothesisType": "eval"}
+OTHERWISE = {"check": "check-otherwise"}
 TRANSLATED_BEFORE = {"interval", "level"}
 SIGNS = {"/=": "/=", "::": "∷"}
 FIELDS = {"variable": "variable-at"}
@@ -147,6 +148,17 @@ class Scope:
         return Scope(self.names, self.owner, None)
 
 
+def with_last_way_apart(function):
+    if function.name not in OTHERWISE:
+        return [function]
+    apart = OTHERWISE[function.name]
+    (clause,) = function.clauses
+    *ways, (pattern, body) = clause.body.ways
+    call = Call(Name(apart), [*clause.patterns])
+    first = Clause(clause.patterns, Case(clause.body.subject, [*ways, (pattern, call)]), clause.local)
+    return [Function(function.name, function.type, [first], function.mutual), Function(apart, function.type, [Clause(clause.patterns, body, [])], function.mutual)]
+
+
 class Program:
     def __init__(self, sources, left_out, not_structural):
         self.left_out = left_out
@@ -179,7 +191,8 @@ class Program:
         for module, found in read.items():
             for each in found:
                 if isinstance(each, Function) and each.name not in {*left_out, *STOPS}:
-                    self.declare(module, each)
+                    for part in with_last_way_apart(each):
+                        self.declare(module, part)
         self.library()
 
     def generic(self, name):

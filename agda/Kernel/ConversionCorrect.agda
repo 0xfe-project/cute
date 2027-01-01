@@ -23,9 +23,10 @@ open import Kernel.Eval hiding (second)
 import Kernel.Eval as E
 open import Kernel.Conversion
 
--- Two elements of one type. The kernel compares only such elements: types are elements of a universe.
+-- What the kernel compares: two elements of one type, or two types, which may be in different universes
 data Alike {Γ : Con} : Entry Γ → Entry Γ → Set where
   alike : {A : Ty Γ i} {t u : Tm Γ A} → Alike (element A t) (element A u)
+  types : ∀ {x y} (A : Ty Γ i) (B : Ty Γ j) → x ≡ type A → y ≡ type B → Alike x y
 
 alike-as : {x x' y y' : Entry Γ} → x ≡ x' → y ≡ y' → Alike x y → Alike x' y'
 alike-as {x' = x'} {y = y} e e' h = taken (Alike x') e' (taken (λ x → Alike x y) e h)
@@ -73,6 +74,14 @@ follows k = implied λ h t → sure (k (Sure.known (h t)))
 data Some-type (Γ : Con) : Set where
   some-type : Ty Γ i → Some-type Γ
 
+same-types : {A : Ty Γ i} {B : Ty Γ j} {t : Tm Γ A} {u : Tm Γ B} → element A t ≡ element B u → some-type A ≡ some-type B
+same-types {Γ = Γ} {A = A} {B} {t} {u} e = by (moving e has-type)
+  where
+  moving : ∀ {x y} → x ≡ y → Has-type x _ A → Has-type y _ A
+  moving refl a = a
+  by : Has-type (element B u) _ A → some-type A ≡ some-type B
+  by has-type = refl
+
 alike-at : {A : Ty Γ i} {A' : Ty Γ j} {t : Tm Γ A} {u : Tm Γ A'} → some-type A ≡ some-type A' → Alike (element A t) (element A' u)
 alike-at {Γ = Γ} {A = A} {t = t} {u} e = taken To e (λ u → alike) u
   where
@@ -82,21 +91,41 @@ alike-at {Γ = Γ} {A = A} {t = t} {u} e = taken To e (λ u → alike) u
 data Has {Γ : Con} (A : Ty Γ i) : Entry Γ → Set where
   has : (u : Tm Γ A) → Has A (element A u)
 
-has-left : {x y : Entry Γ} {A : Ty Γ i} {t : Tm Γ A} → x ≡ element A t → Alike x y → Has A y
-has-left {y = y} e h = by (taken (λ x → Alike x y) e h)
-  where
-  by : ∀ {A : Ty _ _} {t : Tm _ A} → Alike (element A t) y → Has A y
-  by alike = has _
+-- A type that no universe is
+Apart : Ty Γ i → Prop
+Apart {Γ} A = ∀ {t j} (X : Ty Γ j) → element A t ≡ type X → Never
 
-has-right : {x y : Entry Γ} {A : Ty Γ i} {t : Tm Γ A} → y ≡ element A t → Alike x y → Has A x
-has-right {x = x} e h = by (taken (Alike x) e h)
+impossible : {P : Set} → Never → P
+impossible ()
+
+has-left : {x y : Entry Γ} {A : Ty Γ i} {t : Tm Γ A} → Apart A → x ≡ element A t → Alike x y → Has A y
+has-left {y = y} apart e h = by apart (taken (λ x → Alike x y) e h) refl
   where
-  by : ∀ {A : Ty _ _} {t : Tm _ A} → Alike x (element A t) → Has A x
-  by alike = has _
+  by : ∀ {i x} {A : Ty _ i} {t : Tm _ A} → Apart A → Alike x y → x ≡ element A t → Has A y
+  by {A = A} apart (alike {u = u}) e = taken To (sym (same-types e)) has u
+    where
+    To : Some-type _ → Set
+    To (some-type B) = (u : Tm _ B) → Has A (element B u)
+  by apart (types X Y d _) e = impossible (apart X (trans (sym e) d))
+
+has-right : {x y : Entry Γ} {A : Ty Γ i} {t : Tm Γ A} → Apart A → y ≡ element A t → Alike x y → Has A x
+has-right apart e h = has-left apart e (flipped h)
+  where
+  flipped : ∀ {x y} → Alike x y → Alike y x
+  flipped alike = alike
+  flipped (types A B d e) = types B A e d
 
 -- Types that are the same as elements of a universe are the same types.
 type-known : {A B : Ty Γ i} → type A ≡ type B → A ≡ B
 type-known e = cong El (same-term e)
+
+types-known : {A : Ty Γ i} {B : Ty Γ j} → type A ≡ type B → some-type A ≡ some-type B
+types-known {A = A} {B} e = by A B (number (same-size e)) e
+  where
+  number : {m n : Nat} → suc m ≡ suc n → m ≡ n
+  number refl = refl
+  by : (A : Ty Γ i) (B : Ty Γ j) → i ≡ j → type A ≡ type B → some-type A ≡ some-type B
+  by A B refl e = cong some-type (type-known {A = A} {B} e)
 
 -- Levels
 sameLevel-right : ∀ at ctx l k → Holds (λ b → b ≡ True → Sure (level at l ≡ level at k)) (sameLevel ctx l k)
@@ -135,6 +164,24 @@ module _ (means : Definitions) (parts : Equal-parts) (at : Nat → Nat) where
 
     Named : World Γ → Entry Γ → Neutral → Set
     Named ρ x n = Neutral-is means at ρ n x
+
+  functions-are-apart : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} → Apart (Π A B)
+  functions-are-apart X e = by X (same-size e) e
+    where
+    by : ∀ {j} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t} (X : Ty Γ j) → i ≡ suc j → element (Π A B) t ≡ type X → Never
+    by X refl e = functions-apart (sym (same-type e))
+
+  pairs-are-apart : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} → Apart (Σ A B)
+  pairs-are-apart X e = by X (same-size e) e
+    where
+    by : ∀ {j} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t} (X : Ty Γ j) → i ≡ suc j → element (Σ A B) t ≡ type X → Never
+    by X refl e = pairs-apart (sym (same-type e))
+
+  paths-are-apart : {A : Ty (Γ ▷I) i} {s : Tm Γ (A [ ⟨ start ⟩I ]T)} {e : Tm Γ (A [ ⟨ finish ⟩I ]T)} → Apart (Path A s e)
+  paths-are-apart X e = by X (same-size e) e
+    where
+    by : ∀ {j} {A : Ty (Γ ▷I) i} {s : Tm Γ (A [ ⟨ start ⟩I ]T)} {e : Tm Γ (A [ ⟨ finish ⟩I ]T)} {t} (X : Ty Γ j) → i ≡ suc j → element (Path A s e) t ≡ type X → Never
+    by X refl e = paths-apart (sym (same-type e))
 
   -- Equal functions, pairs and paths give equal results, and have equal parts.
   domain-same : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Π A B)} {A' : Ty Γ j} {B' : Ty (Γ ▷ A') j} {t' : Tm Γ (Π A' B')} →
@@ -329,7 +376,7 @@ module _ (means : Definitions) (parts : Equal-parts) (at : Nat → Nat) where
     first-pair others ms [] = no-pair
     first-pair others ms (_∷_ {n} h hs) = among h (kept (sameDefinition n) ms) (first-pair others ms hs)
 
-  -- If the kernel finds two values of one type equal, they stand for the same.
+  -- If the kernel finds two values of one type equal, or two types, they stand for the same.
   convert-right : ∀ f {ctx} {ρ : World Γ} {x y v w} → Fits' ctx ρ → Alike x y → Gives' ρ x v → Gives' ρ y w → Holds (Same-if x y) (convert f ctx v w)
   compared-right : ∀ f {ctx} {ρ : World Γ} {x y v w} → Fits' ctx ρ → Alike x y → Gives' ρ x v → Gives' ρ y w → Holds (Same-if x y) (compared f ctx v w)
   unfolded-same : ∀ f {ctx} {ρ : World Γ} {x y v w} → Fits' ctx ρ → Alike x y → Gives' ρ x v → Gives' ρ y w → Holds (Same-if x y) (convertUnfolded f ctx v w)
@@ -398,7 +445,7 @@ module _ (means : Definitions) (parts : Equal-parts) (at : Nat → Nat) where
   compared-right (more f) F h v@(lazy-is _) w = and-then (whnf-right means parts at f F w) λ w' → rigid-right f F h v w'
 
   closure-right none F h b c = stops
-  closure-right (more f) F alike b c = and-then (opened-right f F b) λ v → and-then (opened-right f F c) λ w → convert-right f (inside _ F) alike v w
+  closure-right (more f) F h b c = and-then (opened-right f F b) λ v → and-then (opened-right f F c) λ w → convert-right f (inside _ F) h v w
 
   line-right none F h b c = stops
   line-right (more f) F h b c = and-then (opened-at f F b) λ v → and-then (opened-at f F c) λ w → convert-right f (insideI F) h v w
@@ -448,38 +495,43 @@ module _ (means : Definitions) (parts : Equal-parts) (at : Nat → Nat) where
   rigid-right none F h v w = stops
   rigid-right (more f) {ctx} F h (univ-is {l} e) (univ-is {k} d) =
     implied (λ h t → sure (trans e (trans (cong (λ i → type (U i)) (Sure.known (h t))) (sym d)))) (sameLevel-right at ctx l k)
-  rigid-right (more f) {ctx} {ρ} F h (pi-is {b = b} {B = B} v b' e) (pi-is {b = c} w c' d) = same-as (sym e) (sym d) (by (alike-as e d h) v w b' c')
+  rigid-right (more f) {ctx} {ρ} F h (pi-is {b = b} {B = B} v b' e) (pi-is {b = c} w c' d) = same-as (sym e) (sym d) (by v w b' c')
     where
-    by : ∀ {i j} {A : Ty _ i} {B : Ty (_ ▷ A) i} {C : Ty _ j} {D : Ty (_ ▷ C) j} {v w} → Alike (type (Π A B)) (type (Π C D)) → Gives' ρ (type A) v → Gives' ρ (type C) w →
+    by : ∀ {i j} {A : Ty _ i} {B : Ty (_ ▷ A) i} {C : Ty _ j} {D : Ty (_ ▷ C) j} {v w} → Gives' ρ (type A) v → Gives' ρ (type C) w →
       Closure-is means at ρ b (body A (type B)) → Closure-is means at ρ c (body C (type D)) →
       Holds (Same-if (type (Π A B)) (type (Π C D))) (convert f ctx v w >>= λ r → if r then convertClosure f ctx b c else done False)
-    by {A = A} {B} alike v w b' c' = both (convert-right f F alike v w) λ h →
-      taken (λ C → ∀ {D} → Closure-is means at ρ c (body C (type D)) → Holds (Same-if (type (Π A B)) (type (Π C D))) (convertClosure f ctx b c)) (type-known h)
-        (λ c' → follows (λ e → cong (λ B → type (Π A B)) (type-known e)) (closure-right f F alike b' c')) c'
-  rigid-right (more f) {ctx} {ρ} F h (sigma-is {b = b} v b' e) (sigma-is {b = c} w c' d) = same-as (sym e) (sym d) (by (alike-as e d h) v w b' c')
+    by {A = A} {B} {C} v w b' c' = both (convert-right f F (types A C refl refl) v w) λ h → taken To (types-known {A = A} {C} h)
+        (λ c' → follows (λ e → cong (λ B → type (Π A B)) (type-known {B = _} e)) (closure-right f F alike b' c')) c'
+      where
+      To : Some-type _ → Set
+      To (some-type C) = ∀ {D} → Closure-is means at ρ c (body C (type D)) → Holds (Same-if (type (Π A B)) (type (Π C D))) (convertClosure f ctx b c)
+  rigid-right (more f) {ctx} {ρ} F h (sigma-is {b = b} v b' e) (sigma-is {b = c} w c' d) = same-as (sym e) (sym d) (by v w b' c')
     where
-    by : ∀ {i j} {A : Ty _ i} {B : Ty (_ ▷ A) i} {C : Ty _ j} {D : Ty (_ ▷ C) j} {v w} → Alike (type (Σ A B)) (type (Σ C D)) → Gives' ρ (type A) v → Gives' ρ (type C) w →
+    by : ∀ {i j} {A : Ty _ i} {B : Ty (_ ▷ A) i} {C : Ty _ j} {D : Ty (_ ▷ C) j} {v w} → Gives' ρ (type A) v → Gives' ρ (type C) w →
       Closure-is means at ρ b (body A (type B)) → Closure-is means at ρ c (body C (type D)) →
       Holds (Same-if (type (Σ A B)) (type (Σ C D))) (convert f ctx v w >>= λ r → if r then convertClosure f ctx b c else done False)
-    by {A = A} {B} alike v w b' c' = both (convert-right f F alike v w) λ h →
-      taken (λ C → ∀ {D} → Closure-is means at ρ c (body C (type D)) → Holds (Same-if (type (Σ A B)) (type (Σ C D))) (convertClosure f ctx b c)) (type-known h)
-        (λ c' → follows (λ e → cong (λ B → type (Σ A B)) (type-known e)) (closure-right f F alike b' c')) c'
-  rigid-right (more f) {ctx} {ρ} F h (path-is {a = a} {u} {v} a' u' v' e) (path-is {a = b} {w} {z} b' w' z' d) = same-as (sym e) (sym d) (by (alike-as e d h) a' b' u' v' w' z')
+    by {A = A} {B} {C} v w b' c' = both (convert-right f F (types A C refl refl) v w) λ h → taken To (types-known {A = A} {C} h)
+        (λ c' → follows (λ e → cong (λ B → type (Σ A B)) (type-known {B = _} e)) (closure-right f F alike b' c')) c'
+      where
+      To : Some-type _ → Set
+      To (some-type C) = ∀ {D} → Closure-is means at ρ c (body C (type D)) → Holds (Same-if (type (Σ A B)) (type (Σ C D))) (convertClosure f ctx b c)
+  rigid-right (more f) {ctx} {ρ} F h (path-is {a = a} {u} {v} a' u' v' e) (path-is {a = b} {w} {z} b' w' z' d) = same-as (sym e) (sym d) (by a' b' u' v' w' z')
     where
-    by : ∀ {i j} {A : Ty (_ ▷I) i} {s t} {B : Ty (_ ▷I) j} {s' t'} → Alike (type (Path A s t)) (type (Path B s' t')) → Line-is means at ρ a (type A) → Line-is means at ρ b (type B) →
+    by : ∀ {i j} {A : Ty (_ ▷I) i} {s t} {B : Ty (_ ▷I) j} {s' t'} → Line-is means at ρ a (type A) → Line-is means at ρ b (type B) →
       Gives' ρ (element (A [ ⟨ start ⟩I ]T) s) u → Gives' ρ (element (A [ ⟨ finish ⟩I ]T) t) v → Gives' ρ (element (B [ ⟨ start ⟩I ]T) s') w → Gives' ρ (element (B [ ⟨ finish ⟩I ]T) t') z →
       Holds (Same-if (type (Path A s t)) (type (Path B s' t')))
         (convertLine f ctx a b >>= λ r → if r then (convert f ctx u w >>= λ r → if r then convert f ctx v z else done False) else done False)
-    by {A = A} {s} {t} alike a' b' u' v' w' z' = both (line-right f F alike a' b') λ h →
-      taken (λ B → ∀ {s' t'} → Gives' ρ (element (B [ ⟨ start ⟩I ]T) s') w → Gives' ρ (element (B [ ⟨ finish ⟩I ]T) t') z →
-          Holds (Same-if (type (Path A s t)) (type (Path B s' t'))) (convert f ctx u w >>= λ r → if r then convert f ctx v z else done False)) (type-known h)
+    by {A = A} {s} {t} {B} a' b' u' v' w' z' = both (line-right f F (types A B refl refl) a' b') λ h → taken To (types-known {A = A} {B} h)
         (λ w' z' → both (convert-right f F alike u' w') λ h → follows (λ k → ends (same-term h) (same-term k)) (convert-right f F alike v' z')) w' z'
       where
+      To : Some-type _ → Set
+      To (some-type B) = ∀ {s' t'} → Gives' ρ (element (B [ ⟨ start ⟩I ]T) s') w → Gives' ρ (element (B [ ⟨ finish ⟩I ]T) t') z →
+        Holds (Same-if (type (Path A s t)) (type (Path B s' t'))) (convert f ctx u w >>= λ r → if r then convert f ctx v z else done False)
       ends : ∀ {s' t'} → s ≡ s' → t ≡ t' → type (Path A s t) ≡ type (Path A s' t')
       ends refl refl = refl
   rigid-right (more f) {ctx} {ρ} F h (dim-is p' e) (dim-is k d) = yields λ t → sure (trans e (trans (cong place (places-same F p' k t)) (sym d)))
   rigid-right (more f) F h (neutral-is n _ _) (neutral-is m _ _) = neutral-right f F n m
-  rigid-right (more f) F h (lam-is b e) (lam-is c d) with has-left e h
+  rigid-right (more f) F h (lam-is b e) (lam-is c d) with has-left functions-are-apart e h
   ... | has s = same-as (sym e) refl (follows lam-same (closure-right f F alike b (taken (Closure-is means at _ _) (function-parts means parts d) c)))
   rigid-right (more f) F h (lam-is b e) w@(univ-is _) = lam-left f F h b e w
   rigid-right (more f) F h (lam-is b e) w@(pi-is _ _ _) = lam-left f F h b e w
@@ -575,23 +627,23 @@ module _ (means : Definitions) (parts : Equal-parts) (at : Nat → Nat) where
   rigid-right (more f) F h (lazy-is _) (neutral-is _ _ _) = different
   rigid-right (more f) F h (lazy-is _) (lazy-is _) = different
 
-  lam-left f F h b e w with has-left e h
+  lam-left f F h b e w with has-left functions-are-apart e h
   ... | has s = same-as (sym e) refl (follows lam-same (closure-right f F alike b (applied-is w refl)))
-  lam-right f F h v c d with has-right d h
+  lam-right f F h v c d with has-right functions-are-apart d h
   ... | has s = same-as refl (sym d) (follows (λ e → sym (lam-same (sym e))) (closure-right f F alike (applied-too-is v refl) c))
 
   path-line f {ctx} {ρ} {b} {w} {A = A} {t} {s} F b' w' = abstracted-is (lazy-is (later means parts at
     (and-then (end-right f {k = start} F b' zero-point) λ u → and-then (end-right f {k = finish} F b' one-point) λ v →
       pathApply-right means parts at f (insideI F) (value-moves means at (past-place ρ (Context.level ctx) (free F)) w') u v (new-point (Context.level ctx))))) (through-same _) refl
 
-  along-left f F h b e w with has-left e h
+  along-left f F h b e w with has-left paths-are-apart e h
   ... | has s = same-as (sym e) refl (follows along-same (line-right f F alike b (path-line f F b w)))
-  along-right f F h v c d with has-right d h
+  along-right f F h v c d with has-right paths-are-apart d h
   ... | has s = same-as refl (sym d) (follows (λ e → sym (along-same (sym e))) (line-right f F alike (path-line f F c v) c))
 
-  tuple-left f {B = B} F h a b e w with has-left e h
+  tuple-left f {B = B} F h a b e w with has-left pairs-are-apart e h
   ... | has s = same-as (sym e) refl (and-then (first-right means parts at f F w) λ w₁ → both (convert-right f F alike a w₁) λ k →
       and-then (second-right means parts at f F w) λ w₂ → follows (pair-same (same-term k)) (convert-right f F (alike-at (at-part {B = B} (same-term k))) b w₂))
-  tuple-right f {B = B} F h v c b d with has-right d h
+  tuple-right f {B = B} F h v c b d with has-right pairs-are-apart d h
   ... | has s = same-as refl (sym d) (and-then (first-right means parts at f F v) λ v₁ → both (convert-right f F alike v₁ c) λ k →
       and-then (second-right means parts at f F v) λ v₂ → follows (λ e → sym (pair-same (sym (same-term k)) (sym e))) (convert-right f F (alike-at (at-part {B = B} (same-term k))) v₂ b))
