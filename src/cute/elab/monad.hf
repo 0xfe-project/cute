@@ -309,6 +309,10 @@ lifted : {a : Type} -> Either String a -> Elab a
 lifted (Left why) = fail (Internal why)
 lifted (Right x) = pure x
 
+inKernel : {a : Type} -> Either Kernel.Refusal a -> Elab a
+inKernel (Left refusal) = fail (rejecting refusal)
+inKernel (Right x) = pure x
+
 framesShow : List Frame -> List String -> String -> Bool
 framesShow [] hidden x = not (List.elem x hidden)
 framesShow (Unfolding names :: rest) hidden x = List.elem x names || framesShow rest hidden x

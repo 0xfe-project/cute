@@ -29,6 +29,10 @@
   constructor that does not agree with the clauses for its ends.
 - A `glue` without a side for each face of its type is now an error, `C0317`.
   Before, it could stop cute with a stack overflow.
+- Fixed a crash, `not a point of 𝕀`, when a value was left out or proved by a
+  lemma such as `linear`, and its type contained a variable of the interval.
+- `#normal` now rejects terms that the kernel rejects. Before, it printed a value
+  for a `transp` along a line that is not constant where it must be.
 
 ## 0.6.1
 

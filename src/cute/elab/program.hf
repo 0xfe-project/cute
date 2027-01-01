@@ -792,8 +792,10 @@ normalised : (Scope -> Elab (Term, Value)) -> Elab Term
 normalised elaborate = do
   modify (\t -> { t | universes = [] })
   s <- look
-  (t, _) <- elaborate (top (elaborating s))
+  (t, ty) <- elaborate (top (elaborating s))
   u <- solved t
+  now <- refreshed (plain s)
+  inKernel (Kernel.check (Kernel.topScope now) u ty)
   forgetting
   let ctx = plain s
   computed (quote (normalising s) ctx (Eval.eval ctx empty u))
@@ -1003,10 +1005,14 @@ typeShown scope e = do
 normalShown : Scope -> Expression -> Elab String
 normalShown scope e = do
   fixedFirst (Evaluate e)
-  (t, _) <- inferred scope e
+  (t, ty) <- inferred scope e
   settle
   s <- look
   ctx <- context scope
+  done <- written t
+  if List.null (metasIn done)
+  then inKernel (Kernel.check { scope.kernel | ctx = ctx } done ty)
+  else pure ()
   let v = Eval.eval ctx scope.kernel.env t
   n <- computed (quote (normalising s) ctx v)
   pure (numbered (print (styleOf s) (List.map fst scope.names) n))

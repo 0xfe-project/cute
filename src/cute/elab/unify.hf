@@ -104,14 +104,14 @@ blocked ctx v = case Eval.whnf ctx v of
     NUnglue _ m -> stuck m
     NElim _ m -> stuck m
     NTransp _ a _ u ->
-      let inner = extend ctx in
+      let inner = extendDim ctx in
       blocked inner (Eval.at a inner (freshDim ctx)) || blocked ctx u
     NHComp a bs u ->
       blocked ctx a
       || blocked ctx u
       || List.any
         (\(f, b) ->
-           let inner = extend (under ctx f) in
+           let inner = extendDim (under ctx f) in
            blocked inner (Eval.at b inner (freshDim ctx)))
         bs
 
@@ -173,7 +173,7 @@ assign ctx m arity body = do
   solveMeta
       m
       solution
-      (Eval.eval { now | level = 0, faces = [] } empty solution)
+      (Eval.eval { now | level = 0, points = [], faces = [] } empty solution)
 
 spineOf : Term -> List Term -> Maybe (Int, List Term)
 spineOf (Meta m) args = Just (m, args)
@@ -457,7 +457,7 @@ mutual
 
   unifyLine : Context -> Line -> Line -> Elab Unit
   unifyLine ctx b c =
-    let inner = extend ctx in
+    let inner = extendDim ctx in
     unify
       inner
       (Eval.at b inner (freshDim ctx))
@@ -718,7 +718,10 @@ mutual
     _ -> unify ctx (VNeutral n Rigid) (VNeutral m Rigid)
 
 variablesOf : Context -> List Value
-variablesOf ctx = List.generate ctx.level (\i -> VNeutral (NVar (ctx.level - 1 - i)) Rigid)
+variablesOf ctx = List.generate ctx.level (\i -> variable (ctx.level - 1 - i))
+  where
+  variable : Int -> Value
+  variable l = if List.elem l ctx.points then VDim (dimension l) else VNeutral (NVar l) Rigid
 
 written : Term -> Elab Term
 written t = do

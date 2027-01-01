@@ -331,9 +331,8 @@ heldTerm s t = case t of
   Var i -> pure (heldVariable s i)
   _ -> do
     ctx <- context s
-    case Kernel.infer { s.kernel | ctx = ctx } t of
-      Right a -> pure (held s t (Element a))
-      Left refusal -> fail (rejecting refusal)
+    a <- inKernel (Kernel.infer { s.kernel | ctx = ctx } t)
+    pure (held s t (Element a))
 
 dependents : Scope -> List Int -> Elab (List Int)
 dependents s split = do

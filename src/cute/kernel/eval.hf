@@ -541,7 +541,7 @@ mutual
   abstract l v s ctx r = act ctx ((l, r) :: s) v
 
   lineBy : Context -> (Context -> Interval -> Value) -> Line
-  lineBy ctx f = abstract ctx.level (VLazy ~(f (extend ctx) (freshDim ctx)))
+  lineBy ctx f = abstract ctx.level (VLazy ~(f (extendDim ctx) (freshDim ctx)))
 
   sidesOn : Context -> Interval -> (Context -> Interval -> Value) -> System Line
   sidesOn ctx r f = sidesOnFaces ctx (facesOf (restrict ctx.faces r)) f
@@ -564,7 +564,7 @@ mutual
   transport : Context -> String -> Line -> Interval -> Value -> Value
   transport ctx x a s u =
     let r = restrict ctx.faces s in
-    let inner = extend ctx in
+    let inner = extendDim ctx in
     if isOne r
     then u
     else case whnf inner (at a inner (freshDim ctx)) of
@@ -839,7 +839,7 @@ mutual
                 -> Value
   transportGlue ctx written k b system lines r u =
     let l = ctx.level in
-    let es : System Value = case active (extend ctx) system of
+    let es : System Value = case active (extendDim ctx) system of
       Partial fs -> fs
       Total _ -> panicking "a glue type on its face"
     in
@@ -1105,7 +1105,7 @@ mutual
   sidesOfConstructor _ _ _ [] = Just []
   sidesOfConstructor ctx c count ((f, b) :: bs) =
     let others = sidesOfConstructor ctx c count bs in
-    let inner = extend (under ctx f) in
+    let inner = extendDim (under ctx f) in
     if not (consistent f)
     then maybeMap
         (\rest -> (f, List.replicate count unreachable) :: rest)

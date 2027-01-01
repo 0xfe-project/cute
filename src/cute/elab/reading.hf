@@ -258,7 +258,7 @@ mutual
       if x.icit == y.icit then andThen (reading ctx reader a c) (beneath b d) else pure Misfit
     (VSigma _ a b, VSigma _ c d) -> andThen (reading ctx reader a c) (beneath b d)
     (VPathP _ a x y, VPathP _ b z u) ->
-      let inner = extend ctx in
+      let inner = extendDim ctx in
       if convert inner (Eval.at a inner (freshDim ctx)) (Eval.at b inner (freshDim ctx))
       then readingAll ctx reader [x, y] [z, u]
       else pure Misfit
@@ -349,7 +349,9 @@ meant ctx v = do
 printMeant : List Int -> Context -> String -> Value -> Elab String
 printMeant sources ctx family v = do
   s <- look
-  case (List.find (\m -> m.family == family && List.elem m.meta sources) s.meanings, quote (levels ctx) ctx v) of
+  case ( List.find (\m -> m.family == family && List.elem m.meta sources) s.meanings
+       , quote (levels ctx) ctx v
+       ) of
     (Just m, Right t) -> do
       now <- refreshed m.scope
       let put = List.foldl (\u _ -> Lam (explicit "_") u) t (List.replicate m.arity ())

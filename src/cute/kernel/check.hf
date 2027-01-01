@@ -68,7 +68,7 @@ binding : Scope -> Value -> Scope
 binding s a = defining { s | ctx = extend s.ctx } (fresh s.ctx) (Element a)
 
 bindingDim : Scope -> Scope
-bindingDim s = defining { s | ctx = extend s.ctx } (VDim (freshDim s.ctx)) Dimension
+bindingDim s = defining { s | ctx = extendDim s.ctx } (VDim (freshDim s.ctx)) Dimension
 
 underFace : Scope -> Face -> Scope
 underFace s f = { s | ctx = under s.ctx f }
@@ -179,7 +179,7 @@ compatible s same ((f, x) :: rest) = do
 
 sameLines : Scope -> Line -> Line -> Bool
 sameLines s a b =
-  let c = extend s.ctx in
+  let c = extendDim s.ctx in
   convert c (Eval.at a c (freshDim s.ctx)) (Eval.at b c (freshDim s.ctx))
 
 sameHere : Scope -> Value -> Value -> Bool
@@ -482,7 +482,7 @@ mutual
       other -> wanted s.ctx other "a pair"
     PLam _ b -> case Eval.whnf s.ctx ty of
       VPathP _ a u v -> do
-        check (bindingDim s) b (a [] (extend s.ctx) (freshDim s.ctx))
+        check (bindingDim s) b (a [] (extendDim s.ctx) (freshDim s.ctx))
         require
             (convert s.ctx (Eval.at (lineIn s b) s.ctx zero) u)
             "a path with the wrong left end"

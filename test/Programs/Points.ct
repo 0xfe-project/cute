@@ -1,0 +1,23 @@
+open import Builtin.Path
+open import Builtin.Equiv
+open import Builtin.Bool
+open import Builtin.Int
+open import Builtin.Integer
+open import Cute.Reasoning.Linear
+
+open ℤ
+
+along (a b : ℤ) (p : a ≡ b) : PathP (λ i → p i + 1 ≤ p i + 2) (linear ⋆) (linear ⋆)
+along => λ i → linear ⋆
+
+#refuse
+  too-large (a b : ℤ) (p : a ≡ b) : PathP (λ i → p i + 2 ≤ p i + 1) (linear ⋆) (linear ⋆)
+  too-large => λ i → linear ⋆
+
+#refuse
+  ends-left-out (A : Type 0) (e : A ≃ A) (a : A)
+    : PathP (λ i → PathP (λ j → Glue A [ i = 1 ↦ A , e ]) _ _) _ _
+  ends-left-out A e a => λ i j → glue [ i = 1 ↦ a ] (e.map a)
+
+#normal transp (λ i → notPath i) 0 true
+#normal transp (λ i → notPath i) 1 true
