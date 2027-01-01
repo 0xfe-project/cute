@@ -2,10 +2,9 @@ module Kernel.IntervalCorrect where
 
 open import Agda.Builtin.Nat using (div-helper)
 open import Equality
-open import Syntax.Contexts
-open import Syntax.Places
-open import Syntax.Faces
-open import Covered using (∩-swap; ∩-regroup; ∪-over-∩; both; left; right)
+open import Fragment.Contexts
+open import Fragment.Places
+open import Fragment.PlaceLaws using (∩-swap; ∩-regroup; ∪-over-∩; both; left; right)
 open import Kernel.Heff hiding (Int; each)
 import Kernel.Interval as K
 
@@ -376,18 +375,18 @@ module _ {Γ : Con} (at : Nat → Int Γ) where
     ... | True = substitute-right (y ∷ t) r
     ... | False = each s
 
--- In the context of a face, points that are restricted to it are the same as before.
-on-known : (at : Nat → Int Γ) (known : K.Face) (r : K.Interval) →
-  Meaning.point (λ n → at n [ pF {r = Meaning.face at known} ]I) (K.restrict known r) ≡ Meaning.point at r [ pF {r = Meaning.face at known} ]I
-on-known {Γ = Γ} at known r = trans (restrict-right (λ n → at n [ pF ]I) known r (trans (sym (face-moved known)) on-face)) (sym (point-moved r))
+-- Wherever a face holds, points that are restricted to it are the same as before.
+on-known : (at : Nat → Int Γ) (known : K.Face) (r : K.Interval) (σ : Sub Δ Γ) → Meaning.face at known [ σ ]I ≡ finish →
+  Meaning.point (λ n → at n [ σ ]I) (K.restrict known r) ≡ Meaning.point at r [ σ ]I
+on-known at known r σ holds = trans (restrict-right (λ n → at n [ σ ]I) known r (trans (sym (face-moved known)) holds)) (sym (point-moved r))
   where
-  literal-moved : (l : K.Literal) → Meaning.literal at l [ pF {r = Meaning.face at known} ]I ≡ Meaning.literal (λ n → at n [ pF {r = Meaning.face at known} ]I) l
+  literal-moved : (l : K.Literal) → Meaning.literal at l [ σ ]I ≡ Meaning.literal (λ n → at n [ σ ]I) l
   literal-moved l with l % 2 == 1
   ... | True = refl
   ... | False = refl
-  face-moved : (f : K.Face) → Meaning.face at f [ pF {r = Meaning.face at known} ]I ≡ Meaning.face (λ n → at n [ pF {r = Meaning.face at known} ]I) f
+  face-moved : (f : K.Face) → Meaning.face at f [ σ ]I ≡ Meaning.face (λ n → at n [ σ ]I) f
   face-moved [] = refl
   face-moved (l ∷ f) = cong₂ _∩_ (literal-moved l) (face-moved f)
-  point-moved : (r : K.Interval) → Meaning.point at r [ pF {r = Meaning.face at known} ]I ≡ Meaning.point (λ n → at n [ pF {r = Meaning.face at known} ]I) r
+  point-moved : (r : K.Interval) → Meaning.point at r [ σ ]I ≡ Meaning.point (λ n → at n [ σ ]I) r
   point-moved (K.Join []) = refl
   point-moved (K.Join (f ∷ fs)) = cong₂ _∪_ (face-moved f) (point-moved (K.Join fs))

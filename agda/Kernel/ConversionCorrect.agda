@@ -1,14 +1,13 @@
 module Kernel.ConversionCorrect where
 
 open import Equality
-open import Syntax.Contexts
-open import Syntax.Functions
-open import Syntax.Pairs
-open import Syntax.Paths
-open import Syntax.Places
-open import Syntax.Universes
-open import Cubes.Decisions using (⊥ᵖ)
-open import WithoutTypes using (ends-differ)
+open import Fragment.Contexts
+open import Fragment.Functions
+open import Fragment.Pairs
+open import Fragment.Paths
+open import Fragment.Places
+open import Fragment.Universes
+open import Fragment.EqualParts using (ends-apart)
 open import Kernel.Heff hiding (Int; each)
 open import Kernel.IntervalCorrect hiding (within; +-next; compared)
 open import Kernel.LevelCorrect using (level; +-next; +-zero)
@@ -172,10 +171,7 @@ module _ (means : Definitions) (parts : ∀ {Γ} → Reached (means .with-variab
 
     private
       apart-here : start {Γ} ≡ finish → Never
-      apart-here e = never (ends-differ (no-face reached) e)
-        where
-        never : ⊥ᵖ → Never
-        never ()
+      apart-here e = ends-apart e
 
     functions-are-apart : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} → Apart (Π A B)
     functions-are-apart X e = by X (same-size e) e

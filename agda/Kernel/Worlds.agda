@@ -1,9 +1,8 @@
 module Kernel.Worlds where
 
 open import Equality
-open import Syntax.Contexts
-open import Syntax.Places
-open import Syntax.Faces
+open import Fragment.Contexts
+open import Fragment.Places
 open import Kernel.Heff hiding (Int; each)
 open import Kernel.IntervalCorrect
 import Kernel.Interval as K

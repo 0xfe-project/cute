@@ -1,10 +1,9 @@
 module Kernel.AdmitCorrect where
 
 open import Equality
-open import Syntax.Contexts
-open import Syntax.Faces
-open import Syntax.Places
-open import Syntax.Universes
+open import Fragment.Contexts
+open import Fragment.Places
+open import Fragment.Universes
 open import Kernel.Heff hiding (Int; each; accepted)
 open import Kernel.LevelCorrect using (level)
 open import Kernel.Worlds

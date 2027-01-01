@@ -1,12 +1,12 @@
 module Kernel.Meanings where
 
 open import Equality
-open import Syntax.Contexts
-open import Syntax.Functions
-open import Syntax.Pairs
-open import Syntax.Paths
-open import Syntax.Places
-open import Syntax.Universes
+open import Fragment.Contexts
+open import Fragment.Functions
+open import Fragment.Pairs
+open import Fragment.Paths
+open import Fragment.Places
+open import Fragment.Universes
 open import Kernel.Heff hiding (Int; each)
 open import Kernel.LevelCorrect using (level)
 open import Kernel.Worlds

@@ -1,16 +1,15 @@
 module Kernel.Admitted where
 
 open import Equality
-open import Syntax.Contexts
-open import Syntax.Paths
-open import Syntax.Universes
-open import WithoutTypes using (No-face)
+open import Fragment.Contexts
+open import Fragment.Paths
+open import Fragment.Universes
 open import Kernel.Heff hiding (Int; each; accepted)
 open import Kernel.Worlds
 open import Kernel.Meanings
 open import Kernel.Parts
 open import Kernel.EvalCorrect
-open import Kernel.PartsThere using (without-variables)
+open import Kernel.PartsThere using (everywhere)
 open import Kernel.CheckCorrect
 open import Kernel.AdmitCorrect
 open import Kernel.Examples
@@ -41,15 +40,15 @@ private
 
 -- If the kernel admits a definition when there are no others, and all parts of it are covered, then its term has its type. This needs the
 -- assumption about equal parts for the contexts that have no faces.
-typed-with-variables : (∀ {Γ} → No-face Γ → Equal-parts-in Γ) → ∀ a b → Within-type (at-first True) 0 a → Within (at-first True) 0 a b → admits a b ≡ True →
+typed-with-variables : ∀ a b → Within-type (at-first True) 0 a → Within (at-first True) 0 a b → admits a b ≡ True →
   ∀ at → Typed-term 0 a b at
-typed-with-variables parts a b A-within B-within h =
-  typed-if-admitted h (admit-right (λ n → parts (no-face n)) (enough 30) emptyContext "example" 0 a b refl none-right A-within B-within)
+typed-with-variables a b A-within B-within h =
+  typed-if-admitted h (admit-right (λ _ → everywhere) (enough 30) emptyContext "example" 0 a b refl none-right A-within B-within)
 
 -- For a definition that binds no variables for elements of types, there is no assumption. Here types of functions and pairs count as not covered.
 typed-with-places : ∀ a b → Within-type (at-first False) 0 a → Within (at-first False) 0 a b → admits a b ≡ True → ∀ at → Typed-term 0 a b at
 typed-with-places a b A-within B-within h =
-  typed-if-admitted h (admit-right without-variables (enough 30) emptyContext "example" 0 a b refl none-right A-within B-within)
+  typed-if-admitted h (admit-right (λ _ → everywhere) (enough 30) emptyContext "example" 0 a b refl none-right A-within B-within)
 
 private
   number : ∀ {m n : Nat} → suc m ≡ suc n → m ≡ n
@@ -74,9 +73,9 @@ private
 
 -- The kernel admits these three definitions, and their terms have their types if the assumption holds: the function that gives back its
 -- argument, the path that stays at a type, and the second part of a pair.
-module _ (parts : ∀ {Γ} → No-face Γ → Equal-parts-in Γ) where
+module _ where
   same-type-typed : ∀ at → Typed-term 0 (Pi x types types) (Lam x (Var 0)) at
-  same-type-typed = typed-with-variables parts _ _
+  same-type-typed = typed-with-variables _ _
     (λ where
       _ (functions-beyond ())
       _ (mixed-functions {A = A} {B} h k e) → one-size (size-of-types {A = A} h) (size-of-types {A = B} k) e
@@ -88,7 +87,7 @@ module _ (parts : ∀ {Γ} → No-face Γ → Equal-parts-in Γ) where
     the-same
 
   constant-path-typed : ∀ at → Typed-term 0 (Pi x types (PathP "i" types (Var 0) (Var 0))) (Lam x (PLam "i" (Var 1))) at
-  constant-path-typed = typed-with-variables parts _ _
+  constant-path-typed = typed-with-variables _ _
     (λ where
       _ (functions-beyond ())
       _ (mixed-functions {A = A} {B} h k e) → one-size (size-of-types {A = A} h) (size-of-paths {A = B} k) e
@@ -103,7 +102,7 @@ module _ (parts : ∀ {Γ} → No-face Γ → Equal-parts-in Γ) where
     constant-path
 
   second-of-pair-typed : ∀ at → Typed-term 0 (Pi x (Sigma x types types) types) (Lam x (Snd (Var 0))) at
-  second-of-pair-typed = typed-with-variables parts _ _
+  second-of-pair-typed = typed-with-variables _ _
     (λ where
       _ (functions-beyond ())
       _ (mixed-functions {A = A} {B} h k e) → one-size (size-of-pairs {A = A} h) (size-of-types {A = B} k) e

@@ -2,7 +2,7 @@ module Kernel.LevelCorrect where
 
 open import Equality using (_≡_; refl; cong; sym; trans)
 open import Kernel.Heff
-open import Syntax.Contexts using (Nat; zero; suc)
+open import Fragment.Contexts using (Nat; zero; suc)
 open import Kernel.Level as K using (MkLevel)
 open K.highest-parts using (merged)
 

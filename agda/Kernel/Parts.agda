@@ -1,25 +1,19 @@
 module Kernel.Parts where
 
 open import Equality
-open import Syntax.Contexts
-open import Syntax.Functions
-open import Syntax.Pairs
-open import Syntax.Paths
-open import Syntax.Places
-open import Syntax.Universes
-open import WithoutTypes using (No-face; nothing; _and-variable; _and-place)
+open import Fragment.Contexts
+open import Fragment.Functions
+open import Fragment.Pairs
+open import Fragment.Paths
+open import Fragment.Places
+open import Fragment.Universes
+import Fragment.Parts as F
+open import Fragment.Parts using (Dependent; dependent; Between; Never) public
 open import Kernel.Heff using (Bool; True)
 open import Kernel.Worlds
 open import Kernel.Meanings
 
--- A type with another one that depends on it, and a line of types with an element at each end
-data Dependent (Γ : Con) (i : Nat) : Set where
-  dependent : (A : Ty Γ i) → Ty (Γ ▷ A) i → Dependent Γ i
-
-data Between (Γ : Con) (i : Nat) : Set where
-  between : (A : Ty (Γ ▷I) i) → Tm Γ (A [ ⟨ start ⟩I ]T) → Tm Γ (A [ ⟨ finish ⟩I ]T) → Between Γ i
-
-data Never : Prop where
+pattern between A s e = F.between-ends A s e
 
 -- What is needed about equal parts, in one context. Equal types of functions, pairs and paths have equal parts, and a universe can be such a
 -- type only where the start is the finish. The kernel relies on this: when it applies a function, it takes the parts of the type that it
@@ -41,11 +35,6 @@ data Reached (variables : Bool) : Con → Set where
   nothing : Reached variables ◇
   _and-variable[_] : {A : Ty Γ i} → Reached variables Γ → variables ≡ True → Reached variables (Γ ▷ A)
   _and-place : Reached variables Γ → Reached variables (Γ ▷I)
-
-no-face : ∀ {variables} → Reached variables Γ → No-face Γ
-no-face nothing = nothing
-no-face (n and-variable[ _ ]) = no-face n and-variable
-no-face (n and-place) = no-face n and-place
 
 -- A function as what is under its binder, and a path as what is at a point of its line
 opened : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} → Tm Γ (Π A B) → Body Γ
