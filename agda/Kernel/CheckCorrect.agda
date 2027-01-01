@@ -30,7 +30,7 @@ import Kernel.Check as C
 module _ (means : Definitions) (count : Nat) (at : Nat → Nat) where
   -- A term that is not covered. Either one of its parts has a form that the relation leaves out, or it is a type of functions or pairs whose
   -- two parts are in different universes. The kernel accepts the latter, but in the language here both parts are in one universe.
-  -- Beyond-as is for a term that is checked against a type.
+  -- Where nothing may bind a variable, types of functions and pairs are not covered either. Beyond-as is for a term that is checked against a type.
   data Beyond {Γ : Con} (S : Entries Γ) : Term → Set
   data Beyond-as {Γ : Con} (S : Entries Γ) : Term → {i : Nat} → Ty Γ i → Set
 
@@ -43,6 +43,8 @@ module _ (means : Definitions) (count : Nat) (at : Nat → Nat) where
     data-beyond : ∀ {n ks ps} → Beyond S (Data n ks ps)
     constructor-beyond : ∀ {n ks c ps us rs} → Beyond S (Term.Con n ks c ps us rs)
     elimination-beyond : ∀ {n ks ps ns m bs u} → Beyond S (Elim n ks ps ns m bs u)
+    functions-beyond : ∀ {n a b} → means .with-variables ≡ False → Beyond S (Pi n a b)
+    pairs-beyond : ∀ {n a b} → means .with-variables ≡ False → Beyond S (Sigma n a b)
     numeral-beyond : ∀ {n k} → Beyond S (Numeral n k)
     mixed-functions : ∀ {n a b i j} {A : Ty Γ i} {B : Ty (Γ ▷ A) j} → Term-is means count at S a (type A) → Term-is means count at (with-element A S) b (type B) →
       (i == j) ≡ False → Beyond S (Pi n a b)
@@ -164,7 +166,8 @@ module _ (means : Definitions) (count : Nat) (at : Nat → Nat) where
     by : ∀ {s s' e e'} → s ≡ s' → e ≡ e' → some-type (Path A s e) ≡ some-type (Path A s' e')
     by refl refl = refl
 
-  module _ (parts : Equal-parts) where
+  -- From here on, equal types are assumed to have equal parts in every context that the kernel reaches.
+  module _ (parts : ∀ {Γ} → Reached (means .with-variables) Γ → Equal-parts-in Γ) where
     -- A scope of the kernel fits a context of the language: its variables stand for S.
     record Scope-is (s : Scope) (ρ : World Γ) (S : Entries Γ) : Set where
       field
@@ -190,9 +193,9 @@ module _ (means : Definitions) (count : Nat) (at : Nat → Nat) where
     lineIn-right : ∀ {s} {ρ : World Γ} {S t x} → Scope-is s ρ S → Term-is means count at (with-place S) t x → Line-is means at ρ (lineIn s t) x
     lineIn-right {x = x} F t = line-is (seen-values F) (Sure.known (F .levels-are)) t (sym (moved-id x))
 
-    with-variable : ∀ {s a} {ρ : World Γ} {S} {A : Ty Γ i} → Scope-is s ρ S → Value-is means at ρ a (type A) → Scope-is (binding s a) (ρ ▷[ Context.level (Scope.ctx s) ] A) (with-element A S)
-    with-variable {s = s} {ρ = ρ} {A = A} F a = record
-      { in-context = fits (inside means parts at A (F .in-context) .fit)
+    with-variable : ∀ {s a} {ρ : World Γ} {S} {A : Ty Γ i} → Variables means → Scope-is s ρ S → Value-is means at ρ a (type A) → Scope-is (binding s a) (ρ ▷[ Context.level (Scope.ctx s) ] A) (with-element A S)
+    with-variable {s = s} {ρ = ρ} {A = A} n F a = record
+      { in-context = fits (F .in-context .reached and-variable[ n ]) (inside means parts at A n (F .in-context) .fit)
       ; values-are = fresh-right means parts at {ctx = Scope.ctx s} {ρ} A ∷ values-move means at new (F .values-are)
       ; levels-are = F .levels-are
       ; universes-are = F .universes-are
@@ -201,7 +204,7 @@ module _ (means : Definitions) (count : Nat) (at : Nat → Nat) where
 
     with-new-place : ∀ {s} {ρ : World Γ} {S} → Scope-is s ρ S → Scope-is (bindingDim s) (ρ ▷I[ Context.level (Scope.ctx s) ]) (with-place S)
     with-new-place {s = s} {ρ = ρ} F = record
-      { in-context = fits (insideI means parts at (F .in-context) .fit)
+      { in-context = fits (F .in-context .reached and-place) (insideI means parts at (F .in-context) .fit)
       ; values-are = dim-is (new-point (Context.level (Scope.ctx s))) refl ∷ values-move means at new (F .values-are)
       ; levels-are = F .levels-are
       ; universes-are = F .universes-are
@@ -290,10 +293,11 @@ module _ (means : Definitions) (count : Nat) (at : Nat → Nat) where
 
     -- What checking a type and another one that depends on it gives
     data Formed {Γ : Con} (ρ : World Γ) (S : Entries Γ) (a b : Term) (ty : Value) : Set where
+      no-variables : means .with-variables ≡ False → Formed ρ S a b ty
       domain-beyond : Beyond S a → Formed ρ S a b ty
       codomain-beyond : ∀ {i} {A : Ty Γ i} → Term-is means count at S a (type A) → Beyond (with-element A S) b → Formed ρ S a b ty
       mixed : ∀ {i j} {A : Ty Γ i} {B : Ty (Γ ▷ A) j} → Term-is means count at S a (type A) → Term-is means count at (with-element A S) b (type B) → (i == j) ≡ False → Formed ρ S a b ty
-      formed : ∀ {i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} → Term-is means count at S a (type A) → Term-is means count at (with-element A S) b (type B) → Value-is means at ρ ty (type (U i)) → Formed ρ S a b ty
+      formed : ∀ {i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} → Term-is means count at S a (type A) → Term-is means count at (with-element A S) b (type B) → Variables means → Value-is means at ρ ty (type (U i)) → Formed ρ S a b ty
 
     -- What the kernel accepts has the type, unless it is not covered.
     universeOf-right : ∀ f {s} {ρ : World Γ} {S} (t : Term) → Scope-is s ρ S → Holds (In-universe S t) (universeOf f s t)
@@ -336,15 +340,17 @@ module _ (means : Definitions) (count : Nat) (at : Nat → Nat) where
     infer-right (more f) {s} (Univ l) F = and-then (inScope-right l F) λ b →
       yields (inferred (univ-is (Sure.known b) refl) (univ-is (cong (λ i → type (U i)) (sym (trans (raised-right at 1 l) (trans (+-next _ 0) (cong suc (+-zero _))))))))
     infer-right (more f) (Pi n a b) F = implied (λ where
+      (no-variables n) → beyond (functions-beyond n)
       (domain-beyond h) → beyond (in-domain h)
       (codomain-beyond {A = A} h k) → beyond (in-codomain {A = A} h k)
       (mixed {A = A} {B} h k e) → beyond (mixed-functions {A = A} {B} h k e)
-      (formed {A = A} {B} h k v) → inferred (pi-is {A = A} {B} h k refl) v) (inferFormer-right f a b F)
+      (formed {A = A} {B} h k n v) → inferred (pi-is {A = A} {B} n h k refl) v) (inferFormer-right f a b F)
     infer-right (more f) (Sigma n a b) F = implied (λ where
+      (no-variables n) → beyond (pairs-beyond n)
       (domain-beyond h) → beyond (in-first-type h)
       (codomain-beyond {A = A} h k) → beyond (in-second-type {A = A} h k)
       (mixed {A = A} {B} h k e) → beyond (mixed-pairs {A = A} {B} h k e)
-      (formed {A = A} {B} h k v) → inferred (sigma-is {A = A} {B} h k refl) v) (inferFormer-right f a b F)
+      (formed {A = A} {B} h k n v) → inferred (sigma-is {A = A} {B} n h k refl) v) (inferFormer-right f a b F)
     infer-right (more f) (App o t u) F = and-then (infer-right f t F) λ where
       (beyond b) → anyway _ (beyond (in-function b))
       (inferred {A = C} h ty) → and-then (whnf-right means parts at f (F .in-context) ty) λ where
@@ -442,17 +448,21 @@ module _ (means : Definitions) (count : Nat) (at : Nat → Nat) where
     infer-right (more f) (DimNegate _) F = refuses
 
     inferFormer-right none a b F = stops
-    inferFormer-right (more f) {s} {ρ} {S} a b F = and-then (universeOf-right f a F) λ where
-        (beyond h) → anyway _ (domain-beyond h)
-        {l} (a-type {A} h) → and-then (and-then (evaluate-right f F h) λ v → universeOf-right f b (with-variable {A = A} F v)) λ where
-          (beyond k) → yields (codomain-beyond {A = A} h k)
-          {k} (a-type {B} h') → yields (by {A = A} {B} h h' (level at l == level at k) refl)
+    inferFormer-right (more f) {s} {ρ} {S} a b F = covered (means .with-variables) refl
       where
-      by : ∀ {l k A B} → Term-is means count at S a (type {i = level at l} A) → Term-is means count at (with-element A S) b (type {i = level at k} B) →
-        ∀ r → (level at l == level at k) ≡ r → Formed ρ S a b (VUniv (K.highest l k))
-      by {A = A} {B} h h' False e = mixed {A = A} {B} h h' e
-      by {l} {k} {A} {B} h h' True e = taken (λ j → (B : Ty (_ ▷ A) j) → Term-is means count at (with-element A S) b (type B) → Formed ρ S a b (VUniv (K.highest l k))) (same (level at l) (level at k) e)
-        (λ B h' → formed {A = A} {B} h h' (univ-is (cong (λ i → type (U i)) (sym (trans (highest-right at l k) (trans (cong (max (level at l)) (sym (same (level at l) (level at k) e))) (max-same (level at l)))))))) B h'
+      covered : ∀ r → means .with-variables ≡ r → Holds (Formed ρ S a b) (inferFormer (more f) s a b)
+      covered False n = anyway _ (no-variables n)
+      covered True n = and-then (universeOf-right f a F) λ where
+          (beyond h) → anyway _ (domain-beyond h)
+          {l} (a-type {A} h) → and-then (and-then (evaluate-right f F h) λ v → universeOf-right f b (with-variable {A = A} n F v)) λ where
+            (beyond k) → yields (codomain-beyond {A = A} h k)
+            {k} (a-type {B} h') → yields (by {A = A} {B} h h' (level at l == level at k) refl)
+        where
+        by : ∀ {l k A B} → Term-is means count at S a (type {i = level at l} A) → Term-is means count at (with-element A S) b (type {i = level at k} B) →
+          ∀ r → (level at l == level at k) ≡ r → Formed ρ S a b (VUniv (K.highest l k))
+        by {A = A} {B} h h' False e = mixed {A = A} {B} h h' e
+        by {l} {k} {A} {B} h h' True e = taken (λ j → (B : Ty (_ ▷ A) j) → Term-is means count at (with-element A S) b (type B) → Formed ρ S a b (VUniv (K.highest l k))) (same (level at l) (level at k) e)
+          (λ B h' → formed {A = A} {B} h h' n (univ-is (cong (λ i → type (U i)) (sym (trans (highest-right at l k) (trans (cong (max (level at l)) (sym (same (level at l) (level at k) e))) (max-same (level at l)))))))) B h'
 
     checkLet-right none a u F = stops
     checkLet-right (more f) a u F = and-then (universeOf-right f a F) λ where
@@ -465,7 +475,7 @@ module _ (means : Definitions) (count : Nat) (at : Nat → Nat) where
     check-right (more f) {A = C} (Lam n b) F ty = and-then (whnf-right means parts at f (F .in-context) ty) λ where
       (pi-is {A = A} {B} a c e) → and-then (opened-right means parts at (more f) (F .in-context) c) λ v → implied (λ where
         (beyond h) → beyond (in-function-body (types-known {A = C} {Π A B} e) h)
-        (checked h) → as-checked (retyped (sym (types-known {A = C} {Π A B} e))) (lam-is h refl)) (check-right f b (with-variable F a) v)
+        (checked h) → as-checked (retyped (sym (types-known {A = C} {Π A B} e))) (lam-is (binds means c) h refl)) (check-right f b (with-variable (binds means c) F a) v)
       (univ-is _) → refuses
       (lam-is _ _) → refuses
       (sigma-is _ _ _) → refuses

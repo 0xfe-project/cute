@@ -14,19 +14,9 @@ open import Cubes.Decisions using (Decisions; ⊥ᵖ)
 open import Cubes.Forms
 open import Decided using (decisions)
 open import Kernel.Contradiction using (all-same)
+open import Kernel.Heff using (False)
 open import Kernel.Parts
 open Decisions decisions using (same-on-face)
-
--- What is needed about equal parts, in one context. A universe can be a type of functions, pairs or paths only where the start is the finish.
-record Equal-parts-in (Γ : Con) : Prop where
-  field
-    of-functions : {A A' : Ty Γ i} {B : Ty (Γ ▷ A) i} {B' : Ty (Γ ▷ A') i} → Π A B ≡ Π A' B' → dependent A B ≡ dependent A' B'
-    of-pairs : {A A' : Ty Γ i} {B : Ty (Γ ▷ A) i} {B' : Ty (Γ ▷ A') i} → Σ A B ≡ Σ A' B' → dependent A B ≡ dependent A' B'
-    of-paths : {A A' : Ty (Γ ▷I) i} {s : Tm Γ (A [ ⟨ start ⟩I ]T)} {e : Tm Γ (A [ ⟨ finish ⟩I ]T)} {s' : Tm Γ (A' [ ⟨ start ⟩I ]T)}
-      {e' : Tm Γ (A' [ ⟨ finish ⟩I ]T)} → Path A s e ≡ Path A' s' e' → between A s e ≡ between A' s' e'
-    functions-apart : {A : Ty Γ (suc i)} {B : Ty (Γ ▷ A) (suc i)} → U i ≡ Π A B → start {Γ} ≡ finish
-    pairs-apart : {A : Ty Γ (suc i)} {B : Ty (Γ ▷ A) (suc i)} → U i ≡ Σ A B → start {Γ} ≡ finish
-    paths-apart : {A : Ty (Γ ▷I) (suc i)} {s : Tm Γ (A [ ⟨ start ⟩I ]T)} {e : Tm Γ (A [ ⟨ finish ⟩I ]T)} → U i ≡ Path A s e → start {Γ} ≡ finish
 
 private variable
   Ψ : Cube
@@ -160,3 +150,17 @@ module _ {Ψ : Cube} {r : Int (cube Ψ)} where
 
   paths-nowhere : {A : Ty (Face ▷I) (suc i)} {a : Tm Face (A [ ⟨ start ⟩I ]T)} {b : Tm Face (A [ ⟨ finish ⟩I ]T)} → U i ≡ Path A a b → {C : Ty Face j} (t u : Tm Face C) → t ≡ u
   paths-nowhere e t u = same-on-face Ψ r t u λ Φ γ f → nothing-follows (universe-no-paths (cong (_[ reach γ f ]T) e))
+
+-- So all of it holds in every context that is reached without variables.
+without-variables : Reached False Γ → Equal-parts-in Γ
+without-variables n = by (only-places n)
+  where
+  data Is-cube : Con → Set where
+    is-cube : ∀ Ψ → Is-cube (cube Ψ)
+  more-places : ∀ {Γ} → Is-cube Γ → Is-cube (Γ ▷I)
+  more-places (is-cube Ψ) = is-cube (Ψ +)
+  only-places : ∀ {Γ} → Reached False Γ → Is-cube Γ
+  only-places nothing = is-cube ∙
+  only-places (n and-place) = more-places (only-places n)
+  by : ∀ {Γ} → Is-cube Γ → Equal-parts-in Γ
+  by (is-cube Ψ) = over-places Ψ

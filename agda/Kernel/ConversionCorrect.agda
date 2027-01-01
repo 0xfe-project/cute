@@ -7,6 +7,8 @@ open import Syntax.Pairs
 open import Syntax.Paths
 open import Syntax.Places
 open import Syntax.Universes
+open import Cubes.Decisions using (⊥ᵖ)
+open import WithoutTypes using (ends-differ)
 open import Kernel.Heff hiding (Int; each)
 open import Kernel.IntervalCorrect hiding (within; +-next; compared)
 open import Kernel.LevelCorrect using (level; +-next; +-zero)
@@ -152,8 +154,8 @@ chosen-same at ctx ks ls = if-holds (list-length ks == list-length ls) (λ e →
     {True} h → implied (λ r t → sure (next (Sure.known (h refl)) (Sure.known (r t)))) (all ks ls (one-less e))
     {False} h → yields True-only
 
-module _ (means : Definitions) (parts : Equal-parts) (at : Nat → Nat) where
-  open Equal-parts parts
+-- From here on, equal types are assumed to have equal parts in every context that the kernel reaches.
+module _ (means : Definitions) (parts : ∀ {Γ} → Reached (means .with-variables) Γ → Equal-parts-in Γ) (at : Nat → Nat) where
 
   private
     Gives' : World Γ → Entry Γ → Value → Set
@@ -165,81 +167,91 @@ module _ (means : Definitions) (parts : Equal-parts) (at : Nat → Nat) where
     Named : World Γ → Entry Γ → Neutral → Set
     Named ρ x n = Neutral-is means at ρ n x
 
-  functions-are-apart : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} → Apart (Π A B)
-  functions-are-apart X e = by X (same-size e) e
-    where
-    by : ∀ {j} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t} (X : Ty Γ j) → i ≡ suc j → element (Π A B) t ≡ type X → Never
-    by X refl e = functions-apart (sym (same-type e))
+  module Same {Γ : Con} (reached : Reached (means .with-variables) Γ) where
+    open Equal-parts-in (parts reached)
 
-  pairs-are-apart : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} → Apart (Σ A B)
-  pairs-are-apart X e = by X (same-size e) e
-    where
-    by : ∀ {j} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t} (X : Ty Γ j) → i ≡ suc j → element (Σ A B) t ≡ type X → Never
-    by X refl e = pairs-apart (sym (same-type e))
+    private
+      apart-here : start {Γ} ≡ finish → Never
+      apart-here e = never (ends-differ (no-face reached) e)
+        where
+        never : ⊥ᵖ → Never
+        never ()
 
-  paths-are-apart : {A : Ty (Γ ▷I) i} {s : Tm Γ (A [ ⟨ start ⟩I ]T)} {e : Tm Γ (A [ ⟨ finish ⟩I ]T)} → Apart (Path A s e)
-  paths-are-apart X e = by X (same-size e) e
-    where
-    by : ∀ {j} {A : Ty (Γ ▷I) i} {s : Tm Γ (A [ ⟨ start ⟩I ]T)} {e : Tm Γ (A [ ⟨ finish ⟩I ]T)} {t} (X : Ty Γ j) → i ≡ suc j → element (Path A s e) t ≡ type X → Never
-    by X refl e = paths-apart (sym (same-type e))
+    functions-are-apart : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} → Apart (Π A B)
+    functions-are-apart X e = by X (same-size e) e
+      where
+      by : ∀ {j} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t} (X : Ty Γ j) → i ≡ suc j → element (Π A B) t ≡ type X → Never
+      by X refl e = apart-here (functions-apart (sym (same-type e)))
 
-  -- Equal functions, pairs and paths give equal results, and have equal parts.
-  domain-same : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Π A B)} {A' : Ty Γ j} {B' : Ty (Γ ▷ A') j} {t' : Tm Γ (Π A' B')} →
-    element (Π A B) t ≡ element (Π A' B') t' → some-type A ≡ some-type A'
-  domain-same e = sized (same-size e) e
-    where
-    typed : {i : Nat} {A A' : Ty Γ i} {B : Ty (Γ ▷ A) i} {B' : Ty (Γ ▷ A') i} → dependent A B ≡ dependent A' B' → some-type A ≡ some-type A'
-    typed refl = refl
-    sized : {i j : Nat} → i ≡ j → {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Π A B)} {A' : Ty Γ j} {B' : Ty (Γ ▷ A') j} {t' : Tm Γ (Π A' B')} →
+    pairs-are-apart : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} → Apart (Σ A B)
+    pairs-are-apart X e = by X (same-size e) e
+      where
+      by : ∀ {j} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t} (X : Ty Γ j) → i ≡ suc j → element (Σ A B) t ≡ type X → Never
+      by X refl e = apart-here (pairs-apart (sym (same-type e)))
+
+    paths-are-apart : {A : Ty (Γ ▷I) i} {s : Tm Γ (A [ ⟨ start ⟩I ]T)} {e : Tm Γ (A [ ⟨ finish ⟩I ]T)} → Apart (Path A s e)
+    paths-are-apart X e = by X (same-size e) e
+      where
+      by : ∀ {j} {A : Ty (Γ ▷I) i} {s : Tm Γ (A [ ⟨ start ⟩I ]T)} {e : Tm Γ (A [ ⟨ finish ⟩I ]T)} {t} (X : Ty Γ j) → i ≡ suc j → element (Path A s e) t ≡ type X → Never
+      by X refl e = apart-here (paths-apart (sym (same-type e)))
+
+    -- Equal functions, pairs and paths give equal results, and have equal parts.
+    domain-same : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Π A B)} {A' : Ty Γ j} {B' : Ty (Γ ▷ A') j} {t' : Tm Γ (Π A' B')} →
       element (Π A B) t ≡ element (Π A' B') t' → some-type A ≡ some-type A'
-    sized refl e = typed (of-functions (same-type e))
+    domain-same e = sized (same-size e) e
+      where
+      typed : {i : Nat} {A A' : Ty Γ i} {B : Ty (Γ ▷ A) i} {B' : Ty (Γ ▷ A') i} → dependent A B ≡ dependent A' B' → some-type A ≡ some-type A'
+      typed refl = refl
+      sized : {i j : Nat} → i ≡ j → {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Π A B)} {A' : Ty Γ j} {B' : Ty (Γ ▷ A') j} {t' : Tm Γ (Π A' B')} →
+        element (Π A B) t ≡ element (Π A' B') t' → some-type A ≡ some-type A'
+      sized refl e = typed (of-functions (same-type e))
 
-  app-same : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Π A B)} {a : Tm Γ A} {A' : Ty Γ j} {B' : Ty (Γ ▷ A') j} {t' : Tm Γ (Π A' B')} {a' : Tm Γ A'} →
-    element (Π A B) t ≡ element (Π A' B') t' → element A a ≡ element A' a' → element (B [ ⟨ a ⟩ ]T) (app t refl a refl) ≡ element (B' [ ⟨ a' ⟩ ]T) (app t' refl a' refl)
-  app-same e h = sized (same-size e) e h
-    where
-    typed : {i : Nat} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Π A B)} {a : Tm Γ A} {A' : Ty Γ i} {B' : Ty (Γ ▷ A') i} {t' : Tm Γ (Π A' B')} {a' : Tm Γ A'} →
-      dependent A B ≡ dependent A' B' → element (Π A B) t ≡ element (Π A' B') t' → element A a ≡ element A' a' →
-      element (B [ ⟨ a ⟩ ]T) (app t refl a refl) ≡ element (B' [ ⟨ a' ⟩ ]T) (app t' refl a' refl)
-    typed refl e h with same-term e | same-term h
-    ... | refl | refl = refl
-    sized : {i j : Nat} → i ≡ j → {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Π A B)} {a : Tm Γ A} {A' : Ty Γ j} {B' : Ty (Γ ▷ A') j} {t' : Tm Γ (Π A' B')} {a' : Tm Γ A'} →
+    app-same : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Π A B)} {a : Tm Γ A} {A' : Ty Γ j} {B' : Ty (Γ ▷ A') j} {t' : Tm Γ (Π A' B')} {a' : Tm Γ A'} →
       element (Π A B) t ≡ element (Π A' B') t' → element A a ≡ element A' a' → element (B [ ⟨ a ⟩ ]T) (app t refl a refl) ≡ element (B' [ ⟨ a' ⟩ ]T) (app t' refl a' refl)
-    sized refl e h = typed (of-functions (same-type e)) e h
+    app-same e h = sized (same-size e) e h
+      where
+      typed : {i : Nat} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Π A B)} {a : Tm Γ A} {A' : Ty Γ i} {B' : Ty (Γ ▷ A') i} {t' : Tm Γ (Π A' B')} {a' : Tm Γ A'} →
+        dependent A B ≡ dependent A' B' → element (Π A B) t ≡ element (Π A' B') t' → element A a ≡ element A' a' →
+        element (B [ ⟨ a ⟩ ]T) (app t refl a refl) ≡ element (B' [ ⟨ a' ⟩ ]T) (app t' refl a' refl)
+      typed refl e h with same-term e | same-term h
+      ... | refl | refl = refl
+      sized : {i j : Nat} → i ≡ j → {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Π A B)} {a : Tm Γ A} {A' : Ty Γ j} {B' : Ty (Γ ▷ A') j} {t' : Tm Γ (Π A' B')} {a' : Tm Γ A'} →
+        element (Π A B) t ≡ element (Π A' B') t' → element A a ≡ element A' a' → element (B [ ⟨ a ⟩ ]T) (app t refl a refl) ≡ element (B' [ ⟨ a' ⟩ ]T) (app t' refl a' refl)
+      sized refl e h = typed (of-functions (same-type e)) e h
 
-  parts-same : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Σ A B)} {A' : Ty Γ j} {B' : Ty (Γ ▷ A') j} {t' : Tm Γ (Σ A' B')} (P : ∀ {i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} → Tm Γ (Σ A B) → Entry Γ) →
-    element (Σ A B) t ≡ element (Σ A' B') t' → P {A = A} {B} t ≡ P {A = A'} {B'} t'
-  parts-same {Γ = Γ} P e = sized (same-size e) e
-    where
-    typed : {i : Nat} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Σ A B)} {A' : Ty Γ i} {B' : Ty (Γ ▷ A') i} {t' : Tm Γ (Σ A' B')} →
-      dependent A B ≡ dependent A' B' → element (Σ A B) t ≡ element (Σ A' B') t' → P {A = A} {B} t ≡ P {A = A'} {B'} t'
-    typed {A = A} {B} refl e = cong (P {A = A} {B}) (same-term e)
-    sized : {i j : Nat} → i ≡ j → {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Σ A B)} {A' : Ty Γ j} {B' : Ty (Γ ▷ A') j} {t' : Tm Γ (Σ A' B')} →
+    parts-same : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Σ A B)} {A' : Ty Γ j} {B' : Ty (Γ ▷ A') j} {t' : Tm Γ (Σ A' B')} (P : ∀ {i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} → Tm Γ (Σ A B) → Entry Γ) →
       element (Σ A B) t ≡ element (Σ A' B') t' → P {A = A} {B} t ≡ P {A = A'} {B'} t'
-    sized refl e = typed (of-pairs (same-type e)) e
+    parts-same P e = sized (same-size e) e
+      where
+      typed : {i : Nat} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Σ A B)} {A' : Ty Γ i} {B' : Ty (Γ ▷ A') i} {t' : Tm Γ (Σ A' B')} →
+        dependent A B ≡ dependent A' B' → element (Σ A B) t ≡ element (Σ A' B') t' → P {A = A} {B} t ≡ P {A = A'} {B'} t'
+      typed {A = A} {B} refl e = cong (P {A = A} {B}) (same-term e)
+      sized : {i j : Nat} → i ≡ j → {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Σ A B)} {A' : Ty Γ j} {B' : Ty (Γ ▷ A') j} {t' : Tm Γ (Σ A' B')} →
+        element (Σ A B) t ≡ element (Σ A' B') t' → P {A = A} {B} t ≡ P {A = A'} {B'} t'
+      sized refl e = typed (of-pairs (same-type e)) e
 
-  first-same : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Σ A B)} {A' : Ty Γ j} {B' : Ty (Γ ▷ A') j} {t' : Tm Γ (Σ A' B')} →
-    element (Σ A B) t ≡ element (Σ A' B') t' → element A (part₁ t refl refl) ≡ element A' (part₁ t' refl refl)
-  first-same = parts-same λ {i} {A} {B} t → element A (part₁ {A = A} {B} t refl refl)
+    first-same : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Σ A B)} {A' : Ty Γ j} {B' : Ty (Γ ▷ A') j} {t' : Tm Γ (Σ A' B')} →
+      element (Σ A B) t ≡ element (Σ A' B') t' → element A (part₁ t refl refl) ≡ element A' (part₁ t' refl refl)
+    first-same = parts-same λ {i} {A} {B} t → element A (part₁ {A = A} {B} t refl refl)
 
-  second-same : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Σ A B)} {A' : Ty Γ j} {B' : Ty (Γ ▷ A') j} {t' : Tm Γ (Σ A' B')} →
-    element (Σ A B) t ≡ element (Σ A' B') t' → element (B [ ⟨ part₁ t refl refl ⟩ ]T) (part₂ t refl refl) ≡ element (B' [ ⟨ part₁ t' refl refl ⟩ ]T) (part₂ t' refl refl)
-  second-same = parts-same λ {i} {A} {B} t → element (B [ ⟨ part₁ {A = A} {B} t refl refl ⟩ ]T) (part₂ {A = A} {B} t refl refl)
+    second-same : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Σ A B)} {A' : Ty Γ j} {B' : Ty (Γ ▷ A') j} {t' : Tm Γ (Σ A' B')} →
+      element (Σ A B) t ≡ element (Σ A' B') t' → element (B [ ⟨ part₁ t refl refl ⟩ ]T) (part₂ t refl refl) ≡ element (B' [ ⟨ part₁ t' refl refl ⟩ ]T) (part₂ t' refl refl)
+    second-same = parts-same λ {i} {A} {B} t → element (B [ ⟨ part₁ {A = A} {B} t refl refl ⟩ ]T) (part₂ {A = A} {B} t refl refl)
 
-  point-same : {A : Ty (Γ ▷I) i} {s : Tm Γ (A [ ⟨ start ⟩I ]T)} {e : Tm Γ (A [ ⟨ finish ⟩I ]T)} {w : Tm Γ (Path A s e)}
-    {A' : Ty (Γ ▷I) j} {s' : Tm Γ (A' [ ⟨ start ⟩I ]T)} {e' : Tm Γ (A' [ ⟨ finish ⟩I ]T)} {w' : Tm Γ (Path A' s' e')} {k l : Int Γ} → k ≡ l →
-    element (Path A s e) w ≡ element (Path A' s' e') w' → element (A [ ⟨ k ⟩I ]T) (point w refl k refl) ≡ element (A' [ ⟨ l ⟩I ]T) (point w' refl l refl)
-  point-same {Γ = Γ} {k = k} refl h = sized (same-size h) h
-    where
-    typed : {i : Nat} {A : Ty (Γ ▷I) i} {s : Tm Γ (A [ ⟨ start ⟩I ]T)} {e : Tm Γ (A [ ⟨ finish ⟩I ]T)} {w : Tm Γ (Path A s e)}
-      {A' : Ty (Γ ▷I) i} {s' : Tm Γ (A' [ ⟨ start ⟩I ]T)} {e' : Tm Γ (A' [ ⟨ finish ⟩I ]T)} {w' : Tm Γ (Path A' s' e')} → between A s e ≡ between A' s' e' →
-      element (Path A s e) w ≡ element (Path A' s' e') w' → element (A [ ⟨ k ⟩I ]T) (point w refl k refl) ≡ element (A' [ ⟨ k ⟩I ]T) (point w' refl k refl)
-    typed refl h with same-term h
-    ... | refl = refl
-    sized : {i j : Nat} → i ≡ j → {A : Ty (Γ ▷I) i} {s : Tm Γ (A [ ⟨ start ⟩I ]T)} {e : Tm Γ (A [ ⟨ finish ⟩I ]T)} {w : Tm Γ (Path A s e)}
-      {A' : Ty (Γ ▷I) j} {s' : Tm Γ (A' [ ⟨ start ⟩I ]T)} {e' : Tm Γ (A' [ ⟨ finish ⟩I ]T)} {w' : Tm Γ (Path A' s' e')} →
-      element (Path A s e) w ≡ element (Path A' s' e') w' → element (A [ ⟨ k ⟩I ]T) (point w refl k refl) ≡ element (A' [ ⟨ k ⟩I ]T) (point w' refl k refl)
-    sized refl h = typed (of-paths (same-type h)) h
+    point-same : {A : Ty (Γ ▷I) i} {s : Tm Γ (A [ ⟨ start ⟩I ]T)} {e : Tm Γ (A [ ⟨ finish ⟩I ]T)} {w : Tm Γ (Path A s e)}
+      {A' : Ty (Γ ▷I) j} {s' : Tm Γ (A' [ ⟨ start ⟩I ]T)} {e' : Tm Γ (A' [ ⟨ finish ⟩I ]T)} {w' : Tm Γ (Path A' s' e')} {k l : Int Γ} → k ≡ l →
+      element (Path A s e) w ≡ element (Path A' s' e') w' → element (A [ ⟨ k ⟩I ]T) (point w refl k refl) ≡ element (A' [ ⟨ l ⟩I ]T) (point w' refl l refl)
+    point-same {k = k} refl h = sized (same-size h) h
+      where
+      typed : {i : Nat} {A : Ty (Γ ▷I) i} {s : Tm Γ (A [ ⟨ start ⟩I ]T)} {e : Tm Γ (A [ ⟨ finish ⟩I ]T)} {w : Tm Γ (Path A s e)}
+        {A' : Ty (Γ ▷I) i} {s' : Tm Γ (A' [ ⟨ start ⟩I ]T)} {e' : Tm Γ (A' [ ⟨ finish ⟩I ]T)} {w' : Tm Γ (Path A' s' e')} → between A s e ≡ between A' s' e' →
+        element (Path A s e) w ≡ element (Path A' s' e') w' → element (A [ ⟨ k ⟩I ]T) (point w refl k refl) ≡ element (A' [ ⟨ k ⟩I ]T) (point w' refl k refl)
+      typed refl h with same-term h
+      ... | refl = refl
+      sized : {i j : Nat} → i ≡ j → {A : Ty (Γ ▷I) i} {s : Tm Γ (A [ ⟨ start ⟩I ]T)} {e : Tm Γ (A [ ⟨ finish ⟩I ]T)} {w : Tm Γ (Path A s e)}
+        {A' : Ty (Γ ▷I) j} {s' : Tm Γ (A' [ ⟨ start ⟩I ]T)} {e' : Tm Γ (A' [ ⟨ finish ⟩I ]T)} {w' : Tm Γ (Path A' s' e')} →
+        element (Path A s e) w ≡ element (Path A' s' e') w' → element (A [ ⟨ k ⟩I ]T) (point w refl k refl) ≡ element (A' [ ⟨ k ⟩I ]T) (point w' refl k refl)
+      sized refl h = typed (of-paths (same-type h)) h
 
   -- A function is its result at the new variable, a path is its point at the new place, and a pair is its two parts.
   lam-same : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm (Γ ▷ A) B} {s : Tm Γ (Π A B)} →
@@ -263,7 +275,7 @@ module _ (means : Definitions) (parts : Equal-parts) (at : Nat → Nat) where
   later-number k n = trans (cong (k +_) (trans (+-next n 0) (cong suc (+-zero n)))) (+-next k n)
 
   -- The world under a binder
-  inside : ∀ {ctx} {ρ : World Γ} (A : Ty Γ i) → Fits' ctx ρ → Fits' (extend ctx) (ρ ▷[ Context.level ctx ] A)
+  inside : ∀ {ctx} {ρ : World Γ} (A : Ty Γ i) → Variables means → Fits' ctx ρ → Fits' (extend ctx) (ρ ▷[ Context.level ctx ] A)
   insideI : ∀ {ctx} {ρ : World Γ} → Fits' ctx ρ → Fits' (extend ctx) (ρ ▷I[ Context.level ctx ])
 
   free : ∀ {ctx} {ρ : World Γ} → Fits' ctx ρ → ρ (Context.level ctx) ≡ nothing
@@ -279,10 +291,12 @@ module _ (means : Definitions) (parts : Equal-parts) (at : Nat → Nat) where
   face-past : ∀ {f} {ρ : World Γ} {ρ' : World Δ} {σ : Sub Δ Γ} → Through ρ [] ρ' σ → Face-is ρ f finish → Face-is ρ' f finish
   face-past {σ = σ} h p .stands-for δ at a = p .stands-for (σ ∘ δ) at (h .places δ at a)
 
-  inside {ctx = ctx} {ρ} A F .fit .unused = sure λ k → trans (if-no (not-new k (Context.level ctx)))
+  inside A n F .reached = F .reached and-variable[ n ]
+  inside {ctx = ctx} {ρ} A n F .fit .unused = sure λ k → trans (if-no (not-new k (Context.level ctx)))
     (cong (moved p) (trans (cong ρ (later-number k (Context.level ctx))) (Sure.known (F .fit .unused) (suc k))))
-  inside {ctx = ctx} {ρ} A F .fit .holds = sure (face-past (past-element ρ (Context.level ctx) A (free F)) (Sure.known (F .fit .holds)))
-  inside A F .fit .globals-are = F .fit .globals-are
+  inside {ctx = ctx} {ρ} A n F .fit .holds = sure (face-past (past-element ρ (Context.level ctx) A (free F)) (Sure.known (F .fit .holds)))
+  inside A n F .fit .globals-are = F .fit .globals-are
+  insideI F .reached = F .reached and-place
   insideI {ctx = ctx} {ρ} F .fit .unused = sure λ k → trans (if-no (not-new k (Context.level ctx)))
     (cong (moved pI) (trans (cong ρ (later-number k (Context.level ctx))) (Sure.known (F .fit .unused) (suc k))))
   insideI {ctx = ctx} {ρ} F .fit .holds = sure (face-past (past-place ρ (Context.level ctx) (free F)) (Sure.known (F .fit .holds)))
@@ -295,7 +309,7 @@ module _ (means : Definitions) (parts : Equal-parts) (at : Nat → Nat) where
   opened-right : ∀ f {ctx} {ρ : World Γ} {b} {A : Ty Γ i} {x} → Fits' ctx ρ → Closure-is means at ρ b (body A x) →
     Holds (Gives' (ρ ▷[ Context.level ctx ] A) x) (instantiate f b (extend ctx) (fresh ctx))
   opened-right f {ctx} {ρ} {A = A} {x} F b = holds-as means parts at (trans (moved-twice (p ↑) (id , q refl [ refl ]) x) (moved-id x))
-    (instantiate-right means parts at f (closure-moves means at (past-element ρ (Context.level ctx) A (free F)) b) (inside A F) (q refl) (fresh-right {ctx = ctx} {ρ} A))
+    (instantiate-right means parts at f (closure-moves means at (past-element ρ (Context.level ctx) A (free F)) b) (inside A (binds means b) F) (q refl) (fresh-right {ctx = ctx} {ρ} A))
 
   opened-at : ∀ f {ctx} {ρ : World Γ} {b x} → Fits' ctx ρ → Line-is means at ρ b x →
     Holds (Gives' (ρ ▷I[ Context.level ctx ]) x) (E.at f b (extend ctx) (freshDim ctx))
@@ -419,12 +433,12 @@ module _ (means : Definitions) (parts : Equal-parts) (at : Nat → Nat) where
   unfolded-same none F h v w = stops
   unfolded-same (more f) F h v w = and-then (shared-right f F v w) λ where
     no-pair → and-then (whnf-right means parts at f F v) λ v' → and-then (whnf-right means parts at f F w) λ w' → rigid-right f F h v' w'
-    (a-pair n m) → either (neutral-right f (fits (F .fit)) n m)
-      (and-then (whnf-right means parts at f F v) λ v' → and-then (whnf-right means parts at f F w) λ w' → rigid-right f (fits (F .fit)) h v' w')
+    (a-pair n m) → either (neutral-right f (fits (F .reached) (F .fit)) n m)
+      (and-then (whnf-right means parts at f F v) λ v' → and-then (whnf-right means parts at f F w) λ w' → rigid-right f (fits (F .reached) (F .fit)) h v' w')
 
   compared-right none F h v w = stops
   compared-right (more f) {ctx} F h v@(neutral-is {n} {u} n' _ _) w@(neutral-is {m} {z} m' _ _) =
-    either-way (unfolds ctx (VNeutral n u) || unfolds ctx (VNeutral m z)) (either (neutral-right f (fits (F .fit)) n' m') (unfolded-same f F h v w)) (neutral-right f F n' m')
+    either-way (unfolds ctx (VNeutral n u) || unfolds ctx (VNeutral m z)) (either (neutral-right f (fits (F .reached) (F .fit)) n' m') (unfolded-same f F h v w)) (neutral-right f F n' m')
   compared-right (more f) F h v@(neutral-is _ _ _) w@(univ-is _) = and-then (whnf-right means parts at f F v) λ v' → rigid-right f F h v' w
   compared-right (more f) F h v@(neutral-is _ _ _) w@(pi-is _ _ _) = and-then (whnf-right means parts at f F v) λ v' → rigid-right f F h v' w
   compared-right (more f) F h v@(neutral-is _ _ _) w@(lam-is _ _) = and-then (whnf-right means parts at f F v) λ v' → rigid-right f F h v' w
@@ -445,7 +459,7 @@ module _ (means : Definitions) (parts : Equal-parts) (at : Nat → Nat) where
   compared-right (more f) F h v@(lazy-is _) w = and-then (whnf-right means parts at f F w) λ w' → rigid-right f F h v w'
 
   closure-right none F h b c = stops
-  closure-right (more f) F h b c = and-then (opened-right f F b) λ v → and-then (opened-right f F c) λ w → convert-right f (inside _ F) h v w
+  closure-right (more f) F h b c = and-then (opened-right f F b) λ v → and-then (opened-right f F c) λ w → convert-right f (inside _ (binds means b) F) h v w
 
   line-right none F h b c = stops
   line-right (more f) F h b c = and-then (opened-at f F b) λ v → and-then (opened-at f F c) λ w → convert-right f (insideI F) h v w
@@ -453,14 +467,14 @@ module _ (means : Definitions) (parts : Equal-parts) (at : Nat → Nat) where
   neutral-right none F n m = stops
   neutral-right (more f) {ρ = ρ} F (var-is {n} e e') (var-is {m} d d') = yields λ t → sure (trans e' (trans (trans (sym e) (trans (cong ρ (same n m t)) d)) (sym d')))
   neutral-right (more f) {ctx} F (const-is {n} {ks} _ e) (const-is {m} {ls} _ d) = when (n == m) λ s → implied (λ h t → sure
-    (trans e (trans (cong (moved ε) (trans (cong (λ n → means n (chosen at ks)) (same n m s)) (cong (means m) (Sure.known (h t))))) (sym d)))) (chosen-same at ctx ks ls)
+    (trans e (trans (cong (moved ε) (trans (cong (λ n → means .entry n (chosen at ks)) (same n m s)) (cong (means .entry m) (Sure.known (h t))))) (sym d)))) (chosen-same at ctx ks ls)
   neutral-right (more f) F (app-is n u e) (app-is m w d) = same-as (sym e) (sym d)
-    (both (neutral-right f F n m) λ h → follows (app-same h) (convert-right f F (alike-at (domain-same h)) u w))
-  neutral-right (more f) F (fst-is n e) (fst-is m d) = same-as (sym e) (sym d) (follows first-same (neutral-right f F n m))
-  neutral-right (more f) F (snd-is n e) (snd-is m d) = same-as (sym e) (sym d) (follows second-same (neutral-right f F n m))
+    (both (neutral-right f F n m) λ h → follows (Same.app-same (F .reached) h) (convert-right f F (alike-at (Same.domain-same (F .reached) h)) u w))
+  neutral-right (more f) F (fst-is n e) (fst-is m d) = same-as (sym e) (sym d) (follows (Same.first-same (F .reached)) (neutral-right f F n m))
+  neutral-right (more f) F (snd-is n e) (snd-is m d) = same-as (sym e) (sym d) (follows (Same.second-same (F .reached)) (neutral-right f F n m))
   neutral-right (more f) {ctx} {ρ} F (point-is {r = r} n u v p' e) (point-is {r = s} m w z k d) = same-as (sym e) (sym d)
     (when (K.sameInterval (K.restrict (Context.faces ctx) r) (K.restrict (Context.faces ctx) s)) λ t →
-      follows (point-same (places-same F p' k t)) (neutral-right f F n m))
+      follows (Same.point-same (F .reached) (places-same F p' k t)) (neutral-right f F n m))
   neutral-right (more f) F (var-is _ _) (const-is _ _) = different
   neutral-right (more f) F (var-is _ _) (app-is _ _ _) = different
   neutral-right (more f) F (var-is _ _) (fst-is _ _) = different
@@ -531,8 +545,8 @@ module _ (means : Definitions) (parts : Equal-parts) (at : Nat → Nat) where
       ends refl refl = refl
   rigid-right (more f) {ctx} {ρ} F h (dim-is p' e) (dim-is k d) = yields λ t → sure (trans e (trans (cong place (places-same F p' k t)) (sym d)))
   rigid-right (more f) F h (neutral-is n _ _) (neutral-is m _ _) = neutral-right f F n m
-  rigid-right (more f) F h (lam-is b e) (lam-is c d) with has-left functions-are-apart e h
-  ... | has s = same-as (sym e) refl (follows lam-same (closure-right f F alike b (taken (Closure-is means at _ _) (function-parts parts d) c)))
+  rigid-right (more f) F h (lam-is b e) (lam-is c d) with has-left (Same.functions-are-apart (F .reached)) e h
+  ... | has s = same-as (sym e) refl (follows lam-same (closure-right f F alike b (taken (Closure-is means at _ _) (function-parts (parts (F .reached)) d) c)))
   rigid-right (more f) F h (lam-is b e) w@(univ-is _) = lam-left f F h b e w
   rigid-right (more f) F h (lam-is b e) w@(pi-is _ _ _) = lam-left f F h b e w
   rigid-right (more f) F h (lam-is b e) w@(sigma-is _ _ _) = lam-left f F h b e w
@@ -627,23 +641,23 @@ module _ (means : Definitions) (parts : Equal-parts) (at : Nat → Nat) where
   rigid-right (more f) F h (lazy-is _) (neutral-is _ _ _) = different
   rigid-right (more f) F h (lazy-is _) (lazy-is _) = different
 
-  lam-left f F h b e w with has-left functions-are-apart e h
-  ... | has s = same-as (sym e) refl (follows lam-same (closure-right f F alike b (applied-is w refl)))
-  lam-right f F h v c d with has-right functions-are-apart d h
-  ... | has s = same-as refl (sym d) (follows (λ e → sym (lam-same (sym e))) (closure-right f F alike (applied-too-is v refl) c))
+  lam-left f F h b e w with has-left (Same.functions-are-apart (F .reached)) e h
+  ... | has s = same-as (sym e) refl (follows lam-same (closure-right f F alike b (applied-is (binds means b) w refl)))
+  lam-right f F h v c d with has-right (Same.functions-are-apart (F .reached)) d h
+  ... | has s = same-as refl (sym d) (follows (λ e → sym (lam-same (sym e))) (closure-right f F alike (applied-too-is (binds means c) v refl) c))
 
   path-line f {ctx} {ρ} {b} {w} {A = A} {t} {s} F b' w' = abstracted-is (lazy-is (later means parts at
     (and-then (end-right f {k = start} F b' zero-point) λ u → and-then (end-right f {k = finish} F b' one-point) λ v →
       pathApply-right means parts at f (insideI F) (value-moves means at (past-place ρ (Context.level ctx) (free F)) w') u v (new-point (Context.level ctx))))) (through-same _) refl
 
-  along-left f F h b e w with has-left paths-are-apart e h
+  along-left f F h b e w with has-left (Same.paths-are-apart (F .reached)) e h
   ... | has s = same-as (sym e) refl (follows along-same (line-right f F alike b (path-line f F b w)))
-  along-right f F h v c d with has-right paths-are-apart d h
+  along-right f F h v c d with has-right (Same.paths-are-apart (F .reached)) d h
   ... | has s = same-as refl (sym d) (follows (λ e → sym (along-same (sym e))) (line-right f F alike (path-line f F c v) c))
 
-  tuple-left f {B = B} F h a b e w with has-left pairs-are-apart e h
+  tuple-left f {B = B} F h a b e w with has-left (Same.pairs-are-apart (F .reached)) e h
   ... | has s = same-as (sym e) refl (and-then (first-right means parts at f F w) λ w₁ → both (convert-right f F alike a w₁) λ k →
       and-then (second-right means parts at f F w) λ w₂ → follows (pair-same (same-term k)) (convert-right f F (alike-at (at-part {B = B} (same-term k))) b w₂))
-  tuple-right f {B = B} F h v c b d with has-right pairs-are-apart d h
+  tuple-right f {B = B} F h v c b d with has-right (Same.pairs-are-apart (F .reached)) d h
   ... | has s = same-as refl (sym d) (and-then (first-right means parts at f F v) λ v₁ → both (convert-right f F alike v₁ c) λ k →
       and-then (second-right means parts at f F v) λ v₂ → follows (λ e → sym (pair-same (sym (same-term k)) (sym e))) (convert-right f F (alike-at (at-part {B = B} (same-term k))) v₂ b))

@@ -38,7 +38,7 @@ and a composition in a universe is the second.
 | `Terms/Arithmetic.agda` | What cute computes directly on numerals is what the functions give |
 | `Built.agda` | How a type that depends on nothing but places is built, and that such types have equal parts if they are equal |
 | `WithoutTypes.agda` | A model that forgets all types. It shows that the start is not the finish in a context without faces |
-| `Kernel/` | The kernel's own code, translated by `Kernel/translate.py`, proofs that its points, faces and levels are right, and unfinished proofs about the rest |
+| `Kernel/` | The kernel's own code, translated by `Kernel/translate.py`, proofs that its points, faces and levels are right, and proofs about a part of the rest that need an assumption |
 | `Joined.agda` | Terms with two ways to be rewritten have equal results |
 | `Examples.agda` | Numbers that the proof computes, and elements that are composed and carried |
 | `site/` | The proof as a book for the browser: a chapter for each large module, and the source of every module |
@@ -118,19 +118,25 @@ own equations.
 
 ## What is missing
 
-**The assumption `Equal-parts` is contradictory as it is stated now**, as `Kernel/Contradiction.agda` proves: on a face that
-never holds, all types of one size are equal, also a universe and a type of functions. So the theorems about conversion,
-checking and definitions in `Kernel/` say nothing until the assumption is corrected. The same holds for the theorem about
-evaluation as it is stated, but its proof does not use the wrong part.
+**The theorems about evaluation, conversion, checking and definitions in `Kernel/` are conditional.** They assume
+`∀ {Γ} → No-face Γ → Equal-parts-in Γ`: in every context without faces, equal types of functions, pairs or paths have equal
+parts, and no universe is such a type unless the start is the finish there. `Equal-parts-in` is in `Kernel/Parts.agda`.
 
-The corrected statement is `Equal-parts-in` in `Kernel/PartsThere.agda`. It says for one context that equal types of functions,
-pairs or paths have equal parts, and that a universe can only be such a type if the start is the finish there. It is proved for
-contexts that contain only places, and for contexts where the start is the finish. On a face of a cube, the first half is proved,
-and if a universe is such a type there, all elements of each type are equal. **For contexts with variables it is not proved.** The
-theorems about the kernel need it there, and they do not use the corrected statement yet.
+- For contexts that contain only places, `Kernel/PartsThere.agda` proves it, and also for contexts where the start is the
+  finish. **For contexts with variables it is open**, and the kernel reaches such a context as soon as it goes under the binder of a
+  function.
+- In a context without faces, the start is not the finish. `WithoutTypes.agda` proves this, so there no universe is a type of
+  functions.
+- For all contexts the corresponding assumption is false: on a face that never holds, all types of one size are equal, also a
+  universe and a type of functions. `Kernel/Contradiction.agda` proves that it is contradictory. The theorems used it at first.
+
+In the files, the assumption speaks about the contexts that are `Reached`. They have no faces, and a switch says whether they may
+have variables. Without variables there is nothing left to assume, but then no type of functions or pairs is covered.
+`Kernel/Admitted.agda` states both cases and applies them to definitions: three that need the assumption, such as the function that
+gives back its argument, and two that do not, which are about a path between types.
 
 The goal is a proof that the kernel is correct: if it accepts a term at a type, the term has that type by the rules. This is
-not proved. There are proofs for a part of the language, under the assumption above:
+not proved. There are proofs for a part of the language, and they need the assumption above:
 
 - They are about functions, pairs, paths, universes, points of the interval, `let` and definitions.
 - The whole kernel is translated, but nothing is proved about these parts: transport, composition, glued types, data types
@@ -140,8 +146,6 @@ not proved. There are proofs for a part of the language, under the assumption ab
   a type: in `(A : U) -> A -> A`, the first part is in a larger universe than the second.
 - `check-right` in `Kernel/CheckCorrect.agda` says that a term that the kernel accepts has the type, or that one of its
   parts is not covered. `Beyond` lists what this can be.
-- The theorems take `Equal-parts` from `Kernel/Parts.agda` as an assumption: equal types of functions, pairs or paths have
-  equal parts, and none of them is a universe. As said above, this is false.
 
 The last chapter of the book says what the theorems state and what is left for each part of the kernel.
 

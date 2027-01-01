@@ -13,12 +13,12 @@ enough : Nat → Fuel
 enough zero = none
 enough (suc n) = more (enough n)
 
+came-to-an-end : Run Context → Bool
+came-to-an-end (done _) = True
+came-to-an-end _ = False
+
 admits : Term → Term → Bool
 admits a b = came-to-an-end (admit (enough 30) emptyContext (Definition "example" 0 a b))
-  where
-  came-to-an-end : Run Context → Bool
-  came-to-an-end (done _) = True
-  came-to-an-end _ = False
 
 types : Term
 types = Univ (fixed 0)

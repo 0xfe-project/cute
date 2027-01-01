@@ -41,10 +41,10 @@ module _ (count : Nat) {at at' : Nat → Nat} (agree : ∀ v → (v < count) ≡
     levels-change (const-is known b e) = const-is known b (trans e (cong (moved ε) (known .fixed (chosen-agree b))))
     levels-change (univ-is {l} b e) = univ-is b (trans e (cong (λ i → type (U i)) (level-same l b)))
     levels-change (var-is h) = var-is h
-    levels-change (pi-is a b e) = pi-is (levels-change a) (levels-change b) e
-    levels-change (lam-is a e) = lam-is (levels-change a) e
+    levels-change (pi-is n a b e) = pi-is n (levels-change a) (levels-change b) e
+    levels-change (lam-is n a e) = lam-is n (levels-change a) e
     levels-change (app-is a b e) = app-is (levels-change a) (levels-change b) e
-    levels-change (sigma-is a b e) = sigma-is (levels-change a) (levels-change b) e
+    levels-change (sigma-is n a b e) = sigma-is n (levels-change a) (levels-change b) e
     levels-change (tuple-is a b e) = tuple-is (levels-change a) (levels-change b) e
     levels-change (fst-is a e) = fst-is (levels-change a) e
     levels-change (snd-is a e) = snd-is (levels-change a) e
@@ -59,7 +59,12 @@ module _ (count : Nat) {at at' : Nat → Nat} (agree : ∀ v → (v < count) ≡
     levels-change (let-is a b c) = let-is (levels-change a) (levels-change b) (levels-change c)
 
 -- When new names get a meaning, everything keeps the one it had.
-module _ {means means' : Definitions} (grows : ∀ {n k} → Known means n k → ∀ at → means n at ≡ means' n at) where
+module _ {means means' : Definitions} (same-variables : means .with-variables ≡ means' .with-variables)
+  (grows : ∀ {n k} → Known means n k → ∀ at → means .entry n at ≡ means' .entry n at) where
+  private
+    allowed : Variables means → Variables means'
+    allowed n = trans (sym same-variables) n
+
   still-known : ∀ {n k} → Known means n k → Known means' n k
   still-known known .an-element at = by (grows known at) (known .an-element at)
     where
@@ -71,10 +76,10 @@ module _ {means means' : Definitions} (grows : ∀ {n k} → Known means n k →
   term-grows (const-is known b e) = const-is (still-known known) b (trans e (cong (moved ε) (grows known _)))
   term-grows (univ-is b e) = univ-is b e
   term-grows (var-is h) = var-is h
-  term-grows (pi-is a b e) = pi-is (term-grows a) (term-grows b) e
-  term-grows (lam-is a e) = lam-is (term-grows a) e
+  term-grows (pi-is n a b e) = pi-is (allowed n) (term-grows a) (term-grows b) e
+  term-grows (lam-is n a e) = lam-is (allowed n) (term-grows a) e
   term-grows (app-is a b e) = app-is (term-grows a) (term-grows b) e
-  term-grows (sigma-is a b e) = sigma-is (term-grows a) (term-grows b) e
+  term-grows (sigma-is n a b e) = sigma-is (allowed n) (term-grows a) (term-grows b) e
   term-grows (tuple-is a b e) = tuple-is (term-grows a) (term-grows b) e
   term-grows (fst-is a e) = fst-is (term-grows a) e
   term-grows (snd-is a e) = snd-is (term-grows a) e
@@ -127,10 +132,10 @@ module _ {means means' : Definitions} (grows : ∀ {n k} → Known means n k →
     unfolding-grows rigid-is = rigid-is
     unfolding-grows (unfolds-is r) = unfolds-is (later-grows r)
 
-    closure-grows (closure-is vs l t e) = closure-is (values-grow vs) l (term-grows t) e
+    closure-grows (closure-is n vs l t e) = closure-is (allowed n) (values-grow vs) l (term-grows t) e
     closure-grows (afterward-is b h e) = afterward-is (closure-grows b) h e
-    closure-grows (applied-is v e) = applied-is (value-grows v) e
-    closure-grows (applied-too-is v e) = applied-too-is (value-grows v) e
+    closure-grows (applied-is n v e) = applied-is (allowed n) (value-grows v) e
+    closure-grows (applied-too-is n v e) = applied-too-is (allowed n) (value-grows v) e
 
     line-grows (line-is vs l t e) = line-is (values-grow vs) l (term-grows t) e
     line-grows (afterward-is b h e) = afterward-is (line-grows b) h e

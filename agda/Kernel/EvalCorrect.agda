@@ -116,16 +116,16 @@ module _ (means : Definitions) where
 
   -- The type that is kept for a name is the type of what it means.
   data Typed-by (n : String) (count : Nat) (a : Term) (at : Nat → Nat) : Set where
-    typed-by : ∀ {i} {A : Ty ◇ i} {t : Tm ◇ A} → means n at ≡ element A t → Term-is means count at [] a (type A) → Typed-by n count a at
+    typed-by : ∀ {i} {A : Ty ◇ i} {t : Tm ◇ A} → means .entry n at ≡ element A t → Term-is means count at [] a (type A) → Typed-by n count a at
 
   Defined-by : String → Nat → Term → (Nat → Nat) → Set
-  Defined-by n count b at = Term-is means count at ([] {Entry ◇}) b (means n at)
+  Defined-by n count b at = Term-is means count at ([] {Entry ◇}) b (means .entry n at)
 
   -- What the kernel keeps for a name is right: its type is the type of what the name means, a definition stands for what its name means at
   -- every choice of its level variables, and so does its value. A definition that is computed on numerals directly is not covered.
   data Global-is (at : Nat → Nat) (n : String) : Global → Set where
     defined-is : ∀ {count a b v} → Sure (Known means n count) → (∀ at' → Typed-by n count a at') → (∀ at' → Defined-by n count b at') →
-      Later-is means at (λ _ → nothing {◇}) v (means n at) → Global-is at n (Defined Nothing count a b v)
+      Later-is means at (λ _ → nothing {◇}) v (means .entry n at) → Global-is at n (Defined Nothing count a b v)
     assumed-is : ∀ {count a} → Sure (Known means n count) → (∀ at' → Typed-by n count a at') → Global-is at n (Assumed count a)
     family-is : ∀ {d} → Global-is at n (Family d)
 
@@ -137,13 +137,15 @@ module _ (means : Definitions) where
       globals-are : ∀ n {g} → map-lookup n globals ≡ Just g → Global-is at n g
   open Fits public
 
-  module _ (parts : Equal-parts) (at : Nat → Nat) where
+  -- From here on, equal types are assumed to have equal parts in every context that the kernel reaches.
+  module _ (parts : ∀ {Γ} → Reached (means .with-variables) Γ → Equal-parts-in Γ) (at : Nat → Nat) where
     Gives : World Γ → Entry Γ → Value → Set
     Gives ρ x v = Value-is means at ρ v x
 
     record Fits-in (ctx : Context) (ρ : World Γ) : Set where
       constructor fits
       field
+        reached : Reached (means .with-variables) Γ
         fit : Fits at (Context.level ctx) (Context.faces ctx) (Context.globals ctx) ρ
     open Fits-in public
 
@@ -191,6 +193,7 @@ module _ (means : Definitions) where
     from-nothing .elements n ()
 
     without-faces : ∀ {ctx} {ρ : World Γ} → Fits-in ctx ρ → Fits-in (record ctx { faces = [] }) ρ
+    without-faces F .reached = F .reached
     without-faces F .fit .unused = F .fit .unused
     without-faces F .fit .holds = sure (stands λ σ at a → refl)
     without-faces F .fit .globals-are = F .fit .globals-are
@@ -224,7 +227,7 @@ module _ (means : Definitions) where
     intervalOf-right : ∀ f {ctx} {ρ : World Γ} {v k} → Fits-in ctx ρ → Gives ρ (place k) v → Holds (λ r → Sure (Point-is ρ r k)) (intervalOf f ctx v)
     instantiate-right : ∀ f {ctx} {ρ : World Γ} {b w v} → Closure-is means at ρ b w → Fits-in ctx ρ → Filled ρ id v (instantiate f b ctx v) w
     at-right : ∀ f {ctx} {ρ : World Γ} {b x r k} → Line-is means at ρ b x → Fits-in ctx ρ → Point-is ρ r k → Holds (Gives ρ (moved ⟨ k ⟩I x)) (E.at f b ctx r)
-    constant-right : ∀ f {ctx} {ρ : World Γ} {n ks x} → Fits-in ctx ρ → Known means n (list-length ks) → x ≡ moved ε (means n (chosen at ks)) → Holds (Gives ρ x) (constant f ctx n ks)
+    constant-right : ∀ f {ctx} {ρ : World Γ} {n ks x} → Fits-in ctx ρ → Known means n (list-length ks) → x ≡ moved ε (means .entry n (chosen at ks)) → Holds (Gives ρ x) (constant f ctx n ks)
     act-right : ∀ f {ctx} {ρ : World Γ} {s} {ρ' : World Δ} {σ : Sub Δ Γ} {x v} → Fits-in ctx ρ' → Through ρ s ρ' σ → Gives ρ x v → Acted ρ' σ x (act f ctx s v)
     acted-right : ∀ f {ctx} {ρ : World Γ} {s} {ρ' : World Δ} {σ : Sub Δ Γ} {x v} → Fits-in ctx ρ' → Through ρ s ρ' σ → Gives ρ x v → Holds (Acted ρ' σ x) (acted f ctx s v)
     act-values : ∀ f {ctx} {ρ : World Γ} {s} {ρ' : World Δ} {σ : Sub Δ Γ} {vs S} → Fits-in ctx ρ' → Through ρ s ρ' σ → Values-are means at ρ vs S →
@@ -253,13 +256,13 @@ module _ (means : Definitions) where
     evaluated none F vs l t = stops
     evaluated (more f) F vs l (var-is a) = nth-right vs a
     evaluated (more f) {env = env} {σ = σ} F vs l (const-is {n} {ks} known _ e) = constant-right f F (known-at (levels-long env ks) known)
-      (trans (moved-on σ (means n _) e) (cong (moved ε) (known .fixed λ v h → sym (chosen-in at env l ks v h))))
+      (trans (moved-on σ (means .entry n _) e) (cong (moved ε) (known .fixed λ v h → sym (chosen-in at env l ks v h))))
     evaluated (more f) {env = env} {σ = σ} F vs l (univ-is {k} _ e) = yields (univ-is (trans (cong (moved σ) e) (cong (λ i → type (U i)) (sym (levelIn-right at env l k)))))
-    evaluated (more f) {σ = σ} F vs l (pi-is {A = A} a b e) = and-then (delayed-right f F vs l a) λ va → yields (pi-is va (closure-is vs l b refl) (cong (moved σ) e))
-    evaluated (more f) {σ = σ} F vs l (lam-is b e) = yields (lam-is (closure-is vs l b refl) (cong (moved σ) e))
+    evaluated (more f) {σ = σ} F vs l (pi-is {A = A} n a b e) = and-then (delayed-right f F vs l a) λ va → yields (pi-is va (closure-is n vs l b refl) (cong (moved σ) e))
+    evaluated (more f) {σ = σ} F vs l (lam-is n b e) = yields (lam-is (closure-is n vs l b refl) (cong (moved σ) e))
     evaluated (more f) {σ = σ} F vs l (app-is {f = g} {u} t a e) = and-then (evaluated f F vs l t) λ vt →
       and-then (delayed-right f F vs l a) λ wa → holds-as (sym (cong (moved σ) e)) (apply-right f F vt wa)
-    evaluated (more f) {σ = σ} F vs l (sigma-is a b e) = and-then (delayed-right f F vs l a) λ va → yields (sigma-is va (closure-is vs l b refl) (cong (moved σ) e))
+    evaluated (more f) {σ = σ} F vs l (sigma-is n a b e) = and-then (delayed-right f F vs l a) λ va → yields (sigma-is va (closure-is n vs l b refl) (cong (moved σ) e))
     evaluated (more f) {σ = σ} F vs l (tuple-is {a} {b} t u e) = and-then (delayed-right f F vs l t) λ vt →
       and-then (delayed-right f F vs l u) λ wu → yields (tuple-is vt wu (cong (moved σ) e))
     evaluated (more f) {σ = σ} F vs l (fst-is {u} t e) = and-then (evaluated f F vs l t) λ vt → holds-as (sym (cong (moved σ) e)) (first-right f F vt)
@@ -282,12 +285,12 @@ module _ (means : Definitions) where
     delayed-right none F vs l t = stops
     delayed-right (more f) F vs l (var-is a) = nth-right vs a
     delayed-right (more f) {env = env} {σ = σ} F vs l (univ-is {k} _ e) = yields (univ-is (trans (cong (moved σ) e) (cong (λ i → type (U i)) (sym (levelIn-right at env l k)))))
-    delayed-right (more f) {σ = σ} F vs l (lam-is b e) = yields (lam-is (closure-is vs l b refl) (cong (moved σ) e))
+    delayed-right (more f) {σ = σ} F vs l (lam-is n b e) = yields (lam-is (closure-is n vs l b refl) (cong (moved σ) e))
     delayed-right (more f) {σ = σ} F vs l (along-is b e) = yields (along-is (line-is vs l b refl) (cong (moved σ) e))
     delayed-right (more f) F vs l t@(const-is _ _ _) = yields (lazy-is (later (evaluated f F vs l t)))
-    delayed-right (more f) F vs l t@(pi-is _ _ _) = yields (lazy-is (later (evaluated f F vs l t)))
+    delayed-right (more f) F vs l t@(pi-is _ _ _ _) = yields (lazy-is (later (evaluated f F vs l t)))
     delayed-right (more f) F vs l t@(app-is _ _ _) = yields (lazy-is (later (evaluated f F vs l t)))
-    delayed-right (more f) F vs l t@(sigma-is _ _ _) = yields (lazy-is (later (evaluated f F vs l t)))
+    delayed-right (more f) F vs l t@(sigma-is _ _ _ _) = yields (lazy-is (later (evaluated f F vs l t)))
     delayed-right (more f) F vs l t@(tuple-is _ _ _) = yields (lazy-is (later (evaluated f F vs l t)))
     delayed-right (more f) F vs l t@(fst-is _ _) = yields (lazy-is (later (evaluated f F vs l t)))
     delayed-right (more f) F vs l t@(snd-is _ _) = yields (lazy-is (later (evaluated f F vs l t)))
@@ -323,9 +326,9 @@ module _ (means : Definitions) where
     ... | Just (Defined faster c a b v) | g with g refl
     ...   | defined-is _ _ d h = yields (neutral-is (const-is known e) (unfolds-is (value ks e)) unit)
       where
-      value : (ks : List K.Level) → x ≡ moved ε (means n (chosen at ks)) →
+      value : (ks : List K.Level) → x ≡ moved ε (means .entry n (chosen at ks)) →
         Later-is means at ρ (if list-null ks then v else eval f (record ctx { faces = [] }) (record { values = [] ; levels = ks }) b) x
-      value [] e = taken (Later-is means at ρ v) (trans (cong (λ at → moved ε (means n at)) (pointwise λ m → sym (Kernel.LevelCorrect.variable-right at m))) (sym e))
+      value [] e = taken (Later-is means at ρ v) (trans (cong (λ at → moved ε (means .entry n at)) (pointwise λ m → sym (Kernel.LevelCorrect.variable-right at m))) (sym e))
         (later-moves means at from-nothing h)
       value (k ∷ ks) e = later (holds-as (sym e) (evaluated f (without-faces F) [] refl (d (chosen at (k ∷ ks)))))
 
@@ -417,10 +420,10 @@ module _ (means : Definitions) where
       v@(lazy-is _) → yields v
 
     apply-right none F g a = stops
-    apply-right (more f) {a = a} F (lam-is b e) u = instantiate-right f (taken (Closure-is means at _ _) (function-parts parts e) b) F a u
+    apply-right (more f) {a = a} F (lam-is b e) u = instantiate-right f (taken (Closure-is means at _ _) (function-parts (parts (F .reached)) e) b) F a u
     apply-right (more f) F (neutral-is n g c) u = yields (neutral-is (app-is n u refl) (applying-right f F g u) unit)
     apply-right (more f) {a = a} F (lazy-is r) u = and-then (exposed-right f F (lazy-is r)) λ where
-      (lam-is b e) → instantiate-right f (taken (Closure-is means at _ _) (function-parts parts e) b) F a u
+      (lam-is b e) → instantiate-right f (taken (Closure-is means at _ _) (function-parts (parts (F .reached)) e) b) F a u
       (neutral-is n g c) → yields (neutral-is (app-is n u refl) (applying-right f F g u) unit)
       (univ-is _) → stops
       (pi-is _ _ _) → stops
@@ -449,10 +452,10 @@ module _ (means : Definitions) where
     applying-right f F (unfolds-is r) u = unfolding-by (λ v → apply-right f F v u) (unfolds-is r)
 
     first-right none F v = stops
-    first-right (more f) F (tuple-is a b e) = yields (value-as (first-part parts e) a)
+    first-right (more f) F (tuple-is a b e) = yields (value-as (first-part (parts (F .reached)) e) a)
     first-right (more f) F (neutral-is n g c) = yields (neutral-is (fst-is n refl) (unfolding-by (first-right f F) g) unit)
     first-right (more f) F (lazy-is r) = and-then (exposed-right f F (lazy-is r)) λ where
-      (tuple-is a b e) → yields (value-as (first-part parts e) a)
+      (tuple-is a b e) → yields (value-as (first-part (parts (F .reached)) e) a)
       (neutral-is n g c) → yields (neutral-is (fst-is n refl) (unfolding-by (first-right f F) g) unit)
       (univ-is _) → stops
       (pi-is _ _ _) → stops
@@ -478,10 +481,10 @@ module _ (means : Definitions) where
     first-right (more (more f)) F (dim-is _ _) = stops
 
     second-right none F v = stops
-    second-right (more f) F (tuple-is a b e) = yields (value-as (second-part parts e) b)
+    second-right (more f) F (tuple-is a b e) = yields (value-as (second-part (parts (F .reached)) e) b)
     second-right (more f) F (neutral-is n g c) = yields (neutral-is (snd-is n refl) (unfolding-by (second-right f F) g) unit)
     second-right (more f) F (lazy-is r) = and-then (exposed-right f F (lazy-is r)) λ where
-      (tuple-is a b e) → yields (value-as (second-part parts e) b)
+      (tuple-is a b e) → yields (value-as (second-part (parts (F .reached)) e) b)
       (neutral-is n g c) → yields (neutral-is (snd-is n refl) (unfolding-by (second-right f F) g) unit)
       (univ-is _) → stops
       (pi-is _ _ _) → stops
@@ -507,11 +510,11 @@ module _ (means : Definitions) where
     second-right (more (more f)) F (dim-is _ _) = stops
 
     pathApply-right none F v a b k = stops
-    pathApply-right (more f) {A = A} {w = w} F (along-is l e) a b k = at-ends {A = A} {w = w} F a b k λ k' → at-right f (taken (Line-is means at _ _) (path-parts parts e) l) F k'
+    pathApply-right (more f) {A = A} {w = w} F (along-is l e) a b k = at-ends {A = A} {w = w} F a b k λ k' → at-right f (taken (Line-is means at _ _) (path-parts (parts (F .reached)) e) l) F k'
     pathApply-right (more f) {A = A} {w = w} F (neutral-is n g c) a b k = at-ends {A = A} {w = w} F a b k λ k' →
       yields (neutral-is (point-is n a b k' refl) (unfolding-by (λ v → pathApply-right f F v a b k') g) unit)
     pathApply-right (more f) {A = A} {w = w} F (lazy-is r) a b k = at-ends {A = A} {w = w} F a b k λ k' → and-then (exposed-right f F (lazy-is r)) λ where
-      (along-is l e) → at-right f (taken (Line-is means at _ _) (path-parts parts e) l) F k'
+      (along-is l e) → at-right f (taken (Line-is means at _ _) (path-parts (parts (F .reached)) e) l) F k'
       (neutral-is n g c) → yields (neutral-is (point-is n a b k' refl) (unfolding-by (λ v → pathApply-right f F v a b k') g) unit)
       (univ-is _) → stops
       (pi-is _ _ _) → stops
@@ -543,14 +546,14 @@ module _ (means : Definitions) where
     at-right (more f) b F k = applyLine-right f b (through-same _) F k
 
     applyClo-right none {w = w} b h F = filled-none w
-    applyClo-right (more f) {ctx} {s = s} {ρ'} {δ} {v = v} (closure-is {env} {S = S} {σ} {A = A} {x} vs l t e) h F =
+    applyClo-right (more f) {ctx} {s = s} {ρ'} {δ} {v = v} (closure-is {env} {S = S} {σ} {A = A} {x} _ vs l t e) h F =
       taken (Filled ρ' δ v _) (sym e) (filled-before σ δ (body A x) λ a va →
         evaluated f F (va ∷ taken (Values-are means at ρ' _) (trans (seen-twice σ δ S) (sym (seen-twice p (σ ∘ δ , a [ refl ]) S))) (act-environment f F h vs))
           (trans (cong (chosen at) (acted-levels f ctx s env)) l) t)
     applyClo-right (more f) {ρ' = ρ'} {δ} {v = v} (afterward-is {σ = σ} {w'} b k e) h F =
       taken (Filled ρ' δ v _) (sym e) (filled-before σ δ w' (applyClo-right f b (through-then k h) F))
-    applyClo-right (more f) {ρ' = ρ'} {δ} {v = v} (applied-is w e) h F = taken (Filled ρ' δ v _) (sym e) λ a va → apply-right f F (act-right f F h w) va
-    applyClo-right (more f) {ρ' = ρ'} {δ} {v = v} (applied-too-is w e) h F = taken (Filled ρ' δ v _) (sym e) λ a va → apply-right f F (act-right f F h w) va
+    applyClo-right (more f) {ρ' = ρ'} {δ} {v = v} (applied-is _ w e) h F = taken (Filled ρ' δ v _) (sym e) λ a va → apply-right f F (act-right f F h w) va
+    applyClo-right (more f) {ρ' = ρ'} {δ} {v = v} (applied-too-is _ w e) h F = taken (Filled ρ' δ v _) (sym e) λ a va → apply-right f F (act-right f F h w) va
 
     applyLine-right none b h F k = stops
     applyLine-right (more f) {ctx} {s = s} {ρ'} {δ} {k = k} (line-is {env} {S = S} {σ} {y} vs l t e) h F p =
