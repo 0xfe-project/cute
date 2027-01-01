@@ -107,15 +107,19 @@ chosen-in at env {at'} h ks v = within ks v
   within (k ∷ ks) (suc v) e = within ks v e
 
 module _ (means : Definitions) where
+  -- The type that is kept for a name is the type of what it means.
+  data Typed-by (n : String) (a : Term) (at : Nat → Nat) : Set where
+    typed-by : ∀ {i} {A : Ty ◇ i} {t : Tm ◇ A} → means n at ≡ element A t → Term-is means at [] a (type A) → Typed-by n a at
+
   Defined-by : String → Term → (Nat → Nat) → Set
   Defined-by n b at = Term-is means at ([] {Entry ◇}) b (means n at)
 
-  -- What the kernel keeps for a name is right: a definition stands for what its name means at every choice of its level variables, and so
-  -- does its value. A definition that is computed on numerals directly is not covered.
+  -- What the kernel keeps for a name is right: its type is the type of what the name means, a definition stands for what its name means at
+  -- every choice of its level variables, and so does its value. A definition that is computed on numerals directly is not covered.
   data Global-is (at : Nat → Nat) (n : String) : Global → Set where
-    defined-is : ∀ {count a b v} → (∀ at' → Defined-by n b at') → Later-is means at (λ _ → nothing {◇}) v (means n at) →
-      Global-is at n (Defined Nothing count a b v)
-    assumed-is : ∀ {count a} → Global-is at n (Assumed count a)
+    defined-is : ∀ {count a b v} → Sure (Known means n count) → (∀ at' → Typed-by n a at') → (∀ at' → Defined-by n b at') →
+      Later-is means at (λ _ → nothing {◇}) v (means n at) → Global-is at n (Defined Nothing count a b v)
+    assumed-is : ∀ {count a} → Sure (Known means n count) → (∀ at' → Typed-by n a at') → Global-is at n (Assumed count a)
     family-is : ∀ {d} → Global-is at n (Family d)
 
   -- A world fits what the kernel knows: the variables from the level on have no meaning yet, and the known face holds.
@@ -310,7 +314,7 @@ module _ (means : Definitions) where
     ... | Just (Family d) | g = stops
     ... | Just (Assumed c a) | g = yields (neutral-is (const-is e) rigid-is unit)
     ... | Just (Defined faster c a b v) | g with g refl
-    ...   | defined-is d h = yields (neutral-is (const-is e) (unfolds-is (value ks e)) unit)
+    ...   | defined-is _ _ d h = yields (neutral-is (const-is e) (unfolds-is (value ks e)) unit)
       where
       value : (ks : List K.Level) → x ≡ moved ε (means n (chosen at ks)) →
         Later-is means at ρ (if list-null ks then v else eval f (record ctx { faces = [] }) (record { values = [] ; levels = ks }) b) x
