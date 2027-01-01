@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0
 
 - A data type is now a namespace that contains its constructors: `ℕ.suc` is
   `suc`. Where an element of a data type is expected, names are also looked up
