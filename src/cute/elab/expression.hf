@@ -125,29 +125,6 @@ sidesUnder s side pieces = do
 sidePairs : List Side -> List (Expression, Expression)
 sidePairs = List.map (\(MkSide r u) -> (r, u))
 
-type Owner = { family : Inductive, constructor : Constructor, levels : Maybe (List Level) }
-
-ownerOf : String -> Maybe Value -> Elab (Maybe Owner)
-ownerOf c expected = do
-  s <- look
-  case OrdMap.lookup c s.owners of
-    Nothing -> pure Nothing
-    Just families -> case expected of
-      Just (VData d ls _) -> if List.elem d families then found d (Just ls) else latest families
-      _ -> latest families
-  where
-  found : String -> Maybe (List Level) -> Elab (Maybe Owner)
-  found d ls = do
-    s <- look
-    case OrdMap.lookup d s.globals of
-      Just (Family i) -> case constructorOf c i of
-        Just con -> pure (Just { family = i, constructor = con, levels = ls })
-        Nothing -> pure Nothing
-      _ -> pure Nothing
-  latest : List String -> Elab (Maybe Owner)
-  latest [] = pure Nothing
-  latest (d :: _) = found d Nothing
-
 levelsFor : String -> Int -> Elab (List Level)
 levelsFor x count = do
   s <- look
@@ -460,15 +437,24 @@ mutual
   listed : Scope -> List Expression -> Value -> Elab Term
   listed s es ty = do
     (t, a) <- case es of
-      [] -> constructed s (Just ty) nilNamed
+      [] -> partOf nilNamed
       e :: rest -> do
-        (cons, whole) <- constructed s (Just ty) consNamed
+        (cons, whole) <- partOf consNamed
         (begun, more) <- application s (Just ty) 2 Explicit cons whole e
         application s (Just ty) 1 Explicit begun more (Listed rest)
     (u, b) <- inserted s (Just ty) t a
     ctx <- context s
     unify ctx b ty
     pure u
+    where
+    partOf : String -> Elab (Term, Value)
+    partOf x = do
+      ctx <- context s
+      case ty of
+        VData y _ _ ->
+          let d = Eval.familyNamed ctx y in
+          maybe (fail (NotInScope x)) (constructed s (Just ty) d) (constructorOf x d)
+        _ -> fail (NotInScope x)
 
   wrong : {a : Type} -> Scope -> String -> Value -> Elab a
   wrong s what ty = do
@@ -1066,22 +1052,30 @@ mutual
       (Nothing, Nothing) -> do
         noticed s x
         st <- look
-        case meaningsIn st x of
+        let (built, others) = List.partition (isOwned st) (meaningsIn st x)
+        case others of
           [] -> do
-            settledGoal <- case expected of
-              Just goal -> do
-                ty <- settled s goal
-                pure (Just ty)
-              Nothing -> pure Nothing
-            if isLevelName x
-            then fail StrayLevel
-            else constructed s settledGoal x
-          [y] -> case recursing y s of
-            Just r -> do
-              ls <- levelsMeant given (identity (List.length st.universes))
-              pure (Const y ls, r.typ)
-            Nothing -> global s x y given
+            require (not (isLevelName x)) StrayLevel
+            goal <- traverse (settled s) (maybe [] (\a -> [a]) expected)
+            case List.concatMap (within st) goal ++ List.take 1 built of
+              [] -> fail (NotInScope x)
+              y :: _ -> meant st (List.head goal) y
+          [y] -> meant st expected y
           several -> ambiguous x several
+    where
+    isOwned : State -> String -> Bool
+    isOwned st y = maybe False (\_ -> True) (ownerOf st y)
+    within : State -> Value -> List String
+    within st goal = case goal of
+      VData d _ _ -> meaningsIn st (qualified (calledIn st d) x)
+      _ -> []
+    meant : State -> Maybe Value -> String -> Elab (Term, Value)
+    meant st goal y = case (ownerOf st y, recursing y s) of
+      (Just (d, c), _) -> constructed s goal d c
+      (_, Just r) -> do
+        ls <- levelsMeant given (identity (List.length st.universes))
+        pure (Const y ls, r.typ)
+      _ -> global s x y given
 
   memberOfTerm : Scope -> String -> Elab (Maybe Expression)
   memberOfTerm s x = do
@@ -1168,18 +1162,15 @@ mutual
         pure (t, closed ctx ls a)
       Nothing -> fail (NotInScope said)
 
-  constructed : Scope -> Maybe Value -> String -> Elab (Term, Value)
-  constructed s expected x = do
+  constructed : Scope -> Maybe Value -> Inductive -> Constructor -> Elab (Term, Value)
+  constructed s expected d c = do
     ctx <- context s
-    found <- ownerOf x expected
-    case found of
-      Just owner -> do
-        let d = owner.family
-        resolved x d.name
-        ls <- maybe (levelsFor d.name d.levels) pure owner.levels
-        let (t, a) = constructorFunction d owner.constructor ls
-        constructorAt ctx d.name t (closed ctx ls a)
-      Nothing -> fail (NotInScope x)
+    resolved c.name d.name
+    ls <- case expected of
+      Just (VData y given _) | y == d.name -> pure given
+      _ -> levelsFor d.name d.levels
+    let (t, a) = constructorFunction d c ls
+    constructorAt ctx d.name t (closed ctx ls a)
     where
     applyAll : Context -> Term -> Value -> List Value -> Elab (Term, Value)
     applyAll _ t a [] = pure (t, a)

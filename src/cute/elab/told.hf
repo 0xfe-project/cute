@@ -2,7 +2,6 @@ module cute.elab.told
   ( Siblings
   , hasCases
   , siblingsOf
-  , isConstructor
   , nameOf
   , ruleWanted
   , notApplied
@@ -49,9 +48,6 @@ siblingsOf rules clauses premise ps =
   , rules = rules
   }
 
-isConstructor : State -> String -> Bool
-isConstructor s x = OrdMap.member x s.owners
-
 variablesIn : State -> Pattern -> List String
 variablesIn s p = case p of
   Variable x -> if x == "_" || isConstructor s x then [] else [x]
@@ -69,12 +65,7 @@ tellsCases s p = case p of
   _ -> False
   where
   isTold : String -> Bool
-  isTold x =
-    List.any
-      (\d -> case OrdMap.lookup d s.globals of
-       Just (Family i) -> hasCases i
-       _ -> False)
-      (fromMaybe [] (OrdMap.lookup x s.owners))
+  isTold x = List.any (\(d, _) -> hasCases d) (constructorsIn s x)
 
 nameOf : Expression -> Maybe String
 nameOf e = case e of

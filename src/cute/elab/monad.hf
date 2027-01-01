@@ -41,10 +41,7 @@ type Meaning = { family : String, meta : Int, arity : Int, term : Term, scope : 
 
 type Equation = { left : Level, right : Level, place : Position }
 
-type Interface =
-  { names : OrdMap.OrdMap String (List String)
-  , constructors : OrdMap.OrdMap String (List String)
-  }
+type Interface = OrdMap.OrdMap String (List String)
 
 data Kind = Bound | Given
   deriving (Equality, Debug)
@@ -156,6 +153,7 @@ mutual
     { self : String
     , scope : OrdMap.OrdMap String (List String)
     , written : OrdMap.OrdMap String (List String)
+    , members : OrdMap.OrdMap String (List String)
     , interfaces : OrdMap.OrdMap String Interface
     , offered : Interface
     , globals : OrdMap.OrdMap String Global
@@ -194,7 +192,6 @@ mutual
     , readers : List String
     , meanings : List Meaning
     , failures : List Problem
-    , owners : OrdMap.OrdMap String (List String)
     , labels : OrdMap.OrdMap Int String
     , reached : List Int
     , hidden : List String
@@ -317,9 +314,6 @@ spacesOf =
 empty_ : OrdMap.OrdMap String (List String)
 empty_ = (OrdMap.empty : OrdMap.OrdMap String (List String))
 
-noInterface : Interface
-noInterface = { names = empty_, constructors = empty_ }
-
 at_ : String -> OrdMap.OrdMap String (List String) -> List String
 at_ x m = fromMaybe [] (OrdMap.lookup x m)
 
@@ -353,20 +347,23 @@ namedAs x globals s =
   { s
   | scope = adding x globals s.scope
   , written = List.foldl (\m g -> adding g [x] m) s.written globals
+  , members = adding (shortOf x) globals s.members
   }
 
 offering : String -> List String -> State -> State
-offering x globals s =
-  { s
-  | offered = { s.offered | names = adding x globals s.offered.names }
-  }
+offering x globals s = { s | offered = adding x globals s.offered }
 
-constructing : String -> List String -> State -> State
-constructing c families s =
-  { s
-  | owners = adding c families s.owners
-  , offered = { s.offered | constructors = adding c families s.offered.constructors }
-  }
+ownerOf : State -> String -> Maybe (Inductive, Constructor)
+ownerOf s global = case maybeMap (\d -> OrdMap.lookup d s.globals) (List.last (ownersOf global)) of
+  Just (Just (Family d)) ->
+    maybeMap (\c -> (d, c)) (constructorOf (String.trimPrefix (d.name ^ ".") global) d)
+  _ -> Nothing
+
+constructorsIn : State -> String -> List (Inductive, Constructor)
+constructorsIn s x = List.mapMaybe (ownerOf s) (meaningsIn s x)
+
+isConstructor : State -> String -> Bool
+isConstructor s x = not (List.null (constructorsIn s x))
 
 fieldsIn : Recorded -> List String
 fieldsIn r =

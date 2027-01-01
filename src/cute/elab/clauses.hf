@@ -182,11 +182,11 @@ notConstructor : Row -> Elab Unit
 notConstructor r = do
   s <- look
   case firstPattern r of
-    Variable x -> case OrdMap.lookup x s.owners of
-      Just (d :: _) ->
+    Variable x -> case constructorsIn s x of
+      (d, _) :: _ ->
         located
           r.position
-          (failAbout d (OfAnotherType x))
+          (failAbout d.name (OfAnotherType x))
       _ -> pure ()
     _ -> pure ()
 

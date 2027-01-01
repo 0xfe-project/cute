@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- A data type is now a namespace that contains its constructors: `ℕ.suc` is
+  `suc`. Where an element of a data type is expected, names are also looked up
+  in the namespace of that type, without `open`.
+- `import M` without `open` no longer brings the constructors of `M` into
+  scope. They are still found where the type is known. Otherwise write `M.suc`.
+
 ## 0.6.1
 
 - Fixed a bug in the kernel: transport along a line of `Glue` types, or of

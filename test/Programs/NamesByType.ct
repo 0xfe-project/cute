@@ -1,0 +1,55 @@
+open import Builtin.Path
+open import Builtin.Nat
+
+data Colour : Type 0 where
+  red green : Colour
+
+data Fruit : Type 0 where
+  red yellow : Fruit
+
+namespace Colour where
+  favourite : Colour
+  favourite => green
+
+  other : Colour → Colour
+  other c <= elim c
+    red => green
+    green => red
+
+-- a constructor belongs to the namespace of its type
+#normal Colour.red
+#normal Fruit.red
+
+-- where the type is known, its namespace is open
+chosen : Colour
+chosen => favourite
+
+turned : Colour
+turned => other favourite
+
+both : Colour × Fruit
+both => red , red
+
+#normal turned
+#normal both
+
+-- what is in scope comes first
+yellow : Colour
+yellow => red
+
+plain : Fruit
+plain => Fruit.yellow
+
+#normal plain
+
+#refuse
+  hidden : Fruit
+  hidden => yellow
+
+-- without a type, the name is not found
+#refuse
+  #normal favourite
+
+#refuse
+  wrong : Fruit
+  wrong => favourite

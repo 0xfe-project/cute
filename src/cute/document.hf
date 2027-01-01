@@ -44,7 +44,6 @@ type Reader =
   , visible : OrdMap.OrdMap String String
   , leading : OrdMap.OrdMap String String
   , within : String -> Names
-  , constructors : OrdMap.OrdMap String String
   , signatures : OrdMap.OrdMap String String
   , drawings : List Elab.Drawing
   , around : OrdMap.OrdMap (Int, Int) (List (String, String))
@@ -83,15 +82,6 @@ entriesIn whole = within "" whole
           (List.find (\row -> row > l.position.row) rows)
     , members = members
     }
-  constructorsIn : List Located -> List String
-  constructorsIn =
-    List.concatMap (\(l : Located) -> case l.statement of
-      Inductively _ _ _ cs -> List.map (\(c : ConstructorSyntax) -> c.name) cs
-      Namespace _ ls ->
-        constructorsIn (List.map (\(p, s) -> ({ position = p, statement = s } : Located)) ls)
-      _ -> [])
-  isShared : String -> Bool
-  isShared c = List.length (List.keepIf (\x -> x == c) (constructorsIn whole)) > 1
   within : String -> List Located -> List Entry
   within space =
     List.concatMap (\(l : Located) -> case l.statement of
@@ -104,8 +94,7 @@ entriesIn whole = within "" whole
           x
           "data"
           (List.map
-             (\(c : ConstructorSyntax) ->
-                (c.name, if isShared c.name then qualified x c.name else c.name))
+             (\(c : ConstructorSyntax) -> (c.name, qualified (qualified space x) c.name))
              cs)
         ]
       Record x _ _ _ members ->
@@ -217,9 +206,6 @@ siteOf elsewhere name =
     snd
     (List.find (\(own, _) -> own == name || String.startsWith (own ^ ".") name) elsewhere)
 
-shortOf : String -> String
-shortOf x = fromMaybe x (List.last (String.split "." x))
-
 piecesFor : (String, String) -> List (String, String)
 piecesFor (x, global) =
   let member = shortOf x in
@@ -232,26 +218,10 @@ piecesFor (x, global) =
 startsWithHole : (String, String) -> Bool
 startsWithHole (x, _) = String.startsWith holeOf (shortOf x)
 
-type Members = OrdMap.OrdMap (String, String) String
-
-membersIn : List Source -> Members
-membersIn sources =
-  OrdMap.fromList
-    (List.concatMap
-       (\(s : Source) ->
-          List.concatMap
-            (\(e : Entry) ->
-               List.map
-                 (\(x, name) -> ((qualified s.name e.name, x), qualified s.name name))
-                 e.members)
-            (entriesIn s.statements))
-       sources)
-
-namesIn : List Source -> Members -> List String -> Elab.State -> Names
-namesIn sources members spaces state =
-  { visible = OrdMap.fromList (fields ++ spelled infixLast constructors ++ spelled infixLast whole)
-  , leading =
-      OrdMap.fromList (fields ++ spelled prefixLast constructors ++ spelled prefixLast whole)
+namesIn : List Source -> List String -> Elab.State -> Names
+namesIn sources spaces state =
+  { visible = OrdMap.fromList (fields ++ spelled infixLast whole)
+  , leading = OrdMap.fromList (fields ++ spelled prefixLast whole)
   }
   where
   infixLast, prefixLast : List (String, String) -> List (String, String)
@@ -279,13 +249,6 @@ namesIn sources members spaces state =
     List.keepIf
       (\(x, _) -> List.length (List.keepIf (\(y, _) -> y == x) allFields) == 1)
       allFields
-  constructors : List (String, String)
-  constructors =
-    List.mapMaybe
-      (\(c, datas) -> case datas of
-       [d] -> maybeMap (\global -> (c, global)) (OrdMap.lookup (d, c) members)
-       _ -> Nothing)
-      (OrdMap.toList state.owners)
   scoped : List (String, String)
   scoped =
     List.mapMaybe
@@ -415,8 +378,7 @@ linked r defines word scope = case defines of
     else if List.elem w [":", "→", "λ", "=", "=>", "<=", "|", "↦"]
     then "<span class=\"ct-sym\">\(escaped w)</span>"
     else case pageFor r w of
-      Just page ->
-        "<a class=\"ct-ref\" data-key=\"\(escaped w)\" href=\"\(page)\">\(escaped w)</a>"
+      Just page -> "<a class=\"ct-ref\" data-key=\"\(escaped w)\" href=\"\(page)\">\(escaped w)</a>"
       Nothing -> escaped w
 
 isBoundary : Int -> Bool
@@ -459,7 +421,6 @@ blockPieces r block = piecesIn wordsWithin block.text
   isWhole : String -> Bool
   isWhole w =
     OrdMap.member w r.visible
-    || OrdMap.member w r.constructors
     || OrdMap.member w builtin.members
     || List.any (\(x, _) -> x == w) block.own
     || List.any (\(s : Source) -> s.name == w) r.sources
@@ -526,7 +487,6 @@ localsIn r block = go [] [] [] pieces []
   isNew p =
     isName p
     && not (OrdMap.member p.word r.visible)
-    && not (OrdMap.member p.word r.constructors)
     && not (p.word == shortOf block.place)
     && not (startsWithDigit p.word)
     && not (isField p.word)
@@ -687,8 +647,14 @@ builtins =
   , ("λ", "λ x → b", "the function that takes x to b")
   , (".1", "p.1", "the first part of a pair")
   , (".2", "p.2", "the second part of a pair")
-  , ("transp", "transp A r a", "a transported along the line of types A; when r is 1, this is a itself")
-  , ("hcomp", "<= box k\n  i = 0 ↦ q k\n  i = 1 ↦ r k\n  ───────────\n  p i", "the side that closes an open box")
+  , ( "transp"
+    , "transp A r a"
+    , "a transported along the line of types A; when r is 1, this is a itself"
+    )
+  , ( "hcomp"
+    , "<= box k\n  i = 0 ↦ q k\n  i = 1 ↦ r k\n  ───────────\n  p i"
+    , "the side that closes an open box"
+    )
   , ("Glue", "Glue A [ … ]", "A, with equivalent types glued to it")
   ]
 
@@ -940,8 +906,10 @@ blankMeant block around blanks wider pieces at typ =
   reaching : Maybe (Int, Int, List Piece) -> Maybe (Int, Int, List Piece)
   reaching found = case found of
     Nothing -> Nothing
-    Just (start, end, own) ->
-      case maybe Nothing (\inner -> OrdMap.lookup inner wider) (firstIn start) of
+    Just (start, end, own) -> case maybe
+        Nothing
+        (\inner -> OrdMap.lookup inner wider)
+        (firstIn start) of
       Nothing -> Just (start, end, own)
       Just outer -> maybeMap (\(from, to) -> (from, to, own)) (bracketsFrom outer pieces)
   written : Maybe (Int, Int, List Piece) -> Maybe String
@@ -1555,8 +1523,6 @@ documented elsewhere paths sources report =
                  List.map (\x -> (qualified s.name x, shown)) (e.name :: List.map snd e.members))
               (entriesIn s.statements))
          sources)
-  members : Members
-  members = membersIn sources
   spacesIn : Source -> List String
   spacesIn s =
     List.concatMap
@@ -1566,7 +1532,7 @@ documented elsewhere paths sources report =
        _ -> [])
       s.statements
   namesFor : Source -> Names
-  namesFor s = namesIn sources members (spacesIn s ++ [""]) (stateOf report s.path)
+  namesFor s = namesIn sources (spacesIn s ++ [""]) (stateOf report s.path)
   readerFor : OrdMap.OrdMap String String -> Source -> Reader
   readerFor broughtFrom s =
     let state = stateOf report s.path in
@@ -1575,10 +1541,7 @@ documented elsewhere paths sources report =
     , sources = sources
     , visible = names.visible
     , leading = names.leading
-    , within = \space -> namesIn sources members (space :: spacesIn s ++ [""]) state
-    , constructors =
-        OrdMap.fromList
-          (List.concatMap (\(c, _) -> (c, c) :: piecesFor (c, c)) (OrdMap.toList state.owners))
+    , within = \space -> namesIn sources (space :: spacesIn s ++ [""]) state
     , signatures = signatures
     , drawings = List.reverse state.drawings
     , around =
@@ -1607,16 +1570,12 @@ documented elsewhere paths sources report =
              (\(section, group) -> ((section.row, section.column), (group.row, group.column)))
              state.widenings)
     , meant =
-        List.mapMaybe
+        List.map
           (\(k : Elab.Constructing) ->
-             if List.length (Elab.at_ k.name state.owners) < 2 then Nothing
-             else maybeMap
-                 (\global ->
-                    { place = k.place
-                    , words = k.name :: List.map fst (piecesFor (k.name, k.name))
-                    , global = global
-                    })
-                 (OrdMap.lookup (k.family, k.name) members))
+             { place = k.place
+             , words = k.name :: List.map fst (piecesFor (k.name, k.name))
+             , global = qualified k.family k.name
+             })
           state.constructings
     , broughtFrom = broughtFrom
     , documented = paths

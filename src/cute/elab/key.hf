@@ -104,7 +104,7 @@ mutual
     icitPiece p.icit
     :: Mention p.name
     :: maybe [] (\record -> [Mark "opened", Mention record]) p.opened
-    ++ pieces p.typ
+       ++ pieces p.typ
 
   helperPieces : Helper -> List Piece
   helperPieces h =
@@ -253,14 +253,16 @@ keyOf s st x =
   spaces : List String
   spaces = opened ++ spacesOf s.frames
   keyed : String -> List String
-  keyed global = [global, fromMaybe "" (OrdMap.lookup global s.keys)]
+  keyed global =
+    let holder = maybe global (\(d, _) -> d.name) (ownerOf s global) in
+    [global, fromMaybe "" (OrdMap.lookup holder s.keys)]
   meaningsOf : String -> List String
   meaningsOf w = List.keepIf (isWritten s) (w :: List.map (\space -> qualified space w) spaces)
   meaningKeys : String -> List String
   meaningKeys w =
     counted
       (List.concatMap (\y -> y :: counted (List.concatMap keyed (at_ y s.scope))) (meaningsOf w))
-    ++ counted (List.concatMap keyed (at_ w s.owners))
+    ++ counted (List.concatMap keyed (at_ w s.members))
   spaceKeys : String -> List String
   spaceKeys space =
     [ show
