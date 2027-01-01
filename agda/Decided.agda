@@ -2,65 +2,57 @@ module Decided where
 
 open import Equality
 open import Syntax
+open import Syntax.Always
+open import Syntax.Kan
+open import Syntax.NumberOperations
+open import Syntax.Glued
 open import Model
 open import Model.Sorts
 open import Induction
 open import Cubes.Cube
-open import Covered using (Covered; covered-plain; covered-opposite; covered-∪; covered-∩; plain-start; plain-finish; Simple; simple-rest; simple-last; simple-id; two-first)
+open import Cubes.Decisions using (Reached?; is-reached; not-reached; Which; by-first; by-second; Decisions)
+open import Assignments
+open import Covered using (simple-id; two-first)
+import Cubes.Decisions
 import Model.Substitutions
 import Model.Contexts
 import Model.Places
 import Model.Faces
-
-data Bool : Set where
-  yes no : Bool
-
-infixr 6 _or_
-_or_ : Bool → Bool → Bool
-yes or b = yes
-no or b = b
-
-infixr 7 _and_
-_and_ : Bool → Bool → Bool
-yes and b = b
-no and b = no
-
-data ⊥ᵖ : Prop where
-
-no-yes : no ≡ yes → ⊥ᵖ
-no-yes ()
-
--- What is known about a place: whether it is certainly the finish, whether it is certainly the start,
--- and that numbers on its face are determined by their values over cubes
-record Known {Ψ : Cube} (r : Int (cube Ψ)) : Set where
-  constructor known
-  field
-    at-finish at-start : Bool
-    is-finish : at-finish ≡ yes → r ≡ finish
-    is-start : at-start ≡ yes → r ≡ start
-    apart : at-finish ≡ yes → at-start ≡ yes → ⊥ᵖ
-    covered : Covered Ψ r
-open Known
-
-known-equal : {Ψ : Cube} {r : Int (cube Ψ)} (k l : Known {Ψ} r) → at-finish k ≡ at-finish l → at-start k ≡ at-start l → k ≡ l
-known-equal (known a b _ _ _ _) (known .a .b _ _ _ _) refl refl = refl
+import Model.Always
 
 record One : Setω where
   constructor one
 
+record Single : Set where
+  constructor single
+
+-- What is known about the places of a context, over every cube. It can be moved along replacements whose values are known.
 record Conᵈ (Γ : Con) : Setω₁ where
   constructor con
-  field on : ∀ Ψ → Sub (cube Ψ) Γ → Setω
+  field
+    on : ∀ Ψ → Sub (cube Ψ) Γ → Set
+    pull : ∀ {Ψ Φ γ} {ρ : Φ ⇒ Ψ} {e : Env Φ → Env Ψ} → Known Φ Ψ ρ e → on Ψ γ → on Φ (γ ∘ ρ)
+    pull-id : ∀ {Ψ γ} (k : Known Ψ Ψ id (λ y → y)) (x : on Ψ γ) → pull k x ≡ x
+    pull-∘ : ∀ {Ψ Φ Ω γ} {ρ : Φ ⇒ Ψ} {δ : Ω ⇒ Φ} {e : Env Φ → Env Ψ} {d : Env Ω → Env Φ} (k : Known Φ Ψ ρ e) (l : Known Ω Φ δ d) (m : Known Ω Ψ (ρ ∘ δ) (λ y → e (d y))) (x : on Ψ γ) →
+      pull l (pull k x) ≡ pull m x
 open Conᵈ
+
+nothing-known : Conᵈ ◇
+nothing-known = con (λ _ _ → Single) (λ _ _ → single) (λ _ _ → refl) (λ _ _ _ _ → refl)
 
 record Subᵈ (Δᴹ : Conᵈ Δ) (Γᴹ : Conᵈ Γ) (σ : Sub Δ Γ) : Setω where
   constructor sub
-  field to : ∀ Ψ γ → on Δᴹ Ψ γ → on Γᴹ Ψ (σ ∘ γ)
+  field
+    to : ∀ Ψ γ → on Δᴹ Ψ γ → on Γᴹ Ψ (σ ∘ γ)
+    to-pull : ∀ {Ψ Φ γ} {ρ : Φ ⇒ Ψ} {e : Env Φ → Env Ψ} (k : Known Φ Ψ ρ e) (x : on Δᴹ Ψ γ) → to Φ (γ ∘ ρ) (pull Δᴹ k x) ≡ pull Γᴹ k (to Ψ γ x)
 open Subᵈ
 
 record Intᵈ (Γᴹ : Conᵈ Γ) (r : Int Γ) : Setω where
   constructor int
-  field about : ∀ Ψ γ → on Γᴹ Ψ γ → Known {Ψ} (r [ γ ]I)
+  field
+    about : ∀ Ψ γ → on Γᴹ Ψ γ → Value Ψ
+    shape : ∀ Ψ γ (x : on Γᴹ Ψ γ) → Shape Ψ (r [ γ ]I) (about Ψ γ x)
+    about-pull : ∀ {Ψ Φ γ} {ρ : Φ ⇒ Ψ} {e : Env Φ → Env Ψ} (k : Known Φ Ψ ρ e) (x : on Γᴹ Ψ γ) → about Φ (γ ∘ ρ) (pull Γᴹ k x) ≡ λ y → about Ψ γ x (e y)
 open Intᵈ
 
 sorts : Sorts
@@ -71,11 +63,12 @@ open Model.Substitutions sorts
 
 substitutions : Substitutions
 substitutions = record
-  { idᴹ = sub (λ Ψ γ x → x)
-  ; _∘ᴹ_ = λ {δ = δ} σᴹ δᴹ → sub (λ Ψ γ x → to σᴹ Ψ (δ ∘ γ) (to δᴹ Ψ γ x))
+  { idᴹ = sub (λ Ψ γ x → x) (λ k x → refl)
+  ; _∘ᴹ_ = λ {δ = δ} σᴹ δᴹ → sub (λ Ψ γ x → to σᴹ Ψ (δ ∘ γ) (to δᴹ Ψ γ x)) (λ {Ψ} {Φ} {γ} k x → trans (cong (to σᴹ Φ _) (to-pull δᴹ k x)) (to-pull σᴹ k (to δᴹ Ψ γ x)))
   ; _[_]Tᴹ = λ _ _ → one
   ; _[_]ᴹ_ = λ _ _ _ → one
-  ; _[_]Iᴹ = λ {σ = σ} rᴹ σᴹ → int (λ Ψ γ x → about rᴹ Ψ (σ ∘ γ) (to σᴹ Ψ γ x))
+  ; _[_]Iᴹ = λ {σ = σ} rᴹ σᴹ → int (λ Ψ γ x → about rᴹ Ψ (σ ∘ γ) (to σᴹ Ψ γ x)) (λ Ψ γ x → shape rᴹ Ψ (σ ∘ γ) (to σᴹ Ψ γ x))
+      (λ {Ψ} {Φ} {γ} k x → trans (cong (about rᴹ Φ _) (to-pull σᴹ k x)) (about-pull rᴹ k (to σᴹ Ψ γ x)))
   ; assᴹ = refl ; idlᴹ = refl ; idrᴹ = refl ; [id]Tᴹ = refl ; [∘]Tᴹ = refl ; [id]Iᴹ = refl ; [∘]Iᴹ = refl
   ; [id]tᴹ = λ _ → refl
   ; [∘]tᴹ = λ _ _ _ → refl
@@ -83,70 +76,50 @@ substitutions = record
 open Substitutions substitutions
 open Model.Contexts sorts substitutions
 
-record WithPlace (Γᴹ : Conᵈ Γ) (Ψ : Cube) (γ : Sub (cube Ψ) (Γ ▷I)) : Setω where
-  constructor _,_
+record WithPlace (Γᴹ : Conᵈ Γ) (Ψ : Cube) (γ : Sub (cube Ψ) (Γ ▷I)) : Set where
+  constructor place
   field
     before : on Γᴹ Ψ (pI ∘ γ)
-    last : Known {Ψ} (qI [ γ ]I)
+    last : Value Ψ
+    last-shape : Shape Ψ (qI [ γ ]I) last
 open WithPlace
 
-start-known : {Ψ : Cube} → Known {Ψ} start
-start-known = known no yes (λ ()) (λ _ → refl) (λ ()) (covered-plain plain-start)
+same-with : {Γᴹ : Conᵈ Γ} {Ψ : Cube} {γ : Sub (cube Ψ) (Γ ▷I)} {x x' : on Γᴹ Ψ (pI ∘ γ)} {v v' : Value Ψ} {k : Shape Ψ (qI [ γ ]I) v} {k' : Shape Ψ (qI [ γ ]I) v'} →
+  x ≡ x' → v ≡ v' → _≡_ {A = WithPlace Γᴹ Ψ γ} (place x v k) (place x' v' k')
+same-with refl refl = refl
 
-finish-known : {Ψ : Cube} → Known {Ψ} finish
-finish-known = known yes no (λ _ → refl) (λ ()) (λ _ ()) (covered-plain plain-finish)
+_with-place : Conᵈ Γ → Conᵈ (Γ ▷I)
+Γᴹ with-place = con (WithPlace Γᴹ) (λ {e = e} k x → place (pull Γᴹ k (before x)) (λ y → last x (e y)) (shape-replaced (last-shape x) k))
+  (λ k x → same-with {Γᴹ = Γᴹ} (pull-id Γᴹ k (before x)) refl) (λ k l m x → same-with {Γᴹ = Γᴹ} (pull-∘ Γᴹ k l m (before x)) refl)
 
-onto-empty : {Γᴹ : Conᵈ Γ} {σ : Sub Γ ◇} {σᴹ : Subᵈ Γᴹ (con (λ _ _ → One)) σ} → σ ≡ ε →
-  _≡ω_ {A = Σω (Sub Γ ◇) (Subᵈ Γᴹ (con (λ _ _ → One)))} (σ , σᴹ) (ε , sub (λ _ _ _ → one))
+onto-empty : {Γᴹ : Conᵈ Γ} {σ : Sub Γ ◇} {σᴹ : Subᵈ Γᴹ nothing-known σ} → σ ≡ ε →
+  _≡ω_ {A = Σω (Sub Γ ◇) (Subᵈ Γᴹ nothing-known)} (σ , σᴹ) (ε , sub (λ _ _ _ → single) (λ _ _ → refl))
 onto-empty refl = refl
 
 contexts : Contexts
 contexts = record
-  { ◇ᴹ = con (λ _ _ → One) ; εᴹ = sub (λ _ _ _ → one) ; ε∘ᴹ = refl ; ◇ηᴹ = onto-empty ◇η
-  ; _▷ᴹ_ = λ Γᴹ _ → con (λ Ψ γ → on Γᴹ Ψ (p ∘ γ))
-  ; pᴹ = sub (λ _ _ x → x) ; qᴹ = λ _ → one ; _,ᴹ_[_] = λ σᴹ _ _ → sub (to σᴹ)
+  { ◇ᴹ = nothing-known ; εᴹ = sub (λ _ _ _ → single) (λ _ _ → refl) ; ε∘ᴹ = refl ; ◇ηᴹ = onto-empty ◇η
+  ; _▷ᴹ_ = λ Γᴹ _ → con (λ Ψ γ → on Γᴹ Ψ (p ∘ γ)) (pull Γᴹ) (pull-id Γᴹ) (pull-∘ Γᴹ)
+  ; pᴹ = sub (λ _ _ x → x) (λ _ _ → refl) ; qᴹ = λ _ → one ; _,ᴹ_[_] = λ σᴹ _ _ → sub (to σᴹ) (to-pull σᴹ)
   ; ,∘ᴹ = λ _ _ → refl ; p∘ᴹ = λ _ → refl ; q[]ᴹ = λ _ _ _ _ → refl ; pqᴹ = λ _ _ → refl ; pq∘ᴹ = λ _ _ _ → refl
-  ; _▷Iᴹ = λ Γᴹ → con (WithPlace Γᴹ)
-  ; pIᴹ = sub (λ _ _ → before) ; qIᴹ = int (λ _ _ → last)
-  ; _,Iᴹ_ = λ σᴹ rᴹ → sub (λ Ψ γ x → to σᴹ Ψ γ x , about rᴹ Ψ γ x)
-  ; startᴹ = int (λ _ _ _ → start-known) ; finishᴹ = int (λ _ _ _ → finish-known)
+  ; _▷Iᴹ = _with-place
+  ; pIᴹ = sub (λ _ _ → before) (λ _ _ → refl) ; qIᴹ = int (λ _ _ → last) (λ _ _ → last-shape) (λ _ _ → refl)
+  ; _,Iᴹ_ = λ {Γᴹ = Γᴹ} σᴹ rᴹ → sub (λ Ψ γ x → place (to σᴹ Ψ γ x) (about rᴹ Ψ γ x) (shape rᴹ Ψ γ x)) (λ k x → same-with {Γᴹ = Γᴹ} (to-pull σᴹ k x) (about-pull rᴹ k x))
+  ; startᴹ = int (λ _ _ _ _ → at-start) (λ _ _ _ → start-shape) (λ _ _ → refl) ; finishᴹ = int (λ _ _ _ _ → at-finish) (λ _ _ _ → finish-shape) (λ _ _ → refl)
   ; ,I∘ᴹ = refl ; pI∘ᴹ = refl ; qI[]ᴹ = refl ; pqIᴹ = refl ; pqI∘ᴹ = refl ; start[]ᴹ = refl ; finish[]ᴹ = refl
   }
 open Contexts contexts
 open Model.Places sorts substitutions contexts
 
--- Two places are the same if they are equal and the same is known about them.
-same-place : {Γᴹ : Conᵈ Γ} {r s : Int Γ} {rᴹ : Intᵈ Γᴹ r} {sᴹ : Intᵈ Γᴹ s} → r ≡ s →
-  (∀ Ψ γ x → at-finish (about rᴹ Ψ γ x) ≡ at-finish (about sᴹ Ψ γ x)) → (∀ Ψ γ x → at-start (about rᴹ Ψ γ x) ≡ at-start (about sᴹ Ψ γ x)) → rᴹ is-place sᴹ
-same-place {Γ = Γ} {Γᴹ = Γᴹ} {r} {rᴹ = rᴹ} {sᴹ} refl f g = build (pointwise-ω λ Ψ → pointwise-ω λ γ → pointwiseω λ x → known-equal _ _ (f Ψ γ x) (g Ψ γ x))
+-- Two places are the same if they are equal and have the same values.
+same-place : {Γᴹ : Conᵈ Γ} {r s : Int Γ} {rᴹ : Intᵈ Γᴹ r} {sᴹ : Intᵈ Γᴹ s} → r ≡ s → (∀ Ψ γ x y → about rᴹ Ψ γ x y ≡ about sᴹ Ψ γ x y) → rᴹ is-place sᴹ
+same-place {Γ = Γ} {Γᴹ = Γᴹ} {r} {rᴹ = rᴹ} {sᴹ} refl f = build {k = shape rᴹ} {shape sᴹ} {about-pull rᴹ} {about-pull sᴹ} (pointwise λ Ψ → pointwise λ γ → pointwise λ x → pointwise λ y → f Ψ γ x y)
   where
-  build : {a b : ∀ Ψ γ → on Γᴹ Ψ γ → Known {Ψ} (r [ γ ]I)} → a ≡ω b → _≡ω_ {A = Σω (Int Γ) (Intᵈ Γᴹ)} (r , int a) (r , int b)
+  build : {a b : ∀ Ψ γ → on Γᴹ Ψ γ → Value Ψ} {k : ∀ Ψ γ x → Shape Ψ (r [ γ ]I) (a Ψ γ x)} {l : ∀ Ψ γ x → Shape Ψ (r [ γ ]I) (b Ψ γ x)}
+    {m : ∀ {Ψ Φ γ} {ρ : Φ ⇒ Ψ} {e : Env Φ → Env Ψ} (k : Known Φ Ψ ρ e) (x : on Γᴹ Ψ γ) → a Φ (γ ∘ ρ) (pull Γᴹ k x) ≡ λ y → a Ψ γ x (e y)}
+    {n : ∀ {Ψ Φ γ} {ρ : Φ ⇒ Ψ} {e : Env Φ → Env Ψ} (k : Known Φ Ψ ρ e) (x : on Γᴹ Ψ γ) → b Φ (γ ∘ ρ) (pull Γᴹ k x) ≡ λ y → b Ψ γ x (e y)} →
+    a ≡ b → _≡ω_ {A = Σω (Int Γ) (Intᵈ Γᴹ)} (r , int a k m) (r , int b l n)
   build refl = refl
-
-module _ {Ψ : Cube} where
-  opposite-known : {r : Int (cube Ψ)} → Known {Ψ} r → Known {Ψ} (opposite r)
-  opposite-known {r} k = known (at-start k) (at-finish k) (λ e → cong opposite (is-start k e)) (λ e → cong opposite (is-finish k e)) (λ a b → apart k b a) (covered-opposite {r = r} (covered k))
-
-  either : {a b : Bool} {P : Prop} → (a ≡ yes → P) → (b ≡ yes → P) → a or b ≡ yes → P
-  either {yes} f g e = f refl
-  either {no} f g e = g e
-
-  both : {a b : Bool} {P : Prop} → (a ≡ yes → b ≡ yes → P) → a and b ≡ yes → P
-  both {yes} f e = f refl e
-
-  union-known : {r s : Int (cube Ψ)} → Known {Ψ} r → Known {Ψ} s → Known {Ψ} (r ∪ s)
-  union-known {r} {s} k l = known (at-finish k or at-finish l) (at-start k and at-start l)
-    (either (λ e → cong (_∪ s) (is-finish k e)) (λ e → cong (r ∪_) (is-finish l e)))
-    (both λ a b → trans (cong (_∪ s) (is-start k a)) (is-start l b))
-    (λ a → both λ b c → either (λ a → apart k a b) (λ a → apart l a c) a)
-    (covered-∪ {r = r} {s} (covered k) (covered l))
-
-  meet-known : {r s : Int (cube Ψ)} → Known {Ψ} r → Known {Ψ} s → Known {Ψ} (r ∩ s)
-  meet-known {r} {s} k l = known (at-finish k and at-finish l) (at-start k or at-start l)
-    (both λ a b → trans (cong (_∩ s) (is-finish k a)) (is-finish l b))
-    (either (λ e → cong (_∩ s) (is-start k e)) (λ e → cong (r ∩_) (is-start l e)))
-    (λ a b → both (λ c d → either (λ b → apart k c b) (λ b → apart l d b) b) a)
-    (covered-∩ {r = r} {s} (covered k) (covered l))
 
 or-no : ∀ a → a or no ≡ a
 or-no yes = refl
@@ -185,53 +158,71 @@ or-over-and : ∀ a b c → a or (b and c) ≡ (a or b) and (a or c)
 or-over-and yes b c = refl
 or-over-and no b c = refl
 
+same-four : {a b c d : Bool} → a ≡ c → b ≡ d → four a b ≡ four c d
+same-four refl refl = refl
+
 places : Places
 places = record
-  { oppositeᴹ = λ rᴹ → int (λ Ψ γ x → opposite-known {Ψ} (about rᴹ Ψ γ x))
-  ; _∪ᴹ_ = λ rᴹ sᴹ → int (λ Ψ γ x → union-known {Ψ} (about rᴹ Ψ γ x) (about sᴹ Ψ γ x))
-  ; _∩ᴹ_ = λ rᴹ sᴹ → int (λ Ψ γ x → meet-known {Ψ} (about rᴹ Ψ γ x) (about sᴹ Ψ γ x))
+  { oppositeᴹ = λ rᴹ → int (λ Ψ γ x y → swap (about rᴹ Ψ γ x y)) (λ Ψ γ x → opposite-shape (shape rᴹ Ψ γ x)) (λ k x → cong (λ v y → swap (v y)) (about-pull rᴹ k x))
+  ; _∪ᴹ_ = λ rᴹ sᴹ → int (λ Ψ γ x y → join (about rᴹ Ψ γ x y) (about sᴹ Ψ γ x y)) (λ Ψ γ x → union-shape (shape rᴹ Ψ γ x) (shape sᴹ Ψ γ x)) (λ k x → both-same join (about-pull rᴹ k x) (about-pull sᴹ k x))
+  ; _∩ᴹ_ = λ rᴹ sᴹ → int (λ Ψ γ x y → meet (about rᴹ Ψ γ x y) (about sᴹ Ψ γ x y)) (λ Ψ γ x → meet-shape (shape rᴹ Ψ γ x) (shape sᴹ Ψ γ x)) (λ k x → both-same meet (about-pull rᴹ k x) (about-pull sᴹ k x))
   ; opposite[]ᴹ = refl ; ∪[]ᴹ = refl ; ∩[]ᴹ = refl ; opposite-startᴹ = refl ; opposite-finishᴹ = refl
   ; opposite-oppositeᴹ = refl ; opposite-∪ᴹ = refl ; opposite-∩ᴹ = refl
   ; start-∪ᴹ = refl
-  ; ∪-startᴹ = same-place refl (λ _ _ _ → or-no _) (λ _ _ _ → and-yes _)
+  ; ∪-startᴹ = same-place refl (λ _ _ _ _ → same-four (or-no _) (and-yes _))
   ; finish-∪ᴹ = refl
-  ; ∪-finishᴹ = same-place refl (λ _ _ _ → or-yes _) (λ _ _ _ → and-no _)
+  ; ∪-finishᴹ = same-place refl (λ _ _ _ _ → same-four (or-yes _) (and-no _))
   ; start-∩ᴹ = refl
-  ; ∩-startᴹ = same-place refl (λ _ _ _ → and-no _) (λ _ _ _ → or-yes _)
+  ; ∩-startᴹ = same-place refl (λ _ _ _ _ → same-four (and-no _) (or-yes _))
   ; finish-∩ᴹ = refl
-  ; ∩-finishᴹ = same-place refl (λ _ _ _ → and-yes _) (λ _ _ _ → or-no _)
-  ; ∪-swapᴹ = λ {r = r} {s = s} rᴹ sᴹ → same-place (∪-swap r s) (λ Ψ γ x → or-swap (at-finish (about rᴹ Ψ γ x)) _) (λ Ψ γ x → and-swap (at-start (about rᴹ Ψ γ x)) _)
-  ; ∪-regroupᴹ = λ {r = r} {s} {t} rᴹ sᴹ tᴹ → same-place (∪-regroup r s t) (λ Ψ γ x → or-regroup (at-finish (about rᴹ Ψ γ x)) _ _) (λ Ψ γ x → and-regroup (at-start (about rᴹ Ψ γ x)) _ _)
-  ; ∪-absorbsᴹ = λ {r = r} {s = s} rᴹ sᴹ → same-place (∪-absorbs r s) (λ Ψ γ x → or-absorbs (at-finish (about rᴹ Ψ γ x)) _) (λ Ψ γ x → and-absorbs (at-start (about rᴹ Ψ γ x)) _)
-  ; ∩-over-∪ᴹ = λ {r = r} {s} {t} rᴹ sᴹ tᴹ → same-place (∩-over-∪ r s t) (λ Ψ γ x → and-over-or (at-finish (about rᴹ Ψ γ x)) _ _) (λ Ψ γ x → or-over-and (at-start (about rᴹ Ψ γ x)) _ _)
+  ; ∩-finishᴹ = same-place refl (λ _ _ _ _ → same-four (and-yes _) (or-no _))
+  ; ∪-swapᴹ = λ {r = r} {s = s} rᴹ sᴹ → same-place (∪-swap r s) (λ Ψ γ x y → same-four (or-swap (pos (about rᴹ Ψ γ x y)) _) (and-swap (neg (about rᴹ Ψ γ x y)) _))
+  ; ∪-regroupᴹ = λ {r = r} {s} {t} rᴹ sᴹ tᴹ → same-place (∪-regroup r s t) (λ Ψ γ x y → same-four (or-regroup (pos (about rᴹ Ψ γ x y)) _ _) (and-regroup (neg (about rᴹ Ψ γ x y)) _ _))
+  ; ∪-absorbsᴹ = λ {r = r} {s = s} rᴹ sᴹ → same-place (∪-absorbs r s) (λ Ψ γ x y → same-four (or-absorbs (pos (about rᴹ Ψ γ x y)) _) (and-absorbs (neg (about rᴹ Ψ γ x y)) _))
+  ; ∩-over-∪ᴹ = λ {r = r} {s} {t} rᴹ sᴹ tᴹ → same-place (∩-over-∪ r s t) (λ Ψ γ x y → same-four (and-over-or (pos (about rᴹ Ψ γ x y)) _ _) (or-over-and (neg (about rᴹ Ψ γ x y)) _ _))
   }
+  where
+  both-same : ∀ {Φ} (f : Four → Four → Four) {v v' w w' : Value Φ} → v ≡ v' → w ≡ w' → _≡_ {A = Value Φ} (λ y → f (v y) (w y)) (λ y → f (v' y) (w' y))
+  both-same f refl refl = refl
 open Places places
 open Model.Faces sorts substitutions contexts places
 
-record OnFace (Γᴹ : Conᵈ Γ) {r : Int Γ} (rᴹ : Intᵈ Γᴹ r) (Ψ : Cube) (γ : Sub (cube Ψ) (Γ ▷F r)) : Setω where
-  constructor _,_
+record OnFace (Γᴹ : Conᵈ Γ) {r : Int Γ} (rᴹ : Intᵈ Γᴹ r) (Ψ : Cube) (γ : Sub (cube Ψ) (Γ ▷F r)) : Set where
+  constructor face
   field
-    before : on Γᴹ Ψ (pF ∘ γ)
-    reached : at-finish (about rᴹ Ψ (pF ∘ γ) before) ≡ yes
+    inside : on Γᴹ Ψ (pF ∘ γ)
+    reached : pos (about rᴹ Ψ (pF ∘ γ) inside (bottom Ψ)) ≡ yes
 open OnFace
 
-then-no : {a b : Bool} → (a ≡ yes → b ≡ yes → ⊥ᵖ) → a ≡ yes → b ≡ no
-then-no {b = no} f e = refl
-then-no {b = yes} f e with f e refl
-... | ()
+still-reached : {Γᴹ : Conᵈ Γ} {r : Int Γ} (rᴹ : Intᵈ Γᴹ r) {Ψ : Cube} {γ : Sub (cube Ψ) Γ} (x : on Γᴹ Ψ γ) → pos (about rᴹ Ψ γ x (bottom Ψ)) ≡ yes → ∀ y → about rᴹ Ψ γ x y ≡ at-finish
+still-reached rᴹ {Ψ} {γ} x e y = from (sure-finish (shape rᴹ Ψ γ x) e y)
+  where
+  from : ∀ {v} → Sure v → v ≡ at-finish
+  from (sure a b) = same-four a b
 
-finish-at : {Γᴹ : Conᵈ Γ} {r : Int Γ} {rᴹ : Intᵈ Γᴹ r} → rᴹ is-place finishᴹ → ∀ Ψ γ x → at-finish (about rᴹ Ψ γ x) ≡ yes
-finish-at refl Ψ γ x = refl
+finish-at : {Γᴹ : Conᵈ Γ} {r : Int Γ} {rᴹ : Intᵈ Γᴹ r} → rᴹ is-place finishᴹ → ∀ Ψ γ x y → pos (about rᴹ Ψ γ x y) ≡ yes
+finish-at refl Ψ γ x y = refl
 
 one-term : {A : Ty Γ i} {t u : Tm Γ A} → t ≡ u → _≡ω_ {A = Σω (Tm Γ A) (λ _ → One)} (t , one) (u , one)
 one-term refl = refl
 
+one-type : {A B : Ty Γ i} → A ≡ B → _≡ω_ {A = Σω (Ty Γ i) (λ _ → One)} (A , one) (B , one)
+one-type refl = refl
+
+same-face : {Γᴹ : Conᵈ Γ} {r : Int Γ} {rᴹ : Intᵈ Γᴹ r} {Ψ : Cube} {γ : Sub (cube Ψ) (Γ ▷F r)} {x x' : on Γᴹ Ψ (pF ∘ γ)} {e : _} {e' : _} → x ≡ x' → _≡_ {A = OnFace Γᴹ rᴹ Ψ γ} (face x e) (face x' e')
+same-face refl = refl
+
+on-face-known : (Γᴹ : Conᵈ Γ) {r : Int Γ} → Intᵈ Γᴹ r → Conᵈ (Γ ▷F r)
+on-face-known Γᴹ rᴹ = con (OnFace Γᴹ rᴹ)
+  (λ {Ψ} {Φ} {e = e} k x → face (pull Γᴹ k (inside x)) (trans (cong (λ v → pos (v (bottom Φ))) (about-pull rᴹ k (inside x))) (cong pos (still-reached rᴹ (inside x) (reached x) (e (bottom Φ))))))
+  (λ k x → same-face {rᴹ = rᴹ} (pull-id Γᴹ k (inside x))) (λ k l m x → same-face {rᴹ = rᴹ} (pull-∘ Γᴹ k l m (inside x)))
+
 faces : Faces
 faces = record
-  { _▷Fᴹ_ = λ Γᴹ rᴹ → con (OnFace Γᴹ rᴹ)
-  ; pFᴹ = sub (λ _ _ → before)
-  ; on-faceᴹ = λ {rᴹ = rᴹ} → same-place on-face (λ _ _ → reached) (λ Ψ γ x → then-no (apart (about rᴹ Ψ (pF ∘ γ) (before x))) (reached x))
-  ; _,Fᴹ_ = λ {rᴹ = rᴹ} σᴹ e → sub (λ Ψ γ x → to σᴹ Ψ γ x , finish-at e Ψ γ x)
+  { _▷Fᴹ_ = λ Γᴹ rᴹ → on-face-known Γᴹ rᴹ
+  ; pFᴹ = sub (λ _ _ → inside) (λ _ _ → refl)
+  ; on-faceᴹ = λ {rᴹ = rᴹ} → same-place on-face (λ Ψ γ x y → still-reached rᴹ (inside x) (reached x) y)
+  ; _,Fᴹ_ = λ {Γᴹ = Γᴹ} {rᴹ = rᴹ} σᴹ e → sub (λ Ψ γ x → face (to σᴹ Ψ γ x) (finish-at e Ψ γ x (bottom Ψ))) (λ k x → same-face {rᴹ = rᴹ} (to-pull σᴹ k x))
   ; ,F∘ᴹ = λ _ _ → refl ; pF∘ᴹ = λ _ → refl ; pqFᴹ = λ _ → refl ; pqF∘ᴹ = λ _ → refl
   ; splitᴹ = λ _ _ _ _ _ _ _ _ → one
   ; split[]ᴹ = λ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ → refl
@@ -241,10 +232,54 @@ faces = record
   ; absurdᴹ = λ _ _ → one
   ; absurd-anyᴹ = λ {t = t} e _ → one-term (absurd-any (fstω e) t)
   }
+open Faces faces
+
+-- An element with a new place that runs along the newest place of the cube
+onward : {Γᴹ : Conᵈ Γ} {Ψ : Cube} {γ : Sub (cube Ψ) Γ} → on Γᴹ Ψ γ → WithPlace Γᴹ (Ψ +) (γ ↑I)
+onward {Γᴹ = Γᴹ} {Ψ} x = place (pull Γᴹ (known-older (known-id Ψ)) x) latest newest-shape
+
+onward-pull : {Γᴹ : Conᵈ Γ} {Ψ Φ : Cube} {γ : Sub (cube Ψ) Γ} {ρ : Φ ⇒ Ψ} {e : Env Φ → Env Ψ} (k : Known Φ Ψ ρ e) (x : on Γᴹ Ψ γ) →
+  onward {Γᴹ = Γᴹ} (pull Γᴹ k x) ≡ pull (Γᴹ with-place) (known-along k) (onward {Γᴹ = Γᴹ} x)
+onward-pull {Γᴹ = Γᴹ} {Ψ} {Φ} k x = same-with {Γᴹ = Γᴹ}
+  (trans (pull-∘ Γᴹ k (known-older (known-id Φ)) (known-older k) x) (sym (pull-∘ Γᴹ (known-older (known-id Ψ)) (known-along k) (known-older k) x))) refl
+
+onward-to : {Δᴹ : Conᵈ Δ} {Γᴹ : Conᵈ Γ} {σ : Sub Δ Γ} (σᴹ : Subᵈ Δᴹ Γᴹ σ) {Ψ : Cube} {γ : Sub (cube Ψ) Δ} (x : on Δᴹ Ψ γ) →
+  onward {Γᴹ = Γᴹ} (to σᴹ Ψ γ x) ≡ place (to σᴹ (Ψ +) (γ ∘ pI) (before (onward {Γᴹ = Δᴹ} x))) latest newest-shape
+onward-to {Γᴹ = Γᴹ} σᴹ {Ψ} x = same-with {Γᴹ = Γᴹ} (sym (to-pull σᴹ (known-older (known-id Ψ)) x)) refl
+
+-- An element whose new place has the value v is an element that runs along the new place, moved to v.
+from-onward : {Γᴹ : Conᵈ Γ} {Ψ : Cube} {γ : Sub (cube Ψ) (Γ ▷I)} (x : WithPlace Γᴹ Ψ γ) →
+  x ≡ pull (Γᴹ with-place) {γ = (pI ∘ γ) ↑I} {ρ = id ,I (qI [ γ ]I)} (one-more (known-id Ψ) (last-shape x)) (onward {Γᴹ = Γᴹ} (before x))
+from-onward {Γᴹ = Γᴹ} {Ψ} x = same-with {Γᴹ = Γᴹ} (sym (trans (pull-∘ Γᴹ (known-older (known-id Ψ)) (one-more (known-id Ψ) (last-shape x)) (known-id Ψ) (before x)) (pull-id Γᴹ (known-id Ψ) (before x)))) refl
+
+-- A place that is at the finish on the whole line is at the finish at each of its points.
+whole-line : {Γᴹ : Conᵈ Γ} {r : Int (Γ ▷I)} (rᴹ : Intᵈ (Γᴹ with-place) r) {Ψ : Cube} (γ : Sub (cube Ψ) Γ) (x : on Γᴹ Ψ γ) → pos (about rᴹ (Ψ +) (γ ↑I) (onward {Γᴹ = Γᴹ} x) (bottom (Ψ +))) ≡ yes →
+  (k : Int (cube Ψ)) (v : Value Ψ) (l : Shape Ψ k v) → ∀ y → about rᴹ Ψ (γ ,I k) (place x v l) y ≡ at-finish
+whole-line {Γᴹ = Γᴹ} rᴹ {Ψ} γ x e k v l y = trans (cong (λ z → about rᴹ Ψ (γ ,I k) z y) (from-onward {Γᴹ = Γᴹ} {γ = γ ,I k} (place x v l)))
+  (trans (cong (λ w → w y) (about-pull rᴹ {γ = γ ↑I} {ρ = id ,I k} (one-more (known-id Ψ) l) (onward {Γᴹ = Γᴹ} x))) (still-reached rᴹ {γ = γ ↑I} (onward {Γᴹ = Γᴹ} x) e (y & v y)))
+
+always-of : {Γᴹ : Conᵈ Γ} {r : Int (Γ ▷I)} → Intᵈ (Γᴹ with-place) r → Intᵈ Γᴹ (always r)
+always-of rᴹ = int (λ Ψ γ x → throughout (about rᴹ (Ψ +) (γ ↑I) (onward x))) (λ Ψ γ x → always-shape (shape rᴹ (Ψ +) (γ ↑I) (onward x))) 
+  (λ {Ψ} {Φ} {γ} {ρ} k x → trans (cong (λ z → throughout (about rᴹ (Φ +) ((γ ∘ ρ) ↑I) z)) (onward-pull k x)) (cong throughout (about-pull rᴹ (known-along k) (onward x))))
+
+always-places : Model.Always.Always sorts substitutions contexts places faces
+always-places = record
+  { alwaysᴹ = always-of
+  ; always[]ᴹ = λ {rᴹ = rᴹ} {σᴹ} → same-place refl λ Ψ γ x y → cong (λ z → throughout (about rᴹ (Ψ +) _ z) y) (onward-to σᴹ x)
+  ; always-startᴹ = refl
+  ; always-finishᴹ = refl
+  ; always-sameᴹ = λ rᴹ → same-place refl λ Ψ γ x y → cong (λ v → four (pos (v (y & neither))) (neg (v (y & either-way)))) (about-pull rᴹ (known-older (known-id Ψ)) x)
+  ; always-opposite-sameᴹ = λ rᴹ → same-place refl λ Ψ γ x y → cong (λ v → four (neg (v (y & neither))) (pos (v (y & either-way)))) (about-pull rᴹ (known-older (known-id Ψ)) x)
+  ; always-∪ᴹ = refl
+  ; always-∩ᴹ = refl
+  ; always-lineᴹ = refl
+  ; always-opposite-lineᴹ = refl
+  ; everywhereᴹ = λ {r = r} rᴹ → same-place (everywhere r) λ Ψ γ x y → whole-line rᴹ (pF ∘ pI ∘ γ) (inside {rᴹ = always-of rᴹ} (before x)) (reached {rᴹ = always-of rᴹ} (before x)) (qI [ γ ]I) (last x) (last-shape x) y
+  }
 
 nothing-else : Model
 nothing-else = record
-  { sorts = sorts ; substitutions = substitutions ; contexts = contexts ; places = places ; faces = faces
+  { sorts = sorts ; substitutions = substitutions ; contexts = contexts ; places = places ; faces = faces ; throughout = always-places
   ; functions = record
     { Πᴹ = λ _ _ → one ; lamᴹ = λ _ _ → one ; appᴹ = λ _ _ _ _ _ → one ; Π[]ᴹ = λ _ → refl ; lam[]ᴹ = λ _ _ _ _ → refl
     ; app[]ᴹ = λ _ _ _ _ _ _ _ _ → refl ; Πβᴹ = λ _ _ _ _ → refl ; Πηᴹ = λ _ _ _ _ → one-term Πη }
@@ -268,45 +303,73 @@ nothing-else = record
     { ℕᴹ = one ; zeᴹ = λ _ → one ; suᴹ = λ _ _ → one ; ℕ[]ᴹ = refl ; ze[]ᴹ = λ _ _ _ → refl ; su[]ᴹ = λ _ _ _ _ → refl
     ; recᴹ = λ _ _ _ _ _ _ _ _ _ → one ; reczeᴹ = λ _ _ _ _ _ _ _ → refl ; recsuᴹ = λ _ _ _ _ _ _ _ → refl
     ; rec[]ᴹ = λ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ → refl }
+  ; transport = record
+    { transpᴹ = λ _ _ _ _ _ → one ; transp[]ᴹ = λ _ _ _ _ _ _ → refl
+    ; transp-reachedᴹ = λ {A = A} {r} {t} c d f e → one-term (transp-reached {A = A} {r} {fstω c} {t} {d = fstω d} (fstω f)) }
   ; compositions = record
-    { hcompᴹ = λ _ _ _ _ _ _ _ _ → one ; hcomp[]ᴹ = λ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ → refl ; hcomp-zeᴹ = λ _ _ _ _ _ _ _ _ → refl
-    ; hcomp-suᴹ = λ _ _ _ _ _ _ _ _ _ _ _ → refl
-    ; hcomp-reachedᴹ = λ {r = r} {s} {u} {a} c _ _ _ _ _ b e f _ _ → one-term (hcomp-reached {r = r} {s} {fstω c} {u} {a} {fstω b} {e = fstω e} (fstω f)) }
+    { compᴹ = λ _ _ _ _ _ _ _ → one ; comp[]ᴹ = λ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ → refl ; comp-zeᴹ = λ _ _ _ _ _ _ _ → refl
+    ; comp-suᴹ = λ _ _ _ _ _ _ _ _ _ _ _ → refl
+    ; comp-reachedᴹ = λ {A = A} {r = r} {s} {u} {a} c _ _ _ _ b e f _ _ → one-term (comp-reached {A = A} {r = r} {s} {fstω c} {u} {a} {fstω b} {e = fstω e} (fstω f)) }
   ; universes = record
     { Uᴹ = λ _ → one ; Elᴹ = λ _ → one ; codeᴹ = λ _ _ → one ; U[]ᴹ = refl ; El[]ᴹ = λ _ → refl ; code[]ᴹ = λ _ _ _ → refl
     ; Elcodeᴹ = λ _ → refl ; codeElᴹ = λ _ _ → refl ; Upᴹ = λ _ → one ; raiseᴹ = λ _ _ → one ; lowerᴹ = λ _ _ _ → one
     ; Up[]ᴹ = refl ; raise[]ᴹ = λ _ _ _ → refl ; lower[]ᴹ = λ _ _ _ _ _ → refl ; Upβᴹ = λ _ _ _ _ → refl ; Upηᴹ = λ _ _ _ _ → refl }
+  ; glued = record
+    { Gluedᴹ = λ _ → one ; Glued[]ᴹ = λ _ → refl ; Glued-reachedᴹ = λ {g = g} gᴹ f → one-type (Glued-reached g (fstω f))
+    ; unglueᴹ = λ _ _ _ _ → one ; unglue[]ᴹ = λ _ _ _ _ _ _ → refl ; glueᴹ = λ _ _ _ _ _ → one ; glue[]ᴹ = λ _ _ _ _ _ _ _ _ _ → refl
+    ; unglue-glueᴹ = λ _ _ _ _ _ _ _ _ → refl ; glue-reachedᴹ = λ {g = g} gᴹ {t} {b} _ _ h f → one-term (glue-reached g t b (fstω h) (fstω f))
+    ; unglue-reachedᴹ = λ {g = g} gᴹ {t} _ _ → one-term (unglue-reached g t) ; glue-unglueᴹ = λ {g = g} gᴹ {t} _ _ → one-term (glue-unglue g t)
+    ; transp-Uᴹ = λ {r = r} {t} _ c _ _ d _ → one-term (transp-U r (fstω c) t (fstω d)) ; comp-Uᴹ = λ {A = A} {B} _ _ c _ _ _ _ b e _ b' _ _ → one-term (comp-U (fstω c) A B (fstω b) (fstω e)) }
   }
 
 open Hold nothing-else using (every-con; every-int; equal-int)
 
--- Nothing is known about the places of a cube.
-unknown : ∀ Ψ {Φ} {γ : Φ ⇒ Ψ} → Simple Φ Ψ γ → on (every-con (cube Ψ)) Φ γ
-unknown ∙ g = one
-unknown (Ψ +) g = unknown Ψ (simple-rest g) , known no no (λ ()) (λ ()) (λ ()) (covered-plain (simple-last g))
+-- The values of the places of a cube
+given : ∀ Ψ {Φ} {γ : Φ ⇒ Ψ} {e : Env Φ → Env Ψ} → Known Φ Ψ γ e → on (every-con (cube Ψ)) Φ γ
+given ∙ k = single
+given (Ψ +) {e = e} k = place (given Ψ (known-rest k)) (λ y → latest (e y)) (known-last k)
 
-found : ∀ Ψ (r : Int (cube Ψ)) → Known {Ψ} r
-found Ψ r = about (every-int r) Ψ id (unknown Ψ (simple-id Ψ))
+found : ∀ Ψ (r : Int (cube Ψ)) → Value Ψ
+found Ψ r = about (every-int r) Ψ id (given Ψ (known-id Ψ))
 
-found-finish : ∀ Ψ {r : Int (cube Ψ)} → r ≡ finish → at-finish (found Ψ r) ≡ yes
-found-finish Ψ e = finish-at (equal-int e) Ψ id (unknown Ψ (simple-id Ψ))
+found-shape : ∀ Ψ (r : Int (cube Ψ)) → Shape Ψ r (found Ψ r)
+found-shape Ψ r = shape (every-int r) Ψ id (given Ψ (known-id Ψ))
 
-data Which (r s : Int Γ) : Set where
-  by-first : r ≡ finish → Which r s
-  by-second : s ≡ finish → Which r s
+surely : ∀ Ψ → Int (cube Ψ) → Bool
+surely Ψ r = pos (found Ψ r (bottom Ψ))
+
+found-finish : ∀ Ψ {r : Int (cube Ψ)} → r ≡ finish → surely Ψ r ≡ yes
+found-finish Ψ e = finish-at (equal-int e) Ψ id (given Ψ (known-id Ψ)) (bottom Ψ)
+
+-- Whether a face of a cube is the whole cube can be decided.
+decide : ∀ Ψ (r : Int (cube Ψ)) → Reached? r
+decide Ψ r = pick (surely Ψ r) (is-finish (found-shape Ψ r)) (found-finish Ψ)
+  where
+  pick : ∀ a → (a ≡ yes → r ≡ finish) → (r ≡ finish → a ≡ yes) → Reached? r
+  pick yes f g = is-reached (f refl)
+  pick no f g = not-reached λ e → never (g e)
+    where
+    never : no ≡ yes → Cubes.Decisions.⊥ᵖ
+    never ()
 
 -- If two faces cover a cube, one of them is the whole cube.
 which : ∀ Ψ (r s : Int (cube Ψ)) → r ∪ s ≡ finish → Which r s
-which Ψ r s h = pick (at-finish (found Ψ r)) (at-finish (found Ψ s)) (is-finish (found Ψ r)) (is-finish (found Ψ s)) (found-finish Ψ h)
+which Ψ r s h = pick (surely Ψ r) (surely Ψ s) (is-finish (found-shape Ψ r)) (is-finish (found-shape Ψ s)) (found-finish Ψ h)
   where
   pick : ∀ a b → (a ≡ yes → r ≡ finish) → (b ≡ yes → s ≡ finish) → a or b ≡ yes → Which r s
   pick yes b f g e = by-first (f refl)
   pick no yes f g e = by-second (g refl)
 
-ends-apart : ∀ Ψ → start {cube Ψ} ≡ finish → ⊥ᵖ
-ends-apart Ψ e = no-yes (found-finish Ψ e)
+ends-apart : ∀ Ψ → start {cube Ψ} ≡ finish → Cubes.Decisions.⊥ᵖ
+ends-apart Ψ e = never (found-finish Ψ e)
+  where
+  never : no ≡ yes → Cubes.Decisions.⊥ᵖ
+  never ()
 
--- Numbers on a face of a cube are equal if they are equal over every cube that reaches the face.
-same-on-face : ∀ Ψ (r : Int (cube Ψ)) (t u : Tm (cube Ψ ▷F r) ℕ) →
+-- Terms on a face of a cube are equal if they are equal over every cube that reaches the face.
+same-on-face : ∀ Ψ (r : Int (cube Ψ)) {A : Ty (cube Ψ ▷F r) i} (t u : Tm (cube Ψ ▷F r) A) →
   (∀ Φ (γ : Φ ⇒ Ψ) (f : r [ γ ]I ≡ finish) → t [ γ ,F f ] refl ≡ u [ γ ,F f ] refl) → t ≡ u
-same-on-face Ψ r t u h = two-first (covered (found Ψ r) Ψ id (simple-id Ψ)) finish t u λ Φ γ _ f → cong (λ v → v [ pF ] refl) (h Φ γ f)
+same-on-face Ψ r t u h = two-first (shape-covered (found-shape Ψ r) Ψ id (simple-id Ψ)) finish t u λ Φ γ _ f → cong (λ v → v [ pF ] refl) (h Φ γ f)
+
+decisions : Decisions
+decisions = record { decide = decide ; which = which ; ends-apart = ends-apart ; same-on-face = same-on-face }

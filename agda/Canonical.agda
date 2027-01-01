@@ -3,17 +3,18 @@ module Canonical where
 open import Equality
 open import Syntax
 open import Cubes using (cube-model)
+open import Decided using (decisions)
 open import Cubes.Base
 open import Cubes.Contexts using (tt)
-open import Cubes.Functions using (call)
-open import Cubes.Compositions using (module Sides)
+open import Syntax.Kan
+open import Terms.Fill using (module Fill)
+open import Terms.FillEnd using (fill-finish)
 open import Cubes.Recursion using (Number; ze-number; su-number)
-open import Cubes.Universes using (unraised)
 open import Cubes.Sums using (Either; from-inl; from-inr)
 open import Cubes.Small using (Never; Only; only)
 open import Induction
-open import Numerals public
-open import Faces public using (all-equal)
+open import Terms.Numerals public
+open import Terms.Faces public using (all-equal)
 open Hold cube-model using (every-con; every-tm)
 
 record Canonical (t : Tm Γ ℕ) : Set where
@@ -42,16 +43,23 @@ canonical = canonical-over ∙
 
 data ⊥ : Set where
 
+-- The empty type has no element that depends on nothing but places.
+none-over : ∀ Ψ → Tm (cube Ψ) Empty → ⊥
+none-over Ψ u = nothing (value (every-tm u) Ψ id (places Ψ id))
+  where
+  nothing : Never → ⊥
+  nothing ()
+
+none : Tm ◇ Empty → ⊥
+none = none-over ∙
+
 -- The type of terms that every type has
 Everything : Ty Γ (suc zero)
 Everything = Π (U zero) (Up (El (q refl)))
 
 -- No term that depends on nothing but places is an element of every type.
 consistent-over : ∀ Ψ → Tm (cube Ψ) Everything → ⊥
-consistent-over Ψ t = unraised (call (value (every-tm t) Ψ id (places Ψ id)) Ψ id (code ℕ refl) (good (λ Φ _ → nothing Φ) (λ _ _ _ _ → refl)))
-  where
-  nothing : ∀ Φ → Local Φ zero (El (code ℕ refl))
-  nothing Φ = local (λ _ _ _ → ⊥) (λ _ _ _ x _ _ → x) (λ _ _ _ _ → refl) (λ _ _ _ _ _ _ _ _ → refl)
+consistent-over Ψ t = none-over Ψ (lower {A = Empty} (app {A = U zero} {Up (El (q refl))} t refl (code Empty refl) refl) refl refl)
 
 consistent : Tm ◇ Everything → ⊥
 consistent = consistent-over ∙
@@ -100,8 +108,8 @@ nothing-from-zero-to-one t e = zero-is-not-one (filled ∙ t e)
 
 -- Where a composition of numbers depends on nothing but places, it is equal to its base.
 composed-over : ∀ Ψ {r : Int (cube Ψ)} {s : Int (cube Ψ ▷I)} (c : s ≡ r [ pI ]I) (u : Tm (cube Ψ ▷I ▷F s) ℕ) (a : Tm (cube Ψ) ℕ)
-  (b : a [ pF {r = r} ] refl ≡ u [ sides-start c ] refl) → hcomp {r = r} {s} c u a b refl ≡ a
-composed-over Ψ c u a b = sym (Sides.base-is-composed c b (every-tm u) (every-tm a) Ψ id (places Ψ id))
+  (b : a [ pF {r = r} ] refl ≡ u [ sides-start c ] refl) → comp {A = ℕ} {r} {s} c u a b refl ≡ a
+composed-over Ψ {r} {s} c u a b = sym (path-ends Ψ (along {A = ℕ} (Fill.fill ℕ {r} {s} c u a b) (Fill.fill-start ℕ {r} {s} c u a b) (fill-finish ℕ {r} {s} c u a b) refl))
 
 -- An element of a sum comes from one of its two types.
 data One-side {A B : Ty Γ i} : Tm Γ (Sum A B) → Set where
@@ -117,16 +125,6 @@ one-side-over Ψ u = side (value (every-tm u) Ψ id (places Ψ id))
 
 one-side : {A B : Ty ◇ i} (u : Tm ◇ (Sum A B)) → One-side u
 one-side = one-side-over ∙
-
--- The empty type has no element that depends on nothing but places.
-none-over : ∀ Ψ → Tm (cube Ψ) Empty → ⊥
-none-over Ψ u = nothing (value (every-tm u) Ψ id (places Ψ id))
-  where
-  nothing : Never → ⊥
-  nothing ()
-
-none : Tm ◇ Empty → ⊥
-none = none-over ∙
 
 -- The unit type has only one.
 only-one-over : ∀ Ψ (u : Tm (cube Ψ) Unit) → u ≡ unit refl

@@ -4,8 +4,7 @@ open import Equality
 open import Syntax.Contexts
 open import Syntax.Places
 open import Syntax.Faces
-open import Syntax.Numbers
-open import Faces
+open import Terms.Faces
 open import Cubes.Cube
 
 infixr 3 _,_
@@ -54,12 +53,6 @@ data Simple (Φ : Cube) : (Ψ : Cube) → Φ ⇒ Ψ → Prop where
   nothing : {γ : Φ ⇒ ∙} → Simple Φ ∙ γ
   _,_ : {γ : Φ ⇒ Ψ +} → Simple Φ Ψ (pI ∘ γ) → Plain Φ (qI [ γ ]I) → Simple Φ (Ψ +) γ
 
-simple-rest : {γ : Φ ⇒ Ψ +} → Simple Φ (Ψ +) γ → Simple Φ Ψ (pI ∘ γ)
-simple-rest (g , l) = g
-
-simple-last : {γ : Φ ⇒ Ψ +} → Simple Φ (Ψ +) γ → Plain Φ (qI [ γ ]I)
-simple-last (g , l) = l
-
 plain-replaced : {r : Int (cube Ψ)} {γ : Φ ⇒ Ψ} → Plain Ψ r → Simple Φ Ψ γ → Plain Φ (r [ γ ]I)
 plain-replaced plain-start g = plain-start
 plain-replaced plain-finish g = plain-finish
@@ -82,15 +75,15 @@ simple-id (Ψ +) = simple-older (simple-id Ψ) , newest-place
 reaching : {r s : Int (cube Ψ)} (γ : Φ ⇒ Ψ) → r [ γ ]I ≡ finish → Sub (cube Φ ▷F s [ γ ]I) (cube Ψ ▷F r ∩ s)
 reaching {r = r} {s} γ f = (γ ∘ pF) ,F both {r = r [ γ ∘ pF ]I} {s [ γ ∘ pF ]I} (cong (_[ pF ]I) f) on-face
 
--- Numbers on r, and wherever else, are equal if they are equal after every simple replacement that reaches r.
+-- Terms on r, and wherever else, are equal if they are equal after every simple replacement that reaches r.
 Decides : (Ψ : Cube) → Int (cube Ψ) → Prop
-Decides Ψ r = (s : Int (cube Ψ)) (t u : Tm (cube Ψ ▷F r ∩ s) ℕ) →
+Decides Ψ r = (s : Int (cube Ψ)) {j : Nat} {A : Ty (cube Ψ ▷F r ∩ s) j} (t u : Tm (cube Ψ ▷F r ∩ s) A) →
   (∀ Φ (γ : Φ ⇒ Ψ) → Simple Φ Ψ γ → (f : r [ γ ]I ≡ finish) → t [ reaching {r = r} {s} γ f ] refl ≡ u [ reaching {r = r} {s} γ f ] refl) → t ≡ u
 
 -- If a replacement puts everything where the face is, it is enough to look there.
 decides-by : {r : Int (cube Ψ)} (γ : Ψ ⇒ Ψ) → Simple Ψ Ψ γ → r [ γ ]I ≡ finish →
   (∀ {Δ} (σ : Sub Δ (cube Ψ)) → r [ σ ]I ≡ finish → γ ∘ σ ≡ σ) → Decides Ψ r
-decides-by {Ψ} {r} γ g f back s t u h = trans (sym (there t)) (trans (cong (λ v → v [ to-there ] refl) (h Ψ γ g f)) (there u))
+decides-by {Ψ} {r} γ g f back s {A = A} t u h = trans (sym (there t)) (trans (cong (λ v → v [ to-there ] sym (cong (A [_]T) goes)) (h Ψ γ g f)) (there u))
   where
   first : r [ pF {r = r ∩ s} ]I ≡ finish
   first = left {r = r [ pF ]I} {s [ pF ]I} on-face
@@ -101,11 +94,16 @@ decides-by {Ψ} {r} γ g f back s t u h = trans (sym (there t)) (trans (cong (λ
   same : {σ δ : Sub (cube Ψ ▷F r ∩ s) (cube Ψ)} (e : σ ≡ δ) (a : (r ∩ s) [ σ ]I ≡ finish) (b : (r ∩ s) [ δ ]I ≡ finish) →
     _≡_ {A = Sub (cube Ψ ▷F r ∩ s) (cube Ψ ▷F r ∩ s)} (σ ,F a) (δ ,F b)
   same refl a b = refl
-  there : (v : Tm (cube Ψ ▷F r ∩ s) ℕ) → v [ reaching {r = r} {s} γ f ∘ to-there ] refl ≡ v
-  there v = cong (λ σ → v [ σ ] refl) (same goes-back (cong (_[ to-there ]I) (on-reaching)) on-face)
+  goes : reaching {r = r} {s} γ f ∘ to-there ≡ id
+  goes = same goes-back (cong (_[ to-there ]I) (on-reaching)) on-face
     where
     on-reaching : (r ∩ s) [ γ ∘ pF {r = s [ γ ]I} ]I ≡ finish
     on-reaching = both {r = r [ γ ∘ pF ]I} {s [ γ ∘ pF ]I} (cong (_[ pF ]I) f) on-face
+  there : (v : Tm (cube Ψ ▷F r ∩ s) A) → v [ reaching {r = r} {s} γ f ∘ to-there ] sym (cong (A [_]T) goes) ≡ v
+  there v = kept goes (sym (cong (A [_]T) goes))
+    where
+    kept : ∀ {σ} → σ ≡ id → (e : A ≡ A [ σ ]T) → v [ σ ] e ≡ v
+    kept refl e = refl
 
 -- A replacement that puts a place at an end, and changes nothing where the place is already there
 data Put (Ψ : Cube) (r : Int (cube Ψ)) (end : ∀ {Γ} → Int Γ) : Prop where
@@ -165,13 +163,13 @@ decides-∪ {Ψ} {r} {r'} d d' s t u h = on-both {r = (r ∩ s) [ pF ]I} {(r' �
 
 -- Numbers on both faces are compared after replacements that reach the first, and then after those that reach the second.
 decides-∩ : {r r' : Int (cube Ψ)} → Decides Ψ r → (∀ Φ (γ : Φ ⇒ Ψ) → Simple Φ Ψ γ → Decides Φ (r' [ γ ]I)) → Decides Ψ (r ∩ r')
-decides-∩ {Ψ} {r} {r'} d d' s t u h = trans (sym (there t)) (trans (cong (λ v → v [ regroup ] refl) (d (r' ∩ s) (t [ back ] refl) (u [ back ] refl) inner)) (there u))
+decides-∩ {Ψ} {r} {r'} d d' s {A = A} t u h = trans (sym (there t)) (trans (cong (λ v → v [ regroup ] refl) (d (r' ∩ s) (t [ back ] refl) (u [ back ] refl) inner)) (there u))
   where
   back : Sub (cube Ψ ▷F r ∩ (r' ∩ s)) (cube Ψ ▷F r ∩ r' ∩ s)
   back = pF ,F trans (cong (_[ pF ]I) (∩-regroup r r' s)) on-face
   regroup : Sub (cube Ψ ▷F r ∩ r' ∩ s) (cube Ψ ▷F r ∩ (r' ∩ s))
   regroup = pF ,F trans (sym (cong (_[ pF ]I) (∩-regroup r r' s))) on-face
-  there : (v : Tm (cube Ψ ▷F r ∩ r' ∩ s) ℕ) → v [ back ∘ regroup ] refl ≡ v
+  there : (v : Tm (cube Ψ ▷F r ∩ r' ∩ s) A) → v [ back ∘ regroup ] refl ≡ v
   there v = refl
   inner : ∀ Φ (γ : Φ ⇒ Ψ) → Simple Φ Ψ γ → (f : r [ γ ]I ≡ finish) →
     t [ back ∘ reaching {r = r} {r' ∩ s} γ f ] refl ≡ u [ back ∘ reaching {r = r} {r' ∩ s} γ f ] refl

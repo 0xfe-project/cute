@@ -2,6 +2,7 @@ module Joined where
 
 open import Equality
 open import Syntax
+open import Terms.EndFaces
 
 -- Some terms can be rewritten in two ways. The two results are equal in every case, so no equation is added by accident.
 
@@ -40,3 +41,34 @@ Upη-Upβ refl refl refl e' = refl
 split-both : {A C : Ty Γ i} {t u : Tm (Γ ▷F finish) (A [ pF ]T)} (a : t [ pF ] refl ≡ u [ second ] refl) (e : C ≡ A) →
   t [ id ,F refl ] e ≡ u [ id ,F refl ] e
 split-both a refl = cong (λ v → v [ (id ,F refl) ,F refl ] refl) a
+
+-- A place that stays the same along a line is written in another way when it is replaced. What is reached everywhere on the line is still that place.
+always-same-at : {r : Int Δ} (σ : Sub Γ Δ) → always (r [ σ ∘ pI ]I) ≡ r [ σ ]I
+always-same-at {r = r} σ = always-same {r = r [ σ ]I}
+
+always-opposite-same-at : {r : Int Δ} (σ : Sub Γ Δ) → always (opposite (r [ σ ∘ pI ]I)) ≡ opposite (r [ σ ]I)
+always-opposite-same-at {r = r} σ = always-opposite-same {r = r [ σ ]I}
+
+always-always : {r : Int (Γ ▷I)} → always (always (r [ pI ↑I ]I)) ≡ always r
+always-always {r = r} = always-same {r = always r}
+
+always-opposite-always : {r : Int (Γ ▷I)} → always (opposite (always (r [ pI ↑I ]I))) ≡ opposite (always r)
+always-opposite-always {r = r} = always-opposite-same {r = always r}
+
+always-at-ends : {k : Int Γ} → always (at-ends (k [ pI ]I)) ≡ at-ends k
+always-at-ends {k = k} = always-same {r = at-ends k}
+
+always-opposite-at-ends : {k : Int Γ} → always (opposite (at-ends (k [ pI ]I))) ≡ opposite (at-ends k)
+always-opposite-at-ends {k = k} = always-opposite-same {r = at-ends k}
+
+always-or-ends : {r k : Int Γ} → always (or-ends (r [ pI ]I) (k [ pI ]I)) ≡ or-ends r k
+always-or-ends {r = r} {k} = always-same {r = or-ends r k}
+
+always-opposite-or-ends : {r k : Int Γ} → always (opposite (or-ends (r [ pI ]I) (k [ pI ]I))) ≡ opposite (or-ends r k)
+always-opposite-or-ends {r = r} {k} = always-opposite-same {r = or-ends r k}
+
+always-turned : {k : Int Γ} → always (turned (k [ pI ]I)) ≡ turned k
+always-turned {k = k} = always-same {r = turned k}
+
+always-opposite-turned : {k : Int Γ} → always (opposite (turned (k [ pI ]I))) ≡ opposite (turned k)
+always-opposite-turned {k = k} = always-opposite-same {r = turned k}

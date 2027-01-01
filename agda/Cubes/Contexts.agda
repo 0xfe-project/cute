@@ -28,6 +28,11 @@ extendIᶜ : Conᴹ Γ → Conᴹ (Γ ▷I)
 on (extendIᶜ Γᴹ) Ψ γ = Elem Γᴹ Ψ (pI ∘ γ)
 move (extendIᶜ Γᴹ) Ψ γ x Φ ρ = x ∣ ρ
 
+-- An element of a context with a new place, at every place
+wholeI : {Γᴹ : Conᴹ Γ} {Ψ : Cube} {γ : Sub (cube Ψ) Γ} → Elem Γᴹ Ψ γ → (r : Int (cube Ψ)) → Elem (extendIᶜ Γᴹ) Ψ (γ ,I r)
+at (wholeI x r) Φ ρ = x ∣ ρ
+at-move (wholeI x r) _ _ _ _ = refl
+
 module _ {Γᴹ : Conᴹ Γ} {A : Ty Γ i} {Aᴹ : Tyᴹ Γᴹ i A} where
 
   whole : ∀ {Ψ} {γ : Sub (cube Ψ) (Γ ▷ A)} → Extended Γᴹ Aᴹ Ψ γ → Elem (extendᶜ Γᴹ Aᴹ) Ψ γ

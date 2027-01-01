@@ -14,7 +14,6 @@ open W S K
 open Contexts L
 open import Model.Lifting S K L
 
-record Pairs : Setω₁ where
 -- The empty type and the type with one element
 record Small : Setω₁ where
   field

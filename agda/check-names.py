@@ -34,7 +34,14 @@ model = {
     for path in (ROOT / "Model").glob("*.agda")
     for name in re.findall(r"(\S*ᴹ\S*)\s+:\s", path.read_text())
 }
-missing = [name for name in syntax if name not in model]
+equations = {
+    name[:-1]
+    for path in (ROOT / "Valued").glob("*.agda")
+    for name in re.findall(r"^ *(\S+ᵛ)\s+:\s", path.read_text(), re.M)
+}
+computed = [name for name in syntax if name not in model and re.match(r"(transp|comp)-", name)]
+missing = [name for name in syntax if name not in model and name not in computed]
+unproved = [name for name in computed if name not in equations]
 allowed = {Path("Equality.agda"), Path("Induction.agda")}
 elsewhere = [
     str(path.relative_to(ROOT))
@@ -49,8 +56,10 @@ if not syntax or not rules:
     sys.exit("No postulates were found, so nothing was compared.")
 if missing:
     print("In Syntax/ but not in the model:", ", ".join(missing))
+if unproved:
+    print("In Syntax/ without an equation in Valued/:", ", ".join(unproved))
 if elsewhere:
     print("Postulates in other files:", ", ".join(elsewhere))
-if missing or elsewhere:
+if missing or unproved or elsewhere:
     sys.exit(1)
-print(f"All {len(syntax)} names of the syntax are in the model.")
+print(f"Of the {len(syntax)} names of the syntax, {len(syntax) - len(computed)} are in the model and {len(computed)} are proved as equations in Valued/: {', '.join(computed)}.")

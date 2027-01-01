@@ -4,16 +4,8 @@ open import Equality
 open import Syntax
 open import Cubes.Base using (∙; _+)
 open import Canonical
-open import Composition
-open import Composition.Basic using (numbers)
-open import Composition.Functions
-open import Composition.Paths
-open import Composition.Pairs using () renaming (pairs to composed-pairs)
-open import Transport using (Transport; Constant; Still; nowhere; transport; transport-on)
-open import Transport.Basic using () renaming (numbers to numbers-stay)
-open import Transport.Functions using () renaming (functions to carried-functions)
-open import Transport.Pairs using () renaming (pairs to carried-pairs)
-open import Transport.Paths using () renaming (paths to carried-paths)
+open import Terms.TypesEqual using (unchanging-nowhere)
+open import Terms.Gluing
 open Canonical.Canonical
 
 plus : Tm Γ ℕ → Tm Γ ℕ → Tm Γ ℕ
@@ -63,96 +55,59 @@ at-the-finish : number (canonical (at-ends (numeral 2) (numeral 5) [ ⟨ finish 
 at-the-finish = refl
 
 -- Sides that are given nowhere do not change the number. Here the result is proved to be the numeral, and not only computed.
-without-sides : hcomp {◇} {r = start} {start} refl (absurd on-face ℕ) (plus (numeral 1) (numeral 2)) (all-equal (on-face {r = start}) _ _) refl ≡ numeral 3
+without-sides : comp {◇} {A = ℕ} {start} {start} refl (absurd on-face ℕ) (plus (numeral 1) (numeral 2)) (all-equal (on-face {r = start}) _ _) refl ≡ numeral 3
 without-sides = composed-over ∙ {start} {start} refl (absurd on-face ℕ) (plus (numeral 1) (numeral 2)) (all-equal (on-face {r = start}) _ _)
 
 -- Sides at both ends of a line, where the numbers are written out, compute without the proof.
-at-both-ends : hcomp {◇ ▷I} {r = opposite qI ∪ qI} {opposite (qI [ pI ]I) ∪ qI [ pI ]I} refl (numeral 2) (numeral 2) refl refl ≡ numeral 2
+at-both-ends : comp {◇ ▷I} {A = ℕ} {opposite qI ∪ qI} {opposite (qI [ pI ]I) ∪ qI [ pI ]I} refl (numeral 2) (numeral 2) refl refl ≡ numeral 2
 at-both-ends = refl
 
-sides-that-compute : number (canonical-over (∙ +) (hcomp {r = opposite qI ∪ qI} {opposite (qI [ pI ]I) ∪ qI [ pI ]I} refl (plus (numeral 2) (numeral 3)) (numeral 5) refl refl)) ≡ 5
+sides-that-compute : number (canonical-over (∙ +) (comp {A = ℕ} {opposite qI ∪ qI} {opposite (qI [ pI ]I) ∪ qI [ pI ]I} refl (plus (numeral 2) (numeral 3)) (numeral 5) refl refl)) ≡ 5
 sides-that-compute = refl
 
 -- Where the face is reached, the result is where the sides finish.
-everywhere : number (canonical (hcomp {r = finish} {finish} refl (point (along {A = ℕ} (numeral 4) refl refl refl) refl (qI [ pF ]I) refl) (numeral 4) refl refl)) ≡ 4
-everywhere = refl
+where-reached : number (canonical (comp {A = ℕ} {finish} {finish} refl (point (along {A = ℕ} (numeral 4) refl refl refl) refl (qI [ pF ]I) refl) (numeral 4) refl refl)) ≡ 4
+where-reached = refl
 
 -- A composition of functions is a function, and it computes at a number.
 one-more : Tm Γ (Π ℕ ℕ)
 one-more = lam (su (q refl) refl) refl
 
 composed-function : Tm (◇ ▷I) (Π ℕ ℕ)
-composed-function = compose (functions refl numbers) id {opposite qI ∪ qI} {opposite (qI [ pI ]I) ∪ qI [ pI ]I} refl one-more one-more refl
+composed-function = comp {A = Π ℕ ℕ} {opposite qI ∪ qI} {opposite (qI [ pI ]I) ∪ qI [ pI ]I} refl one-more one-more refl refl
 
 at-three : app composed-function refl (numeral 3) refl ≡ numeral 4
-at-three = refl
-
--- A composition of paths is a path between the same ends, and here it is the path that stays at one.
-at-one : Tm Γ (Path ℕ (numeral 1) (numeral 1))
-at-one = along {A = ℕ} (numeral 1) refl refl refl
-
-module Composed = Paths.At {◇ ▷I} {A = ℕ} {numeral 1} {numeral 1} refl numbers id {opposite qI ∪ qI} {opposite (qI [ pI ]I) ∪ qI [ pI ]I} refl at-one at-one refl
-
-composed-path : Tm (◇ ▷I) (Path ℕ (numeral 1) (numeral 1))
-composed-path = compose (paths refl numbers) id {opposite qI ∪ qI} {opposite (qI [ pI ]I) ∪ qI [ pI ]I} refl at-one at-one refl
-
-composed-line : Composed.line ≡ numeral 1
-composed-line = composed-over (∙ + +) {Composed.face} {Composed.faces} Composed.on-line Composed.sides Composed.base Composed.meet
-
-composed-path-stays : composed-path ≡ at-one
-composed-path-stays = Paths.same-along {◇ ▷I} {A = ℕ} {numeral 1} {numeral 1} refl numbers {σ = id} {t = Composed.line} {numeral 1} {d' = refl} {refl} composed-line
+at-three = cong (λ f → app {A = ℕ} {B = ℕ} f refl (numeral 3) refl) (comp-Π (family ℕ ℕ) {opposite qI ∪ qI} {opposite (qI [ pI ]I) ∪ qI [ pI ]I} refl one-more one-more refl)
 
 -- The type of paths from m to a number that is a variable. It changes along every path of numbers.
 from-number : Tm Γ ℕ → Ty (Γ ▷ ℕ) zero
 from-number m = Path ℕ (m [ p ] refl) (q refl)
 
-carried-from : (m : Tm Γ ℕ) → Transport (from-number m)
-carried-from m = carried-paths refl numbers numbers-stay
-
 along-path : {n o : Tm Γ ℕ} → Tm Γ (Path ℕ n o) → Sub (Γ ▷I) (Γ ▷ ℕ)
 along-path {n = n} {o} b = pI , point {A = ℕ} {n [ pI ] refl} {o [ pI ] refl} (b [ pI ] refl) refl qI refl [ refl ]
 
-module _ {n o : Tm Γ ℕ} (b : Tm Γ (Path ℕ n o)) where
-  from-start : along-path {n = n} {o} b ∘ ⟨ start ⟩I ≡ ⟨ n ⟩
-  from-start = refl
-
-  to-finish : along-path {n = n} {o} b ∘ ⟨ finish ⟩I ≡ ⟨ o ⟩
-  to-finish = refl
-
-  -- An element is carried from the type for the start of the path to the type for its finish.
-  carry-along : {A : Ty (Γ ▷ ℕ) i} → Transport A → Tm Γ (A [ ⟨ n ⟩ ]T) → Tm Γ (A [ ⟨ o ⟩ ]T)
-  carry-along {A = A} T a = transport T (along-path {n = n} {o} b) start nowhere (a [ id ] cong (A [_]T) from-start) [ id ] cong (A [_]T) (sym to-finish)
+-- An element is carried from the type for the start of a path to the type for its finish.
+carry-along : {n o : Tm Γ ℕ} → Tm Γ (Path ℕ n o) → (A : Ty (Γ ▷ ℕ) i) → Tm Γ (A [ ⟨ n ⟩ ]T) → Tm Γ (A [ ⟨ o ⟩ ]T)
+carry-along {n = n} {o} b A a = transp (A [ along-path {n = n} {o} b ]T) start (unchanging-nowhere {A = A [ along-path {n = n} {o} b ]T}) a refl
 
 -- A path that is carried along another one is both of them, one after the other.
 joined : {m n o : Tm Γ ℕ} → Tm Γ (Path ℕ m n) → Tm Γ (Path ℕ n o) → Tm Γ (Path ℕ m o)
-joined {m = m} {n} {o} a b = carry-along {n = n} {o} b (carried-from m) a
+joined {m = m} {n} {o} a b = carry-along {n = n} {o} b (from-number m) a
 
 -- Functions whose arguments and results both change along the line
 from-both : Tm Γ ℕ → Ty (Γ ▷ ℕ) zero
 from-both m = Π (from-number m) (from-number m [ p ]T)
 
-carried-both : (m : Tm Γ ℕ) → Transport (from-both m)
-carried-both m = carried-functions refl (carried-from m) (carried-paths refl numbers numbers-stay)
-
 carried-function : {m n o : Tm Γ ℕ} → Tm Γ (Path ℕ n o) → Tm Γ (from-both m [ ⟨ n ⟩ ]T) → Tm Γ (from-both m [ ⟨ o ⟩ ]T)
-carried-function {m = m} {n} {o} b f = carry-along {n = n} {o} b (carried-both m) f
+carried-function {m = m} {n} {o} b f = carry-along {n = n} {o} b (from-both m) f
 
--- Along a constant line, a path stays the same where the face is reached.
-standing : Tm Γ ℕ → Sub (Γ ▷I) (Γ ▷ ℕ)
-standing n = ⟨ n ⟩ ∘ pI
-
-stays-the-same : {m n : Tm Γ ℕ} (a : Tm Γ (from-number m [ ⟨ n ⟩ ]T)) (r : Int Γ) → transport (carried-from m) (standing n) r (Still.on refl) a [ pF {r = r} ] refl ≡ a [ pF ] refl
-stays-the-same {m = m} {n} a r = transport-on (carried-from m) (standing n) r refl a pF on-face refl
+-- Along a line that stays the same, every element stays the same.
+stays-the-same : (A : Ty Γ i) (a : Tm Γ A) → transp (A [ pI ]T) finish refl a refl ≡ a
+stays-the-same A a = refl
 
 -- A number together with a path to it from a number that is a variable
 near : Ty (Γ ▷ ℕ) zero
 near = Σ ℕ (Path ℕ (q refl [ p ] refl) (q refl))
-
-carried-near : Transport (near {Γ})
-carried-near = carried-pairs refl numbers-stay (carried-paths refl numbers numbers-stay)
-
-composed-near : Composition (near {Γ})
-composed-near = composed-pairs refl numbers (paths refl numbers) (carried-paths refl numbers numbers-stay)
 
 at-itself : (n : Tm Γ ℕ) → Tm Γ (near [ ⟨ n ⟩ ]T)
 at-itself n = pair {A = ℕ} {Path ℕ (n [ p ] refl) (q refl)} n (along {A = ℕ} {n} {n} (n [ pI ] refl) refl refl refl) refl
@@ -161,30 +116,27 @@ near-number : {X : Ty Γ zero} {n : Tm Γ ℕ} → Tm Γ X → X ≡ near [ ⟨ 
 near-number {n = n} t e = part₁ {A = ℕ} {Path ℕ (n [ p ] refl) (q refl)} t e refl
 
 near-carried : {n o : Tm Γ ℕ} → Tm Γ (Path ℕ n o) → Tm Γ (near [ ⟨ o ⟩ ]T)
-near-carried {n = n} {o} b = carry-along {n = n} {o} b carried-near (at-itself n)
+near-carried {n = n} {o} b = carry-along {n = n} {o} b near (at-itself n)
 
 canonical-near : {n o : Tm ◇ ℕ} (b : Tm ◇ (Path ℕ n o)) → Canonical (near-number {n = o} (near-carried {n = n} {o} b) refl)
 canonical-near {n} {o} b = canonical (near-number {n = o} (near-carried {n = n} {o} b) refl)
 
--- Both parts of a pair of numbers stay the same.
-carried-numbers : Transport (Σ (ℕ {Γ}) ℕ)
-carried-numbers = carried-pairs refl numbers-stay numbers-stay
-
-two-carried : (σ : Sub (Γ ▷I) Δ) → Tm Γ (Σ ℕ ℕ)
-two-carried σ = transport carried-numbers σ start nowhere (pair (numeral 2) (numeral 3) refl)
-
-parts-stay : (σ : Sub (Γ ▷I) Δ) → part₂ {A = ℕ} {ℕ} (two-carried σ) refl refl ≡ numeral 3
-parts-stay σ = refl
-
--- The results about numbers hold for terms that were carried.
+-- The results about numbers hold for terms that were carried, also along a type that is only known as an element of a universe.
 joined-ends : {m n o : Tm ◇ ℕ} → Tm ◇ (Path ℕ m n) → Tm ◇ (Path ℕ n o) → m ≡ o
 joined-ends {m} {n} {o} a b = path-ends ∙ (joined {m = m} {n} {o} a b)
 
-on-joined : {m n o : Tm ◇ ℕ} → Tm ◇ (Path ℕ m n) → Tm ◇ (Path ℕ n o) → Tm (◇ ▷I) ℕ
-on-joined {m} {n} {o} a b = point {A = ℕ} {m [ pI ] refl} {o [ pI ] refl} (joined {m = m} {n} {o} a b [ pI ] refl) refl qI refl
+from-a-path-of-types : (A : Tm ◇ (Path (U zero) (code ℕ refl) (code ℕ refl))) (n : Tm ◇ ℕ) → Tm ◇ ℕ
+from-a-path-of-types A n = transp (El line) start (unchanging-nowhere {A = El line}) n refl
+  where
+  line : Tm (◇ ▷I) (U zero)
+  line = point {A = U zero} {code ℕ refl} {code ℕ refl} (A [ pI ] refl) refl qI refl
 
-canonical-on-joined : {m n o : Tm ◇ ℕ} (a : Tm ◇ (Path ℕ m n)) (b : Tm ◇ (Path ℕ n o)) → Canonical (on-joined {m} {n} {o} a b)
-canonical-on-joined {m} {n} {o} a b = canonical-over (∙ +) (on-joined {m} {n} {o} a b)
+canonical-along-types : (A : Tm ◇ (Path (U zero) (code ℕ refl) (code ℕ refl))) (n : Tm ◇ ℕ) → Canonical (from-a-path-of-types A n)
+canonical-along-types A n = canonical (from-a-path-of-types A n)
+
+-- A composition of types is a type, and gluing and ungluing an element gives the element back.
+glued-again : (g : Gluing Γ i) (t : Tm (Γ ▷F face g) (on g)) (b : Tm Γ (under g)) (h : Fits g t b) → unglue {g = g} (glue {g = g} t b h refl) refl refl ≡ b
+glued-again g t b h = refl
 
 -- Swapping the two sides of a sum, which computes on each side
 swapped : {A B : Ty Γ i} → Tm Γ (Sum A B) → Tm Γ (Sum B A)

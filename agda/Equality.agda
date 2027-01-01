@@ -48,5 +48,8 @@ symω refl = refl
 transω : {A : Setω} {x y z : A} → x ≡ω y → y ≡ω z → x ≡ω z
 transω refl e = e
 
+congω₀ : ∀ {ℓ} {A : Set ℓ} {B : Setω} (f : A → B) {x y : A} → x ≡ y → f x ≡ω f y
+congω₀ f refl = refl
+
 congω : {A B : Setω} (f : A → B) {x y : A} → x ≡ω y → f x ≡ω f y
 congω f refl = refl

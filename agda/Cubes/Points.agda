@@ -39,10 +39,6 @@ module _ {ℓ} {Ψ : Cube} {P : ∀ Φ (ρ : Φ ⇒ Ψ) → Int (cube Φ) → Se
   from (line-shift L Φ ρ) Φ' ρ' = from L Φ' (ρ ∘ ρ')
   to (line-shift L Φ ρ) Φ' ρ' = to L Φ' (ρ ∘ ρ')
 
-wholeI : {Γᴹ : Conᴹ Γ} {Ψ : Cube} {γ : Sub (cube Ψ) Γ} → Elem Γᴹ Ψ γ → (r : Int (cube Ψ)) → Elem (Γᴹ ▷Iᴹ) Ψ (γ ,I r)
-at (wholeI x r) Φ ρ = x ∣ ρ
-at-move (wholeI x r) _ _ _ _ = refl
-
 -- A point of a path after its context is replaced
 spot : {A : Ty (Γ ▷I) i} {x : Tm Γ (A [ ⟨ start ⟩I ]T)} {y : Tm Γ (A [ ⟨ finish ⟩I ]T)} (γ : Sub Δ Γ) → Tm Δ (Path A x y [ γ ]T) → (r : Int Δ) → Tm Δ (A [ γ ,I r ]T)
 spot {A = A} {x} {y} γ s r = point {A = A [ γ ↑I ]T} {x [ γ ] refl} {y [ γ ] refl} s refl r refl

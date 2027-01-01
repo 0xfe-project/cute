@@ -14,7 +14,6 @@ open W S K
 open Contexts L
 open import Model.Lifting S K L
 
-record Pairs : Setω₁ where
 record Sums : Setω₁ where
   field
     Sumᴹ : Tyᴹ Γᴹ i A → Tyᴹ Γᴹ i B → Tyᴹ Γᴹ i (Sum A B)

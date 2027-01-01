@@ -1,54 +1,41 @@
 # The core language, up to equality
 
 `Syntax/` describes the core language with functions, pairs, sums, paths, the empty type, the unit type, natural
-numbers and all universes. Equal terms are the
-same term there, and substitution computes by rewriting. `Canonical.agda` proves that every closed number is equal to a
-numeral, that no closed term is an element of every type, and that zero is not one. The first two also hold for terms
-that depend on places. This is why a path between numbers has equal ends, and why there is no path from zero to one.
+numbers, all universes and glued types, with transport and composition in every type. Equal terms are the same term
+there, and substitution computes by rewriting. `Canonical.agda` proves that every closed number is equal to a numeral,
+that no closed term is an element of every type, and that zero is not one. The first two also hold for terms that depend
+on places. This is why a path between numbers has equal ends, and why there is no path from zero to one.
 
 Every closed element of a sum comes from one of its two types, the empty type has no closed element, and the unit type
 has only one. These results also hold for terms that depend on places.
 
 A face is where a place is at the finish, as in cute itself. A term can be given on two faces that cover everything, if
-both agree where they meet. A number given only at the two ends of a line extends to the whole line only if the ends are
-equal.
+both agree where they meet.
 
-Sides are lines that are given on a face and start at a base. Numbers with such sides can be composed: `hcomp` gives a
-number that is where the sides finish, wherever the face is reached. This is part of the language, so every result above
-holds for numbers with compositions too. `Composition.agda` says what it means that a type has compositions, and shows
-it for numbers. A type of functions, pairs or paths has compositions if the types it is made of have them. For pairs, elements of the
-second type must also be carried along lines. They are defined at every argument, for both parts and at every place, by the same rules that cute uses. Compositions of types, and compositions in a type
-that is only a variable, are not covered. Compositions in sums, in the empty type and in the unit type are missing too.
+`transp` carries an element along a line of types, and `comp` composes sides that are given on a face with a base. Both
+are part of the language and work in every type, also in one that is a variable or an element of a universe. So the
+results above hold for closed terms with any transport and composition in them. Each kind of type has a rule that says
+what the two do there. These are the rules of cute's kernel, apart from the differences listed below.
 
-An element of a type can be carried along a line on which the variables of the type change. `Transport.agda` says what
-it means that this works for a type. There is a face on which the line does not change, and the element stays the same
-where that face is reached. A face can consist of several parts, and the line has to be constant on each part, as in
-cute. "Constant" means here that the variables stay the same along the line. cute asks for less: only the type has to
-stay the same.
-
-Carrying is defined from the structure of the type, so the language and the model need nothing new for it. Numbers, the unit type,
-the empty type and universes do not depend on variables, so nothing happens to their elements. Types only change along a line because the
-ends of a path type do, and this reaches the types of functions and pairs that are made of such paths. Elements of a type
-that is only a variable, or that is given by an element of a universe that changes, cannot be carried yet. The same goes for elements of a
-sum: cute has a rule of its own for them, and it does not follow from case analysis, because a sum whose side is not
-known has to stay the same where the face is reached.
+A glued type is a type that is given on a face, together with a type below and a map between them. The map either
+belongs to an equivalence, or carries elements back along the sides of a composition of types. `Glue` is the first kind,
+and a composition in a universe is the second.
 
 | File | Content |
 | --- | --- |
 | `Equality.agda` | Equality as a proposition, along which values can be carried |
-| `Syntax.agda`, `Syntax/` | The language, with one file for each kind of type |
+| `Syntax.agda`, `Syntax/` | The language, with one file for each kind of type, and the rules for transport and composition |
+| `Terms/` | Terms that the long rules are written with |
 | `Model.agda`, `Model/` | What has to be given to prove something about the whole language |
 | `Induction.agda` | A model holds for the whole language |
-| `Faces.agda` | Terms that are given on faces |
-| `Composition.agda`, `Composition/` | Compositions of numbers, functions, pairs, paths and raised types |
-| `Transport.agda`, `Transport/` | Elements carried along lines of types, and compositions along such lines |
-| `Covered.agda` | Numbers on a face are equal if they are equal wherever places are put so that the face is reached |
+| `Assignments.agda`, `Covered.agda` | Places put at the start or the finish, and what is equal on a face |
 | `Decided.agda` | A small model that decides which of two faces covers everything, if they do together |
-| `Cubes.agda`, `Cubes/` | The model that says that terms that depend on nothing but places are computable, and stay so when places are replaced |
-| `Numerals.agda` | Numbers that are written out |
+| `Cubes/` | Types and terms over cubes: terms that depend on nothing but places are computable, and stay so when places are replaced |
+| `Valued/` | The terms of `Terms/` with their values, the operations of each type, and the long rules as equations |
+| `Cubes.agda`, `Moving/` | The model that is made of these values |
 | `Canonical.agda` | The results |
 | `Joined.agda` | Terms with two ways to be rewritten have equal results |
-| `Examples.agda` | Numbers that the proof computes, and paths that are composed and carried |
+| `Examples.agda` | Numbers that the proof computes, and elements that are composed and carried |
 | `check-names.py` | A check that nothing in the language is missing from the model |
 
 Only `Equality.agda`, `Induction.agda` and the files in `Syntax/` contain postulates.
@@ -56,20 +43,52 @@ Only `Equality.agda`, `Induction.agda` and the files in `Syntax/` contain postul
 A file should import only the parts of `Syntax/` that it uses. Agda tries every rewrite rule that is imported each time it
 computes, so importing the whole language makes checking many times slower.
 
-Check everything with `agda --build-library`, or `agda Canonical.agda`. This takes a few minutes the first time.
+Check everything with `agda -j7 --build-library`, where the number says how many files are checked at
+once. With `-j9` on 14 cores, next to other work, a build from scratch took 35 minutes.
 
 Then run `python3 check-names.py`. Agda does not notice when an equality is added to `Syntax/` and forgotten in
 `Model/`, and the results would then say nothing about that equality. The script compares the names in both, and reports
 postulates in any other file. It does not compare what the equalities state.
 
+## How the long rules are covered
+
+The rules that compute transport and composition in each kind of type are long, and they are not fields of `Model`. They
+are proved in `Valued/`, each as an equation between whole terms with their values in the cube model: `transp-Π` is
+proved as `transp-Πᵛ`, and so on. The equations are in `FunctionRules`, `PairRules`, `PathRules`, `RaisedRules`,
+`SmallRules`, `SumRules` and `GluedRules`. `check-names.py` checks that each of these rules has an equation with its
+name. It does not compare what the two state.
+
+So `Induction.agda` is justified for the cube model, which is what the results are about, and for the small model in
+`Decided.agda`, where all terms have the same value. Another model would have to satisfy the long rules as well, and
+nothing here would ask for that.
+
+## Differences from the kernel
+
+The rules `transp-Π`, `transp-Σ`, `transp-Path`, `transp-Up`, `transp-inl` and `transp-inr` have a premise that the
+kernel does not have. Where the face is reached, the kernel asks that the type stays the same along the line. The rules
+here ask this of the parts of the type too. In the kernel the second follows from the first: `convertRigid` in
+`src/cute/kernel/conversion.hf` compares two types of functions, pairs or paths, or two uses of a data type, by comparing
+their parts. So every transport that the kernel accepts satisfies the premise. This comes from reading the kernel and is
+not proved in Agda, where equal types of functions are not known to have equal parts. Where only the whole type is known
+to stay the same, the rules here give no equation, so they state less than the kernel computes. The results about closed
+terms still cover those terms, since the model gives every transport a value.
+
+The rules follow the kernel later than 0.6.0. Up to 0.6.0, `transportGlue` in `src/cute/kernel/eval.hf` used two sides
+that did not agree where the line stays the same and the face holds while the type below changes. This was found while
+writing the rules here. It is fixed, with tests in `test/Soundness/Kan.ct`.
+
+cute has types of functions and pairs whose two parts are in different universes, and glued types whose base is in a
+smaller universe. Here all parts of a type are in the same universe, and a type is moved to the next one by `Up`. `Up A`
+and `A` have the same elements up to `raise` and `lower`, but they are not equal types.
+
+`always` is the face on which a place is at the finish along a whole line. The language has it as an operation with its
+own equations.
+
 ## What is missing
 
 These parts of cute's kernel are not covered, so nothing here says anything about them:
 
-- transport and composition in a type that is only a variable or an element of a universe
-- composition of types, which gives a type of its own
-- Glue, and with it that univalence computes
-- transport and composition in sums, and composition in the empty type and the unit type
+- a proof that univalence computes; the rules that it needs are here
 - inductive types in general, with parameters, indices, recursive arguments and paths; numbers, sums, the empty type and
   the unit type are the only ones here
 - numerals and arithmetic that the kernel computes directly, level variables, and definitions
