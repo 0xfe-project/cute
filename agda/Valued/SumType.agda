@@ -10,6 +10,7 @@ open import Syntax.Sums
 open import Syntax.Kan
 open import Syntax.SumOperations
 open import Cubes.Base
+open import Cubes.Forms
 open import Valued.Contexts
 open import Valued.Faces
 open import Valued.Moves
@@ -135,6 +136,7 @@ module _ (A B : Kan (yoᵛ Ψ) i) where
     same-sums refl refl = refl
 
   sum-operations : Operations (Sumᵛ (type-of A) (type-of B))
+  built sum-operations Φ ρ = sums (⌊ type-of A ⌋ᵀ [ ρ ]T) (⌊ type-of B ⌋ᵀ [ ρ ]T)
   stays sum-operations Φ ρ = Both (Same-typeᵛ A Φ ρ) (Same-typeᵛ B Φ ρ)
   stays-shift sum-operations Φ ρ e Φ' δ k = both (same-type-shift A Φ ρ (fst e) Φ' δ k) (same-type-shift B Φ ρ (snd e) Φ' δ k)
   stays-const sum-operations Φ ρ = both refl refl

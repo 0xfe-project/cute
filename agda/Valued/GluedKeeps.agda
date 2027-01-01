@@ -45,6 +45,10 @@ module _ {Ψ : Cube} {i : Nat} (g : Gluingᵛ (yoᵛ Ψ) i) (C : Carryingᵛ g) 
     same-stays Φ ρ (is-reached w) = cong (λ M → still M Φ id) (sym (moves-∥ K ρ))
     same-stays Φ ρ (not-reached n) = nothing (n (cong (_[ ρ ]I) f))
 
+    same-form : ∀ Φ ρ (d : Reached? (faceᵛ g [ ρ ]I)) → Builtᴳ (g [ onᵛ {yoᵛ Φ} ρ ]ᴳᵛ) d ≡ form (movesᵛ K) Φ ρ
+    same-form Φ ρ (is-reached w) = cong (λ M → form M Φ id) (sym (moves-∥ K ρ))
+    same-form Φ ρ (not-reached n) = nothing (n (cong (_[ ρ ]I) f))
+
     E : Gluedᵛ g ≡ω type-of K
     E = Glued-reachedᵛ g f
     carried-there : ∀ Φ ρ r h (k : Unchangingᵛ (K [ onᵛ {yoᵛ Φ ▷Iᵛ} ρ ]ᴷᵛ) r) t → carriedᵒ (glued-operations g C) Φ ρ r h t ≡ω
@@ -54,7 +58,7 @@ module _ {Ψ : Cube} {i : Nat} (g : Gluingᵛ (yoᵛ Ψ) i) (C : Carryingᵛ g) 
       compᵛ (K [ onᵛ ρ ]ᴷᵛ) {r} {s} c (u [ idᵛ ]ᵛ congω (_[ onᵛ {yoᵛ Φ ▷Iᵛ ▷Fᵛ s} (ρ ∘ pI ∘ pF) ]ᵛᵀ) (symω E)) (a [ idᵛ ]ᵛ congω (_[ onᵛ {yoᵛ Φ} ρ ]ᵛᵀ) (symω E)) b' (congω (_[ onᵛ {yoᵛ Φ} ρ ]ᵛᵀ) E)
     joined-there Φ ρ {r} {s} c u a b b' = Valued.GluedOnTop.joined-there decisions (g [ onᵛ ρ ]ᴳᵛ) (cong (_[ ρ ]I) f) {r} {s} c u a b b'
   reached-moving : moving-by (glued-operations g C) ≡ movingᵛ K
-  reached-moving = like-type K E (glued-operations g C) (λ Φ ρ → same-stays Φ ρ (decide (Φ +) (faceᵛ g [ ρ ]I))) carried-there joined-there
+  reached-moving = like-type K E (glued-operations g C) (λ Φ ρ → same-form Φ ρ (decide Φ (faceᵛ g [ ρ ]I))) (λ Φ ρ → same-stays Φ ρ (decide (Φ +) (faceᵛ g [ ρ ]I))) carried-there joined-there
 restrict : Moving Ψ i → (ρ : Φ ⇒ Ψ) → Moving Φ i
 restrict (moving (about T L) M) ρ = moving (about (T [ ρ ]T) (L ∥ ρ)) (M ∥ᴷ ρ)
 

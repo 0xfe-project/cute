@@ -14,6 +14,7 @@ open import Cubes.Faces using (faceᶜ; outᶜ; onto)
 open import Cubes.Kan
 
 _∥ᴷ_ : {Ψ Φ : Cube} {A : Ty (cube Ψ) i} {L : Local Ψ i A} → Moves L → (ρ : Φ ⇒ Ψ) → Moves (L ∥ ρ)
+form (M ∥ᴷ ρ) Φ δ = form M Φ (ρ ∘ δ)
 still (M ∥ᴷ ρ) Φ δ = still M Φ (ρ ∘ δ)
 still-shift (M ∥ᴷ ρ) Φ δ = still-shift M Φ (ρ ∘ δ)
 still-const (M ∥ᴷ ρ) Φ δ = still-const M Φ (ρ ∘ δ)

@@ -8,6 +8,7 @@ open import Syntax.Places
 open import Syntax.Faces
 open import Syntax.SmallOperations
 open import Cubes.Base
+open import Cubes.Forms
 open import Valued.Contexts
 open import Valued.Moves
 open import Valued.Cubes
@@ -20,6 +21,7 @@ open import Valued.Kept decisions
 open import Valued.Packed decisions
 
 unit-operations : Operations (Unitᵛ {yoᵛ Ψ})
+built unit-operations Φ ρ = unit
 stays unit-operations _ _ = Always
 stays-shift unit-operations = _
 stays-const unit-operations = _
@@ -48,6 +50,7 @@ opaque
 {-# REWRITE Unitᴷ-type Unitᴷ[] #-}
 
 empty-operations : Operations (Emptyᵛ {yoᵛ Ψ})
+built empty-operations Φ ρ = empty
 stays empty-operations _ _ = Always
 stays-shift empty-operations = _
 stays-const empty-operations = _

@@ -8,6 +8,7 @@ open import Syntax.Places
 open import Syntax.Faces
 open import Syntax.Kan
 open import Cubes.Base
+open import Cubes.Forms
 open import Valued.Contexts
 open import Valued.Faces
 open import Valued.Pairs
@@ -30,6 +31,7 @@ module _ (F : Familyᵛ (yoᵛ Ψ) i) where
   line-of {Φ = Φ} ρ = F [ onᵛ {yoᵛ Φ ▷Iᵛ} ρ ]ᶠ
 
   pair-operations : Operations (Pairsᵛ F)
+  built pair-operations Φ ρ = pairs (⌊ type-of (domᵛ F) ⌋ᵀ [ ρ ]T) (⌊ type-of (codᵛ F) ⌋ᵀ [ ρ ↑ ]T)
   stays pair-operations = Same-lineᵛ F
   stays-shift pair-operations Φ ρ e Φ' δ k = transω (congω (_[ onᵛ {yoᵛ (Φ' +)} {Φ +} ((δ ∘ pI) ,I k) ]ᶠ) e) (symω (congω (_[ onᵛ {yoᵛ (Φ' +)} {Φ +} ((δ ∘ pI) ,I (k [ ⟨ start ⟩I ∘ pI ]I)) ]ᶠ) e))
   stays-const pair-operations Φ ρ = refl

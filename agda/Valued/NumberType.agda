@@ -8,6 +8,7 @@ open import Syntax.Places
 open import Syntax.Faces
 open import Syntax.NumberOperations
 open import Cubes.Base
+open import Cubes.Forms
 open import Valued.Contexts
 open import Valued.Moves
 open import Valued.Cubes
@@ -22,6 +23,7 @@ open import Valued.Packed decisions
 record Always : Prop where
 
 number-operations : Operations (ℕᵛ {yoᵛ Ψ})
+built number-operations Φ ρ = numbers
 stays number-operations _ _ = Always
 stays-shift number-operations = _
 stays-const number-operations = _

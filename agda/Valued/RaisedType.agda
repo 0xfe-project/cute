@@ -10,6 +10,7 @@ open import Syntax.Universes
 open import Syntax.Kan
 open import Syntax.RaisedOperations
 open import Cubes.Base
+open import Cubes.Forms
 open import Valued.Contexts
 open import Valued.Faces
 open import Valued.Moves
@@ -37,6 +38,7 @@ module _ (A : Kan (yoᵛ Ψ) i) where
     line {Φ = Φ} ρ = A [ onᵛ {yoᵛ Φ ▷Iᵛ} ρ ]ᴷᵛ
 
   raised-operations : Operations (Upᵛ T)
+  built raised-operations Φ ρ = raised (⌊ T ⌋ᵀ [ ρ ]T)
   stays raised-operations = Same-typeᵛ A
   stays-shift raised-operations = same-type-shift A
   stays-const raised-operations Φ ρ = refl

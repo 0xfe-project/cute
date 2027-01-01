@@ -8,6 +8,7 @@ open import Syntax.Kan
 open import Model.Sorts using (Σω; fst; snd; _,_; fstω)
 open import Cubes.Base
 open import Cubes.Contexts
+open import Cubes.Forms
 open Contexts contexts
 
 -- A type over a cube together with what is said about its elements
@@ -63,9 +64,10 @@ O ∣ᵒ ρ = open-box {reached = reached O [ ρ ]I} {along-sides O [ ρ ↑I ]I
 composed : {Ψ : Cube} {A : Ty (cube Ψ) i} {L : Local Ψ i A} → Open L → Tm (cube Ψ) A
 composed {A = A} O = comp {A = A} {reached O} {along-sides O} (face-stays O) (sides-term O) (base-term O) (start-agrees O) refl
 
--- How elements are carried along lines, and how sides are composed
+-- How a type is built, how elements are carried along lines, and how sides are composed
 record Moves {Ψ : Cube} {A : Ty (cube Ψ) i} (L : Local Ψ i A) : Set (lsuc (lev i)) where
   field
+    form : ∀ Φ → Φ ⇒ Ψ → Form (cube Φ) i
     still : ∀ Φ → (Φ +) ⇒ Ψ → Prop
     still-shift : ∀ Φ ρ → still Φ ρ → ∀ Φ' (δ : Φ' ⇒ Φ) (k : Int (cube (Φ' +))) → still Φ' (ρ ∘ ((δ ∘ pI) ,I k))
     still-const : ∀ Φ (ρ : Φ ⇒ Ψ) → still Φ (ρ ∘ pI)

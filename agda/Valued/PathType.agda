@@ -9,6 +9,7 @@ open import Syntax.Faces
 open import Syntax.Kan
 open import Syntax.PathOperations
 open import Cubes.Base
+open import Cubes.Forms
 open import Valued.Contexts
 open import Valued.Faces
 open import Valued.Moves
@@ -62,6 +63,7 @@ module _ {Γ : Conᵛ} {i : Nat} (Q : Endsᵛ Γ i) {r : Int ⌊ Γ ⌋} {s : In
 -- The type of paths over a cube, with its operations
 module _ (Q : Endsᵛ (yoᵛ Ψ) i) where
   path-operations : Operations (Pathsᵛ Q)
+  built path-operations Φ ρ = paths (⌊ type-of (over Q) ⌋ᵀ [ ρ ↑I ]T) (⌊ left Q ⌋ᵗ [ ρ ] refl) (⌊ right Q ⌋ᵗ [ ρ ] refl)
   stays path-operations = Same-endsᵛ Q
   stays-shift path-operations Φ ρ e Φ' δ k = transω (congω (_[ onᵛ {yoᵛ (Φ' +)} {Φ +} ((δ ∘ pI) ,I k) ]ₑᵛ) e) (symω (congω (_[ onᵛ {yoᵛ (Φ' +)} {Φ +} ((δ ∘ pI) ,I (k [ ⟨ start ⟩I ∘ pI ]I)) ]ₑᵛ) e))
   stays-const path-operations Φ ρ = refl

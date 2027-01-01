@@ -7,6 +7,7 @@ open import Syntax.Faces
 open import Syntax.Kan
 open import Cubes.Base
 open import Cubes.Kan hiding (sides)
+open import Cubes.Forms using (Form)
 open import Cubes.KanTypes using (Moving; moving; Keeps)
 open import Valued.Contexts
 open import Valued.Faces
@@ -37,6 +38,7 @@ says-same refl = refl
 -- Each operation gives terms with their values, and the terms are the ones that carrying and composing are equal to.
 record Operations {Ψ : Cube} {i : Nat} (T : Tyᵛ (yoᵛ Ψ) i) : Setω where
   field
+    built : ∀ Φ → Φ ⇒ Ψ → Form (cube Φ) i
     stays : ∀ Φ → (Φ +) ⇒ Ψ → Prop
     stays-shift : ∀ Φ ρ → stays Φ ρ → ∀ Φ' (δ : Φ' ⇒ Φ) (k : Int (cube (Φ' +))) → stays Φ' (ρ ∘ ((δ ∘ pI) ,I k))
     stays-const : ∀ Φ (ρ : Φ ⇒ Ψ) → stays Φ (ρ ∘ pI)
@@ -69,6 +71,7 @@ module _ {Ψ : Cube} {i : Nat} {T : Tyᵛ (yoᵛ Ψ) i} (O : Operations T) where
   problem-syn Φ ρ B = joined-syn O Φ ρ {reached B} {along-sides B} (face-stays B) _ _ _ (start-agrees B)
 
   moves-from : Moves (saysᵛ T)
+  form moves-from = built O
   still moves-from = stays O
   still-shift moves-from = stays-shift O
   still-const moves-from = stays-const O

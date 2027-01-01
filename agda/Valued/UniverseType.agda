@@ -11,6 +11,7 @@ open import Syntax.Kan
 open import Terms.Gluing
 open import Syntax.Glued
 open import Cubes.Base
+open import Cubes.Forms
 open import Valued.Contexts
 open import Valued.Faces
 open import Valued.Moves
@@ -47,6 +48,7 @@ joinᵁ-moved : (r : Int ⌊ Γᵛ ⌋) {s : Int (⌊ Γᵛ ⌋ ▷I)} (c : s �
   joinᵁ r {s} c u a b [ σ ]ᵛ refl ≡ω joinᵁ (r [ ⌊ σ ⌋ˢ ]I) {s [ ⌊ σ ⌋ˢ ↑I ]I} (cong (_[ ⌊ σ ⌋ˢ ↑I ]I) c) (u [ _↑Fᵛ {r = s} (σ ↑Iᵛ) ]ᵛ refl) (a [ σ ]ᵛ refl) b'
 joinᵁ-moved r {s} c u a b σ b' = congω codeᵛ (Compositionᴷ-moved r {s} c (Elᵛ u) (Elᵛ a) (elements-same b) σ)
 universe-operations : ∀ {Ψ i} → Operations {Ψ} (Uᵛ i)
+built universe-operations Φ ρ = universe
 stays universe-operations _ _ = Always
 stays-shift universe-operations = _
 stays-const universe-operations = _

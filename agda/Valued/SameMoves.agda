@@ -43,13 +43,13 @@ opaque
 along-is : (A : Tyᵛ (yoᵛ Φ) i) (s t : Tmᵛ (yoᵛ Φ) A) → s ≡ω t → {u : Tm (cube Φ) ⌊ A ⌋ᵀ} (e : ⌊ s ⌋ᵗ ≡ u) (e' : ⌊ t ⌋ᵗ ≡ u) → along A s e ≡ along A t e'
 along-is A s t refl e e' = refl
 
--- Operations are those of a type if the same lines stay the same, and carrying and composing give the same terms.
-like-type : (K : Kan (yoᵛ Ψ) i) {T : Tyᵛ (yoᵛ Ψ) i} (E : T ≡ω type-of K) (O : Operations T) → (∀ Φ ρ → stays O Φ ρ ≡ still (movesᵛ K) Φ ρ) →
+-- Operations are those of a type if it is built in the same way, the same lines stay the same, and carrying and composing give the same terms.
+like-type : (K : Kan (yoᵛ Ψ) i) {T : Tyᵛ (yoᵛ Ψ) i} (E : T ≡ω type-of K) (O : Operations T) → (∀ Φ ρ → built O Φ ρ ≡ form (movesᵛ K) Φ ρ) → (∀ Φ ρ → stays O Φ ρ ≡ still (movesᵛ K) Φ ρ) →
   (∀ Φ ρ r h (k : Unchangingᵛ (K [ onᵛ {yoᵛ Φ ▷Iᵛ} ρ ]ᴷᵛ) r) t → carriedᵒ O Φ ρ r h t ≡ω
     transpᵛ (K [ onᵛ {yoᵛ Φ ▷Iᵛ} ρ ]ᴷᵛ) r k (t [ idᵛ ]ᵛ congω (_[ onᵛ {yoᵛ Φ} (ρ ∘ ⟨ start ⟩I) ]ᵛᵀ) (symω E)) (congω (_[ onᵛ {yoᵛ Φ} (ρ ∘ ⟨ finish ⟩I) ]ᵛᵀ) E)) →
   (∀ Φ ρ {r s} c u a b b' → joinedᵒ O Φ ρ {r} {s} c u a b ≡ω
     compᵛ (K [ onᵛ ρ ]ᴷᵛ) {r} {s} c (u [ idᵛ ]ᵛ congω (_[ onᵛ {yoᵛ Φ ▷Iᵛ ▷Fᵛ s} (ρ ∘ pI ∘ pF) ]ᵛᵀ) (symω E)) (a [ idᵛ ]ᵛ congω (_[ onᵛ {yoᵛ Φ} ρ ]ᵛᵀ) (symω E)) b' (congω (_[ onᵛ {yoᵛ Φ} ρ ]ᵛᵀ) E)) →
   moving-by O ≡ movingᵛ K
-like-type K refl O s m j = cong (moving _) (moves-equal (moves-from O) (movesᵛ K) s
+like-type K refl O a s m j = cong (moving _) (moves-equal (moves-from O) (movesᵛ K) a s
   (λ Φ ρ r c h h' t tᴹ → trans (along-is (type-of K [ onᵛ (ρ ∘ ⟨ finish ⟩I) ]ᵛᵀ) _ _ (m Φ ρ r h (still-line-type K Φ ρ r h') (tmᵛ (type-of K [ onᵛ (ρ ∘ ⟨ start ⟩I) ]ᵛᵀ) t tᴹ)) _ refl) (sym (move-value K Φ ρ r c h' (still-line-type K Φ ρ r h') t tᴹ)))
   (λ Φ ρ B → trans (along-is (type-of K [ onᵛ ρ ]ᵛᵀ) _ _ (j Φ ρ {reached B} {along-sides B} (face-stays B) _ _ _ _) _ refl) (sym (join-value K Φ ρ B))))

@@ -9,6 +9,7 @@ open import Syntax.Faces
 open import Syntax.Functions
 open import Syntax.Kan
 open import Cubes.Base
+open import Cubes.Forms
 open import Valued.Contexts
 open import Valued.Faces
 open import Valued.Functions
@@ -30,6 +31,7 @@ module _ (F : Familyᵛ (yoᵛ Ψ) i) where
   line-of {Φ = Φ} ρ = F [ onᵛ {yoᵛ Φ ▷Iᵛ} ρ ]ᶠ
 
   function-operations : Operations (Functionsᵛ F)
+  built function-operations Φ ρ = functions (⌊ type-of (domᵛ F) ⌋ᵀ [ ρ ]T) (⌊ type-of (codᵛ F) ⌋ᵀ [ ρ ↑ ]T)
   stays function-operations = Same-lineᵛ F
   stays-shift function-operations Φ ρ e Φ' δ k = transω (congω (_[ onᵛ {yoᵛ (Φ' +)} {Φ +} ((δ ∘ pI) ,I k) ]ᶠ) e) (symω (congω (_[ onᵛ {yoᵛ (Φ' +)} {Φ +} ((δ ∘ pI) ,I (k [ ⟨ start ⟩I ∘ pI ]I)) ]ᶠ) e))
   stays-const function-operations Φ ρ = refl

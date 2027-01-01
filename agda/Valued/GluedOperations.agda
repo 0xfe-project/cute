@@ -10,6 +10,7 @@ open import Syntax.Faces
 open import Syntax.Kan
 open import Syntax.Glued
 open import Cubes.Base
+open import Cubes.Forms
 open import Cubes.Kan hiding (sides)
 open import Cubes.KanTypes
 open import Valued.Contexts
@@ -50,6 +51,11 @@ carried-along (C [ σ ]ᶜʸ) τ = carried-along C (σ ∘ᵛ τ)
 carried-stays (C [ σ ]ᶜʸ) τ = carried-stays C (σ ∘ᵛ τ)
 carried-on-top (C [ σ ]ᶜʸ) τ = carried-on-top C (σ ∘ᵛ τ)
 
+-- A glued type is built like the type on the face where the face is reached.
+Builtᴳ : (h : Gluingᵛ (yoᵛ Φ) i) → Reached? (faceᵛ h) → Form (cube Φ) i
+Builtᴳ {Φ = Φ} h (is-reached w) = form (movesᵛ (top-ofᵛ h w)) Φ id
+Builtᴳ h (not-reached n) = glued
+
 -- The glued type over a cube, with its operations
 module _ {Ψ : Cube} {i : Nat} (g : Gluingᵛ (yoᵛ Ψ) i) (C : Carryingᵛ g) where
   Stays-at : ∀ Φ → (Φ +) ⇒ Ψ → Prop
@@ -59,6 +65,7 @@ module _ {Ψ : Cube} {i : Nat} (g : Gluingᵛ (yoᵛ Ψ) i) (C : Carryingᵛ g) 
   line-unchanging Φ ρ r h = stays-unchanging (g [ onᵛ {yoᵛ (Φ +)} ρ ]ᴳᵛ) r λ Φ' δ f → kept-stay (g [ onᵛ {yoᵛ (Φ' +)} (ρ ∘ (δ ↑I)) ]ᴳᵛ) (decide (Φ' +) (faceᵛ g [ ρ ∘ (δ ↑I) ]I)) (h Φ' δ f)
 
   glued-operations : Operations (Gluedᵛ g)
+  built glued-operations Φ ρ = Builtᴳ (g [ onᵛ {yoᵛ Φ} ρ ]ᴳᵛ) (decide Φ (faceᵛ g [ ρ ]I))
   stays glued-operations = Stays-at
   stays-shift glued-operations Φ ρ s Φ' δ k = stay-shift (g [ onᵛ {yoᵛ (Φ +)} ρ ]ᴳᵛ) (decide (Φ +) (faceᵛ g [ ρ ]I)) s δ k (decide (Φ' +) (faceᵛ g [ ρ ∘ ((δ ∘ pI) ,I k) ]I))
   stays-const glued-operations Φ ρ = stay-same (g [ onᵛ {yoᵛ (Φ +)} (ρ ∘ pI) ]ᴳᵛ) refl (decide (Φ +) (faceᵛ g [ ρ ∘ pI ]I))
