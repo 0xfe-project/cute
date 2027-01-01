@@ -30,7 +30,9 @@ In a request, HOLE is the number of a hole. In an answer:
   or `unread` if FILE or something it imports cannot be loaded.
 - HOLE is
   `(hole N "NAME" "FILE" SPAN (given ("x" "TYPE") …) (goal "TYPE"))`.
-  `N` is the number of the hole until the next `check`. For a hole left
+  If the value of the hole follows from the rest of the definition,
+  `(found "TERM")` comes after the goal. The hole stays open until you write a
+  term there. `N` is the number of the hole until the next `check`. For a hole left
   by `try`, the rows and columns are positions in TERM.
 - PROBLEM is
   `(problem "FILE" SPAN "MESSAGE" (code "C0301") (help "…"))`. The code

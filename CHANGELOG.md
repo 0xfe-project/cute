@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- A hole stays a hole if its value follows from the goal, as in
+  `ap suc (same ?m)`. Before, the file was accepted although `?m` was still
+  in it, and editors could not ask about the hole. The value is now shown with
+  the goal, as `found: n`, and `cute serve` sends it as `(found "n")`.
+- Goals and error messages show a recursive call by the name of the function, as
+  in `a + b ≡ a + b`, where they showed an `elim` with all its cases before.
+- `normal` in `cute serve` shows the variables of a clause by their names, and
+  not as `<free>`.
+
 ## 0.7.0
 
 - A data type is now a namespace that contains its constructors: `ℕ.suc` is

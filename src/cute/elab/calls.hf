@@ -1,0 +1,140 @@
+module cute.elab.calls (withCalls)
+
+import cute.elab.monad
+import cute.elab.readback
+import cute.elab.terms
+import cute.kernel.eval as Eval
+import cute.kernel.level
+import cute.kernel.syntax
+import cute.kernel.value
+import std.ordmap as OrdMap
+import string as String
+
+type Callable = { name : String, icits : List Icit, body : Term }
+
+type Bound = { terms : OrdMap.OrdMap Int Term, levels : OrdMap.OrdMap Int Level }
+
+eliminated : Term -> Maybe (String, Int)
+eliminated t = case t of
+  App _ f _ -> eliminated f
+  Elim family _ _ _ _ branches _ -> Just (family, List.length branches)
+  _ -> Nothing
+
+underBinders : Term -> Term
+underBinders t = case t of
+  Lam _ b -> underBinders b
+  _ -> t
+
+shortened : String -> List Icit -> Term -> Callable
+shortened x icits t = case (icits, t) of
+  (_ :: outer, App _ f (Var 0))
+    | not (mentionsBelow 1 f) -> shortened x outer (weakenFrom (-1) 0 f)
+  _ -> { name = x, icits = icits, body = t }
+
+opened : String -> List Icit -> Context -> Value -> Maybe Callable
+opened x icits ctx v = case Eval.whnf ctx v of
+  VLam b body ->
+    opened x (b.icit :: icits) (extend ctx) (Eval.instantiate body (extend ctx) (fresh ctx))
+  VNeutral n _ -> case quote
+      { base = 0, indexOf = \_ -> Nothing, forbidden = -1, eager = False }
+      ctx
+      (VNeutral n Rigid) of
+    Right t -> Just (shortened x icits t)
+    Left _ -> Nothing
+  _ -> Nothing
+
+callables : State -> String -> Int -> List Callable
+callables s family count =
+  List.mapMaybe
+    (\(x, v) -> opened x [] { emptyContext | globals = s.globals } v)
+    (List.sortOn (\(x, _) -> farness x) (List.mapMaybe eliminating (OrdMap.toList s.globals)))
+  where
+  farness : String -> Int
+  farness x =
+    if maybe False (mentionsName x) s.stated then 0
+    else if String.startsWith (s.self ^ ".") x then 1
+    else if calledIn s x /= x then 2
+    else 3
+  eliminating : (String, Global) -> Maybe (String, Value)
+  eliminating (x, global) = case global of
+    Defined _ _ _ body v | eliminated (underBinders body) == Just (family, count) -> Just (x, v)
+    _ -> Nothing
+
+levelsAt : Term -> List Level
+levelsAt t = case t of
+  Univ l -> [l]
+  Glue l _ _ -> [l]
+  Const _ ls -> ls
+  Data _ ls _ -> ls
+  Con _ ls _ _ _ _ -> ls
+  Elim _ ls _ _ _ _ _ -> ls
+  _ -> []
+
+parts : Int -> Term -> List (Int, Term)
+parts k t = case t of
+  Pi _ a b -> [(k, a), (k + 1, b)]
+  Lam _ b -> [(k + 1, b)]
+  Sigma _ a b -> [(k, a), (k + 1, b)]
+  PathP _ a u v -> [(k + 1, a), (k, u), (k, v)]
+  PLam _ b -> [(k + 1, b)]
+  Transp _ a r u -> [(k + 1, a), (k, r), (k, u)]
+  HComp _ a bs u -> (k, a) :: (k, u) :: List.concatMap (\(r, b) -> [(k, r), (k + 1, b)]) bs
+  Elim _ _ ps xs m bs u ->
+    [(k, u), (k + List.length xs, m)]
+    ++ List.map (\p -> (k, p)) ps
+    ++ List.map (\(_, ys, b) -> (k + List.length ys, b)) bs
+  Let _ a u b -> [(k, a), (k, u), (k + 1, b)]
+  _ -> List.map (\u -> (k, u)) (childrenOf t)
+
+matched : Int -> Term -> Term -> Bound -> Bound
+matched k p t bound = case p of
+  Var i ->
+    if i < k || OrdMap.member (i - k) bound.terms || mentionsBelow k t then bound
+    else { bound | terms = OrdMap.insert (i - k) (weakenFrom (-k) 0 t) bound.terms }
+  _ ->
+    List.foldl
+      (\b (q, u) -> matched (fst q) (snd q) (snd u) b)
+      { bound | levels = List.foldl level bound.levels (List.zip (levelsAt p) (levelsAt t)) }
+      (List.zip (parts k p) (parts k t))
+  where
+  level : OrdMap.OrdMap Int Level -> (Level, Level) -> OrdMap.OrdMap Int Level
+  level known (q, l) = case variablesIn q of
+    [v] | variable v == q && not (OrdMap.member v known) -> OrdMap.insert v l known
+    _ -> known
+
+called : Term -> Callable -> Maybe Term
+called t c =
+  let bound = matched 0 c.body t { terms = OrdMap.empty, levels = OrdMap.empty } in
+  let count = List.length c.icits in
+  case maybeAll (List.generate count (\i -> OrdMap.lookup i bound.terms)) of
+  Just args ->
+    let at : Level -> Level =
+      instantiated (\v -> fromMaybe (variable v) (OrdMap.lookup v bound.levels))
+    in
+    let same = substituteFrom (\i -> fromMaybe (Var i) (List.index i args)) 0 (atLevels at c.body)
+    in
+    if alike same t
+    then Just
+        (List.foldl
+           (\f (i, u) -> App i f u)
+           (Const c.name [])
+           (List.reverse (List.zip c.icits args)))
+    else Nothing
+  Nothing -> Nothing
+  where
+  maybeAll : {a : Type} -> List (Maybe a) -> Maybe (List a)
+  maybeAll xs = case xs of
+    [] -> Just []
+    Just x :: rest -> maybeMap (\ys -> x :: ys) (maybeAll rest)
+    Nothing :: _ -> Nothing
+
+withCalls : State -> Term -> Term
+withCalls s t = case eliminated t of
+  Just (family, count) -> case List.head
+      (List.mapMaybe (called t) (callables s family count)) of
+    Just call -> descend (\_ -> withCalls s) 0 call
+    Nothing -> further
+  Nothing -> further
+  where
+  further : Term
+  further = descend (\_ -> withCalls s) 0 t

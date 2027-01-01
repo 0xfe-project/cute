@@ -13,6 +13,7 @@ module cute.elab.unify
   , flexible
   , levels
   , printedBy
+  , labelsIn
   , slotsOf
   , assign
   , solve
@@ -24,6 +25,7 @@ module cute.elab.unify
   )
 
 import cute.error
+import cute.elab.calls
 import cute.elab.monad
 import cute.elab.print
 import cute.elab.readback
@@ -42,19 +44,18 @@ import std.ordmap as OrdMap
 levels : Context -> Renaming
 levels ctx = { base = 0, indexOf = \_ -> Nothing, forbidden = -1, eager = False }
 
-printedBy : Renaming -> Style -> State -> Context -> Value -> String
-printedBy renaming style s ctx v = case quote renaming ctx v of
-  Right t ->
-    print
-      style
-      (List.generate ctx.level (\i -> labelAt (ctx.level - 1 - i)))
-      t
-  Left why -> "<\(why)>"
+labelsIn : State -> Context -> List String
+labelsIn s ctx = List.generate ctx.level (\i -> labelAt (ctx.level - 1 - i))
   where
   labelAt : Int -> String
   labelAt l = case OrdMap.lookup l s.labels of
     Just x -> x
     Nothing -> "x" ^ show l
+
+printedBy : Renaming -> Style -> State -> Context -> Value -> String
+printedBy renaming style s ctx v = case quote renaming ctx v of
+  Right t -> print style (labelsIn s ctx) (if style.leveled then t else withCalls s t)
+  Left why -> "<\(why)>"
 
 printValue : State -> Context -> Value -> String
 printValue s ctx = printedBy (levels ctx) (styleOf s) s ctx

@@ -1,0 +1,27 @@
+open import Builtin.Nat
+open import Builtin.Path
+
+open ℕ
+
+same : (n : ℕ) → n ≡ n
+same n => refl
+
+more : (n : ℕ) → suc n ≡ suc n
+more n => ap suc (same ?m)
+
+below : (n : ℕ) → n ≡ n
+below n <= elim n
+  zero => refl
+  (suc n) => ap suc (same ?m)
+
+pair : (n m : ℕ) → (suc n + m) ≡ (suc n + m)
+pair n m => same (suc ?a + ?b)
+
+not-determined : ℕ
+not-determined => suc (id ?m)
+  where
+  id : ℕ → ℕ
+  id n => n
+
+inferred : (n : ℕ) → suc n ≡ suc n
+inferred n => ap suc (same _)

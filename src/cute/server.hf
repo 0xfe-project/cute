@@ -93,7 +93,8 @@ holeAs (n, path, hole) =
        ++ spanAs h.place
        ++ [ form "given" (List.map (\(x, a) -> Nested 0 Round [text x, text a]) seen.given)
           , form "goal" [text seen.goal]
-          ])
+          ]
+       ++ maybe [] (\v -> [form "found" [text v]]) seen.found)
 
 numbered : Int -> List (String, Elab.Hole) -> List (Int, String, Elab.Hole)
 numbered from found = List.map (\(i, (p, h)) -> (from + i, p, h)) (List.indexed found)

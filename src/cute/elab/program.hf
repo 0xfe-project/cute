@@ -79,6 +79,7 @@ start =
   , universes = []
   , binding = False
   , current = Nothing
+  , stated = Nothing
   , place = wholeRow 0
   , reports = []
   , files = []
@@ -139,18 +140,9 @@ solved : Term -> Elab Term
 solved t = do
   settle
   begun <- look
-  let (filled, open_) = List.partition (solvedAlready begun) (List.reverse begun.holes)
-  notes <- traverse (\h -> noteOf (remembering begun h)) filled
-  modify (\u -> { u | reports = List.reverse notes ++ u.reports, holes = [] })
-  case open_ of
-    [] -> pure ()
-    MkHole first :: _ ->
-      failWith
-        { place = first.place
-        , error = HolesLeft
-        , unfounded = False
-        , open_ = List.map (remembering begun) open_
-        }
+  let holes = List.reverse begun.holes
+  modify (\u -> { u | holes = [] })
+  if List.all (solvedAlready begun) holes then pure () else leaving begun holes
   s <- look
   each
       (\(MkUndecided place _ name _) -> located place (failUnfounded name))
@@ -189,7 +181,19 @@ solved t = do
         sighted
         glimpsed
         drawn
+        leaving begun holes
         pure done
+  where
+  leaving : State -> List Hole -> Elab Unit
+  leaving s holes = case holes of
+    [] -> pure ()
+    MkHole first :: _ ->
+      failWith
+        { place = first.place
+        , error = HolesLeft
+        , unfounded = False
+        , open_ = List.map (remembering s) holes
+        }
 
 forgetting : Elab Unit
 forgetting =
@@ -317,7 +321,10 @@ definedOver : (Elab Term -> Elab (Term, Int))
 definedOver levelled x ps a body = do
   unread body
   (scope, typ, count) <- signed levelled ps a
+  outer <- look
+  modify (\t -> { t | stated = Just typ })
   result <- attempt (functionBy settling x scope ps body typ)
+  modify (\t -> { t | stated = outer.stated })
   case result of
     Right term -> admitting (Definition x count typ term)
     Left why -> do
@@ -1014,8 +1021,10 @@ normalShown scope e = do
   then inKernel (Kernel.check { scope.kernel | ctx = ctx } done ty)
   else pure ()
   let v = Eval.eval ctx scope.kernel.env t
+  relabelled scope
+  shown <- look
   n <- computed (quote (normalising s) ctx v)
-  pure (numbered (print (styleOf s) (List.map fst scope.names) n))
+  pure (numbered (print (styleOf s) (labelsIn shown ctx) n))
 
 globalShown : State -> String -> Maybe String
 globalShown s x = case OrdMap.lookup x s.globals of
@@ -1192,7 +1201,4 @@ filling scope goal place body = do
   unify ctx hole v
   settle
   s <- look
-  pure
-      (List.map
-         (remembering s)
-         (List.dropIf (solvedAlready s) (List.reverse s.holes)))
+  pure (List.map (remembering s) (List.reverse s.holes))

@@ -323,18 +323,31 @@ glimpsed = do
         , means = maybe Nothing meantBy p.term
         }
 
-type Seen = { given : List (String, String), goal : String }
+type Seen = { given : List (String, String), goal : String, found : Maybe String }
 
 seenFrom : Hole -> Elab Seen
 seenFrom (MkHole h) = do
   relabelled h.scope
   goal <- display h.scope h.goal
   given <- traverse (entryShown h.scope) (List.reverse h.scope.names)
-  let shown = numberedTogether (List.map snd given ++ [goal])
+  found <- valueFound
+  let shown = numberedTogether (List.map snd given ++ [goal] ++ maybe [] (\v -> [v]) found)
+  let after = List.drop (List.length given) shown
   pure
       { given = List.zip (List.map fst given) shown
-      , goal = fromMaybe goal (List.last shown)
+      , goal = fromMaybe goal (List.head after)
+      , found = List.head (List.drop 1 after)
       }
+  where
+  valueFound : Elab (Maybe String)
+  valueFound = do
+    s <- look
+    case metasIn (zonk (\m -> OrdMap.lookup m s.solutions) h.term) of
+      [] -> do
+        v <- evaluate h.scope h.term
+        shown <- display h.scope v
+        pure (Just shown)
+      _ -> pure Nothing
 
 noteOf : Hole -> Elab Note
 noteOf (MkHole h) = do
@@ -342,5 +355,10 @@ noteOf (MkHole h) = do
   let given = List.map (\(x, a) -> "  \(x) : \(a)\n") seen.given
   pure
       { place = h.place
-      , message = "?\(h.name)\n" ^ String.join "" given ^ "  : " ^ seen.goal
+      , message =
+          "?\(h.name)\n"
+          ^ String.join "" given
+          ^ "  : "
+          ^ seen.goal
+          ^ maybe "" (\v -> "\n  found: " ^ v) seen.found
       }

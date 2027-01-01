@@ -61,6 +61,11 @@ Double.ct:15:14: ?step
 A file with holes is not finished, so `cute check` does not accept it yet.
 But it checks everything else in the file as usual.
 
+Sometimes only one term can replace a hole, because the goal around it
+determines the value. cute then prints this term below the goal, for example
+`found: n`, but still leaves it to you to write it. If you want cute to fill in
+the value itself, write `_` instead of a hole.
+
 ## Filling it in steps
 
 By the definition of `double`, the left side of the goal is
