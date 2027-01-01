@@ -22,6 +22,8 @@ CHAPTERS = [
     ("Valued", "Valued", "transport stays computable", "Proves that transport and composition give computable elements in every type"),
     ("Moving", "Moving", "the parts put together", "Makes a model of the parts, so that every term is computable"),
     ("Canonical", "Canonical", "the results", "Reads off that closed numbers are numerals, and that the language is consistent"),
+    ("Built", "Built", "how closed types are built", "Shows that equal types have equal parts if they depend on nothing but places"),
+    ("WithoutTypes", "WithoutTypes", "only the places", "Shows that the start is not the finish in a context without faces"),
     ("Examples", "Examples", "the proof as a program", "Runs the proof on some terms"),
     ("Kernel", "Kernel", "the program itself", "Proves that the program follows the rules. So far this is done for its points, faces and levels"),
 ]

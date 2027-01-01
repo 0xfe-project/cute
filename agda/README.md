@@ -36,6 +36,8 @@ and a composition in a universe is the second.
 | `Canonical.agda` | The results |
 | `Terms/Univalence.agda` | The path between types that an equivalence gives, and a proof that carrying along it is applying the equivalence |
 | `Terms/Arithmetic.agda` | What cute computes directly on numerals is what the functions give |
+| `Built.agda` | How a type that depends on nothing but places is built, and that such types have equal parts if they are equal |
+| `WithoutTypes.agda` | A model that forgets all types. It shows that the start is not the finish in a context without faces |
 | `Kernel/` | The kernel's own code, translated by `Kernel/translate.py`, proofs that its points, faces and levels are right, and unfinished proofs about the rest |
 | `Joined.agda` | Terms with two ways to be rewritten have equal results |
 | `Examples.agda` | Numbers that the proof computes, and elements that are composed and carried |
@@ -120,6 +122,12 @@ own equations.
 never holds, all types of one size are equal, also a universe and a type of functions. So the theorems about conversion,
 checking and definitions in `Kernel/` say nothing until the assumption is corrected. The same holds for the theorem about
 evaluation as it is stated, but its proof does not use the wrong part.
+
+The corrected statement is `Equal-parts-in` in `Kernel/PartsThere.agda`. It says for one context that equal types of functions,
+pairs or paths have equal parts, and that a universe can only be such a type if the start is the finish there. It is proved for
+contexts that contain only places, and for contexts where the start is the finish. On a face of a cube, the first half is proved,
+and if a universe is such a type there, all elements of each type are equal. **For contexts with variables it is not proved.** The
+theorems about the kernel need it there, and they do not use the corrected statement yet.
 
 The goal is a proof that the kernel is correct: if it accepts a term at a type, the term has that type by the rules. This is
 not proved. There are proofs for a part of the language, under the assumption above:
