@@ -12,11 +12,10 @@ import Fragment.Model.Substitutions as V
 open import Fragment.Model.Sorts
 open import Fragment.Model
 open import Syntax.Contexts
-open import Syntax.Functions
-open import Syntax.Pairs
 open import Syntax.Paths
 open import Syntax.Places
 open import Syntax.Universes
+open import Terms.TwoUniverses
 
 record Context-in (Γ : F.Con) : Setω₁ where
   constructor in-whole
@@ -90,14 +89,14 @@ model = record
     ; ∪-absorbsᴹ = λ {r = r} {s = s} rᴹ sᴹ → together-int (F.∪-absorbs r s) (∪-absorbs (int rᴹ) (int sᴹ))
     ; ∩-over-∪ᴹ = λ {r = r} {s} {t} rᴹ sᴹ tᴹ → together-int (F.∩-over-∪ r s t) (∩-over-∪ (int rᴹ) (int sᴹ) (int tᴹ)) }
   ; functions = record
-    { Πᴹ = λ Aᴹ Bᴹ → in-whole (Π (ty Aᴹ) (ty Bᴹ)) ; lamᴹ = λ tᴹ e → in-whole (lam (tm tᴹ) (types-same e))
-    ; appᴹ = λ {Bᴹ = Bᴹ} tᴹ e uᴹ a d → in-whole (app {B = ty Bᴹ} (tm tᴹ) (types-same e) (tm uᴹ) (types-same d))
-    ; Π[]ᴹ = λ l → refl ; lam[]ᴹ = λ l e e' e'' → refl ; app[]ᴹ = λ l e a d e' f b g → refl ; Πβᴹ = λ e e' a d → refl ; Πηᴹ = λ l e a d → together-tm F.Πη Πη }
+    { Πᴹ = λ Aᴹ Bᴹ s → in-whole (Π (ty Aᴹ) (ty Bᴹ) s) ; lamᴹ = λ {Aᴹ = Aᴹ} {Bᴹ} {s} tᴹ e → in-whole (lam {A = ty Aᴹ} {ty Bᴹ} {s} (tm tᴹ) (types-same e))
+    ; appᴹ = λ {Aᴹ = Aᴹ} {Bᴹ} {s} tᴹ e uᴹ a d → in-whole (app {A = ty Aᴹ} {ty Bᴹ} {s} (tm tᴹ) (types-same e) (tm uᴹ) (types-same d))
+    ; Π[]ᴹ = λ l → refl ; lam[]ᴹ = λ l e e' e'' → refl ; app[]ᴹ = λ l e a d e' f b g → refl ; Πβᴹ = λ e e' a d → refl ; Πηᴹ = λ {Aᴹ = Aᴹ} {Bᴹ} {s} {tᴹ = tᴹ} l e a d → together-tm F.Πη (Πη {A = ty Aᴹ} {ty Bᴹ} {s} {tm tᴹ}) }
   ; pairs = record
-    { Σᴹ = λ Aᴹ Bᴹ → in-whole (Σ (ty Aᴹ) (ty Bᴹ)) ; pairᴹ = λ {Bᴹ = Bᴹ} tᴹ a uᴹ e → in-whole (pair {B = ty Bᴹ} (tm tᴹ) (tm uᴹ) (types-same e))
-    ; part₁ᴹ = λ {Bᴹ = Bᴹ} tᴹ e d → in-whole (part₁ {B = ty Bᴹ} (tm tᴹ) (types-same e) (types-same d)) ; part₂ᴹ = λ {Bᴹ = Bᴹ} tᴹ e a d → in-whole (part₂ {B = ty Bᴹ} (tm tᴹ) (types-same e) (types-same d))
+    { Σᴹ = λ Aᴹ Bᴹ s → in-whole (Σ (ty Aᴹ) (ty Bᴹ) s) ; pairᴹ = λ {Aᴹ = Aᴹ} {Bᴹ} {s} tᴹ a uᴹ e → in-whole (pair {A = ty Aᴹ} {ty Bᴹ} {s} (tm tᴹ) (tm uᴹ) (types-same e))
+    ; part₁ᴹ = λ {Aᴹ = Aᴹ} {Bᴹ} {s} tᴹ e d → in-whole (part₁ {A = ty Aᴹ} {ty Bᴹ} {s} (tm tᴹ) (types-same e) (types-same d)) ; part₂ᴹ = λ {Aᴹ = Aᴹ} {Bᴹ} {s} tᴹ e a d → in-whole (part₂ {A = ty Aᴹ} {ty Bᴹ} {s} (tm tᴹ) (types-same e) (types-same d))
     ; Σ[]ᴹ = λ l → refl ; pair[]ᴹ = λ l a e e' b g e'' → refl ; part₁[]ᴹ = λ l e d e' f d' → refl ; part₂[]ᴹ = λ l e a d e' f b d' → refl
-    ; part₁-pairᴹ = λ a e e' d d' → refl ; part₂-pairᴹ = λ a a' e e' d d' → refl ; pair-partsᴹ = λ a → together-tm F.pair-parts pair-parts }
+    ; part₁-pairᴹ = λ a e e' d d' → refl ; part₂-pairᴹ = λ a a' e e' d d' → refl ; pair-partsᴹ = λ {Aᴹ = Aᴹ} {Bᴹ} {s} {tᴹ = tᴹ} a → together-tm F.pair-parts (pair-parts {A = ty Aᴹ} {ty Bᴹ} {s} {tm tᴹ}) }
   ; paths = record
     { operations = record
       { Pathᴹ = λ Aᴹ xᴹ yᴹ → in-whole (Path (ty Aᴹ) (tm xᴹ) (tm yᴹ)) ; alongᴹ = λ tᴹ a b e → in-whole (along (tm tᴹ) (terms-same a) (terms-same b) (types-same e))

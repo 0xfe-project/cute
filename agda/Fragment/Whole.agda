@@ -10,11 +10,11 @@ import Fragment.Universes as F
 open import Fragment.Induction
 open import Fragment.Translation
 open import Syntax.Contexts
-open import Syntax.Functions
-open import Syntax.Pairs
 open import Syntax.Paths
 open import Syntax.Places
 open import Syntax.Universes
+open import Terms.Larger
+open import Terms.TwoUniverses
 
 open Hold model
 open Context-in
@@ -37,10 +37,10 @@ private variable
   Γ' : F.Con
 
 -- Each form of type stays what it is.
-whole-functions : {A : F.Ty Γ' i} {B : F.Ty (Γ' F.▷ A) i} → whole-type (F.Π A B) ≡ Π (whole-type A) (whole-type B)
+whole-functions : {A : F.Ty Γ' i} {B : F.Ty (Γ' F.▷ A) j} {s : k ≡ larger i j} → whole-type (F.Π A B s) ≡ Π (whole-type A) (whole-type B) s
 whole-functions = refl
 
-whole-pairs : {A : F.Ty Γ' i} {B : F.Ty (Γ' F.▷ A) i} → whole-type (F.Σ A B) ≡ Σ (whole-type A) (whole-type B)
+whole-pairs : {A : F.Ty Γ' i} {B : F.Ty (Γ' F.▷ A) j} {s : k ≡ larger i j} → whole-type (F.Σ A B s) ≡ Σ (whole-type A) (whole-type B) s
 whole-pairs = refl
 
 whole-universe : whole-type (F.U {Γ'} i) ≡ U i

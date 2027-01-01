@@ -7,6 +7,7 @@ open import Fragment.Pairs
 open import Fragment.Paths
 open import Fragment.Places
 open import Fragment.Universes
+open import Terms.Larger using (larger)
 open import Kernel.Heff hiding (Int; each)
 open import Kernel.LevelCorrect using (level)
 open import Kernel.Worlds
@@ -79,20 +80,20 @@ module _ (means : Definitions) where
     var-is : ∀ {n x} → At S n x → Term-is count at S (Var n) x
     const-is : ∀ {n ks x} → Known n (list-length ks) → All-below count ks → x ≡ moved ε (means .entry n (chosen at ks)) → Term-is count at S (Const n ks) x
     univ-is : ∀ {l x} → Below count l → x ≡ type (U (level at l)) → Term-is count at S (Univ l) x
-    pi-is : ∀ {n a b x i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} → Term-is count at S a (type A) → Term-is count at (with-element A S) b (type B) →
-      x ≡ type (Π A B) → Term-is count at S (Pi n a b) x
-    lam-is : ∀ {n b x i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm (Γ ▷ A) B} → Term-is count at (with-element A S) b (element B t) →
-      x ≡ element (Π A B) (lam t refl) → Term-is count at S (Lam n b) x
-    app-is : ∀ {o f u x i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Π A B)} {a : Tm Γ A} → Term-is count at S f (element (Π A B) t) →
-      Term-is count at S u (element A a) → x ≡ element (B [ ⟨ a ⟩ ]T) (app t refl a refl) → Term-is count at S (App o f u) x
-    sigma-is : ∀ {n a b x i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} → Term-is count at S a (type A) → Term-is count at (with-element A S) b (type B) →
-      x ≡ type (Σ A B) → Term-is count at S (Sigma n a b) x
-    tuple-is : ∀ {a b x i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ A} {u : Tm Γ (B [ ⟨ t ⟩ ]T)} → Term-is count at S a (element A t) →
-      Term-is count at S b (element (B [ ⟨ t ⟩ ]T) u) → x ≡ element (Σ A B) (pair t u refl) → Term-is count at S (Tuple a b) x
-    fst-is : ∀ {u x i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Σ A B)} → Term-is count at S u (element (Σ A B) t) →
-      x ≡ element A (part₁ t refl refl) → Term-is count at S (Fst u) x
-    snd-is : ∀ {u x i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Σ A B)} → Term-is count at S u (element (Σ A B) t) →
-      x ≡ element (B [ ⟨ part₁ t refl refl ⟩ ]T) (part₂ t refl refl) → Term-is count at S (Snd u) x
+    pi-is : ∀ {n a b x i j k} {A : Ty Γ i} {B : Ty (Γ ▷ A) j} {s : k ≡ larger i j} → Term-is count at S a (type A) → Term-is count at (with-element A S) b (type B) →
+      x ≡ type (Π A B s) → Term-is count at S (Pi n a b) x
+    lam-is : ∀ {n b x i j k} {A : Ty Γ i} {B : Ty (Γ ▷ A) j} {s : k ≡ larger i j} {t : Tm (Γ ▷ A) B} → Term-is count at (with-element A S) b (element B t) →
+      x ≡ element (Π A B s) (lam {B = B} {s} t refl) → Term-is count at S (Lam n b) x
+    app-is : ∀ {o f u x i j k} {A : Ty Γ i} {B : Ty (Γ ▷ A) j} {s : k ≡ larger i j} {t : Tm Γ (Π A B s)} {a : Tm Γ A} → Term-is count at S f (element (Π A B s) t) →
+      Term-is count at S u (element A a) → x ≡ element (B [ ⟨ a ⟩ ]T) (app {B = B} {s} t refl a refl) → Term-is count at S (App o f u) x
+    sigma-is : ∀ {n a b x i j k} {A : Ty Γ i} {B : Ty (Γ ▷ A) j} {s : k ≡ larger i j} → Term-is count at S a (type A) → Term-is count at (with-element A S) b (type B) →
+      x ≡ type (Σ A B s) → Term-is count at S (Sigma n a b) x
+    tuple-is : ∀ {a b x i j k} {A : Ty Γ i} {B : Ty (Γ ▷ A) j} {s : k ≡ larger i j} {t : Tm Γ A} {u : Tm Γ (B [ ⟨ t ⟩ ]T)} → Term-is count at S a (element A t) →
+      Term-is count at S b (element (B [ ⟨ t ⟩ ]T) u) → x ≡ element (Σ A B s) (pair {B = B} {s} t u refl) → Term-is count at S (Tuple a b) x
+    fst-is : ∀ {u x i j k} {A : Ty Γ i} {B : Ty (Γ ▷ A) j} {s : k ≡ larger i j} {t : Tm Γ (Σ A B s)} → Term-is count at S u (element (Σ A B s) t) →
+      x ≡ element A (part₁ {B = B} {s} t refl refl) → Term-is count at S (Fst u) x
+    snd-is : ∀ {u x i j k} {A : Ty Γ i} {B : Ty (Γ ▷ A) j} {s : k ≡ larger i j} {t : Tm Γ (Σ A B s)} → Term-is count at S u (element (Σ A B s) t) →
+      x ≡ element (B [ ⟨ part₁ {B = B} {s} t refl refl ⟩ ]T) (part₂ {B = B} {s} t refl refl) → Term-is count at S (Snd u) x
     path-is : ∀ {n a u v x i} {A : Ty (Γ ▷I) i} {s : Tm Γ (A [ ⟨ start ⟩I ]T)} {e : Tm Γ (A [ ⟨ finish ⟩I ]T)} →
       Term-is count at (with-place S) a (type A) → Term-is count at S u (element (A [ ⟨ start ⟩I ]T) s) →
       Term-is count at S v (element (A [ ⟨ finish ⟩I ]T) e) → x ≡ type (Path A s e) → Term-is count at S (PathP n a u v) x
@@ -130,14 +131,14 @@ module _ (means : Definitions) where
 
     data Value-is {Γ} ρ where
       univ-is : ∀ {l x} → x ≡ type (U (level at l)) → Value-is ρ (VUniv l) x
-      pi-is : ∀ {n a b x i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} → Value-is ρ a (type A) → Closure-is ρ b (body A (type B)) →
-        x ≡ type (Π A B) → Value-is ρ (VPi n a b) x
-      lam-is : ∀ {n b x i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm (Γ ▷ A) B} → Closure-is ρ b (body A (element B t)) →
-        x ≡ element (Π A B) (lam t refl) → Value-is ρ (VLam n b) x
-      sigma-is : ∀ {n a b x i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} → Value-is ρ a (type A) → Closure-is ρ b (body A (type B)) →
-        x ≡ type (Σ A B) → Value-is ρ (VSigma n a b) x
-      tuple-is : ∀ {a b x i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ A} {u : Tm Γ (B [ ⟨ t ⟩ ]T)} → Value-is ρ a (element A t) →
-        Value-is ρ b (element (B [ ⟨ t ⟩ ]T) u) → x ≡ element (Σ A B) (pair t u refl) → Value-is ρ (VTuple a b) x
+      pi-is : ∀ {n a b x i j k} {A : Ty Γ i} {B : Ty (Γ ▷ A) j} {s : k ≡ larger i j} → Value-is ρ a (type A) → Closure-is ρ b (body A (type B)) →
+        x ≡ type (Π A B s) → Value-is ρ (VPi n a b) x
+      lam-is : ∀ {n b x i j k} {A : Ty Γ i} {B : Ty (Γ ▷ A) j} {s : k ≡ larger i j} {t : Tm (Γ ▷ A) B} → Closure-is ρ b (body A (element B t)) →
+        x ≡ element (Π A B s) (lam {B = B} {s} t refl) → Value-is ρ (VLam n b) x
+      sigma-is : ∀ {n a b x i j k} {A : Ty Γ i} {B : Ty (Γ ▷ A) j} {s : k ≡ larger i j} → Value-is ρ a (type A) → Closure-is ρ b (body A (type B)) →
+        x ≡ type (Σ A B s) → Value-is ρ (VSigma n a b) x
+      tuple-is : ∀ {a b x i j k} {A : Ty Γ i} {B : Ty (Γ ▷ A) j} {s : k ≡ larger i j} {t : Tm Γ A} {u : Tm Γ (B [ ⟨ t ⟩ ]T)} → Value-is ρ a (element A t) →
+        Value-is ρ b (element (B [ ⟨ t ⟩ ]T) u) → x ≡ element (Σ A B s) (pair {B = B} {s} t u refl) → Value-is ρ (VTuple a b) x
       path-is : ∀ {n a u v x i} {A : Ty (Γ ▷I) i} {s : Tm Γ (A [ ⟨ start ⟩I ]T)} {e : Tm Γ (A [ ⟨ finish ⟩I ]T)} →
         Line-is ρ a (type A) → Value-is ρ u (element (A [ ⟨ start ⟩I ]T) s) → Value-is ρ v (element (A [ ⟨ finish ⟩I ]T) e) →
         x ≡ type (Path A s e) → Value-is ρ (VPathP n a u v) x
@@ -155,12 +156,12 @@ module _ (means : Definitions) where
     data Neutral-is {Γ} ρ where
       var-is : ∀ {n x i} {A : Ty Γ i} {t : Tm Γ A} → ρ n ≡ element A t → x ≡ element A t → Neutral-is ρ (NVar n) x
       const-is : ∀ {n ks x} → Known n (list-length ks) → x ≡ moved ε (means .entry n (chosen at ks)) → Neutral-is ρ (NConst n ks) x
-      app-is : ∀ {n o u x i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Π A B)} {a : Tm Γ A} → Neutral-is ρ n (element (Π A B) t) →
-        Value-is ρ u (element A a) → x ≡ element (B [ ⟨ a ⟩ ]T) (app t refl a refl) → Neutral-is ρ (NApp n o u) x
-      fst-is : ∀ {n x i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Σ A B)} → Neutral-is ρ n (element (Σ A B) t) →
-        x ≡ element A (part₁ t refl refl) → Neutral-is ρ (NFst n) x
-      snd-is : ∀ {n x i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Σ A B)} → Neutral-is ρ n (element (Σ A B) t) →
-        x ≡ element (B [ ⟨ part₁ t refl refl ⟩ ]T) (part₂ t refl refl) → Neutral-is ρ (NSnd n) x
+      app-is : ∀ {n o u x i j k} {A : Ty Γ i} {B : Ty (Γ ▷ A) j} {s : k ≡ larger i j} {t : Tm Γ (Π A B s)} {a : Tm Γ A} → Neutral-is ρ n (element (Π A B s) t) →
+        Value-is ρ u (element A a) → x ≡ element (B [ ⟨ a ⟩ ]T) (app {B = B} {s} t refl a refl) → Neutral-is ρ (NApp n o u) x
+      fst-is : ∀ {n x i j k} {A : Ty Γ i} {B : Ty (Γ ▷ A) j} {s : k ≡ larger i j} {t : Tm Γ (Σ A B s)} → Neutral-is ρ n (element (Σ A B s) t) →
+        x ≡ element A (part₁ {B = B} {s} t refl refl) → Neutral-is ρ (NFst n) x
+      snd-is : ∀ {n x i j k} {A : Ty Γ i} {B : Ty (Γ ▷ A) j} {s : k ≡ larger i j} {t : Tm Γ (Σ A B s)} → Neutral-is ρ n (element (Σ A B s) t) →
+        x ≡ element (B [ ⟨ part₁ {B = B} {s} t refl refl ⟩ ]T) (part₂ {B = B} {s} t refl refl) → Neutral-is ρ (NSnd n) x
       point-is : ∀ {n u v r x i} {A : Ty (Γ ▷I) i} {s : Tm Γ (A [ ⟨ start ⟩I ]T)} {e : Tm Γ (A [ ⟨ finish ⟩I ]T)}
         {w : Tm Γ (Path A s e)} {k : Int Γ} →
         Neutral-is ρ n (element (Path A s e) w) → Value-is ρ u (element (A [ ⟨ start ⟩I ]T) s) →
@@ -178,10 +179,10 @@ module _ (means : Definitions) where
         Term-is count at' (with-element A S) b x → w ≡ moved-body σ (body A x) → Closure-is ρ (closure env b) w
       afterward-is : ∀ {s b w} {Θ : Con} {ρ' : World Θ} {σ : Sub Γ Θ} {w' : Body Θ} → Closure-is ρ' b w' → Through ρ' s ρ σ →
         w ≡ moved-body σ w' → Closure-is ρ (afterward s b) w
-      applied-is : ∀ {n v w i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Π A B)} → Value-is ρ v (element (Π A B) t) →
-        w ≡ body A (element B (app (t [ p ] refl) refl (q refl) refl)) → Closure-is ρ (convertRigid-clo n v) w
-      applied-too-is : ∀ {n v w i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Π A B)} → Value-is ρ v (element (Π A B) t) →
-        w ≡ body A (element B (app (t [ p ] refl) refl (q refl) refl)) → Closure-is ρ (convertRigid-clo2 v n) w
+      applied-is : ∀ {n v w i j k} {A : Ty Γ i} {B : Ty (Γ ▷ A) j} {s : k ≡ larger i j} {t : Tm Γ (Π A B s)} → Value-is ρ v (element (Π A B s) t) →
+        w ≡ body A (element B (app {B = B [ p ↑ ]T} {s} (t [ p ] refl) refl (q refl) refl)) → Closure-is ρ (convertRigid-clo n v) w
+      applied-too-is : ∀ {n v w i j k} {A : Ty Γ i} {B : Ty (Γ ▷ A) j} {s : k ≡ larger i j} {t : Tm Γ (Π A B s)} → Value-is ρ v (element (Π A B s) t) →
+        w ≡ body A (element B (app {B = B [ p ↑ ]T} {s} (t [ p ] refl) refl (q refl) refl)) → Closure-is ρ (convertRigid-clo2 v n) w
 
     data Line-is {Γ} ρ where
       line-is : ∀ {env b x count at'} {Θ : Con} {S : Entries Θ} {σ : Sub Γ Θ} {y : Entry (Θ ▷I)} →

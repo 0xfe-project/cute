@@ -7,6 +7,7 @@ open import Fragment.Functions
 open import Fragment.Pairs
 open import Fragment.Paths
 open import Fragment.Universes
+open import Terms.Larger using (larger)
 open import Fragment.Model
 open import Fragment.Model.Sorts
 import Fragment.Model.Substitutions as V
@@ -56,6 +57,7 @@ module Hold (M : Model) where
   equal-int refl = refl
 
   variable
+    k : Nat
     σ : Sub Δ Γ
     δ : Sub Θ Δ
     r : Int Γ
@@ -108,8 +110,8 @@ module Hold (M : Model) where
   equal-over {t = t} refl e = congω (λ tᴹ → (t , tᴹ)) (symω (over-is t e))
 
   postulate
-    every-Π : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} → every-ty (Π A B) ≡ω Πᴹ (every-ty A) (every-ty B)
-    every-Σ : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} → every-ty (Σ A B) ≡ω Σᴹ (every-ty A) (every-ty B)
+    every-Π : {A : Ty Γ i} {B : Ty (Γ ▷ A) j} {s : k ≡ larger i j} → every-ty (Π A B s) ≡ω Πᴹ (every-ty A) (every-ty B) s
+    every-Σ : {A : Ty Γ i} {B : Ty (Γ ▷ A) j} {s : k ≡ larger i j} → every-ty (Σ A B s) ≡ω Σᴹ (every-ty A) (every-ty B) s
     every-Path : {A : Ty (Γ ▷I) i} {x : Tm Γ (A [ ⟨ start ⟩I ]T)} {y : Tm Γ (A [ ⟨ finish ⟩I ]T)} →
       every-ty (Path A x y) ≡ω Pathᴹ (every-ty A) (over {A'ᴹ = every-ty A [ oneI startᴹ ]Tᴹ} x refl) (over {A'ᴹ = every-ty A [ oneI finishᴹ ]Tᴹ} y refl)
     every-U : every-ty (U {Γ} i) ≡ω Uᴹ i
@@ -121,10 +123,10 @@ module Hold (M : Model) where
   {-# REWRITE every-El #-}
 
   postulate
-    every-lam : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {C : Ty Γ i} {t : Tm (Γ ▷ A) B} {e : C ≡ Π A B} →
-      every-tm (lam {A = A} {B = B} t e) ≡ω lamᴹ (every-tm t) (equal e)
-    every-app : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {C D : Ty Γ i} {t : Tm Γ C} {e : C ≡ Π A B} {u : Tm Γ A} {d : D ≡ B [ ⟨ u ⟩ ]T} →
-      every-tm (app {A = A} {B = B} t e u d) ≡ω appᴹ (every-tm t) (equal e) (every-tm u) (same [id]Tᴹ) (equal d)
+    every-lam : {A : Ty Γ i} {B : Ty (Γ ▷ A) j} {s : k ≡ larger i j} {C : Ty Γ k} {t : Tm (Γ ▷ A) B} {e : C ≡ Π A B s} →
+      every-tm (lam {A = A} {B = B} {s} t e) ≡ω lamᴹ (every-tm t) (equal e)
+    every-app : {A : Ty Γ i} {B : Ty (Γ ▷ A) j} {s : k ≡ larger i j} {C : Ty Γ k} {D : Ty Γ j} {t : Tm Γ C} {e : C ≡ Π A B s} {u : Tm Γ A} {d : D ≡ B [ ⟨ u ⟩ ]T} →
+      every-tm (app {A = A} {B = B} {s} t e u d) ≡ω appᴹ (every-tm t) (equal e) (every-tm u) (same [id]Tᴹ) (equal d)
     every-along : {A : Ty (Γ ▷I) i} {x : Tm Γ (A [ ⟨ start ⟩I ]T)} {y : Tm Γ (A [ ⟨ finish ⟩I ]T)} {C : Ty Γ i} {t : Tm (Γ ▷I) A}
       {a : t [ ⟨ start ⟩I ] refl ≡ x} {b : t [ ⟨ finish ⟩I ] refl ≡ y} {e : C ≡ Path A x y} →
       every-tm (along {A = A} {x} {y} t a b e) ≡ω alongᴹ (every-tm t) (equal-over a refl) (equal-over b refl) (equal e)
@@ -139,12 +141,12 @@ module Hold (M : Model) where
   {-# REWRITE every-lam every-app every-along every-point every-code every-raise every-lower #-}
 
   postulate
-    every-pair : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {C : Ty Γ i} {t : Tm Γ A} {u : Tm Γ (B [ ⟨ t ⟩ ]T)} {e : C ≡ Σ A B} →
-      every-tm (pair {A = A} {B} t u e) ≡ω pairᴹ {Bᴹ = every-ty B} (every-tm t) (same [id]Tᴹ) (every-tm u) (equal e)
-    every-part₁ : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {C D : Ty Γ i} {t : Tm Γ C} {e : C ≡ Σ A B} {d : D ≡ A} →
-      every-tm (part₁ {A = A} {B} t e d) ≡ω part₁ᴹ {Bᴹ = every-ty B} (every-tm t) (equal e) (equal d)
+    every-pair : {A : Ty Γ i} {B : Ty (Γ ▷ A) j} {s : k ≡ larger i j} {C : Ty Γ k} {t : Tm Γ A} {u : Tm Γ (B [ ⟨ t ⟩ ]T)} {e : C ≡ Σ A B s} →
+      every-tm (pair {A = A} {B} {s} t u e) ≡ω pairᴹ {Bᴹ = every-ty B} (every-tm t) (same [id]Tᴹ) (every-tm u) (equal e)
+    every-part₁ : {A : Ty Γ i} {B : Ty (Γ ▷ A) j} {s : k ≡ larger i j} {C : Ty Γ k} {D : Ty Γ i} {t : Tm Γ C} {e : C ≡ Σ A B s} {d : D ≡ A} →
+      every-tm (part₁ {A = A} {B} {s} t e d) ≡ω part₁ᴹ {Bᴹ = every-ty B} (every-tm t) (equal e) (equal d)
   {-# REWRITE every-pair every-part₁ #-}
   postulate
-    every-part₂ : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {C D : Ty Γ i} {t : Tm Γ C} {e : C ≡ Σ A B} {d : D ≡ B [ ⟨ part₁ {A = A} {B} t e refl ⟩ ]T} →
-      every-tm (part₂ {A = A} {B} t e d) ≡ω part₂ᴹ {Bᴹ = every-ty B} (every-tm t) (equal e) (same [id]Tᴹ) (equal d)
+    every-part₂ : {A : Ty Γ i} {B : Ty (Γ ▷ A) j} {s : k ≡ larger i j} {C : Ty Γ k} {D : Ty Γ j} {t : Tm Γ C} {e : C ≡ Σ A B s} {d : D ≡ B [ ⟨ part₁ {A = A} {B} {s} t e refl ⟩ ]T} →
+      every-tm (part₂ {A = A} {B} {s} t e d) ≡ω part₂ᴹ {Bᴹ = every-ty B} (every-tm t) (equal e) (same [id]Tᴹ) (equal d)
   {-# REWRITE every-part₂ #-}

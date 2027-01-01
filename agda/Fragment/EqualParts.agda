@@ -12,6 +12,10 @@ open import Fragment.Induction
 open import Fragment.Shapes
 open import Fragment.AllShapes
 open import Fragment.Parts
+open import Terms.Larger
+
+private variable
+  m n : Nat
 
 module _ {Ω : Con} where
   open Hold (model Ω)
@@ -20,16 +24,22 @@ module _ {Ω : Con} where
   built : Ty Ω i → Form Ω i
   built A = Shape.form (Shapes.at (every-ty A) id (Worlds.some-world (every-con Ω) id))
 
-  of-functions : {A A' : Ty Ω i} {B : Ty (Ω ▷ A) i} {B' : Ty (Ω ▷ A') i} → Π A B ≡ Π A' B' → dependent A B ≡ dependent A' B'
-  of-functions {i = i} {A} {A'} {B} {B'} e = taken (cong built e)
+  functions-built : {A : Ty Ω i} {B : Ty (Ω ▷ A) j} (s : k ≡ larger i j) → built (Π A B s) ≡ functions A B
+  functions-built refl = refl
+
+  of-functions : {A : Ty Ω i} {B : Ty (Ω ▷ A) j} {s : k ≡ larger i j} {A' : Ty Ω m} {B' : Ty (Ω ▷ A') n} {s' : k ≡ larger m n} → Π A B s ≡ Π A' B' s' → dependent A B ≡ dependent A' B'
+  of-functions {k = k} {A = A} {B} {s} {A'} {B'} {s'} e = taken (trans (sym (functions-built s)) (trans (cong built e) (functions-built s')))
     where
-    taken : _≡_ {A = Form Ω i} (functions A B) (functions A' B') → dependent A B ≡ dependent A' B'
+    taken : _≡_ {A = Form Ω k} (functions A B) (functions A' B') → dependent A B ≡ dependent A' B'
     taken refl = refl
 
-  of-pairs : {A A' : Ty Ω i} {B : Ty (Ω ▷ A) i} {B' : Ty (Ω ▷ A') i} → Σ A B ≡ Σ A' B' → dependent A B ≡ dependent A' B'
-  of-pairs {i = i} {A} {A'} {B} {B'} e = taken (cong built e)
+  pairs-built : {A : Ty Ω i} {B : Ty (Ω ▷ A) j} (s : k ≡ larger i j) → built (Σ A B s) ≡ pairs A B
+  pairs-built refl = refl
+
+  of-pairs : {A : Ty Ω i} {B : Ty (Ω ▷ A) j} {s : k ≡ larger i j} {A' : Ty Ω m} {B' : Ty (Ω ▷ A') n} {s' : k ≡ larger m n} → Σ A B s ≡ Σ A' B' s' → dependent A B ≡ dependent A' B'
+  of-pairs {k = k} {A = A} {B} {s} {A'} {B'} {s'} e = taken (trans (sym (pairs-built s)) (trans (cong built e) (pairs-built s')))
     where
-    taken : _≡_ {A = Form Ω i} (pairs A B) (pairs A' B') → dependent A B ≡ dependent A' B'
+    taken : _≡_ {A = Form Ω k} (pairs A B) (pairs A' B') → dependent A B ≡ dependent A' B'
     taken refl = refl
 
   of-paths : {A A' : Ty (Ω ▷I) i} {s : Tm Ω (A [ ⟨ start ⟩I ]T)} {f : Tm Ω (A [ ⟨ finish ⟩I ]T)} {s' : Tm Ω (A' [ ⟨ start ⟩I ]T)} {f' : Tm Ω (A' [ ⟨ finish ⟩I ]T)} →
@@ -39,16 +49,16 @@ module _ {Ω : Con} where
     taken : _≡_ {A = Form Ω i} (paths A s f) (paths A' s' f') → between-ends A s f ≡ between-ends A' s' f'
     taken refl = refl
 
-  functions-apart : {A : Ty Ω (suc i)} {B : Ty (Ω ▷ A) (suc i)} → U i ≡ Π A B → Never
-  functions-apart {i = i} {A} {B} e = apart (cong built e)
+  functions-apart : {A : Ty Ω i} {B : Ty (Ω ▷ A) j} {s : suc k ≡ larger i j} → U k ≡ Π A B s → Never
+  functions-apart {k = k} {A = A} {B} {s} e = apart (trans (cong built e) (functions-built s))
     where
-    apart : _≡_ {A = Form Ω (suc i)} universe (functions A B) → Never
+    apart : _≡_ {A = Form Ω (suc k)} universe (functions A B) → Never
     apart ()
 
-  pairs-apart : {A : Ty Ω (suc i)} {B : Ty (Ω ▷ A) (suc i)} → U i ≡ Σ A B → Never
-  pairs-apart {i = i} {A} {B} e = apart (cong built e)
+  pairs-apart : {A : Ty Ω i} {B : Ty (Ω ▷ A) j} {s : suc k ≡ larger i j} → U k ≡ Σ A B s → Never
+  pairs-apart {k = k} {A = A} {B} {s} e = apart (trans (cong built e) (pairs-built s))
     where
-    apart : _≡_ {A = Form Ω (suc i)} universe (pairs A B) → Never
+    apart : _≡_ {A = Form Ω (suc k)} universe (pairs A B) → Never
     apart ()
 
   paths-apart : {A : Ty (Ω ▷I) (suc i)} {s : Tm Ω (A [ ⟨ start ⟩I ]T)} {f : Tm Ω (A [ ⟨ finish ⟩I ]T)} → U i ≡ Path A s f → Never

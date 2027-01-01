@@ -2,11 +2,11 @@ module Kernel.WholeMeanings where
 
 open import Equality
 open import Syntax.Contexts
-open import Syntax.Functions
-open import Syntax.Pairs
 open import Syntax.Paths
 open import Syntax.Places
 open import Syntax.Universes
+open import Terms.Larger using (larger)
+open import Terms.TwoUniverses
 open import Kernel.Heff hiding (Int; each)
 open import Kernel.LevelCorrect using (level)
 import Kernel.Level as K
@@ -83,20 +83,20 @@ module _ (means : Definitions) where
     var-is : ∀ {n x} → At S n x → Term-is count at S (Var n) x
     const-is : ∀ {n ks x} → Known n (list-length ks) → All-below count ks → x ≡ moved ε (means .entry n (chosen at ks)) → Term-is count at S (Const n ks) x
     univ-is : ∀ {l x} → Below count l → x ≡ type (U (level at l)) → Term-is count at S (Univ l) x
-    pi-is : ∀ {n a b x i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} → Term-is count at S a (type A) → Term-is count at (with-element A S) b (type B) →
-      x ≡ type (Π A B) → Term-is count at S (Pi n a b) x
-    lam-is : ∀ {n b x i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm (Γ ▷ A) B} → Term-is count at (with-element A S) b (element B t) →
-      x ≡ element (Π A B) (lam t refl) → Term-is count at S (Lam n b) x
-    app-is : ∀ {o f u x i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Π A B)} {a : Tm Γ A} → Term-is count at S f (element (Π A B) t) →
-      Term-is count at S u (element A a) → x ≡ element (B [ ⟨ a ⟩ ]T) (app t refl a refl) → Term-is count at S (App o f u) x
-    sigma-is : ∀ {n a b x i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} → Term-is count at S a (type A) → Term-is count at (with-element A S) b (type B) →
-      x ≡ type (Σ A B) → Term-is count at S (Sigma n a b) x
-    tuple-is : ∀ {a b x i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ A} {u : Tm Γ (B [ ⟨ t ⟩ ]T)} → Term-is count at S a (element A t) →
-      Term-is count at S b (element (B [ ⟨ t ⟩ ]T) u) → x ≡ element (Σ A B) (pair t u refl) → Term-is count at S (Tuple a b) x
-    fst-is : ∀ {u x i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Σ A B)} → Term-is count at S u (element (Σ A B) t) →
-      x ≡ element A (part₁ t refl refl) → Term-is count at S (Fst u) x
-    snd-is : ∀ {u x i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Σ A B)} → Term-is count at S u (element (Σ A B) t) →
-      x ≡ element (B [ ⟨ part₁ t refl refl ⟩ ]T) (part₂ t refl refl) → Term-is count at S (Snd u) x
+    pi-is : ∀ {n a b x i j k} {A : Ty Γ i} {B : Ty (Γ ▷ A) j} {s : k ≡ larger i j} → Term-is count at S a (type A) → Term-is count at (with-element A S) b (type B) →
+      x ≡ type (Π A B s) → Term-is count at S (Pi n a b) x
+    lam-is : ∀ {n b x i j k} {A : Ty Γ i} {B : Ty (Γ ▷ A) j} {s : k ≡ larger i j} {t : Tm (Γ ▷ A) B} → Term-is count at (with-element A S) b (element B t) →
+      x ≡ element (Π A B s) (lam {B = B} {s} t refl) → Term-is count at S (Lam n b) x
+    app-is : ∀ {o f u x i j k} {A : Ty Γ i} {B : Ty (Γ ▷ A) j} {s : k ≡ larger i j} {t : Tm Γ (Π A B s)} {a : Tm Γ A} → Term-is count at S f (element (Π A B s) t) →
+      Term-is count at S u (element A a) → x ≡ element (B [ ⟨ a ⟩ ]T) (app {B = B} {s} t refl a refl) → Term-is count at S (App o f u) x
+    sigma-is : ∀ {n a b x i j k} {A : Ty Γ i} {B : Ty (Γ ▷ A) j} {s : k ≡ larger i j} → Term-is count at S a (type A) → Term-is count at (with-element A S) b (type B) →
+      x ≡ type (Σ A B s) → Term-is count at S (Sigma n a b) x
+    tuple-is : ∀ {a b x i j k} {A : Ty Γ i} {B : Ty (Γ ▷ A) j} {s : k ≡ larger i j} {t : Tm Γ A} {u : Tm Γ (B [ ⟨ t ⟩ ]T)} → Term-is count at S a (element A t) →
+      Term-is count at S b (element (B [ ⟨ t ⟩ ]T) u) → x ≡ element (Σ A B s) (pair {B = B} {s} t u refl) → Term-is count at S (Tuple a b) x
+    fst-is : ∀ {u x i j k} {A : Ty Γ i} {B : Ty (Γ ▷ A) j} {s : k ≡ larger i j} {t : Tm Γ (Σ A B s)} → Term-is count at S u (element (Σ A B s) t) →
+      x ≡ element A (part₁ {B = B} {s} t refl refl) → Term-is count at S (Fst u) x
+    snd-is : ∀ {u x i j k} {A : Ty Γ i} {B : Ty (Γ ▷ A) j} {s : k ≡ larger i j} {t : Tm Γ (Σ A B s)} → Term-is count at S u (element (Σ A B s) t) →
+      x ≡ element (B [ ⟨ part₁ {B = B} {s} t refl refl ⟩ ]T) (part₂ {B = B} {s} t refl refl) → Term-is count at S (Snd u) x
     path-is : ∀ {n a u v x i} {A : Ty (Γ ▷I) i} {s : Tm Γ (A [ ⟨ start ⟩I ]T)} {e : Tm Γ (A [ ⟨ finish ⟩I ]T)} →
       Term-is count at (with-place S) a (type A) → Term-is count at S u (element (A [ ⟨ start ⟩I ]T) s) →
       Term-is count at S v (element (A [ ⟨ finish ⟩I ]T) e) → x ≡ type (Path A s e) → Term-is count at S (PathP n a u v) x

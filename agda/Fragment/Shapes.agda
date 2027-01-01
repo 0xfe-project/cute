@@ -8,6 +8,7 @@ open import Fragment.Pairs
 open import Fragment.Paths
 open import Fragment.Places
 open import Fragment.Universes
+open import Terms.Larger
 open import Fragment.Model.Sorts
 import Fragment.Model.Substitutions
 import Fragment.Model.Contexts
@@ -22,9 +23,18 @@ lev : Nat → Level
 lev zero = lzero
 lev (suc i) = lsuc (lev i)
 
+next-level : {a : Level} (b c : Level) → a ≡ b ⊔ c → lsuc a ≡ lsuc b ⊔ lsuc c
+next-level b c refl = refl
+
+lev-larger : ∀ i j → lev (larger i j) ≡ lev i ⊔ lev j
+lev-larger zero j = refl
+lev-larger (suc i) zero = refl
+lev-larger (suc i) (suc j) = next-level (lev i) (lev j) (lev-larger i j)
+{-# REWRITE lev-larger #-}
+
 -- How a type is built
 data Form (i : Nat) : Set where
-  functions pairs : (A : Ty Ω i) → Ty (Ω ▷ A) i → Form i
+  functions pairs : ∀ {m n} (A : Ty Ω m) → Ty (Ω ▷ A) n → Form i
   paths : (A : Ty (Ω ▷I) i) → Tm Ω (A [ ⟨ start ⟩I ]T) → Tm Ω (A [ ⟨ finish ⟩I ]T) → Form i
   universe other : Form i
 

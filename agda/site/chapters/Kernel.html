@@ -27,20 +27,26 @@
 <p>If the kernel finds two values equal, they stand for the same term. It only compares two elements of one type, or two types:</p>
 {{code:Kernel.ConversionCorrect#convert-right}}
 <h2>Accepted terms</h2>
-<p>If the kernel accepts a term at a type, the term stands for an element of that type, or a part of it is not covered:</p>
+<p>The theorems are about terms that are covered. This only depends on the forms that occur in the term, and a function tells it:</p>
+{{code:Kernel.Covered#covered}}
+<p>If the kernel accepts a covered term at a type, the term stands for an element of that type:</p>
 {{code:Kernel.CheckCorrect#Checked}}
 {{code:Kernel.CheckCorrect#check-right}}
-<p>A part that is not covered has one of these forms. The list follows the term, and says at which type each part is checked:</p>
-{{code:Kernel.CheckCorrect#Beyond}}
-<p>The theorem for a whole definition has no such way out. It asks that all parts are covered. Then the name of the definition gets a meaning of the right type, and everything that the kernel knew before is still right:</p>
+<p>If the kernel admits a definition whose type and term are covered, the name of the definition gets a meaning of the right type, and everything that the kernel knew before is still right:</p>
 {{code:Kernel.AdmitCorrect#admit-right}}
-<p>If a term of the kernel stands for a term of the smaller language, it also stands for the translation of that term. The relation for the whole language has the same rules, word for word:</p>
+<p>If a term of the kernel stands for a term of the smaller language, it also stands for the translation of that term. The relation for the whole language has the same rules, word for word. Functions and pairs there are <a href="#universes">those with parts in two universes</a>:</p>
 {{code:Kernel.Whole#whole-right}}
 <p>This gives the theorem for a definition, about the whole language. The type of the definition stands for a type of <a href="Syntax.html"><code>Syntax</code></a>, and the term stands for an element of it:</p>
 {{code:Kernel.WholeMeanings#Typed}}
 {{code:Kernel.Admitted#definition-right}}
-<p>Before any definition nothing has to be right, so this applies to a program of any number of definitions, one after the other. <a href="Kernel.Examples.html"><code>Kernel.Examples</code></a> runs the translated kernel on some small ones, and <a href="Kernel.Admitted.html"><code>Kernel.Admitted</code></a> applies the theorem to them, for example to the function that gives back its argument:</p>
-{{code:Kernel.Admitted#same-type-typed}}
+<p>Before any definition nothing has to be right, so this applies to a program of any number of definitions, one after the other. <a href="Kernel.Examples.html"><code>Kernel.Examples</code></a> runs the translated kernel on some small ones, and <a href="Kernel.Admitted.html"><code>Kernel.Admitted</code></a> applies the theorem to them, for example to the function that gives back an element of any type:</p>
+{{code:Kernel.Examples#same-element-type}}
+{{code:Kernel.Admitted#same-element-typed}}
+<h2 id="universes">Parts in two universes</h2>
+<p>In <code>(A : U) -&gt; A -&gt; A</code> the type of the first argument is in a larger universe than the rest. The kernel puts such a type in the larger one of the two. In <code>Syntax</code> both parts are in one universe, and <code>Up</code> moves a type to the next one. So the type stands for this one, where both parts are moved up as far as needed:</p>
+{{code:Terms.TwoUniverses#Π}}
+<p>It has all rules of a type of functions, and where both parts are in the same universe, it is the one of the language:</p>
+{{code:Terms.TwoUniverses#one-universe}}
 <h2 id="assumed">What is taken for granted</h2>
 <p>The proofs go through the <a href="Fragment.html">smaller language</a>, which has postulates of its own. Its chapter says why they can be trusted.</p>
 <p>At first these theorems assumed that equal types have equal parts in every context of the whole language. That was contradictory: on a face that never holds, all types of one size are equal, also a universe and a type of functions.</p>
@@ -56,7 +62,7 @@
 <tr><td><code>interval.hf</code></td><td>Points that compare as equal are equal, and every operation on them is right</td><td><a href="Kernel.IntervalCorrect.html">Proved</a></td></tr>
 <tr><td><code>eval.hf</code></td><td>The value of a term stands for an equal term</td><td><a href="Kernel.EvalCorrect.html">Proved</a> for these forms. Transport, composition, glued types and data types are left</td></tr>
 <tr><td><code>conversion.hf</code></td><td>If it answers yes, the two terms are equal</td><td><a href="Kernel.ConversionCorrect.html">Proved</a> for these forms</td></tr>
-<tr><td><code>check.hf</code></td><td>If it accepts a term, the term has the type</td><td><a href="Kernel.CheckCorrect.html">Proved</a> for these forms, and for <a href="Kernel.AdmitCorrect.html">definitions</a>. Types of functions and pairs whose parts are in different universes are left</td></tr>
+<tr><td><code>check.hf</code></td><td>If it accepts a term, the term has the type</td><td><a href="Kernel.CheckCorrect.html">Proved</a> for these forms, and for <a href="Kernel.AdmitCorrect.html">definitions</a></td></tr>
 <tr><td>The language</td><td>Equal types of functions, pairs and paths have equal parts</td><td><a href="Fragment.EqualParts.html">Proved</a> in the smaller language. Left for the rules of transport, composition and glued types</td></tr>
 <tr><td>The program that runs</td><td>It is the code that was proved, and not a second version of it</td><td>All files of this table are translated by a script</td></tr>
 </tbody>
@@ -65,6 +71,6 @@
 <h2>Where the rules differ from the kernel</h2>
 <ul>
 <li>Six rules for transport ask that the parts of a type stay the same where the face is reached. The kernel asks this only of the whole type. It compares types by their parts, so the second condition should follow, but this is not proved for transport.</li>
-<li>In cute the two parts of a function type can be in different universes, as in <code>(A : U) -&gt; A -&gt; A</code>. Here they are in the same one, and <code>Up</code> moves a type to the next universe. The theorem does not cover such types yet.</li>
+<li>In cute the two parts of a function type can be in different universes, as in <code>(A : U) -&gt; A -&gt; A</code>. In <code>Syntax</code> they are in the same one. Such a type stands for one whose parts are <a href="#universes">moved up</a>.</li>
 <li>The language here has no names for definitions. A name stands for the term that the definition gives it.</li>
 </ul>

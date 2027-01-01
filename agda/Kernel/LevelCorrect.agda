@@ -2,6 +2,7 @@ module Kernel.LevelCorrect where
 
 open import Equality using (_≡_; refl; cong; sym; trans)
 open import Kernel.Heff
+open import Terms.Larger using (larger)
 open import Fragment.Contexts using (Nat; zero; suc)
 open import Kernel.Level as K using (MkLevel)
 open K.highest-parts using (merged)
@@ -30,9 +31,10 @@ max-right : ∀ m → max m zero ≡ m
 max-right zero = refl
 max-right (suc m) = refl
 
-max-same : ∀ m → max m m ≡ m
-max-same zero = refl
-max-same (suc m) = trans (max-suc m m) (cong suc (max-same m))
+max-larger : ∀ m n → max m n ≡ larger m n
+max-larger zero n = max-left n
+max-larger (suc m) zero = refl
+max-larger (suc m) (suc n) = trans (max-suc m n) (cong suc (max-larger m n))
 
 max-swap : ∀ m n → max m n ≡ max n m
 max-swap zero n = trans (max-left n) (sym (max-right n))

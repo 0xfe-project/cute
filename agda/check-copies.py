@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).parent
-RULES = ["Contexts", "Places", "Functions", "Pairs", "Paths", "Universes"]
+RULES = ["Contexts", "Places", "Paths", "Universes"]
 RELATION = [
     ("Kernel/Worlds.agda", "-- What a variable of the kernel stands for", "moved-twice :"),
     ("Kernel/Meanings.agda", "-- What a definition stands for", "-- What is under a binder"),
@@ -40,4 +40,4 @@ for file, start, end in RELATION:
 
 if failed:
     sys.exit(1)
-print(f"The {len(RULES)} files of rules in Fragment/ are the same as in Syntax/, and {WHOLE} has the same relation as Kernel/Meanings.agda.")
+print(f"The rules in {', '.join(RULES[:-1])} and {RULES[-1]} are the same in Fragment/ as in Syntax/, and {WHOLE} has the same relation as Kernel/Meanings.agda.")

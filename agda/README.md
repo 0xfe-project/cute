@@ -59,8 +59,9 @@ Then run `python3 check-names.py`. Agda does not notice when an equality is adde
 for the smaller language in `Fragment/`. It also checks that the induction principles follow every type and term, and reports
 postulates in any other file. It does not compare what the equalities state.
 
-`python3 check-copies.py` checks that the rules in `Fragment/` are the same text as in `Syntax/`, and that the relation in
-`Kernel/WholeMeanings.agda` is the same text as in `Kernel/Meanings.agda`.
+`python3 check-copies.py` checks that the rules in `Fragment/` for contexts, places, paths and universes are the same
+text as in `Syntax/`, and that the relation in `Kernel/WholeMeanings.agda` is the same text as in
+`Kernel/Meanings.agda`.
 
 `python3 Kernel/translate.py` writes `Interval.agda`, `Level.agda`, `Syntax.agda`, `Value.agda`, `Equivalence.agda`,
 `Eval.agda`, `Conversion.agda` and `Check.agda` in `Kernel/` from the files of the same names in `src/cute/kernel`. Run it
@@ -92,11 +93,12 @@ function was defined with. So a proof about it needs that equal types of functio
 variables. For the language of `Syntax/` this is not proved. The cube model does not help, because it gives a type a value only
 when all variables have one. `Built.agda` proves it for types that depend on nothing but places.
 
-`Fragment/` has a smaller language, for which it is proved in every context. Its rules are those of `Syntax/` for contexts,
-places, functions, pairs, paths and universes, word for word. It has no faces, no transport, no composition and no glued
-types, and no sums, numbers, empty type or unit type. The proofs in `Kernel/` are about this language. In the end
-`Kernel/Whole.agda` translates what they say into the language of `Syntax/`, so the theorem about definitions is about the
-whole language.
+`Fragment/` has a smaller language, for which it is proved in every context. It has contexts, places, functions, pairs,
+paths and universes. The rules for contexts, places, paths and universes are those of `Syntax/`, word for word. In the
+rules for functions and pairs, the two parts of a type can be in different universes, and the type is in the larger one.
+It has no faces, no transport, no composition and no glued types, and no sums, numbers, empty type or unit type. The
+proofs in `Kernel/` are about this language. In the end `Kernel/Whole.agda` translates what they say into the language
+of `Syntax/`, so the theorem about definitions is about the whole language.
 
 **The smaller language has postulates of its own:** its rules, and its induction principle in `Fragment/Induction.agda`. This is
 why they can be trusted:
@@ -107,7 +109,7 @@ why they can be trusted:
 - There are two models, and neither uses any postulate except those of the languages and of `Equality.agda`. In
   `Fragment/Shapes.agda` and the files next to it, a type says how it is built, and `Fragment/EqualParts.agda` reads off that
   equal types have equal parts, that no universe is a type of functions, and that the start is never the finish. So the rules
-  do not make everything equal. `Fragment/Whole.agda` is the translation: every rule of the smaller language holds in `Syntax/`.
+  do not make everything equal. `Fragment/Translation.agda` is the translation: every rule of the smaller language holds in `Syntax/`.
 
 At first, the theorems in `Kernel/` assumed equal parts in all contexts of `Syntax/`. That was contradictory: on a face that
 never holds, all types of one size are equal, also a universe and a type of functions.
@@ -147,7 +149,7 @@ that did not agree where the line stays the same and the face holds while the ty
 writing the rules here. It is fixed, with tests in `test/Soundness/Kan.ct`.
 
 cute has types of functions and pairs whose two parts are in different universes, and glued types whose base is in a
-smaller universe. Here all parts of a type are in the same universe, and a type is moved to the next one by `Up`. `Up A`
+smaller universe. In `Syntax/` all parts of a type are in the same universe, and a type is moved to the next one by `Up`. `Up A`
 and `A` have the same elements up to `raise` and `lower`, but they are not equal types.
 
 `always` is the face on which a place is at the finish along a whole line. The language has it as an operation with its
@@ -157,17 +159,16 @@ own equations.
 
 The goal is a proof that the kernel is correct: if it accepts a term at a type, the term has that type by the rules. **This is
 proved for a part of the language, and not for all of it.** `definition-right` in `Kernel/Admitted.agda` says: if the kernel admits a
-definition, and all parts of it are covered, then its type stands for a type of `Syntax/` and its term stands for an element of
-that type.
+definition, and its type and its term are covered, then the type stands for a type of `Syntax/` and the term stands for an
+element of it. `covered` in `Kernel/Covered.agda` is a function that says yes or no, and looks only at the term.
 
 - It is about functions, pairs, paths, universes, points of the interval, `let` and definitions.
 - The whole kernel is translated, but nothing is proved about these parts: transport, composition, glued types, data types
   with their constructors and eliminations, numerals, operations that are computed on numerals directly, postulates that are
   added, metavariables and holes.
-- A type of functions or pairs whose two parts are in different universes is not covered either. Many definitions have such
-  a type: in `(A : U) -> A -> A`, the first part is in a larger universe than the second.
-- `check-right` in `Kernel/CheckCorrect.agda` says that a term that the kernel accepts has the type, or that one of its
-  parts is not covered. `Beyond` lists what this can be.
+- The two parts of a type of functions or pairs can be in different universes, as in `(A : U) -> A -> A`. The language of
+  `Syntax/` has them only in one universe, so such a type stands for one whose parts are moved to the larger universe with
+  `Up`. `Terms/TwoUniverses.agda` defines it, and proves that it is the type of `Syntax/` where both universes are the same.
 
 The last chapter of the book says what the theorems state and what is left for each part of the kernel.
 
