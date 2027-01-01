@@ -227,5 +227,5 @@ the function of the equivalence.
   to check calls of C functions.
 - [The interval](../reference/interval.md) describes the other operations on
   the interval, and how to construct squares from paths.
-- [Reasoning](https://0xfe-project.github.io/cute-std/reference/reasoning/) describes chains for other
-  relations, such as `≤` and equivalence of types.
+- [How to use `Cute.Reasoning`](https://0xfe-project.github.io/cute-std/reference/reasoning/) describes chains
+  for other relations, such as `≤` and equivalence of types.
