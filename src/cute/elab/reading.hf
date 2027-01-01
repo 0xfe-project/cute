@@ -1,4 +1,11 @@
-module cute.elab.reading (Outcome(..), readBack, awaitedBy, printMeant, meant)
+module cute.elab.reading
+  ( Outcome(..)
+  , stuckAlike
+  , readBack
+  , awaitedBy
+  , printMeant
+  , meant
+  )
 
 import cute.error
 import cute.elab.monad
@@ -70,6 +77,19 @@ callOf ctx v = case foldedNow ctx v of
     Just (f, _, vs) -> Just (f, vs)
     Nothing -> Nothing
   _ -> Nothing
+
+stuckAlike : Context -> Value -> Value -> Bool
+stuckAlike ctx v w = case (Eval.whnf ctx v, Eval.whnf ctx w) of
+  (VNeutral n _, VNeutral m _) -> case (eliminated n, eliminated m) of
+    (Just d, Just e) -> d == e
+    _ -> False
+  _ -> False
+  where
+  eliminated : Neutral -> Maybe String
+  eliminated n = case n of
+    NApp m _ _ -> eliminated m
+    NElim e _ -> Just e.family
+    _ -> Nothing
 
 scrutineeOf : Context -> Value -> Maybe Scrutinee
 scrutineeOf ctx v = case Eval.whnf ctx v of

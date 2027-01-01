@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- A recursive call with holes as its arguments is accepted where the goal says
+  what they are, as in `ap suc (comm ?a ?b)`. Before, `add ?a ?b = add n m` was
+  read as `?a = 0` and `?b = add n m`, for other calls as well.
+- In the clauses of `elim`, the goal and the context show hidden variables of the
+  signature by their own names. Before, they could be shown by the name of
+  another variable, as in `f : x → x`.
+
 ## 0.7.1
 
 - A hole stays a hole if its value follows from the goal, as in

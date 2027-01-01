@@ -1611,10 +1611,14 @@ mutual
       List.map
         (\(n, x) -> if x == "_" then "x" ^ show n else x)
         (List.indexed binders)
-    each
-        (\(n, x) -> label (s.kernel.ctx.level + n) x)
-        (List.indexed binderNames)
-    let opened : Scope = { s | kernel = whole, kinds = List.replicate count Bound ++ s.kinds }
+    opened <-
+      labelling
+        binderNames
+        { s
+        | kernel = whole
+        , kinds = List.replicate count Bound ++ s.kinds
+        , labels = List.replicate count "_" ++ s.labels
+        }
     let base = s.kernel.ctx.level
     let indexCount = List.length indices
     let firstDimension = indexCount + argumentCount + hypothesisCount
@@ -1633,7 +1637,9 @@ mutual
     now <- context opened
     let equations : Int = if isEquated p.equation then 1 else 0
     let total = count + equations
-    (new, goal) <- introduce opened (equations + List.length moved) (Eval.motiveAt now e value)
+    (introduced, goal) <-
+      introduce opened (equations + List.length moved) (Eval.motiveAt now e value)
+    new <- labelling (List.map (labelOf s) moved) introduced
     let extra = List.length moved
     let indexed : Int -> Term = \n -> Var (total + extra - 1 - n)
     parameters <- traverse (readIn new) e.parameters

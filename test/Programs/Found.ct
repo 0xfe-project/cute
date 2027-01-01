@@ -25,3 +25,24 @@ not-determined => suc (id ?m)
 
 inferred : (n : ℕ) → suc n ≡ suc n
 inferred n => ap suc (same _)
+
+plus : ℕ → ℕ → ℕ
+plus n m <= elim n
+  zero m => m
+  (suc n) m => suc (plus n m)
+
+plus-same : (n m : ℕ) → plus n m ≡ plus n m
+plus-same n m => refl
+
+after-a-step : (n m : ℕ) → plus (suc n) m ≡ plus (suc n) m
+after-a-step n m => ap suc (plus-same ?a ?b)
+
+calls-itself : (n m : ℕ) → plus n m ≡ plus n m
+calls-itself n m <= elim n
+  zero m => refl
+  (suc n) m => ap suc (calls-itself ?a ?b)
+
+calls-itself-first : ({x y z : ℕ} → x ≡ y → y ≡ z → x ≡ z) → (n m : ℕ) → plus n m ≡ plus m n
+calls-itself-first t n m <= elim n
+  t zero m => ?base
+  t (suc n) m => t (ap suc (calls-itself-first t ?a ?b)) ?rest

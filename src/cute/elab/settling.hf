@@ -38,15 +38,25 @@ firstTo f (x :: xs) = do
   after <- look
   if hasGrown before after then pure True else firstTo f xs
 
+compared : Context -> Constraint -> Elab Bool
+compared ctx c = do
+  before <- look
+  isSolved <- firstTo (\_ -> guessed ctx c.left c.right) [c]
+  if isSolved then pure () else modify (\_ -> before)
+  pure isSolved
+
 readFirst : List Constraint -> Elab Bool
 readFirst cs = case cs of
   [] -> pure False
   c :: rest -> do
     ctx <- refreshed c.ctx
-    found <- readBack ctx c.left c.right
-    case found of
-      Fits -> pure True
-      _ -> readFirst rest
+    isCompared <- if stuckAlike ctx c.left c.right then compared ctx c else pure False
+    if isCompared then pure True
+    else do
+      found <- readBack ctx c.left c.right
+      case found of
+        Fits -> pure True
+        _ -> readFirst rest
 
 wakeGuessing : Elab Unit
 wakeGuessing = do
