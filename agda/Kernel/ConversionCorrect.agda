@@ -7,7 +7,7 @@ open import Fragment.Pairs
 open import Fragment.Paths
 open import Fragment.Places
 open import Fragment.Universes
-open import Fragment.EqualParts using (ends-apart)
+open import Fragment.EqualParts
 open import Kernel.Heff hiding (Int; each)
 open import Kernel.IntervalCorrect hiding (within; +-next; compared)
 open import Kernel.LevelCorrect using (level; +-next; +-zero)
@@ -153,43 +153,36 @@ chosen-same at ctx ks ls = if-holds (list-length ks == list-length ls) (λ e →
     {True} h → implied (λ r t → sure (next (Sure.known (h refl)) (Sure.known (r t)))) (all ks ls (one-less e))
     {False} h → yields True-only
 
--- From here on, equal types are assumed to have equal parts in every context that the kernel reaches.
-module _ (means : Definitions) (parts : ∀ {Γ} → Reached (means .with-variables) Γ → Equal-parts-in Γ) (at : Nat → Nat) where
+module _ (means : Definitions) (at : Nat → Nat) where
 
   private
     Gives' : World Γ → Entry Γ → Value → Set
-    Gives' = Gives means parts at
+    Gives' = Gives means at
 
     Fits' : Context → World Γ → Set
-    Fits' = Fits-in means parts at
+    Fits' = Fits-in means at
 
     Named : World Γ → Entry Γ → Neutral → Set
     Named ρ x n = Neutral-is means at ρ n x
 
-  module Same {Γ : Con} (reached : Reached (means .with-variables) Γ) where
-    open Equal-parts-in (parts reached)
-
-    private
-      apart-here : start {Γ} ≡ finish → Never
-      apart-here e = ends-apart e
-
+  module Same {Γ : Con} where
     functions-are-apart : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} → Apart (Π A B)
     functions-are-apart X e = by X (same-size e) e
       where
       by : ∀ {j} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t} (X : Ty Γ j) → i ≡ suc j → element (Π A B) t ≡ type X → Never
-      by X refl e = apart-here (functions-apart (sym (same-type e)))
+      by X refl e = functions-apart (sym (same-type e))
 
     pairs-are-apart : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} → Apart (Σ A B)
     pairs-are-apart X e = by X (same-size e) e
       where
       by : ∀ {j} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t} (X : Ty Γ j) → i ≡ suc j → element (Σ A B) t ≡ type X → Never
-      by X refl e = apart-here (pairs-apart (sym (same-type e)))
+      by X refl e = pairs-apart (sym (same-type e))
 
     paths-are-apart : {A : Ty (Γ ▷I) i} {s : Tm Γ (A [ ⟨ start ⟩I ]T)} {e : Tm Γ (A [ ⟨ finish ⟩I ]T)} → Apart (Path A s e)
     paths-are-apart X e = by X (same-size e) e
       where
       by : ∀ {j} {A : Ty (Γ ▷I) i} {s : Tm Γ (A [ ⟨ start ⟩I ]T)} {e : Tm Γ (A [ ⟨ finish ⟩I ]T)} {t} (X : Ty Γ j) → i ≡ suc j → element (Path A s e) t ≡ type X → Never
-      by X refl e = apart-here (paths-apart (sym (same-type e)))
+      by X refl e = paths-apart (sym (same-type e))
 
     -- Equal functions, pairs and paths give equal results, and have equal parts.
     domain-same : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Π A B)} {A' : Ty Γ j} {B' : Ty (Γ ▷ A') j} {t' : Tm Γ (Π A' B')} →
@@ -240,7 +233,7 @@ module _ (means : Definitions) (parts : ∀ {Γ} → Reached (means .with-variab
     point-same {k = k} refl h = sized (same-size h) h
       where
       typed : {i : Nat} {A : Ty (Γ ▷I) i} {s : Tm Γ (A [ ⟨ start ⟩I ]T)} {e : Tm Γ (A [ ⟨ finish ⟩I ]T)} {w : Tm Γ (Path A s e)}
-        {A' : Ty (Γ ▷I) i} {s' : Tm Γ (A' [ ⟨ start ⟩I ]T)} {e' : Tm Γ (A' [ ⟨ finish ⟩I ]T)} {w' : Tm Γ (Path A' s' e')} → between A s e ≡ between A' s' e' →
+        {A' : Ty (Γ ▷I) i} {s' : Tm Γ (A' [ ⟨ start ⟩I ]T)} {e' : Tm Γ (A' [ ⟨ finish ⟩I ]T)} {w' : Tm Γ (Path A' s' e')} → between-ends A s e ≡ between-ends A' s' e' →
         element (Path A s e) w ≡ element (Path A' s' e') w' → element (A [ ⟨ k ⟩I ]T) (point w refl k refl) ≡ element (A' [ ⟨ k ⟩I ]T) (point w' refl k refl)
       typed refl h with same-term h
       ... | refl = refl
@@ -271,11 +264,11 @@ module _ (means : Definitions) (parts : ∀ {Γ} → Reached (means .with-variab
   later-number k n = trans (cong (k +_) (trans (+-next n 0) (cong suc (+-zero n)))) (+-next k n)
 
   -- The world under a binder
-  inside : ∀ {ctx} {ρ : World Γ} (A : Ty Γ i) → Variables means → Fits' ctx ρ → Fits' (extend ctx) (ρ ▷[ Context.level ctx ] A)
+  inside : ∀ {ctx} {ρ : World Γ} (A : Ty Γ i) → Fits' ctx ρ → Fits' (extend ctx) (ρ ▷[ Context.level ctx ] A)
   insideI : ∀ {ctx} {ρ : World Γ} → Fits' ctx ρ → Fits' (extend ctx) (ρ ▷I[ Context.level ctx ])
 
   free : ∀ {ctx} {ρ : World Γ} → Fits' ctx ρ → ρ (Context.level ctx) ≡ nothing
-  free F = Sure.known (F .fit .unused) 0
+  free F = Sure.known (F .unused) 0
 
   not-new : ∀ k n → (n == (k + (n + 1))) ≡ False
   not-new k n = trans (cong (n ==_) (later-number k n)) (beyond k n)
@@ -287,16 +280,14 @@ module _ (means : Definitions) (parts : ∀ {Γ} → Reached (means .with-variab
   face-past : ∀ {f} {ρ : World Γ} {ρ' : World Δ} {σ : Sub Δ Γ} → Through ρ [] ρ' σ → Face-is ρ f finish → Face-is ρ' f finish
   face-past {σ = σ} h p .stands-for δ at a = p .stands-for (σ ∘ δ) at (h .places δ at a)
 
-  inside A n F .reached = F .reached and-variable[ n ]
-  inside {ctx = ctx} {ρ} A n F .fit .unused = sure λ k → trans (if-no (not-new k (Context.level ctx)))
-    (cong (moved p) (trans (cong ρ (later-number k (Context.level ctx))) (Sure.known (F .fit .unused) (suc k))))
-  inside {ctx = ctx} {ρ} A n F .fit .holds = sure (face-past (past-element ρ (Context.level ctx) A (free F)) (Sure.known (F .fit .holds)))
-  inside A n F .fit .globals-are = F .fit .globals-are
-  insideI F .reached = F .reached and-place
-  insideI {ctx = ctx} {ρ} F .fit .unused = sure λ k → trans (if-no (not-new k (Context.level ctx)))
-    (cong (moved pI) (trans (cong ρ (later-number k (Context.level ctx))) (Sure.known (F .fit .unused) (suc k))))
-  insideI {ctx = ctx} {ρ} F .fit .holds = sure (face-past (past-place ρ (Context.level ctx) (free F)) (Sure.known (F .fit .holds)))
-  insideI F .fit .globals-are = F .fit .globals-are
+  inside {ctx = ctx} {ρ} A F .unused = sure λ k → trans (if-no (not-new k (Context.level ctx)))
+    (cong (moved p) (trans (cong ρ (later-number k (Context.level ctx))) (Sure.known (F .unused) (suc k))))
+  inside {ctx = ctx} {ρ} A F .holds = sure (face-past (past-element ρ (Context.level ctx) A (free F)) (Sure.known (F .holds)))
+  inside A F .globals-are = F .globals-are
+  insideI {ctx = ctx} {ρ} F .unused = sure λ k → trans (if-no (not-new k (Context.level ctx)))
+    (cong (moved pI) (trans (cong ρ (later-number k (Context.level ctx))) (Sure.known (F .unused) (suc k))))
+  insideI {ctx = ctx} {ρ} F .holds = sure (face-past (past-place ρ (Context.level ctx) (free F)) (Sure.known (F .holds)))
+  insideI F .globals-are = F .globals-are
 
   fresh-right : ∀ {ctx} {ρ : World Γ} (A : Ty Γ i) → Gives' (ρ ▷[ Context.level ctx ] A) (element (A [ p ]T) (q refl)) (fresh ctx)
   fresh-right {ctx = ctx} {ρ} A = neutral-is (var-is (newest-element ρ (Context.level ctx) A) refl) rigid-is unit
@@ -304,34 +295,34 @@ module _ (means : Definitions) (parts : ∀ {Γ} → Reached (means .with-variab
   -- What is under a binder, seen with the new variable, is what it was.
   opened-right : ∀ f {ctx} {ρ : World Γ} {b} {A : Ty Γ i} {x} → Fits' ctx ρ → Closure-is means at ρ b (body A x) →
     Holds (Gives' (ρ ▷[ Context.level ctx ] A) x) (instantiate f b (extend ctx) (fresh ctx))
-  opened-right f {ctx} {ρ} {A = A} {x} F b = holds-as means parts at (trans (moved-twice (p ↑) (id , q refl [ refl ]) x) (moved-id x))
-    (instantiate-right means parts at f (closure-moves means at (past-element ρ (Context.level ctx) A (free F)) b) (inside A (binds means b) F) (q refl) (fresh-right {ctx = ctx} {ρ} A))
+  opened-right f {ctx} {ρ} {A = A} {x} F b = holds-as means at (trans (moved-twice (p ↑) (id , q refl [ refl ]) x) (moved-id x))
+    (instantiate-right means at f (closure-moves means at (past-element ρ (Context.level ctx) A (free F)) b) (inside A F) (q refl) (fresh-right {ctx = ctx} {ρ} A))
 
   opened-at : ∀ f {ctx} {ρ : World Γ} {b x} → Fits' ctx ρ → Line-is means at ρ b x →
     Holds (Gives' (ρ ▷I[ Context.level ctx ]) x) (E.at f b (extend ctx) (freshDim ctx))
-  opened-at f {ctx} {ρ} {x = x} F b = holds-as means parts at (trans (moved-twice (pI ↑I) ⟨ qI ⟩I x) (moved-id x))
-    (at-right means parts at f (line-moves means at (past-place ρ (Context.level ctx) (free F)) b) (insideI F) (new-point (Context.level ctx)))
+  opened-at f {ctx} {ρ} {x = x} F b = holds-as means at (trans (moved-twice (pI ↑I) ⟨ qI ⟩I x) (moved-id x))
+    (at-right means at f (line-moves means at (past-place ρ (Context.level ctx) (free F)) b) (insideI F) (new-point (Context.level ctx)))
 
   end-right : ∀ f {ctx} {ρ : World Γ} {b x r k} → Fits' ctx ρ → Line-is means at ρ b x → (∀ {Δ} {ρ : World Δ} → Point-is ρ r (k [ ε ]I)) →
     Holds (Gives' (ρ ▷I[ Context.level ctx ]) (moved pI (moved ⟨ k [ ε ]I ⟩I x))) (E.at f b (extend ctx) r)
-  end-right f {ctx} {ρ} {x = x} {k = k} F b h = holds-as means parts at (trans (moved-twice (pI ↑I) ⟨ k [ ε ]I ⟩I x) (sym (moved-twice ⟨ k [ ε ]I ⟩I pI x)))
-    (at-right means parts at f (line-moves means at (past-place ρ (Context.level ctx) (free F)) b) (insideI F) h)
+  end-right f {ctx} {ρ} {x = x} {k = k} F b h = holds-as means at (trans (moved-twice (pI ↑I) ⟨ k [ ε ]I ⟩I x) (sym (moved-twice ⟨ k [ ε ]I ⟩I pI x)))
+    (at-right means at f (line-moves means at (past-place ρ (Context.level ctx) (free F)) b) (insideI F) h)
 
   -- Values that were unfolded as far as needed
   folded-right : ∀ f {ctx} {ρ : World Γ} {x v} → Fits' ctx ρ → Gives' ρ x v → Holds (Gives' ρ x) (folded f ctx v)
   resettled-right : ∀ f {ctx} {ρ : World Γ} {x v} → Fits' ctx ρ → Gives' ρ x v → Holds (Gives' ρ x) (folded-resettled f ctx v)
   folded-right none F v = stops
-  folded-right (more f) F (lazy-is r) = and-then (now means parts at r) (folded-right f F)
+  folded-right (more f) F (lazy-is r) = and-then (now means at r) (folded-right f F)
   folded-right (more f) {ctx} F v@(neutral-is {n} {x = x} n' u c) = either-way (stale ctx n)
-    (and-then (holds-as means parts at (moved-id x) (rebuilt-right means parts at f F (through-same _) n')) (resettled-right f F)) (yields v)
-  folded-right (more f) F v@(univ-is _) = whnf-right means parts at f F v
-  folded-right (more f) F v@(pi-is _ _ _) = whnf-right means parts at f F v
-  folded-right (more f) F v@(lam-is _ _) = whnf-right means parts at f F v
-  folded-right (more f) F v@(sigma-is _ _ _) = whnf-right means parts at f F v
-  folded-right (more f) F v@(tuple-is _ _ _) = whnf-right means parts at f F v
-  folded-right (more f) F v@(path-is _ _ _ _) = whnf-right means parts at f F v
-  folded-right (more f) F v@(along-is _ _) = whnf-right means parts at f F v
-  folded-right (more f) F v@(dim-is _ _) = whnf-right means parts at f F v
+    (and-then (holds-as means at (moved-id x) (rebuilt-right means at f F (through-same _) n')) (resettled-right f F)) (yields v)
+  folded-right (more f) F v@(univ-is _) = whnf-right means at f F v
+  folded-right (more f) F v@(pi-is _ _ _) = whnf-right means at f F v
+  folded-right (more f) F v@(lam-is _ _) = whnf-right means at f F v
+  folded-right (more f) F v@(sigma-is _ _ _) = whnf-right means at f F v
+  folded-right (more f) F v@(tuple-is _ _ _) = whnf-right means at f F v
+  folded-right (more f) F v@(path-is _ _ _ _) = whnf-right means at f F v
+  folded-right (more f) F v@(along-is _ _) = whnf-right means at f F v
+  folded-right (more f) F v@(dim-is _ _) = whnf-right means at f F v
   resettled-right none F v = stops
   resettled-right (more f) F v@(neutral-is _ _ _) = yields v
   resettled-right (more f) F v@(univ-is _) = folded-right f F v
@@ -353,7 +344,7 @@ module _ (means : Definitions) (parts : ∀ {Γ} → Reached (means .with-variab
   unfoldings-right none F v = stops
   unfoldings-right (more f) {ctx} F v = and-then (folded-right f F v) λ where
     (neutral-is n rigid-is c) → yields (n ∷ [])
-    (neutral-is n (unfolds-is {h} r) c) → and-then (either-way (Context.visible ctx h) (and-then (now means parts at r) (unfoldings-right f F)) (yields [])) λ ns → yields (n ∷ ns)
+    (neutral-is n (unfolds-is {h} r) c) → and-then (either-way (Context.visible ctx h) (and-then (now means at r) (unfoldings-right f F)) (yields [])) λ ns → yields (n ∷ ns)
     (univ-is _) → yields []
     (pi-is _ _ _) → yields []
     (lam-is _ _) → yields []
@@ -417,8 +408,8 @@ module _ (means : Definitions) (parts : ∀ {Γ} → Reached (means .with-variab
 
   places-same : ∀ {ctx} {ρ : World Γ} {r s k l} → Fits' ctx ρ → Point-is ρ r k → Point-is ρ s l →
     K.sameInterval (K.restrict (Context.faces ctx) r) (K.restrict (Context.faces ctx) s) ≡ True → k ≡ l
-  places-same {ctx = ctx} {ρ} {r} {s} F p' k t = trans (sym (point-at (restricted (Sure.known (F .fit .holds)) p')))
-    (trans (sameInterval-right (given ρ) (K.restrict (Context.faces ctx) r) (K.restrict (Context.faces ctx) s) t) (point-at (restricted (Sure.known (F .fit .holds)) k)))
+  places-same {ctx = ctx} {ρ} {r} {s} F p' k t = trans (sym (point-at (restricted (Sure.known (F .holds)) p')))
+    (trans (sameInterval-right (given ρ) (K.restrict (Context.faces ctx) r) (K.restrict (Context.faces ctx) s) t) (point-at (restricted (Sure.known (F .holds)) k)))
 
   at-part : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t u : Tm Γ A} → t ≡ u → some-type (B [ ⟨ t ⟩ ]T) ≡ some-type (B [ ⟨ u ⟩ ]T)
   at-part refl = refl
@@ -428,34 +419,34 @@ module _ (means : Definitions) (parts : ∀ {Γ} → Reached (means .with-variab
 
   unfolded-same none F h v w = stops
   unfolded-same (more f) F h v w = and-then (shared-right f F v w) λ where
-    no-pair → and-then (whnf-right means parts at f F v) λ v' → and-then (whnf-right means parts at f F w) λ w' → rigid-right f F h v' w'
-    (a-pair n m) → either (neutral-right f (fits (F .reached) (F .fit)) n m)
-      (and-then (whnf-right means parts at f F v) λ v' → and-then (whnf-right means parts at f F w) λ w' → rigid-right f (fits (F .reached) (F .fit)) h v' w')
+    no-pair → and-then (whnf-right means at f F v) λ v' → and-then (whnf-right means at f F w) λ w' → rigid-right f F h v' w'
+    (a-pair n m) → either (neutral-right f (fits (F .unused) (F .holds) (F .globals-are)) n m)
+      (and-then (whnf-right means at f F v) λ v' → and-then (whnf-right means at f F w) λ w' → rigid-right f (fits (F .unused) (F .holds) (F .globals-are)) h v' w')
 
   compared-right none F h v w = stops
   compared-right (more f) {ctx} F h v@(neutral-is {n} {u} n' _ _) w@(neutral-is {m} {z} m' _ _) =
-    either-way (unfolds ctx (VNeutral n u) || unfolds ctx (VNeutral m z)) (either (neutral-right f (fits (F .reached) (F .fit)) n' m') (unfolded-same f F h v w)) (neutral-right f F n' m')
-  compared-right (more f) F h v@(neutral-is _ _ _) w@(univ-is _) = and-then (whnf-right means parts at f F v) λ v' → rigid-right f F h v' w
-  compared-right (more f) F h v@(neutral-is _ _ _) w@(pi-is _ _ _) = and-then (whnf-right means parts at f F v) λ v' → rigid-right f F h v' w
-  compared-right (more f) F h v@(neutral-is _ _ _) w@(lam-is _ _) = and-then (whnf-right means parts at f F v) λ v' → rigid-right f F h v' w
-  compared-right (more f) F h v@(neutral-is _ _ _) w@(sigma-is _ _ _) = and-then (whnf-right means parts at f F v) λ v' → rigid-right f F h v' w
-  compared-right (more f) F h v@(neutral-is _ _ _) w@(tuple-is _ _ _) = and-then (whnf-right means parts at f F v) λ v' → rigid-right f F h v' w
-  compared-right (more f) F h v@(neutral-is _ _ _) w@(path-is _ _ _ _) = and-then (whnf-right means parts at f F v) λ v' → rigid-right f F h v' w
-  compared-right (more f) F h v@(neutral-is _ _ _) w@(along-is _ _) = and-then (whnf-right means parts at f F v) λ v' → rigid-right f F h v' w
-  compared-right (more f) F h v@(neutral-is _ _ _) w@(dim-is _ _) = and-then (whnf-right means parts at f F v) λ v' → rigid-right f F h v' w
-  compared-right (more f) F h v@(neutral-is _ _ _) w@(lazy-is _) = and-then (whnf-right means parts at f F v) λ v' → rigid-right f F h v' w
-  compared-right (more f) F h v@(univ-is _) w = and-then (whnf-right means parts at f F w) λ w' → rigid-right f F h v w'
-  compared-right (more f) F h v@(pi-is _ _ _) w = and-then (whnf-right means parts at f F w) λ w' → rigid-right f F h v w'
-  compared-right (more f) F h v@(lam-is _ _) w = and-then (whnf-right means parts at f F w) λ w' → rigid-right f F h v w'
-  compared-right (more f) F h v@(sigma-is _ _ _) w = and-then (whnf-right means parts at f F w) λ w' → rigid-right f F h v w'
-  compared-right (more f) F h v@(tuple-is _ _ _) w = and-then (whnf-right means parts at f F w) λ w' → rigid-right f F h v w'
-  compared-right (more f) F h v@(path-is _ _ _ _) w = and-then (whnf-right means parts at f F w) λ w' → rigid-right f F h v w'
-  compared-right (more f) F h v@(along-is _ _) w = and-then (whnf-right means parts at f F w) λ w' → rigid-right f F h v w'
-  compared-right (more f) F h v@(dim-is _ _) w = and-then (whnf-right means parts at f F w) λ w' → rigid-right f F h v w'
-  compared-right (more f) F h v@(lazy-is _) w = and-then (whnf-right means parts at f F w) λ w' → rigid-right f F h v w'
+    either-way (unfolds ctx (VNeutral n u) || unfolds ctx (VNeutral m z)) (either (neutral-right f (fits (F .unused) (F .holds) (F .globals-are)) n' m') (unfolded-same f F h v w)) (neutral-right f F n' m')
+  compared-right (more f) F h v@(neutral-is _ _ _) w@(univ-is _) = and-then (whnf-right means at f F v) λ v' → rigid-right f F h v' w
+  compared-right (more f) F h v@(neutral-is _ _ _) w@(pi-is _ _ _) = and-then (whnf-right means at f F v) λ v' → rigid-right f F h v' w
+  compared-right (more f) F h v@(neutral-is _ _ _) w@(lam-is _ _) = and-then (whnf-right means at f F v) λ v' → rigid-right f F h v' w
+  compared-right (more f) F h v@(neutral-is _ _ _) w@(sigma-is _ _ _) = and-then (whnf-right means at f F v) λ v' → rigid-right f F h v' w
+  compared-right (more f) F h v@(neutral-is _ _ _) w@(tuple-is _ _ _) = and-then (whnf-right means at f F v) λ v' → rigid-right f F h v' w
+  compared-right (more f) F h v@(neutral-is _ _ _) w@(path-is _ _ _ _) = and-then (whnf-right means at f F v) λ v' → rigid-right f F h v' w
+  compared-right (more f) F h v@(neutral-is _ _ _) w@(along-is _ _) = and-then (whnf-right means at f F v) λ v' → rigid-right f F h v' w
+  compared-right (more f) F h v@(neutral-is _ _ _) w@(dim-is _ _) = and-then (whnf-right means at f F v) λ v' → rigid-right f F h v' w
+  compared-right (more f) F h v@(neutral-is _ _ _) w@(lazy-is _) = and-then (whnf-right means at f F v) λ v' → rigid-right f F h v' w
+  compared-right (more f) F h v@(univ-is _) w = and-then (whnf-right means at f F w) λ w' → rigid-right f F h v w'
+  compared-right (more f) F h v@(pi-is _ _ _) w = and-then (whnf-right means at f F w) λ w' → rigid-right f F h v w'
+  compared-right (more f) F h v@(lam-is _ _) w = and-then (whnf-right means at f F w) λ w' → rigid-right f F h v w'
+  compared-right (more f) F h v@(sigma-is _ _ _) w = and-then (whnf-right means at f F w) λ w' → rigid-right f F h v w'
+  compared-right (more f) F h v@(tuple-is _ _ _) w = and-then (whnf-right means at f F w) λ w' → rigid-right f F h v w'
+  compared-right (more f) F h v@(path-is _ _ _ _) w = and-then (whnf-right means at f F w) λ w' → rigid-right f F h v w'
+  compared-right (more f) F h v@(along-is _ _) w = and-then (whnf-right means at f F w) λ w' → rigid-right f F h v w'
+  compared-right (more f) F h v@(dim-is _ _) w = and-then (whnf-right means at f F w) λ w' → rigid-right f F h v w'
+  compared-right (more f) F h v@(lazy-is _) w = and-then (whnf-right means at f F w) λ w' → rigid-right f F h v w'
 
   closure-right none F h b c = stops
-  closure-right (more f) F h b c = and-then (opened-right f F b) λ v → and-then (opened-right f F c) λ w → convert-right f (inside _ (binds means b) F) h v w
+  closure-right (more f) F h b c = and-then (opened-right f F b) λ v → and-then (opened-right f F c) λ w → convert-right f (inside _ F) h v w
 
   line-right none F h b c = stops
   line-right (more f) F h b c = and-then (opened-at f F b) λ v → and-then (opened-at f F c) λ w → convert-right f (insideI F) h v w
@@ -465,12 +456,12 @@ module _ (means : Definitions) (parts : ∀ {Γ} → Reached (means .with-variab
   neutral-right (more f) {ctx} F (const-is {n} {ks} _ e) (const-is {m} {ls} _ d) = when (n == m) λ s → implied (λ h t → sure
     (trans e (trans (cong (moved ε) (trans (cong (λ n → means .entry n (chosen at ks)) (same n m s)) (cong (means .entry m) (Sure.known (h t))))) (sym d)))) (chosen-same at ctx ks ls)
   neutral-right (more f) F (app-is n u e) (app-is m w d) = same-as (sym e) (sym d)
-    (both (neutral-right f F n m) λ h → follows (Same.app-same (F .reached) h) (convert-right f F (alike-at (Same.domain-same (F .reached) h)) u w))
-  neutral-right (more f) F (fst-is n e) (fst-is m d) = same-as (sym e) (sym d) (follows (Same.first-same (F .reached)) (neutral-right f F n m))
-  neutral-right (more f) F (snd-is n e) (snd-is m d) = same-as (sym e) (sym d) (follows (Same.second-same (F .reached)) (neutral-right f F n m))
+    (both (neutral-right f F n m) λ h → follows (Same.app-same h) (convert-right f F (alike-at (Same.domain-same h)) u w))
+  neutral-right (more f) F (fst-is n e) (fst-is m d) = same-as (sym e) (sym d) (follows Same.first-same (neutral-right f F n m))
+  neutral-right (more f) F (snd-is n e) (snd-is m d) = same-as (sym e) (sym d) (follows Same.second-same (neutral-right f F n m))
   neutral-right (more f) {ctx} {ρ} F (point-is {r = r} n u v p' e) (point-is {r = s} m w z k d) = same-as (sym e) (sym d)
     (when (K.sameInterval (K.restrict (Context.faces ctx) r) (K.restrict (Context.faces ctx) s)) λ t →
-      follows (Same.point-same (F .reached) (places-same F p' k t)) (neutral-right f F n m))
+      follows (Same.point-same (places-same F p' k t)) (neutral-right f F n m))
   neutral-right (more f) F (var-is _ _) (const-is _ _) = different
   neutral-right (more f) F (var-is _ _) (app-is _ _ _) = different
   neutral-right (more f) F (var-is _ _) (fst-is _ _) = different
@@ -541,8 +532,8 @@ module _ (means : Definitions) (parts : ∀ {Γ} → Reached (means .with-variab
       ends refl refl = refl
   rigid-right (more f) {ctx} {ρ} F h (dim-is p' e) (dim-is k d) = yields λ t → sure (trans e (trans (cong place (places-same F p' k t)) (sym d)))
   rigid-right (more f) F h (neutral-is n _ _) (neutral-is m _ _) = neutral-right f F n m
-  rigid-right (more f) F h (lam-is b e) (lam-is c d) with has-left (Same.functions-are-apart (F .reached)) e h
-  ... | has s = same-as (sym e) refl (follows lam-same (closure-right f F alike b (taken (Closure-is means at _ _) (function-parts (parts (F .reached)) d) c)))
+  rigid-right (more f) F h (lam-is b e) (lam-is c d) with has-left Same.functions-are-apart e h
+  ... | has s = same-as (sym e) refl (follows lam-same (closure-right f F alike b (taken (Closure-is means at _ _) (function-parts d) c)))
   rigid-right (more f) F h (lam-is b e) w@(univ-is _) = lam-left f F h b e w
   rigid-right (more f) F h (lam-is b e) w@(pi-is _ _ _) = lam-left f F h b e w
   rigid-right (more f) F h (lam-is b e) w@(sigma-is _ _ _) = lam-left f F h b e w
@@ -637,23 +628,23 @@ module _ (means : Definitions) (parts : ∀ {Γ} → Reached (means .with-variab
   rigid-right (more f) F h (lazy-is _) (neutral-is _ _ _) = different
   rigid-right (more f) F h (lazy-is _) (lazy-is _) = different
 
-  lam-left f F h b e w with has-left (Same.functions-are-apart (F .reached)) e h
-  ... | has s = same-as (sym e) refl (follows lam-same (closure-right f F alike b (applied-is (binds means b) w refl)))
-  lam-right f F h v c d with has-right (Same.functions-are-apart (F .reached)) d h
-  ... | has s = same-as refl (sym d) (follows (λ e → sym (lam-same (sym e))) (closure-right f F alike (applied-too-is (binds means c) v refl) c))
+  lam-left f F h b e w with has-left Same.functions-are-apart e h
+  ... | has s = same-as (sym e) refl (follows lam-same (closure-right f F alike b (applied-is w refl)))
+  lam-right f F h v c d with has-right Same.functions-are-apart d h
+  ... | has s = same-as refl (sym d) (follows (λ e → sym (lam-same (sym e))) (closure-right f F alike (applied-too-is v refl) c))
 
-  path-line f {ctx} {ρ} {b} {w} {A = A} {t} {s} F b' w' = abstracted-is (lazy-is (later means parts at
+  path-line f {ctx} {ρ} {b} {w} {A = A} {t} {s} F b' w' = abstracted-is (lazy-is (later means at
     (and-then (end-right f {k = start} F b' zero-point) λ u → and-then (end-right f {k = finish} F b' one-point) λ v →
-      pathApply-right means parts at f (insideI F) (value-moves means at (past-place ρ (Context.level ctx) (free F)) w') u v (new-point (Context.level ctx))))) (through-same _) refl
+      pathApply-right means at f (insideI F) (value-moves means at (past-place ρ (Context.level ctx) (free F)) w') u v (new-point (Context.level ctx))))) (through-same _) refl
 
-  along-left f F h b e w with has-left (Same.paths-are-apart (F .reached)) e h
+  along-left f F h b e w with has-left Same.paths-are-apart e h
   ... | has s = same-as (sym e) refl (follows along-same (line-right f F alike b (path-line f F b w)))
-  along-right f F h v c d with has-right (Same.paths-are-apart (F .reached)) d h
+  along-right f F h v c d with has-right Same.paths-are-apart d h
   ... | has s = same-as refl (sym d) (follows (λ e → sym (along-same (sym e))) (line-right f F alike (path-line f F c v) c))
 
-  tuple-left f {B = B} F h a b e w with has-left (Same.pairs-are-apart (F .reached)) e h
-  ... | has s = same-as (sym e) refl (and-then (first-right means parts at f F w) λ w₁ → both (convert-right f F alike a w₁) λ k →
-      and-then (second-right means parts at f F w) λ w₂ → follows (pair-same (same-term k)) (convert-right f F (alike-at (at-part {B = B} (same-term k))) b w₂))
-  tuple-right f {B = B} F h v c b d with has-right (Same.pairs-are-apart (F .reached)) d h
-  ... | has s = same-as refl (sym d) (and-then (first-right means parts at f F v) λ v₁ → both (convert-right f F alike v₁ c) λ k →
-      and-then (second-right means parts at f F v) λ v₂ → follows (λ e → sym (pair-same (sym (same-term k)) (sym e))) (convert-right f F (alike-at (at-part {B = B} (same-term k))) v₂ b))
+  tuple-left f {B = B} F h a b e w with has-left Same.pairs-are-apart e h
+  ... | has s = same-as (sym e) refl (and-then (first-right means at f F w) λ w₁ → both (convert-right f F alike a w₁) λ k →
+      and-then (second-right means at f F w) λ w₂ → follows (pair-same (same-term k)) (convert-right f F (alike-at (at-part {B = B} (same-term k))) b w₂))
+  tuple-right f {B = B} F h v c b d with has-right Same.pairs-are-apart d h
+  ... | has s = same-as refl (sym d) (and-then (first-right means at f F v) λ v₁ → both (convert-right f F alike v₁ c) λ k →
+      and-then (second-right means at f F v) λ v₂ → follows (λ e → sym (pair-same (sym (same-term k)) (sym e))) (convert-right f F (alike-at (at-part {B = B} (same-term k))) v₂ b))

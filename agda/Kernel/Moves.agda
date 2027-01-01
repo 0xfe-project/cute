@@ -34,12 +34,6 @@ body-on {σ = σ} δ w' e = trans (cong (moved-body δ) e) (moved-body-twice σ 
 
 module _ (means : Definitions) where
   -- There is something under a binder only where variables are allowed.
-  binds : ∀ {at} {ρ : World Γ} {b w} → Closure-is means at ρ b w → Variables means
-  binds (closure-is n _ _ _ _) = n
-  binds (afterward-is b _ _) = binds b
-  binds (applied-is n _ _) = n
-  binds (applied-too-is n _ _) = n
-
   module _ (at : Nat → Nat) where
     private
       moved-values : (σ : Sub Γ Δ) (δ : Sub Θ Γ) {ρ' : World Θ} {vs : List Value} (S : Entries Δ) →
@@ -86,11 +80,11 @@ module _ (means : Definitions) where
     unfolding-moves h rigid-is = rigid-is
     unfolding-moves h (unfolds-is r) = unfolds-is (later-moves h r)
 
-    closure-moves {σ = δ} h (closure-is {S = S} {σ} {A = A} {x} n vs l t e) =
-      closure-is n (moved-values σ δ S (values-move h vs)) l t (body-on δ (body A x) e)
+    closure-moves {σ = δ} h (closure-is {S = S} {σ} {A = A} {x} vs l t e) =
+      closure-is (moved-values σ δ S (values-move h vs)) l t (body-on δ (body A x) e)
     closure-moves {σ = δ} h (afterward-is {w' = w'} b k e) = afterward-is b (past k h) (body-on δ w' e)
-    closure-moves {σ = δ} h (applied-is n v e) = applied-is n (value-moves h v) (cong (moved-body δ) e)
-    closure-moves {σ = δ} h (applied-too-is n v e) = applied-too-is n (value-moves h v) (cong (moved-body δ) e)
+    closure-moves {σ = δ} h (applied-is v e) = applied-is (value-moves h v) (cong (moved-body δ) e)
+    closure-moves {σ = δ} h (applied-too-is v e) = applied-too-is (value-moves h v) (cong (moved-body δ) e)
 
     line-moves {σ = δ} h (line-is {S = S} {σ} {y} vs l t e) = line-is (moved-values σ δ S (values-move h vs)) l t (moved-on (δ ↑I) y e)
     line-moves {σ = δ} h (afterward-is {y = y} b k e) = afterward-is b (past k h) (moved-on (δ ↑I) y e)

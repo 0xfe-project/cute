@@ -37,14 +37,16 @@ and a composition in a universe is the second.
 | `Terms/Univalence.agda` | The path between types that an equivalence gives, and a proof that carrying along it is applying the equivalence |
 | `Terms/Arithmetic.agda` | What cute computes directly on numerals is what the functions give |
 | `Built.agda` | How a type that depends on nothing but places is built, and that such types have equal parts if they are equal |
-| `WithoutTypes.agda` | A model that forgets all types. It shows that the start is not the finish in a context without faces |
-| `Kernel/` | The kernel's own code, translated by `Kernel/translate.py`, proofs that its points, faces and levels are right, and proofs about a part of the rest that need an assumption |
+| `Fragment/` | A smaller language with only the rules that the proofs about the kernel need, its own induction principle and model, and a translation into the language of `Syntax/` |
+| `Kernel/` | The kernel's own code, translated by `Kernel/translate.py`, proofs that its points, faces and levels are right, and proofs about a part of the rest |
 | `Joined.agda` | Terms with two ways to be rewritten have equal results |
 | `Examples.agda` | Numbers that the proof computes, and elements that are composed and carried |
 | `site/` | The proof as a book for the browser: a chapter for each large module, and the source of every module |
-| `check-names.py` | A check that nothing in the language is missing from the model |
+| `check-names.py` | A check that nothing in the two languages is missing from their models |
+| `check-copies.py` | A check that what is written twice is the same |
 
-Only `Equality.agda`, `Induction.agda` and the files in `Syntax/` contain postulates.
+Only `Equality.agda`, `Induction.agda`, the files in `Syntax/`, the files with the same names in `Fragment/` and `Fragment/Induction.agda` contain
+postulates.
 
 A file should import only the parts of `Syntax/` that it uses. Agda tries every rewrite rule that is imported each time it
 computes, so importing the whole language makes checking many times slower.
@@ -53,8 +55,12 @@ Check everything with `agda -j7 --build-library`, where the number says how many
 once. With `-j9` on 14 cores, next to other work, a build from scratch took 35 minutes.
 
 Then run `python3 check-names.py`. Agda does not notice when an equality is added to `Syntax/` and forgotten in
-`Model/`, and the results would then say nothing about that equality. The script compares the names in both, and reports
+`Model/`, and the results would then say nothing about that equality. The script compares the names in both, and does the same
+for the smaller language in `Fragment/`. It also checks that the induction principles follow every type and term, and reports
 postulates in any other file. It does not compare what the equalities state.
+
+`python3 check-copies.py` checks that the rules in `Fragment/` are the same text as in `Syntax/`, and that the relation in
+`Kernel/WholeMeanings.agda` is the same text as in `Kernel/Meanings.agda`.
 
 `python3 Kernel/translate.py` writes `Interval.agda`, `Level.agda`, `Syntax.agda`, `Value.agda`, `Equivalence.agda`,
 `Eval.agda`, `Conversion.agda` and `Check.agda` in `Kernel/` from the files of the same names in `src/cute/kernel`. Run it
@@ -79,6 +85,37 @@ So `Induction.agda` is justified for the cube model, which is what the results a
 `Decided.agda`, where all terms have the same value. Another model would have to satisfy the long rules as well, and
 nothing here would ask for that.
 
+## The smaller language
+
+When the kernel applies a function, it takes the parts of the type that it computed for the function, and not those that the
+function was defined with. So a proof about it needs that equal types of functions have equal parts, also in a context with
+variables. For the language of `Syntax/` this is not proved. The cube model does not help, because it gives a type a value only
+when all variables have one. `Built.agda` proves it for types that depend on nothing but places.
+
+`Fragment/` has a smaller language, for which it is proved in every context. Its rules are those of `Syntax/` for contexts,
+places, functions, pairs, paths and universes, word for word. It has no faces, no transport, no composition and no glued
+types, and no sums, numbers, empty type or unit type. The proofs in `Kernel/` are about this language. In the end
+`Kernel/Whole.agda` translates what they say into the language of `Syntax/`, so the theorem about definitions is about the
+whole language.
+
+**The smaller language has postulates of its own:** its rules, and its induction principle in `Fragment/Induction.agda`. This is
+why they can be trusted:
+
+- The induction principle follows a term, and has one case for each way to make a type or a term.
+- It has no exceptions like the long rules above. Every rule of the smaller language is a field of the model record in
+  `Fragment/Model/`, so the principle is justified for every model. `check-names.py` checks this.
+- There are two models, and neither uses any postulate except those of the languages and of `Equality.agda`. In
+  `Fragment/Shapes.agda` and the files next to it, a type says how it is built, and `Fragment/EqualParts.agda` reads off that
+  equal types have equal parts, that no universe is a type of functions, and that the start is never the finish. So the rules
+  do not make everything equal. `Fragment/Whole.agda` is the translation: every rule of the smaller language holds in `Syntax/`.
+
+At first, the theorems in `Kernel/` assumed equal parts in all contexts of `Syntax/`. That was contradictory: on a face that
+never holds, all types of one size are equal, also a universe and a type of functions.
+
+These files have the postulates that `Kernel/Admitted.agda` depends on: `Equality.agda`, `Fragment/Induction.agda`, and
+`Contexts.agda`, `Places.agda`, `Functions.agda`, `Pairs.agda`, `Paths.agda` and `Universes.agda` in `Fragment/` and in `Syntax/`.
+It uses neither the cube model nor `Induction.agda`.
+
 ## Numerals, levels and definitions
 
 cute computes addition, multiplication, subtraction, division, remainders and comparisons of numerals directly. It does so
@@ -101,7 +138,7 @@ kernel does not have. Where the face is reached, the kernel asks that the type s
 here ask this of the parts of the type too. In the kernel the second follows from the first: `convertRigid` in
 `src/cute/kernel/conversion.hf` compares two types of functions, pairs or paths, or two uses of a data type, by comparing
 their parts. So every transport that the kernel accepts satisfies the premise. This comes from reading the kernel and is
-not proved in Agda, where equal types of functions are only assumed to have equal parts, and only in `Kernel/`. Where only the whole type is known
+not proved in Agda, where equal types of functions are only proved to have equal parts in the smaller language of `Fragment/`. Where only the whole type is known
 to stay the same, the rules here give no equation, so they state less than the kernel computes. The results about closed
 terms still cover those terms, since the model gives every transport a value.
 
@@ -118,27 +155,12 @@ own equations.
 
 ## What is missing
 
-**The theorems about evaluation, conversion, checking and definitions in `Kernel/` are conditional.** They assume
-`∀ {Γ} → No-face Γ → Equal-parts-in Γ`: in every context without faces, equal types of functions, pairs or paths have equal
-parts, and no universe is such a type unless the start is the finish there. `Equal-parts-in` is in `Kernel/Parts.agda`.
+The goal is a proof that the kernel is correct: if it accepts a term at a type, the term has that type by the rules. **This is
+proved for a part of the language, and not for all of it.** `definition-right` in `Kernel/Admitted.agda` says: if the kernel admits a
+definition, and all parts of it are covered, then its type stands for a type of `Syntax/` and its term stands for an element of
+that type.
 
-- For contexts that contain only places, `Kernel/PartsThere.agda` proves it, and also for contexts where the start is the
-  finish. **For contexts with variables it is open**, and the kernel reaches such a context as soon as it goes under the binder of a
-  function.
-- In a context without faces, the start is not the finish. `WithoutTypes.agda` proves this. So the assumption says that no
-  universe is a type of functions there.
-- For all contexts the corresponding assumption is false: on a face that never holds, all types of one size are equal, also a
-  universe and a type of functions. `Kernel/Contradiction.agda` proves that it is contradictory. The theorems used it at first.
-
-In the files, the assumption speaks about the contexts that are `Reached`. They have no faces, and a switch says whether they may
-have variables. Without variables there is nothing left to assume, but then no type of functions or pairs is covered.
-`Kernel/Admitted.agda` states both cases and applies them to definitions: three that need the assumption, such as the function that
-gives back its argument, and two that do not, which are about a path between types.
-
-The goal is a proof that the kernel is correct: if it accepts a term at a type, the term has that type by the rules. This is
-not proved. There are proofs for a part of the language, and they need the assumption above:
-
-- They are about functions, pairs, paths, universes, points of the interval, `let` and definitions.
+- It is about functions, pairs, paths, universes, points of the interval, `let` and definitions.
 - The whole kernel is translated, but nothing is proved about these parts: transport, composition, glued types, data types
   with their constructors and eliminations, numerals, operations that are computed on numerals directly, postulates that are
   added, metavariables and holes.

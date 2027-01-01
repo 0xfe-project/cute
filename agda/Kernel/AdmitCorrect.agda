@@ -27,7 +27,7 @@ record Right-globals (means : Definitions) (globals : OrdMap String Global) : Se
 open Right-globals
 
 -- Before any definition, no name means anything.
-none-right : ∀ {variables} → Right-globals (record { entry = λ _ _ → nothing ; with-variables = variables }) map-empty
+none-right : Right-globals (record { entry = λ _ _ → nothing }) map-empty
 none-right .globals-right at n ()
 none-right .others-nothing n e at = sure refl
 
@@ -41,8 +41,12 @@ Within means count a b = ∀ at {i} {A : Ty ◇ i} → Term-is means count at []
 -- After a definition was accepted, its name has a meaning. The term stands for it, and its type is what the type of the definition stands for.
 -- All other names mean what they meant, and what the kernel keeps is still right.
 data Extended (means : Definitions) (n : String) (count : Nat) (a b : Term) (ctx : Context) : Set where
-  extended : (means' : Definitions) → means' .with-variables ≡ means .with-variables → (∀ m → (n == m) ≡ False → ∀ at → Sure (means' .entry m at ≡ means .entry m at)) →
+  extended : (means' : Definitions) → (∀ m → (n == m) ≡ False → ∀ at → Sure (means' .entry m at ≡ means .entry m at)) →
     (∀ at → Typed-by means' n count a at) → (∀ at → Defined-by means' n count b at) → Right-globals means' (Context.globals ctx) → Extended means n count a b ctx
+
+-- The term a stands for a type, and the term b stands for an element of it. Names have the meaning that they had before the definition.
+data Typed (means : Definitions) (count : Nat) (a b : Term) (at : Nat → Nat) : Set where
+  typed : ∀ {i} {A : Ty ◇ i} {t : Tm ◇ A} → Term-is means count at [] a (type A) → Term-is means count at [] b (element A t) → Typed means count a b at
 
 private
   nowhere : {A : Set} → Nowhere → A
@@ -62,21 +66,19 @@ data Accepted (means : Definitions) (count : Nat) (a b : Term) (at : Nat → Nat
   term-beyond : ∀ {i} {A : Ty ◇ i} → Term-is means count at [] a (type A) → Beyond-as means count at [] b A → Accepted means count a b at
   accepted : ∀ {i} {A : Ty ◇ i} {t : Tm ◇ A} → Term-is means count at [] a (type A) → Term-is means count at [] b (element A t) → Accepted means count a b at
 
--- From here on, equal types are assumed to have equal parts in every context that the kernel reaches.
-module _ {means : Definitions} (parts : ∀ {Γ} → Reached (means .with-variables) Γ → Equal-parts-in Γ) where
-  empty-fits : ∀ {ctx at} → Context.faces ctx ≡ [] → Right-globals means (Context.globals ctx) → Fits-in means parts at ctx (λ _ → nothing {◇})
-  empty-fits e G .reached = nothing
-  empty-fits e G .fit .unused = sure λ k → refl
-  empty-fits {ctx} e G .fit .holds = sure (known-face e)
+module _ {means : Definitions} where
+  empty-fits : ∀ {ctx at} → Context.faces ctx ≡ [] → Right-globals means (Context.globals ctx) → Fits-in means at ctx (λ _ → nothing {◇})
+  empty-fits e G .unused = sure λ k → refl
+  empty-fits {ctx} e G .holds = sure (known-face e)
     where
     known-face : ∀ {f} → f ≡ [] → Face-is (λ _ → nothing {◇}) f finish
     known-face refl = stands λ σ at a → refl
-  empty-fits {at = at} e G .fit .globals-are n h = G .globals-right at n h
+  empty-fits {at = at} e G .globals-are n h = G .globals-right at n h
 
   top-scope : ∀ {ctx at count} → Context.faces ctx ≡ [] → Context.universes ctx ≡ count → Right-globals means (Context.globals ctx) →
-    Scope-is means count at parts (topScope ctx) (λ _ → nothing {◇}) []
+    Scope-is means count at (topScope ctx) (λ _ → nothing {◇}) []
   top-scope {ctx} {at} e u G = record
-    { in-context = fits nothing (empty-fits {ctx} {at} e G .fit)
+    { in-context = empty-fits {ctx} {at} e G
     ; values-are = []
     ; levels-are = sure (pointwise λ v → Kernel.LevelCorrect.variable-right at v)
     ; universes-are = sure u
@@ -88,9 +90,9 @@ module _ {means : Definitions} (parts : ∀ {Γ} → Reached (means .with-variab
       kept = withGlobal ctx n (Defined Nothing count a b (eval fuel ctx empty b))
 
     checked-definition : ∀ at → Holds (λ ctx' → Accepted means count a b at × Sure (ctx' ≡ kept)) (admit-admitted fuel ctx (Definition n count a b))
-    checked-definition at = and-then (universeOf-right means count at parts fuel a S) λ where
+    checked-definition at = and-then (universeOf-right means count at fuel a S) λ where
         (beyond h) → and-then (anyway means count at {P = λ _ → Unit} (eval fuel inner empty a >>= λ v → check fuel (topScope inner) b v) unit) λ _ → yields (type-beyond h , sure refl)
-        (a-type {A} h) → and-then (and-then (evaluate-right means count at parts fuel S h) λ v → check-right means count at parts fuel {A = A} b S v) λ where
+        (a-type {A} h) → and-then (and-then (evaluate-right means count at fuel S h) λ v → check-right means count at fuel {A = A} b S v) λ where
           (beyond k) → yields (term-beyond {A = A} h k , sure refl)
           (checked k) → yields (accepted {A = A} h k , sure refl)
       where
@@ -121,7 +123,6 @@ module _ {means : Definitions} (parts : ∀ {Γ} → Reached (means .with-variab
       meaning at = meaning-of (all (within-count at))
 
       means' : Definitions
-      means' .with-variables = means .with-variables
       means' .entry m at = if n == m then meaning at else means .entry m at
 
       itself : ∀ at → means' .entry n at ≡ meaning at
@@ -140,10 +141,10 @@ module _ {means : Definitions} (parts : ∀ {Γ} → Reached (means .with-variab
         by True e = never (trans (cong (λ m → means .entry m at) (sym (same n m e))) (Sure.known (G .others-nothing n new at))) (known .an-element at)
 
       term-kept : ∀ at {t x} → Term-is means count (within-count at) ([] {Entry ◇}) t x → Term-is means' count at [] t x
-      term-kept at h = term-grows refl known-other (levels-change count (within-agrees at) means h)
+      term-kept at h = term-grows known-other (levels-change count (within-agrees at) means h)
 
-      typed : ∀ at → Typed-by means' n count a at
-      typed at = by (all (within-count at)) refl
+      type-kept : ∀ at → Typed-by means' n count a at
+      type-kept at = by (all (within-count at)) refl
         where
         by : ∀ r → all (within-count at) ≡ r → Typed-by means' n count a at
         by (type-beyond h) e = nowhere (A-within _ h)
@@ -159,7 +160,7 @@ module _ {means : Definitions} (parts : ∀ {Γ} → Reached (means .with-variab
         by (accepted h k) = term-kept at k
 
       known-itself : Known means' n count
-      known-itself .an-element at = has-element (typed at)
+      known-itself .an-element at = has-element (type-kept at)
         where
         has-element : ∀ {a at} → Typed-by means' n count a at → Is-element (means' .entry n at)
         has-element (typed-by e _) = by e
@@ -169,27 +170,27 @@ module _ {means : Definitions} (parts : ∀ {Γ} → Reached (means .with-variab
       known-itself .fixed {at} {at'} h = trans (itself at) (trans (cong (λ at → meaning-of (all at)) (within-same h)) (sym (itself at')))
 
       kept-global : ∀ at m {g} → Sure (means' .entry m at ≡ means .entry m at) → (∀ at → Sure (means' .entry m at ≡ means .entry m at)) → Global-is means at m g → Global-is means' at m g
-      kept-global at m e all-e (defined-is known ty d v) = defined-is (sure (still-known refl known-other (Sure.known known))) (λ at' → typed-on (all-e at') (ty at'))
-          (λ at' → taken (Term-is means' _ at' [] _) (sym (Sure.known (all-e at'))) (term-grows refl known-other (d at')))
-          (taken (Later-is means' at (λ _ → nothing) _) (sym (Sure.known e)) (later-grows refl known-other v))
+      kept-global at m e all-e (defined-is known ty d v) = defined-is (sure (still-known known-other (Sure.known known))) (λ at' → typed-on (all-e at') (ty at'))
+          (λ at' → taken (Term-is means' _ at' [] _) (sym (Sure.known (all-e at'))) (term-grows known-other (d at')))
+          (taken (Later-is means' at (λ _ → nothing) _) (sym (Sure.known e)) (later-grows known-other v))
         where
         typed-on : ∀ {k a at'} → Sure (means' .entry m at' ≡ means .entry m at') → Typed-by means m k a at' → Typed-by means' m k a at'
-        typed-on e (typed-by d h) = typed-by (trans (Sure.known e) d) (term-grows refl known-other h)
-      kept-global at m e all-e (assumed-is known ty) = assumed-is (sure (still-known refl known-other (Sure.known known))) (λ at' → typed-on (all-e at') (ty at'))
+        typed-on e (typed-by d h) = typed-by (trans (Sure.known e) d) (term-grows known-other h)
+      kept-global at m e all-e (assumed-is known ty) = assumed-is (sure (still-known known-other (Sure.known known))) (λ at' → typed-on (all-e at') (ty at'))
         where
         typed-on : ∀ {k a at'} → Sure (means' .entry m at' ≡ means .entry m at') → Typed-by means m k a at' → Typed-by means' m k a at'
-        typed-on e (typed-by d h) = typed-by (trans (Sure.known e) d) (term-grows refl known-other h)
+        typed-on e (typed-by d h) = typed-by (trans (Sure.known e) d) (term-grows known-other h)
       kept-global at m e all-e family-is = family-is
 
       -- The value that is kept stands for the meaning, with the fuel that there was.
       value-right : ∀ at → Later-is means' at (λ _ → nothing {◇}) (eval fuel ctx empty b) (means' .entry n at)
-      value-right at = later-grows refl known-other (taken (Later-is means at (λ _ → nothing) _) (sym (itself at)) (by (all (within-count at))))
+      value-right at = later-grows known-other (taken (Later-is means at (λ _ → nothing) _) (sym (itself at)) (by (all (within-count at))))
         where
         by : ∀ r → Later-is means at (λ _ → nothing) (eval fuel ctx empty b) (meaning-of {within-count at} r)
         by (type-beyond h) = nowhere (A-within _ h)
         by (term-beyond {A = A} h k) = nowhere (B-within _ {A = A} h k)
-        by (accepted {A = A} {t} h k) = later means parts at (holds-as means parts at refl
-          (evaluated means parts at fuel {σ = id} (empty-fits {ctx} {at} no-faces G) [] (pointwise λ v → Kernel.LevelCorrect.variable-right at v) (levels-change count (within-agrees at) means k)))
+        by (accepted {A = A} {t} h k) = later means at (holds-as means at refl
+          (evaluated means at fuel {σ = id} (empty-fits {ctx} {at} no-faces G) [] (pointwise λ v → Kernel.LevelCorrect.variable-right at v) (levels-change count (within-agrees at) means k)))
 
       globals-after : Right-globals means' (map-insert n (Defined Nothing count a b (eval fuel ctx empty b)) (Context.globals ctx))
       globals-after .globals-right at m = by (n == m) refl
@@ -202,22 +203,33 @@ module _ {means : Definitions} (parts : ∀ {Γ} → Reached (means .with-variab
           Right Nothing = Unit
           Right (Just g) = Global-is means' at n g
           added : ∀ {g} → Just (Defined Nothing count a b (eval fuel ctx empty b)) ≡ Just g → Global-is means' at n g
-          added h = taken Right h (defined-is (sure known-itself) typed defined (value-right at))
+          added h = taken Right h (defined-is (sure known-itself) type-kept defined (value-right at))
       globals-after .others-nothing m h at = by (n == m) refl h
         where
         by : ∀ r → (n == m) ≡ r → (if r then Just (Defined Nothing count a b (eval fuel ctx empty b)) else map-lookup m (Context.globals ctx)) ≡ Nothing → Sure (means' .entry m at ≡ nothing)
         by False e h = sure (trans (other m e at) (Sure.known (G .others-nothing m h at)))
 
+    -- The kernel refuses a name that is already taken.
+    new-name : ∀ r → map-lookup n (Context.globals ctx) ≡ r → Holds (λ _ → Sure (map-lookup n (Context.globals ctx) ≡ Nothing))
+      (require (not (maybe False (λ _ → True) r) || False))
+    new-name Nothing e = yields (sure e)
+    new-name (Just _) e = refuses
+
     -- If the kernel admits a definition, all of whose parts are covered, its name gets a meaning that has the type of the definition.
     admit-right : Within-type means count a → Within means count a b → Holds (Extended means n count a b) (admit fuel ctx (Definition n count a b))
     admit-right A-within B-within = and-then (new-name (map-lookup n (Context.globals ctx)) refl) λ new → implied
       (λ h → taken (Extended means n count a b) (sym (Sure.known (h (λ _ → 0) .snd)))
-        (extended (means' (Sure.known new) A-within B-within (λ at → h at .fst)) refl (λ m e at → sure (other (Sure.known new) A-within B-within (λ at → h at .fst) m e at))
-          (typed (Sure.known new) A-within B-within (λ at → h at .fst)) (defined (Sure.known new) A-within B-within (λ at → h at .fst))
+        (extended (means' (Sure.known new) A-within B-within (λ at → h at .fst)) (λ m e at → sure (other (Sure.known new) A-within B-within (λ at → h at .fst) m e at))
+          (type-kept (Sure.known new) A-within B-within (λ at → h at .fst)) (defined (Sure.known new) A-within B-within (λ at → h at .fst))
           (globals-after (Sure.known new) A-within B-within (λ at → h at .fst))))
       (always (admit-admitted fuel ctx (Definition n count a b)) checked-definition)
+
+    -- If the kernel admits a definition, all of whose parts are covered, its term has its type.
+    typed-right : Within-type means count a → Within means count a b → Holds (λ _ → ∀ at → Typed means count a b at) (admit fuel ctx (Definition n count a b))
+    typed-right A-within B-within = and-then (new-name (map-lookup n (Context.globals ctx)) refl) λ _ → implied (λ h at → by (h at .fst))
+      (always (admit-admitted fuel ctx (Definition n count a b)) checked-definition)
       where
-      new-name : ∀ r → map-lookup n (Context.globals ctx) ≡ r → Holds (λ _ → Sure (map-lookup n (Context.globals ctx) ≡ Nothing))
-        (require (not (maybe False (λ _ → True) r) || False))
-      new-name Nothing e = yields (sure e)
-      new-name (Just _) e = refuses
+      by : ∀ {at} → Accepted means count a b at → Typed means count a b at
+      by (type-beyond h) = nowhere (A-within _ h)
+      by (term-beyond {A = A} h k) = nowhere (B-within _ {A = A} h k)
+      by (accepted {A = A} {t} h k) = typed {A = A} {t} h k

@@ -9,7 +9,6 @@ open import Fragment.Paths
 open import Fragment.Places
 open import Fragment.Universes
 open import Fragment.Model.Sorts
-open import Fragment.Induction
 import Fragment.Model.Substitutions
 import Fragment.Model.Contexts
 import Fragment.Model.Places

@@ -15,16 +15,11 @@ import Kernel.Level as K
 open import Kernel.Syntax hiding (Con; nothing)
 open import Kernel.Value
 
--- What a definition stands for at every choice of numbers for its level variables. Where with-variables is False, nothing may bind a
--- variable for an element of a type, so that the contexts have nothing but places in them.
+-- What a definition stands for at every choice of numbers for its level variables.
 record Definitions : Set where
   field
     entry : String → (Nat → Nat) → Entry ◇
-    with-variables : Bool
 open Definitions public
-
-Variables : Definitions → Prop
-Variables means = means .with-variables ≡ True
 
 -- What the level variables of a definition are when it is used at the levels ks
 chosen : (Nat → Nat) → List K.Level → Nat → Nat
@@ -84,13 +79,13 @@ module _ (means : Definitions) where
     var-is : ∀ {n x} → At S n x → Term-is count at S (Var n) x
     const-is : ∀ {n ks x} → Known n (list-length ks) → All-below count ks → x ≡ moved ε (means .entry n (chosen at ks)) → Term-is count at S (Const n ks) x
     univ-is : ∀ {l x} → Below count l → x ≡ type (U (level at l)) → Term-is count at S (Univ l) x
-    pi-is : ∀ {n a b x i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} → Variables means → Term-is count at S a (type A) → Term-is count at (with-element A S) b (type B) →
+    pi-is : ∀ {n a b x i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} → Term-is count at S a (type A) → Term-is count at (with-element A S) b (type B) →
       x ≡ type (Π A B) → Term-is count at S (Pi n a b) x
-    lam-is : ∀ {n b x i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm (Γ ▷ A) B} → Variables means → Term-is count at (with-element A S) b (element B t) →
+    lam-is : ∀ {n b x i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm (Γ ▷ A) B} → Term-is count at (with-element A S) b (element B t) →
       x ≡ element (Π A B) (lam t refl) → Term-is count at S (Lam n b) x
     app-is : ∀ {o f u x i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Π A B)} {a : Tm Γ A} → Term-is count at S f (element (Π A B) t) →
       Term-is count at S u (element A a) → x ≡ element (B [ ⟨ a ⟩ ]T) (app t refl a refl) → Term-is count at S (App o f u) x
-    sigma-is : ∀ {n a b x i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} → Variables means → Term-is count at S a (type A) → Term-is count at (with-element A S) b (type B) →
+    sigma-is : ∀ {n a b x i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} → Term-is count at S a (type A) → Term-is count at (with-element A S) b (type B) →
       x ≡ type (Σ A B) → Term-is count at S (Sigma n a b) x
     tuple-is : ∀ {a b x i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ A} {u : Tm Γ (B [ ⟨ t ⟩ ]T)} → Term-is count at S a (element A t) →
       Term-is count at S b (element (B [ ⟨ t ⟩ ]T) u) → x ≡ element (Σ A B) (pair t u refl) → Term-is count at S (Tuple a b) x
@@ -179,13 +174,13 @@ module _ (means : Definitions) where
     -- The values of an environment stand for what the variables of its term stand for, seen from here.
     data Closure-is {Γ} ρ where
       closure-is : ∀ {env b w count at'} {Θ : Con} {S : Entries Θ} {σ : Sub Γ Θ} {i} {A : Ty Θ i} {x : Entry (Θ ▷ A)} →
-        Variables means → Values-are ρ (Environment.values env) (seen σ S) → chosen at (Environment.levels env) ≡ at' →
+        Values-are ρ (Environment.values env) (seen σ S) → chosen at (Environment.levels env) ≡ at' →
         Term-is count at' (with-element A S) b x → w ≡ moved-body σ (body A x) → Closure-is ρ (closure env b) w
       afterward-is : ∀ {s b w} {Θ : Con} {ρ' : World Θ} {σ : Sub Γ Θ} {w' : Body Θ} → Closure-is ρ' b w' → Through ρ' s ρ σ →
         w ≡ moved-body σ w' → Closure-is ρ (afterward s b) w
-      applied-is : ∀ {n v w i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Π A B)} → Variables means → Value-is ρ v (element (Π A B) t) →
+      applied-is : ∀ {n v w i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Π A B)} → Value-is ρ v (element (Π A B) t) →
         w ≡ body A (element B (app (t [ p ] refl) refl (q refl) refl)) → Closure-is ρ (convertRigid-clo n v) w
-      applied-too-is : ∀ {n v w i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Π A B)} → Variables means → Value-is ρ v (element (Π A B) t) →
+      applied-too-is : ∀ {n v w i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {t : Tm Γ (Π A B)} → Value-is ρ v (element (Π A B) t) →
         w ≡ body A (element B (app (t [ p ] refl) refl (q refl) refl)) → Closure-is ρ (convertRigid-clo2 v n) w
 
     data Line-is {Γ} ρ where

@@ -1,4 +1,4 @@
-<p><code>Kernel</code> is about the program that checks your proofs, and not only about the rules. The theorem that matters to a user of cute is this: <strong>if the kernel accepts a term at a type, then the term has that type by the rules.</strong> Together with <a href="Canonical.html"><code>Canonical</code></a>, it would follow that the kernel accepts no closed proof of the empty type. <strong>The theorem is not proved.</strong> What is proved is that the code for points, faces and levels is right. There are also proofs about evaluating, comparing and checking functions, pairs, paths, universes and definitions, but they are conditional: they need <a href="#assumed">an assumption about equal types</a> that is proved for some contexts and open for the others.</p>
+<p><code>Kernel</code> is about the program that checks your proofs, and not only about the rules. The theorem that matters to a user of cute is this: <strong>if the kernel accepts a term at a type, then the term has that type by the rules.</strong> Together with <a href="Canonical.html"><code>Canonical</code></a>, it would follow that the kernel accepts no closed proof of the empty type. <strong>It is proved for a part of the language, and not for all of it:</strong> for functions, pairs, paths, universes and definitions. Transport, composition, glued types and data types are left.</p>
 <h2>Points and faces</h2>
 <p>The kernel computes with points of the interval and with faces in <code>interval.hf</code>. This is how it joins two points:</p>
 {{kernel:join}}
@@ -20,7 +20,8 @@
 <h2>What terms and values stand for</h2>
 <p>A term of the kernel is a tree that may make no sense, and a term of the language always has a type. This relation says which term of the language a term of the kernel stands for. It has a rule for each form that is covered:</p>
 {{code:Kernel.Meanings#Term-is}}
-<p>A similar relation says what a value stands for. Evaluation does not change it, if <a href="#assumed">the assumption about equal parts</a> holds. This and all theorems below are under that assumption:</p>
+<p>The terms here are those of the <a href="Fragment.html">smaller language</a>, because equal types have equal parts there. The last theorem is about the whole language again.</p>
+<p>A similar relation says what a value stands for. Evaluation does not change it:</p>
 {{code:Kernel.EvalCorrect#evaluated}}
 <h2>Equal values</h2>
 <p>If the kernel finds two values equal, they stand for the same term. It only compares two elements of one type, or two types:</p>
@@ -33,18 +34,16 @@
 {{code:Kernel.CheckCorrect#Beyond}}
 <p>The theorem for a whole definition has no such way out. It asks that all parts are covered. Then the name of the definition gets a meaning of the right type, and everything that the kernel knew before is still right:</p>
 {{code:Kernel.AdmitCorrect#admit-right}}
-<p>Before any definition nothing has to be right, so this applies to a program of any number of definitions, one after the other. <a href="Kernel.Examples.html"><code>Kernel.Examples</code></a> runs the translated kernel on some small ones, and <a href="Kernel.Admitted.html"><code>Kernel.Admitted</code></a> applies the theorem to them. For the function that gives back its argument, the assumption is there in the type:</p>
-{{code:Kernel.Admitted#typed-with-variables}}
-<p>The kernel does not reach a context with variables when a definition binds none for elements of types. Then nothing has to be assumed. This holds for the path that stays at a type, for example, but no definition with a type of functions or pairs is of this kind:</p>
-{{code:Kernel.Admitted#typed-with-places}}
+<p>If a term of the kernel stands for a term of the smaller language, it also stands for the translation of that term. The relation for the whole language has the same rules, word for word:</p>
+{{code:Kernel.Whole#whole-right}}
+<p>This gives the theorem for a definition, about the whole language. The type of the definition stands for a type of <a href="Syntax.html"><code>Syntax</code></a>, and the term stands for an element of it:</p>
+{{code:Kernel.WholeMeanings#Typed}}
+{{code:Kernel.Admitted#definition-right}}
+<p>Before any definition nothing has to be right, so this applies to a program of any number of definitions, one after the other. <a href="Kernel.Examples.html"><code>Kernel.Examples</code></a> runs the translated kernel on some small ones, and <a href="Kernel.Admitted.html"><code>Kernel.Admitted</code></a> applies the theorem to them, for example to the function that gives back its argument:</p>
+{{code:Kernel.Admitted#same-type-typed}}
 <h2 id="assumed">What is taken for granted</h2>
-<p>The theorems about evaluation, equal values, accepted terms and definitions assume that this holds in every context that the kernel reaches:</p>
-{{code:Kernel.Parts#Equal-parts-in}}
-<p>These contexts have no faces, and there <a href="WithoutTypes.html">the start is not the finish</a>. So the assumption says that no universe is a type of functions, pairs or paths in them.</p>
-<p>For contexts that contain only places the assumption is proved, because the model knows how each of their types is built:</p>
-{{code:Kernel.PartsThere#over-places}}
-<p><strong>For contexts with variables it is open.</strong> The kernel goes under the binder of every function, so nearly all definitions need it there.</p>
-<p>It matters that the assumption leaves out contexts with faces. On a face that never holds, all types of one size are equal, also a universe and a type of functions. <a href="Kernel.Contradiction.html"><code>Kernel.Contradiction</code></a> proves that the assumption would be false if it said that they are never equal in any context.</p>
+<p>The proofs go through the <a href="Fragment.html">smaller language</a>, which has postulates of its own. Its chapter says why they can be trusted.</p>
+<p>At first these theorems assumed that equal types have equal parts in every context of the whole language. That was contradictory: on a face that never holds, all types of one size are equal, also a universe and a type of functions.</p>
 <p>The functions of heff that the files use, such as those on lists and maps, are written by hand in <a href="Kernel.Heff.html"><code>Kernel.Heff</code></a>. There, whole numbers are natural numbers without a limit. In the kernel they have a limit, and negative numbers stand for levels that are not known yet, which a finished term does not contain. A value that the kernel computes only when it is needed is computed at once there, with the fuel that is left. The script that translates the files has to be correct, and so has the compiler of heff.</p>
 <p>It is not proved that the kernel finds all equal terms equal. If it did not, it would refuse a correct term, and never accept a wrong one.</p>
 <h2>What is left</h2>
@@ -55,10 +54,10 @@
 <tr><td><code>syntax.hf</code> <code>value.hf</code></td><td>Say which term of the language each term and value of the kernel stands for</td><td>Done for functions, pairs, paths, universes and definitions</td></tr>
 <tr><td><code>level.hf</code></td><td>Equal levels are the same number for every choice of the variables, and every operation on them is right</td><td><a href="Kernel.LevelCorrect.html">Proved</a></td></tr>
 <tr><td><code>interval.hf</code></td><td>Points that compare as equal are equal, and every operation on them is right</td><td><a href="Kernel.IntervalCorrect.html">Proved</a></td></tr>
-<tr><td><code>eval.hf</code></td><td>The value of a term stands for an equal term</td><td><a href="Kernel.EvalCorrect.html">Proved</a> for these forms under the assumption about equal parts. Transport, composition, glued types and data types are left</td></tr>
-<tr><td><code>conversion.hf</code></td><td>If it answers yes, the two terms are equal</td><td><a href="Kernel.ConversionCorrect.html">Proved</a> for these forms under the assumption about equal parts</td></tr>
-<tr><td><code>check.hf</code></td><td>If it accepts a term, the term has the type</td><td><a href="Kernel.CheckCorrect.html">Proved</a> for these forms, and for <a href="Kernel.AdmitCorrect.html">definitions</a>, under the assumption about equal parts. Types of functions and pairs whose parts are in different universes are left</td></tr>
-<tr><td>The language</td><td>Equal types of functions, pairs and paths have equal parts</td><td><a href="Kernel.PartsThere.html">Proved</a> for contexts that contain only places. Open for contexts with variables</td></tr>
+<tr><td><code>eval.hf</code></td><td>The value of a term stands for an equal term</td><td><a href="Kernel.EvalCorrect.html">Proved</a> for these forms. Transport, composition, glued types and data types are left</td></tr>
+<tr><td><code>conversion.hf</code></td><td>If it answers yes, the two terms are equal</td><td><a href="Kernel.ConversionCorrect.html">Proved</a> for these forms</td></tr>
+<tr><td><code>check.hf</code></td><td>If it accepts a term, the term has the type</td><td><a href="Kernel.CheckCorrect.html">Proved</a> for these forms, and for <a href="Kernel.AdmitCorrect.html">definitions</a>. Types of functions and pairs whose parts are in different universes are left</td></tr>
+<tr><td>The language</td><td>Equal types of functions, pairs and paths have equal parts</td><td><a href="Fragment.EqualParts.html">Proved</a> in the smaller language. Left for the rules of transport, composition and glued types</td></tr>
 <tr><td>The program that runs</td><td>It is the code that was proved, and not a second version of it</td><td>All files of this table are translated by a script</td></tr>
 </tbody>
 </table>

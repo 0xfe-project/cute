@@ -30,7 +30,7 @@ import Kernel.Check as C
 module _ (means : Definitions) (count : Nat) (at : Nat → Nat) where
   -- A term that is not covered. Either one of its parts has a form that the relation leaves out, or it is a type of functions or pairs whose
   -- two parts are in different universes. The kernel accepts the latter, but in the language here both parts are in one universe.
-  -- Where nothing may bind a variable, types of functions and pairs are not covered either. Beyond-as is for a term that is checked against a type.
+  -- Beyond-as is for a term that is checked against a type.
   data Beyond {Γ : Con} (S : Entries Γ) : Term → Set
   data Beyond-as {Γ : Con} (S : Entries Γ) : Term → {i : Nat} → Ty Γ i → Set
 
@@ -43,8 +43,6 @@ module _ (means : Definitions) (count : Nat) (at : Nat → Nat) where
     data-beyond : ∀ {n ks ps} → Beyond S (Data n ks ps)
     constructor-beyond : ∀ {n ks c ps us rs} → Beyond S (Term.Con n ks c ps us rs)
     elimination-beyond : ∀ {n ks ps ns m bs u} → Beyond S (Elim n ks ps ns m bs u)
-    functions-beyond : ∀ {n a b} → means .with-variables ≡ False → Beyond S (Pi n a b)
-    pairs-beyond : ∀ {n a b} → means .with-variables ≡ False → Beyond S (Sigma n a b)
     numeral-beyond : ∀ {n k} → Beyond S (Numeral n k)
     mixed-functions : ∀ {n a b i j} {A : Ty Γ i} {B : Ty (Γ ▷ A) j} → Term-is means count at S a (type A) → Term-is means count at (with-element A S) b (type B) →
       (i == j) ≡ False → Beyond S (Pi n a b)
@@ -166,12 +164,11 @@ module _ (means : Definitions) (count : Nat) (at : Nat → Nat) where
     by : ∀ {s s' e e'} → s ≡ s' → e ≡ e' → some-type (Path A s e) ≡ some-type (Path A s' e')
     by refl refl = refl
 
-  -- From here on, equal types are assumed to have equal parts in every context that the kernel reaches.
-  module _ (parts : ∀ {Γ} → Reached (means .with-variables) Γ → Equal-parts-in Γ) where
+  module _ where
     -- A scope of the kernel fits a context of the language: its variables stand for S.
     record Scope-is (s : Scope) (ρ : World Γ) (S : Entries Γ) : Set where
       field
-        in-context : Fits-in means parts at (Scope.ctx s) ρ
+        in-context : Fits-in means at (Scope.ctx s) ρ
         values-are : Values-are means at ρ (Environment.values (Scope.env s)) S
         levels-are : Sure (chosen at (Environment.levels (Scope.env s)) ≡ at)
         universes-are : Sure (Context.universes (Scope.ctx s) ≡ count)
@@ -182,34 +179,34 @@ module _ (means : Definitions) (count : Nat) (at : Nat → Nat) where
     seen-values {ρ = ρ} {S} F = taken (Values-are means at ρ _) (sym (seen-same S)) (F .values-are)
 
     evaluate-right : ∀ f {s} {ρ : World Γ} {S t x} → Scope-is s ρ S → Term-is means count at S t x → Holds (λ v → Value-is means at ρ v x) (evaluate f s t)
-    evaluate-right f {x = x} F t = holds-as means parts at (moved-id x) (evaluated means parts at f (F .in-context) (seen-values F) (Sure.known (F .levels-are)) t)
+    evaluate-right f {x = x} F t = holds-as means at (moved-id x) (evaluated means at f (F .in-context) (seen-values F) (Sure.known (F .levels-are)) t)
 
     delayed-in : ∀ f {s} {ρ : World Γ} {S t x} → Scope-is s ρ S → Term-is means count at S t x → Holds (λ v → Value-is means at ρ v x) (delayed f (Scope.ctx s) (Scope.env s) t)
-    delayed-in f {x = x} F t = holds-as means parts at (moved-id x) (delayed-right means parts at f (F .in-context) (seen-values F) (Sure.known (F .levels-are)) t)
+    delayed-in f {x = x} F t = holds-as means at (moved-id x) (delayed-right means at f (F .in-context) (seen-values F) (Sure.known (F .levels-are)) t)
 
     evaluateDim-right : ∀ f {s} {ρ : World Γ} {S t k} → Scope-is s ρ S → Term-is means count at S t (place k) → Holds (λ r → Sure (Point-is ρ r k)) (evaluateDim f s t)
-    evaluateDim-right f F t = evalDim-right means parts at f (F .in-context) (seen-values F) (Sure.known (F .levels-are)) t
+    evaluateDim-right f F t = evalDim-right means at f (F .in-context) (seen-values F) (Sure.known (F .levels-are)) t
 
     lineIn-right : ∀ {s} {ρ : World Γ} {S t x} → Scope-is s ρ S → Term-is means count at (with-place S) t x → Line-is means at ρ (lineIn s t) x
     lineIn-right {x = x} F t = line-is (seen-values F) (Sure.known (F .levels-are)) t (sym (moved-id x))
 
-    with-variable : ∀ {s a} {ρ : World Γ} {S} {A : Ty Γ i} → Variables means → Scope-is s ρ S → Value-is means at ρ a (type A) → Scope-is (binding s a) (ρ ▷[ Context.level (Scope.ctx s) ] A) (with-element A S)
-    with-variable {s = s} {ρ = ρ} {A = A} n F a = record
-      { in-context = fits (F .in-context .reached and-variable[ n ]) (inside means parts at A n (F .in-context) .fit)
-      ; values-are = fresh-right means parts at {ctx = Scope.ctx s} {ρ} A ∷ values-move means at new (F .values-are)
+    with-variable : ∀ {s a} {ρ : World Γ} {S} {A : Ty Γ i} → Scope-is s ρ S → Value-is means at ρ a (type A) → Scope-is (binding s a) (ρ ▷[ Context.level (Scope.ctx s) ] A) (with-element A S)
+    with-variable {s = s} {ρ = ρ} {A = A} F a = record
+      { in-context = inside means at A (F .in-context)
+      ; values-are = fresh-right means at {ctx = Scope.ctx s} {ρ} A ∷ values-move means at new (F .values-are)
       ; levels-are = F .levels-are
       ; universes-are = F .universes-are
       ; entries-are = element-is (value-moves means at new a) (entries-move new (F .entries-are)) }
-      where new = past-element ρ (Context.level (Scope.ctx s)) A (free means parts at (F .in-context))
+      where new = past-element ρ (Context.level (Scope.ctx s)) A (free means at (F .in-context))
 
     with-new-place : ∀ {s} {ρ : World Γ} {S} → Scope-is s ρ S → Scope-is (bindingDim s) (ρ ▷I[ Context.level (Scope.ctx s) ]) (with-place S)
     with-new-place {s = s} {ρ = ρ} F = record
-      { in-context = fits (F .in-context .reached and-place) (insideI means parts at (F .in-context) .fit)
+      { in-context = insideI means at (F .in-context)
       ; values-are = dim-is (new-point (Context.level (Scope.ctx s))) refl ∷ values-move means at new (F .values-are)
       ; levels-are = F .levels-are
       ; universes-are = F .universes-are
       ; entries-are = place-is (entries-move new (F .entries-are)) }
-      where new = past-place ρ (Context.level (Scope.ctx s)) (free means parts at (F .in-context))
+      where new = past-place ρ (Context.level (Scope.ctx s)) (free means at (F .in-context))
 
     with-definition : ∀ {s v a} {ρ : World Γ} {S} {A : Ty Γ i} {t : Tm Γ A} → Scope-is s ρ S → Value-is means at ρ v (element A t) → Value-is means at ρ a (type A) →
       Scope-is (defining s v (Element a)) ρ (element A t ∷ S)
@@ -253,7 +250,7 @@ module _ (means : Definitions) (count : Nat) (at : Nat → Nat) where
     checkDim-right (Let _ _ _ _) F = refuses
 
     globalNamed-right : ∀ {s} {ρ : World Γ} {S} n → Scope-is s ρ S → Holds (Global-is means at n) (globalNamed (Scope.ctx s) n)
-    globalNamed-right {s = s} n F with map-lookup n (Context.globals (Scope.ctx s)) | F .in-context .fit .globals-are n
+    globalNamed-right {s = s} n F with map-lookup n (Context.globals (Scope.ctx s)) | F .in-context .globals-are n
     ... | Nothing | g = refuses
     ... | Just _ | g = yields (g refl)
 
@@ -293,11 +290,10 @@ module _ (means : Definitions) (count : Nat) (at : Nat → Nat) where
 
     -- What checking a type and another one that depends on it gives
     data Formed {Γ : Con} (ρ : World Γ) (S : Entries Γ) (a b : Term) (ty : Value) : Set where
-      no-variables : means .with-variables ≡ False → Formed ρ S a b ty
       domain-beyond : Beyond S a → Formed ρ S a b ty
       codomain-beyond : ∀ {i} {A : Ty Γ i} → Term-is means count at S a (type A) → Beyond (with-element A S) b → Formed ρ S a b ty
       mixed : ∀ {i j} {A : Ty Γ i} {B : Ty (Γ ▷ A) j} → Term-is means count at S a (type A) → Term-is means count at (with-element A S) b (type B) → (i == j) ≡ False → Formed ρ S a b ty
-      formed : ∀ {i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} → Term-is means count at S a (type A) → Term-is means count at (with-element A S) b (type B) → Variables means → Value-is means at ρ ty (type (U i)) → Formed ρ S a b ty
+      formed : ∀ {i} {A : Ty Γ i} {B : Ty (Γ ▷ A) i} → Term-is means count at S a (type A) → Term-is means count at (with-element A S) b (type B) → Value-is means at ρ ty (type (U i)) → Formed ρ S a b ty
 
     -- What the kernel accepts has the type, unless it is not covered.
     universeOf-right : ∀ f {s} {ρ : World Γ} {S} (t : Term) → Scope-is s ρ S → Holds (In-universe S t) (universeOf f s t)
@@ -310,7 +306,7 @@ module _ (means : Definitions) (count : Nat) (at : Nat → Nat) where
     universeOf-right none t F = stops
     universeOf-right (more f) t F = and-then (infer-right f t F) λ where
       (beyond b) → anyway _ (beyond b)
-      (inferred {A = A} h ty) → and-then (whnf-right means parts at f (F .in-context) ty) λ where
+      (inferred {A = A} h ty) → and-then (whnf-right means at f (F .in-context) ty) λ where
         (univ-is {l} e) → yields (as-universe {l = l} (retyped (types-known {A = A} {U (level at l)} e)) h)
         (pi-is _ _ _) → refuses
         (lam-is _ _) → refuses
@@ -334,29 +330,27 @@ module _ (means : Definitions) (count : Nat) (at : Nat → Nat) where
       Kept : ∀ {k a} → Typed-by means n k a (chosen at ks) → Value → Set
       Kept (typed-by {A = A} _ _) v = Value-is means at ρ v (type (A [ ε ]T))
       kept : ∀ {k a} (ty : Typed-by means n k a (chosen at ks)) → Holds (Kept ty) (eval f (Scope.ctx s) (record { values = [] ; levels = ks }) a)
-      kept (typed-by _ h) = evaluated means parts at f (F .in-context) [] refl h
+      kept (typed-by _ h) = evaluated means at f (F .in-context) [] refl h
       named : ∀ {k a v} → Sure (list-length ks ≡ k) × Sure (All-below count ks) → Sure (Known means n k) → (ty : Typed-by means n k a (chosen at ks)) → Kept ty v → Holds (Inferred ρ S (Const n ks)) (done v)
       named (c , b) known (typed-by e _) v = yields (inferred (const-is (known-at means (Sure.known c) (Sure.known known)) (Sure.known b) (cong (moved ε) (sym e))) v)
     infer-right (more f) {s} (Univ l) F = and-then (inScope-right l F) λ b →
       yields (inferred (univ-is (Sure.known b) refl) (univ-is (cong (λ i → type (U i)) (sym (trans (raised-right at 1 l) (trans (+-next _ 0) (cong suc (+-zero _))))))))
     infer-right (more f) (Pi n a b) F = implied (λ where
-      (no-variables n) → beyond (functions-beyond n)
       (domain-beyond h) → beyond (in-domain h)
       (codomain-beyond {A = A} h k) → beyond (in-codomain {A = A} h k)
       (mixed {A = A} {B} h k e) → beyond (mixed-functions {A = A} {B} h k e)
-      (formed {A = A} {B} h k n v) → inferred (pi-is {A = A} {B} n h k refl) v) (inferFormer-right f a b F)
+      (formed {A = A} {B} h k v) → inferred (pi-is {A = A} {B} h k refl) v) (inferFormer-right f a b F)
     infer-right (more f) (Sigma n a b) F = implied (λ where
-      (no-variables n) → beyond (pairs-beyond n)
       (domain-beyond h) → beyond (in-first-type h)
       (codomain-beyond {A = A} h k) → beyond (in-second-type {A = A} h k)
       (mixed {A = A} {B} h k e) → beyond (mixed-pairs {A = A} {B} h k e)
-      (formed {A = A} {B} h k n v) → inferred (sigma-is {A = A} {B} n h k refl) v) (inferFormer-right f a b F)
+      (formed {A = A} {B} h k v) → inferred (sigma-is {A = A} {B} h k refl) v) (inferFormer-right f a b F)
     infer-right (more f) (App o t u) F = and-then (infer-right f t F) λ where
       (beyond b) → anyway _ (beyond (in-function b))
-      (inferred {A = C} h ty) → and-then (whnf-right means parts at f (F .in-context) ty) λ where
+      (inferred {A = C} h ty) → and-then (whnf-right means at f (F .in-context) ty) λ where
         (pi-is {A = A} {B} a b e) → on-type (types-known {A = C} {Π A B} e) h λ h → and-then (check-right f u F a) λ where
           (beyond k) → anyway _ (beyond (in-argument h k))
-          (checked k) → and-then (evaluate-right f F k) λ w → and-then (applyClo-right means parts at f b (through-same _) (F .in-context) _ w) λ v → yields (inferred (app-is h k refl) v)
+          (checked k) → and-then (evaluate-right f F k) λ w → and-then (applyClo-right means at f b (through-same _) (F .in-context) _ w) λ v → yields (inferred (app-is h k refl) v)
         (univ-is _) → refuses
         (lam-is _ _) → refuses
         (sigma-is _ _ _) → refuses
@@ -368,7 +362,7 @@ module _ (means : Definitions) (count : Nat) (at : Nat → Nat) where
         (lazy-is _) → refuses
     infer-right (more f) (Fst u) F = and-then (infer-right f u F) λ where
       (beyond b) → anyway _ (beyond (under-fst b))
-      (inferred {A = C} h ty) → and-then (whnf-right means parts at f (F .in-context) ty) λ where
+      (inferred {A = C} h ty) → and-then (whnf-right means at f (F .in-context) ty) λ where
         (sigma-is {A = A} {B} a b e) → on-type (types-known {A = C} {Σ A B} e) h λ h → yields (inferred (fst-is h refl) a)
         (univ-is _) → refuses
         (pi-is _ _ _) → refuses
@@ -381,9 +375,9 @@ module _ (means : Definitions) (count : Nat) (at : Nat → Nat) where
         (lazy-is _) → refuses
     infer-right (more f) (Snd u) F = and-then (infer-right f u F) λ where
       (beyond b) → anyway _ (beyond (under-snd b))
-      (inferred {A = C} h ty) → and-then (whnf-right means parts at f (F .in-context) ty) λ where
+      (inferred {A = C} h ty) → and-then (whnf-right means at f (F .in-context) ty) λ where
         (sigma-is {A = A} {B} a b e) → on-type (types-known {A = C} {Σ A B} e) h λ h → and-then (evaluate-right f F h) λ w →
-          and-then (first-right means parts at f (F .in-context) w) λ w₁ → and-then (applyClo-right means parts at f b (through-same _) (F .in-context) _ w₁) λ v → yields (inferred (snd-is h refl) v)
+          and-then (first-right means at f (F .in-context) w) λ w₁ → and-then (applyClo-right means at f b (through-same _) (F .in-context) _ w₁) λ v → yields (inferred (snd-is h refl) v)
         (univ-is _) → refuses
         (pi-is _ _ _) → refuses
         (lam-is _ _) → refuses
@@ -395,23 +389,23 @@ module _ (means : Definitions) (count : Nat) (at : Nat → Nat) where
         (lazy-is _) → refuses
     infer-right (more f) (PathP n a u v) F = and-then (universeOf-right f a (with-new-place F)) λ where
       (beyond b) → anyway _ (beyond (in-line b))
-      (a-type {A} h) → and-then (and-then (at-right means parts at f (lineIn-right {x = type A} F h) (F .in-context) zero-point) λ w → check-right f u F w) λ where
+      (a-type {A} h) → and-then (and-then (at-right means at f (lineIn-right {x = type A} F h) (F .in-context) zero-point) λ w → check-right f u F w) λ where
         (beyond b) → anyway _ (beyond (in-start {A = A} h b))
-        (checked k) → and-then (and-then (at-right means parts at f (lineIn-right {x = type A} F h) (F .in-context) one-point) λ w → check-right f v F w) λ where
+        (checked k) → and-then (and-then (at-right means at f (lineIn-right {x = type A} F h) (F .in-context) one-point) λ w → check-right f v F w) λ where
           (beyond b) → yields (beyond (in-finish {A = A} h b))
           (checked l) → yields (inferred (path-is {A = A} h k l refl) (univ-is refl))
     infer-right (more f) {S = S} (PApp t u v r) F = and-then (infer-right f t F) λ where
       (beyond b) → anyway _ (beyond (in-path b))
       (inferred {A = C} h ty) → and-then (checkDim-right r F) λ where
-        (a-place q) → and-then (whnf-right means parts at f (F .in-context) ty) λ where
+        (a-place q) → and-then (whnf-right means at f (F .in-context) ty) λ where
           (path-is {A = A} {s} {e} a l m d) → on-type (types-known {A = C} {Path A s e} d) h λ h →
-            and-then (and-then (applyLine-right means parts at f a (through-same _) (F .in-context) zero-point) λ w → check-right f u F w) λ where
+            and-then (and-then (applyLine-right means at f a (through-same _) (F .in-context) zero-point) λ w → check-right f u F w) λ where
               (beyond b) → anyway _ (beyond (in-start-of-path h b))
-              (checked k) → and-then (and-then (applyLine-right means parts at f a (through-same _) (F .in-context) one-point) λ w → check-right f v F w) λ where
+              (checked k) → and-then (and-then (applyLine-right means at f a (through-same _) (F .in-context) one-point) λ w → check-right f v F w) λ where
                 (beyond b) → anyway _ (beyond (in-finish-of-path h b))
-                (checked k') → and-then (and-then (evaluate-right f F k) λ w → sure-if (convert-right means parts at f (F .in-context) alike w l)) λ e₁ →
-                  and-then (and-then (evaluate-right f F k') λ w → sure-if (convert-right means parts at f (F .in-context) alike w m)) λ e₂ →
-                  and-then (evaluateDim-right f F q) λ p → and-then (applyLine-right means parts at f a (through-same _) (F .in-context) (Sure.known p)) λ w →
+                (checked k') → and-then (and-then (evaluate-right f F k) λ w → sure-if (convert-right means at f (F .in-context) alike w l)) λ e₁ →
+                  and-then (and-then (evaluate-right f F k') λ w → sure-if (convert-right means at f (F .in-context) alike w m)) λ e₂ →
+                  and-then (evaluateDim-right f F q) λ p → and-then (applyLine-right means at f a (through-same _) (F .in-context) (Sure.known p)) λ w →
                   yields (inferred (point-is h (taken (Term-is means count at S u) (Sure.known e₁) k) (taken (Term-is means count at S v) (Sure.known e₂) k') q refl) w)
           (univ-is _) → refuses
           (pi-is _ _ _) → refuses
@@ -448,21 +442,17 @@ module _ (means : Definitions) (count : Nat) (at : Nat → Nat) where
     infer-right (more f) (DimNegate _) F = refuses
 
     inferFormer-right none a b F = stops
-    inferFormer-right (more f) {s} {ρ} {S} a b F = covered (means .with-variables) refl
-      where
-      covered : ∀ r → means .with-variables ≡ r → Holds (Formed ρ S a b) (inferFormer (more f) s a b)
-      covered False n = anyway _ (no-variables n)
-      covered True n = and-then (universeOf-right f a F) λ where
+    inferFormer-right (more f) {s} {ρ} {S} a b F = and-then (universeOf-right f a F) λ where
           (beyond h) → anyway _ (domain-beyond h)
-          {l} (a-type {A} h) → and-then (and-then (evaluate-right f F h) λ v → universeOf-right f b (with-variable {A = A} n F v)) λ where
+          {l} (a-type {A} h) → and-then (and-then (evaluate-right f F h) λ v → universeOf-right f b (with-variable {A = A} F v)) λ where
             (beyond k) → yields (codomain-beyond {A = A} h k)
             {k} (a-type {B} h') → yields (by {A = A} {B} h h' (level at l == level at k) refl)
-        where
-        by : ∀ {l k A B} → Term-is means count at S a (type {i = level at l} A) → Term-is means count at (with-element A S) b (type {i = level at k} B) →
-          ∀ r → (level at l == level at k) ≡ r → Formed ρ S a b (VUniv (K.highest l k))
-        by {A = A} {B} h h' False e = mixed {A = A} {B} h h' e
-        by {l} {k} {A} {B} h h' True e = taken (λ j → (B : Ty (_ ▷ A) j) → Term-is means count at (with-element A S) b (type B) → Formed ρ S a b (VUniv (K.highest l k))) (same (level at l) (level at k) e)
-          (λ B h' → formed {A = A} {B} h h' n (univ-is (cong (λ i → type (U i)) (sym (trans (highest-right at l k) (trans (cong (max (level at l)) (sym (same (level at l) (level at k) e))) (max-same (level at l)))))))) B h'
+      where
+      by : ∀ {l k A B} → Term-is means count at S a (type {i = level at l} A) → Term-is means count at (with-element A S) b (type {i = level at k} B) →
+        ∀ r → (level at l == level at k) ≡ r → Formed ρ S a b (VUniv (K.highest l k))
+      by {A = A} {B} h h' False e = mixed {A = A} {B} h h' e
+      by {l} {k} {A} {B} h h' True e = taken (λ j → (B : Ty (_ ▷ A) j) → Term-is means count at (with-element A S) b (type B) → Formed ρ S a b (VUniv (K.highest l k))) (same (level at l) (level at k) e)
+        (λ B h' → formed {A = A} {B} h h' (univ-is (cong (λ i → type (U i)) (sym (trans (highest-right at l k) (trans (cong (max (level at l)) (sym (same (level at l) (level at k) e))) (max-same (level at l)))))))) B h'
 
     checkLet-right none a u F = stops
     checkLet-right (more f) a u F = and-then (universeOf-right f a F) λ where
@@ -472,10 +462,10 @@ module _ (means : Definitions) (count : Nat) (at : Nat → Nat) where
         (checked k) → and-then (delayed-in f F k) λ v → yields (let-checked {A = A} h k (with-definition {A = A} F v ty))
 
     check-right none t F ty = stops
-    check-right (more f) {A = C} (Lam n b) F ty = and-then (whnf-right means parts at f (F .in-context) ty) λ where
-      (pi-is {A = A} {B} a c e) → and-then (opened-right means parts at (more f) (F .in-context) c) λ v → implied (λ where
+    check-right (more f) {A = C} (Lam n b) F ty = and-then (whnf-right means at f (F .in-context) ty) λ where
+      (pi-is {A = A} {B} a c e) → and-then (opened-right means at (more f) (F .in-context) c) λ v → implied (λ where
         (beyond h) → beyond (in-function-body (types-known {A = C} {Π A B} e) h)
-        (checked h) → as-checked (retyped (sym (types-known {A = C} {Π A B} e))) (lam-is (binds means c) h refl)) (check-right f b (with-variable (binds means c) F a) v)
+        (checked h) → as-checked (retyped (sym (types-known {A = C} {Π A B} e))) (lam-is h refl)) (check-right f b (with-variable F a) v)
       (univ-is _) → refuses
       (lam-is _ _) → refuses
       (sigma-is _ _ _) → refuses
@@ -485,10 +475,10 @@ module _ (means : Definitions) (count : Nat) (at : Nat → Nat) where
       (dim-is _ _) → refuses
       (neutral-is _ _ _) → refuses
       (lazy-is _) → refuses
-    check-right (more f) {A = C} (Tuple u v) F ty = and-then (whnf-right means parts at f (F .in-context) ty) λ where
+    check-right (more f) {A = C} (Tuple u v) F ty = and-then (whnf-right means at f (F .in-context) ty) λ where
       (sigma-is {A = A} {B} a b e) → and-then (check-right f u F a) λ where
         (beyond h) → anyway _ (beyond (in-first (types-known {A = C} {Σ A B} e) h))
-        (checked h) → and-then (evaluate-right f F h) λ w → and-then (applyClo-right means parts at f b (through-same _) (F .in-context) _ w) λ c → implied (λ where
+        (checked h) → and-then (evaluate-right f F h) λ w → and-then (applyClo-right means at f b (through-same _) (F .in-context) _ w) λ c → implied (λ where
           (beyond k) → beyond (in-second (types-known {A = C} {Σ A B} e) h k)
           (checked k) → as-checked (retyped (sym (types-known {A = C} {Σ A B} e))) (tuple-is h k refl)) (check-right f v F c)
       (univ-is _) → refuses
@@ -500,12 +490,12 @@ module _ (means : Definitions) (count : Nat) (at : Nat → Nat) where
       (dim-is _ _) → refuses
       (neutral-is _ _ _) → refuses
       (lazy-is _) → refuses
-    check-right (more f) {A = C} (PLam n b) F ty = and-then (whnf-right means parts at f (F .in-context) ty) λ where
-      (path-is {A = A} {s} {e} a l m d) → and-then (and-then (opened-at means parts at (more f) (F .in-context) a) λ v → check-right f b (with-new-place F) v) λ where
+    check-right (more f) {A = C} (PLam n b) F ty = and-then (whnf-right means at f (F .in-context) ty) λ where
+      (path-is {A = A} {s} {e} a l m d) → and-then (and-then (opened-at means at (more f) (F .in-context) a) λ v → check-right f b (with-new-place F) v) λ where
         (beyond h) → anyway _ (beyond (in-path-body (types-known {A = C} {Path A s e} d) h))
-        (checked h) → and-then (and-then (at-right means parts at f (lineIn-right F h) (F .in-context) zero-point) λ w → sure-if (convert-right means parts at f (F .in-context) alike w l)) λ e₁ →
-          and-then (at-right means parts at f (lineIn-right F h) (F .in-context) one-point) λ w → implied (λ e₂ →
-            as-checked (retyped (trans (path-ends (Sure.known e₁) (Sure.known e₂)) (sym (types-known {A = C} {Path A s e} d)))) (along-is h refl)) (sure-if (convert-right means parts at f (F .in-context) alike w m))
+        (checked h) → and-then (and-then (at-right means at f (lineIn-right F h) (F .in-context) zero-point) λ w → sure-if (convert-right means at f (F .in-context) alike w l)) λ e₁ →
+          and-then (at-right means at f (lineIn-right F h) (F .in-context) one-point) λ w → implied (λ e₂ →
+            as-checked (retyped (trans (path-ends (Sure.known e₁) (Sure.known e₂)) (sym (types-known {A = C} {Path A s e} d)))) (along-is h refl)) (sure-if (convert-right means at f (F .in-context) alike w m))
       (univ-is _) → refuses
       (pi-is _ _ _) → refuses
       (lam-is _ _) → refuses
@@ -550,7 +540,7 @@ module _ (means : Definitions) (count : Nat) (at : Nat → Nat) where
     otherwise-right none t F ty = stops
     otherwise-right (more f) {s} {ty = ty} {A = A} t F ty' = and-then (infer-right f t F) λ where
       (beyond h) → anyway _ (beyond (not-inferred h))
-      {v} (inferred {A = C} h got) → and-then (convert-right means parts at f (F .in-context) (types C A refl refl) got ty') λ {b} same-if →
+      {v} (inferred {A = C} h got) → and-then (convert-right means at f (F .in-context) (types C A refl refl) got ty') λ {b} same-if →
         if-holds b (λ e → yields (as-checked (retyped (types-known {A = C} {A} (Sure.known (same-if e)))) h)) λ _ →
           and-then (anyway {P = λ _ → Unit} (whnf f (Scope.ctx s) v) unit) λ where
             {VUniv _} _ → and-then (anyway {P = λ _ → Unit} (whnf f (Scope.ctx s) ty) unit) λ where

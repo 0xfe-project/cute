@@ -10,14 +10,8 @@ open import Fragment.Places
 open import Fragment.Universes
 open import Fragment.Induction
 open import Fragment.Shapes
+open import Fragment.AllShapes
 open import Fragment.Parts
-open import Fragment.FunctionShapes
-open import Fragment.PairShapes
-open import Fragment.PathShapes
-open import Fragment.UniverseShapes
-
-model : Con → Model
-model Ω = record { sorts = sorts Ω ; substitutions = substitutions Ω ; contexts = contexts Ω ; places = places Ω ; functions = functions-model Ω ; pairs = pairs-model Ω ; paths = paths-model Ω ; universes = universes-model Ω }
 
 module _ {Ω : Con} where
   open Hold (model Ω)
