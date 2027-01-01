@@ -97,18 +97,8 @@ holeAs (n, path, hole) =
 numbered : Int -> List (String, Elab.Hole) -> List (Int, String, Elab.Hole)
 numbered from found = List.map (\(i, (p, h)) -> (from + i, p, h)) (List.indexed found)
 
-fixitiesAt : Elab.Hole -> Fixities
-fixitiesAt hole = List.foldr opened state.fixities state.frames
-  where
-  state : Elab.State
-  state = around hole
-  opened : Frame -> Fixities -> Fixities
-  opened frame f = case frame of
-    Opening space -> opening space f
-    _ -> f
-
 readIn_ : Elab.Hole -> String -> Either Elab.Note Expression
-readIn_ hole e = readAs (Surface.expressionIn (fixitiesAt hole) e)
+readIn_ hole e = readAs (Surface.expressionIn (around hole).fixities e)
 
 written : Elab.Hole -> String -> Either Elab.Note Body
 written hole e = case readIn_ hole e of
@@ -116,7 +106,7 @@ written hole e = case readIn_ hole e of
   Right u -> Right (Direct u)
 
 ruled : Elab.Hole -> String -> Either Elab.Note Body
-ruled hole rule = case readAs (Surface.ruleIn (fixitiesAt hole) rule) of
+ruled hole rule = case readAs (Surface.ruleIn (around hole).fixities rule) of
   Left why -> Left why
   Right r -> asked (around hole) (Program.refining hole r)
 

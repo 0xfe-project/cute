@@ -7,6 +7,13 @@
   in the namespace of that type, without `open`.
 - `import M` without `open` no longer brings the constructors of `M` into
   scope. They are still found where the type is known. Otherwise write `M.suc`.
+- Operators are found in the same way: `three : ℕ` can be defined by
+  `three => 1 + 2` without `open ℕ`.
+- A precedence now belongs to the symbol, such as `+`, and not to one definition
+  of it.
+- `x M.· y` also works if `M` is a definition or bound by `let`.
+- `open M in e` opens a record as well as a namespace. Write this instead of
+  `open Monoid M in e`.
 
 ## 0.6.1
 

@@ -362,8 +362,9 @@ along => comp (λ i → A) (λ j → [ ]) a
 
 **Unknown operator or order**
 
-A precedence can only refer to operators and orders that are in scope.
-Declare the order first, or open the module that contains it.
+A precedence can only refer to operators and orders of this file and of the
+modules it imports. Declare the order first, or import the module that
+contains it.
 
 ```cute fragment
 postulate A : Type 0
@@ -375,9 +376,8 @@ left ◌+◌ in sums
 
 **Precedence declared twice**
 
-An order and the precedence of an operator can only be declared once. If
-two imported modules disagree about a constructor, hide it in one of the
-imports.
+In one namespace, an order and the precedence of an operator can only be
+declared once.
 
 ```cute fragment
 order sums

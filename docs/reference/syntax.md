@@ -124,8 +124,17 @@ right ◌∷◌ weaker than addition
   remaining two, declare how it relates to them, as in
   `right ¬◌ weaker than ◌≡◌, stronger than ◌×◌ ◌→◌`.
 
+- A precedence belongs to the symbol, not to one definition. If ℕ and ℤ both
+  have `◌+◌`, what is declared for either of them applies to every `+`. If two
+  declarations contradict each other, you only need brackets where an
+  expression can be read in more than one way.
+- Every operator of an imported module can be parsed, even if its namespace is
+  not open. Which definition it means is decided like for any other name:
+  `three : ℕ` can be defined by `three => 1 + 2`, because the type `ℕ` is known.
+
 There are more examples in
-[`test/Programs/Operators.ct`](test/Programs/Operators.ct).
+[`test/Programs/Operators.ct`](test/Programs/Operators.ct) and
+[`test/Programs/OperatorsByType.ct`](test/Programs/OperatorsByType.ct).
 
 ## Modules
 
@@ -510,7 +519,7 @@ Types and levels:
   levels that are listed there.
 - `x y : A` declares two fields of the same type.
 - A record can contain operator declarations such as
-  `left ◌·◌ stronger than ◌≡◌`. They apply to the fields of that record.
+  `left ◌·◌ stronger than ◌≡◌`.
 
 Using a record:
 
@@ -522,10 +531,8 @@ Using a record:
 - `(open M : Monoid ℓ)` takes an argument `M` and brings its fields into
   scope, including operators. You can then write `unit · x` instead of
   `M.◌·◌ (M.unit) x`, both in the rest of the type and in every clause.
-- `open Monoid M in e` does the same for the expression `e` only. It also
-  works for a monoid that is not an argument, as in
-  `open Monoid sums in 2 · 3`. You have to name the record type, because it
-  determines how the operators are parsed.
+- `open M in e` does the same for the expression `e` only. It also works for a
+  monoid that is not an argument, as in `open sums in 2 · 3`.
 
 Building a record:
 
@@ -580,7 +587,7 @@ group-unit-idempotent => unit-idempotent monoid
   as a monoid.
 - An included operator keeps its precedence. To give the fields other
   names, write `renaming [ .◌·◌ => ◌+◌ , .unit => zero ]` before `as`. A
-  renamed operator needs its own precedence declaration.
+  renamed operator has the precedence of its new symbol.
 - It is an error if two fields have the same name. Rename one of them, or
   give it a fixed value using `with`.
 
@@ -610,9 +617,8 @@ mixed {A : Type ℓ} (M N : Monoid with [ .Element => A ]) (x : A) : A
 mixed => x M.· (x N.· x)
 ```
 
-- `x M.· y` means `M.◌·◌ x y`, with the precedence that the operator has
-  in the record. This works if the type of `M`, as written where `M` is
-  introduced, begins with the name of the record.
+- `x M.· y` means `M.◌·◌ x y`, with the precedence of `·`. Here `M` can be an
+  argument, a definition or a name bound by `let`.
 - `M.Element` computes to `A`, so `<= split` needs clauses only for the
   other fields.
 - You can use such an `M` where a `Monoid ℓ` is expected. In the other

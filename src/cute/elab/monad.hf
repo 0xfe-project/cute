@@ -393,7 +393,7 @@ fixedAs s x = case OrdMap.lookup x s.records of
 
 styleOf : State -> Style
 styleOf s =
-  { fixities = List.foldr opening s.fixities (spacesOf s.frames)
+  { fixities = s.fixities
   , called = calledIn s
   , universes = s.universes
   , leveled = False
@@ -436,6 +436,9 @@ defined x = do
       pure global
     several -> ambiguous x several
 
+isNamespace : State -> String -> Bool
+isNamespace s space = List.any (\(x, _) -> covers space x && x /= space) (OrdMap.toList s.scope)
+
 framed : Frame -> Elab Frame
 framed frame = do
   each
@@ -445,12 +448,7 @@ framed frame = do
       (namesWithin frame)
   s <- look
   case frame of
-    Opening space ->
-      require
-        (List.any
-           (\(x, _) -> String.startsWith (space ^ ".") x)
-           (OrdMap.toList s.scope))
-        (NoNamespace space)
+    Opening space -> require (isNamespace s space) (NoNamespace space)
     _ -> pure ()
   pure (renamed (\x -> fromMaybe x (List.head (meaningsIn s x))) frame)
 

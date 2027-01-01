@@ -16,11 +16,11 @@ record Group ℓ : Type (ℓ + 1) where
 unit-idempotent (open M : Monoid ℓ) : unit · unit ≡ unit
 unit-idempotent => unit-left unit
 
-inverse-unit (G : Group ℓ) : open Group G in inverse unit · unit · unit ≡ unit · unit
-inverse-unit => open Group G in ap (◌· unit) (inverse-left unit)
+inverse-unit (G : Group ℓ) : open G in inverse unit · unit · unit ≡ unit · unit
+inverse-unit => open G in ap (◌· unit) (inverse-left unit)
 
-included (G : Group ℓ) : open Group G in unit · unit ≡ unit
-included => open Group G in unit-idempotent monoid
+included (G : Group ℓ) : open G in unit · unit ≡ unit
+included => open G in unit-idempotent monoid
 
 sums : Monoid 0
 sums <= split
@@ -29,21 +29,20 @@ sums <= split
   .unit => 0
   .unit-left n => refl
 
-#normal open Monoid sums in 2 · 3 · unit
+#normal open sums in 2 · 3 · unit
 
 of-two (M N : Monoid ℓ) (f : M.Element → N.Element) : Type ℓ
-of-two => (x y : M.Element) → open Monoid N in f (M.◌·◌ x y) ≡ f x · f y
+of-two => (x y : M.Element) → open N in f (M.◌·◌ x y) ≡ f x · f y
+
+another (G : Group ℓ) : open G in unit ≡ unit
+another => refl
 
 #refuse
-  another (G : Group ℓ) : open Monoid G in unit ≡ unit
-  another => refl
-
-#refuse
-  number : open Monoid 3 in ℕ
+  number : open 3 in ℕ
   number => 0
 
 #refuse
-  no-record (n : ℕ) : open ℕ n in ℕ
+  no-record (n : ℕ) : open n in ℕ
   no-record => 0
 
 squared-unit (open M : Monoid ℓ) : (unit · unit) · unit ≡ unit

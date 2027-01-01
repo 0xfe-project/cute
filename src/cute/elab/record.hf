@@ -303,17 +303,16 @@ fieldTaken s r x t = do
   require (List.elem x (readableIn r.recorded)) (NoField (recordCalled st r.name) x)
   ofRecord s (qualified r.name x) r.levels r.parameters t
 
-withFieldsOf : Scope -> String -> Term -> Value -> Elab Scope
-withFieldsOf s x t a = do
+withFieldsOf : Scope -> Term -> Value -> Elab Scope
+withFieldsOf s t a = do
   found <- recordAt s a
-  record <- defined x
   case found of
-    Just r | maybe r.name (\(f : Fixed) -> f.record) r.recorded.fixed == record -> do
+    Just r -> do
       fields <- traverse (field r) (readableIn r.recorded)
       pure { s | names = List.reverse fields ++ s.names }
     _ -> do
       shown <- display s a
-      fail (OpensNoRecord x shown)
+      fail (OpensNoRecord shown)
   where
   field : Known -> String -> Elab (String, Held)
   field r y = do
@@ -323,9 +322,7 @@ withFieldsOf s x t a = do
 parameterBound : Scope -> Parameter -> Value -> Elab Scope
 parameterBound s p a = do
   inner <- binding s p.name a
-  case p.opened of
-    Nothing -> pure inner
-    Just record -> withFieldsOf inner record (Var 0) a
+  if p.opened then withFieldsOf inner (Var 0) a else pure inner
 
 entered : Scope -> List Parameter -> Value -> Elab (Scope, Value, List Held)
 entered s [] ty = pure (s, ty, [])

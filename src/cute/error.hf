@@ -55,7 +55,6 @@ data Error
   | ChoiceOfClosed String
   | ChosenTwice
   | PostulateTakes
-  | OpenWithoutRecord
   | LineTwoNames String String
   | NoPrimitive String
   | NoOperator String
@@ -63,7 +62,6 @@ data Error
   | StrongerThanItself String
   | NotOfThisFile String
   | PlacedTwice String
-  | PlacedDifferently String
   | NotInScope String
   | NoPoint String
   | NoNamespace String
@@ -152,7 +150,7 @@ data Error
   | FixesTooFew String String
   | ComesTwice String
   | NotOfRecord String String
-  | OpensNoRecord String String
+  | OpensNoRecord String
   | IncludesNoRecord
   | WithoutRecord
   | BringsNoField String String
@@ -223,7 +221,6 @@ explained error = case error of
     | help = Just "because of its indentation, this line continues the one above"
     }
   Wanted what -> says "C0101" "expected \(what)"
-  OpenWithoutRecord -> says "C0101" "expected a record type, as in (open M : Monoid ℓ)"
   EquationWithoutElim -> says "C0101" "in p is only allowed after elim e or an eliminator"
   NoName word -> says "C0102" "\(word) is not a valid name"
   NoModule word ->
@@ -293,8 +290,6 @@ explained error = case error of
   NoOperator x -> says "C0151" "there is no operator or order named \(x)"
   OrderTwice x -> says "C0152" "the order \(x) is already declared"
   PlacedTwice x -> says "C0152" "the precedence of \(x) is already declared"
-  PlacedDifferently x ->
-    says "C0152" "two imported modules give the constructor \(x) different precedences"
   StrongerThanItself x -> says "C0153" "this would make \(x) stronger than itself"
   NotOfThisFile x ->
     says "C0154" "\(x) is not defined in this file, so its precedence cannot be declared here"
@@ -462,8 +457,10 @@ explained error = case error of
     says
       "C0605"
       "cannot take the field .\(x) of an element of\n  \(typ)\n  because it is not a record"
-  OpensNoRecord x typ ->
-    says "C0605" "expected an element of the record \(x), but found one of\n  \(typ)"
+  OpensNoRecord typ ->
+    says
+      "C0605"
+      "only a namespace or an element of a record can be opened, not an element of\n  \(typ)"
   IncludesNoRecord -> says "C0605" "include must be followed by a record type"
   WithoutRecord -> says "C0605" "with [ … ] must come after a record type"
   Accepted -> says "C0701" "#refuse expected an error, but this is accepted"

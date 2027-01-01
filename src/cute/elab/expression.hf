@@ -422,10 +422,7 @@ mutual
           pure (GlueElement t pieces a)
         _ -> wrong s "an element of a glue type" ty
     Framed frame u -> within frame (check s u goal)
-    Opened x u b -> do
-      (t, a) <- inferred s u
-      inner <- withFieldsOf s x t a
-      check inner b goal
+    Opened u b -> opening s u (\inner -> check inner b goal)
     _ ->
       readingAfter (do
         (t, got) <- inferredAs s (Just goal) e
@@ -921,12 +918,21 @@ mutual
       t <- check s u v
       pure (annotated c t, v)
     Framed frame u -> within frame (inferred s u)
-    Opened x u b -> do
-      (t, a) <- inferred s u
-      inner <- withFieldsOf s x t a
-      inferred inner b
+    Opened u b -> opening s u (\inner -> inferred inner b)
     Glued _ _ -> fail (TypeUnknown "a glue element")
     _ -> fail PointNotElement
+
+  opening : {a : Type} -> Scope -> Expression -> (Scope -> Elab a) -> Elab a
+  opening s e inside = do
+    st <- look
+    case stripped e of
+      Name x
+        | maybe (isNamespace st x) (\_ -> False) (List.lookup x s.names) ->
+          within (Opening x) (inside s)
+      _ -> do
+        (t, a) <- inferred s e
+        inner <- withFieldsOf s t a
+        inside inner
 
   annotated : Term -> Term -> Term
   annotated c t = case t of

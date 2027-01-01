@@ -64,7 +64,7 @@ mutual
     | Annotated Expression Expression
     | Framed Frame Expression
     | Reaching Expression
-    | Opened String Expression Expression
+    | Opened Expression Expression
 
   data Clause = MkClause Position (List Pattern) Answer
 
@@ -91,7 +91,7 @@ mutual
 
   data Side = MkSide Expression Expression
 
-  type Parameter = { icit : Icit, name : String, typ : Expression, opened : Maybe String }
+  type Parameter = { icit : Icit, name : String, typ : Expression, opened : Bool }
 
   data Body = Direct Expression | Clauses (List Clause) | Unreadable Error
 
@@ -118,7 +118,7 @@ blankWithin : String
 blankWithin = blankNamed 0
 
 withFieldsOpen : Parameter -> Expression -> Expression
-withFieldsOpen p e = maybe e (\record -> Opened record (Name p.name) e) p.opened
+withFieldsOpen p e = if p.opened then Opened (Name p.name) e else e
 
 functionOver, pairsOver, abstractedOver : Parameter -> Expression -> Expression
 functionOver p e = Function p.icit p.name p.typ (withFieldsOpen p e)
@@ -139,8 +139,8 @@ mutual
   widened : Position -> Expression -> Maybe Widened
   widened section e = case e of
     At p u -> case u of
-      Abstraction _ x _ _ | isBlankName x ->
-        if samePlace p section then Just (leftOpen e) else Nothing
+      Abstraction _ x _ _
+        | isBlankName x -> if samePlace p section then Just (leftOpen e) else Nothing
       _ -> widenedIn section (At p) u
     Reaching u -> widenedIn section Reaching u
     Application i f u -> widenedInEither section (Application i) f u

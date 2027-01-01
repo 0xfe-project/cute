@@ -205,10 +205,11 @@ mutual
       "unfold" -> framed s Unfolding args
       "fold" -> framed s Folding args
       "open" -> case args of
-        [Atom _ space, e] -> do
+        [x, e] -> do
+          opened <- expression x
           u <- expression e
-          pure (Framed (Opening space) u)
-        _ -> bad s "(open NAMESPACE e)"
+          pure (Opened opened u)
+        _ -> bad s "(open NAME e)"
       _ -> applied xs
     _ -> applied xs
 
@@ -355,10 +356,9 @@ mutual
           _ -> (False, written)
         ns <- all word names
         t <- expression a
-        let record : Maybe String = if isOpen then Just (nameLeading t) else Nothing
         pure
             (List.map
-               (\n -> ({ icit = icit, name = n, typ = t, opened = record } : Parameter))
+               (\n -> ({ icit = icit, name = n, typ = t, opened = isOpen } : Parameter))
                ns)
       _ -> bad s "expected a binder (x : A)"
 
