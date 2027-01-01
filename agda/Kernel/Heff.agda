@@ -248,16 +248,17 @@ open import Agda.Builtin.Char.Properties using (primCharToNatInjective)
 import Agda.Builtin.List as Listed
 import Agda.Builtin.Equality as Equal
 
+equal-letters : Listed.List Char → Listed.List Char → Bool
+equal-letters Listed.[] Listed.[] = True
+equal-letters (c Listed.∷ s) (d Listed.∷ t) = (primCharToNat c == primCharToNat d) && equal-letters s t
+equal-letters _ _ = False
+
 instance
   eq-text : Eq String
-  eq-text = record { _==_ = λ s t → equal (primStringToList s) (primStringToList t) ; same = λ s t e → texts s t (lists (primStringToList s) (primStringToList t) e) }
+  eq-text = record { _==_ = λ s t → equal-letters (primStringToList s) (primStringToList t) ; same = λ s t e → texts s t (lists (primStringToList s) (primStringToList t) e) }
     where
     data Same {A : Set} (x : A) : A → Prop where
       same-one : Same x x
-    equal : Listed.List Char → Listed.List Char → Bool
-    equal Listed.[] Listed.[] = True
-    equal (c Listed.∷ s) (d Listed.∷ t) = (primCharToNat c == primCharToNat d) && equal s t
-    equal _ _ = False
     letter : (m n : Nat) → (m == n) ≡ True → m Equal.≡ n
     letter zero zero e = Equal.refl
     letter (suc m) (suc n) e = next (letter m n e)
@@ -270,7 +271,7 @@ instance
     rest {True} e = e
     joined : {c d : Char} {s t : Listed.List Char} → c Equal.≡ d → s Equal.≡ t → (c Listed.∷ s) Equal.≡ (d Listed.∷ t)
     joined Equal.refl Equal.refl = Equal.refl
-    lists : (s t : Listed.List Char) → equal s t ≡ True → s Equal.≡ t
+    lists : (s t : Listed.List Char) → equal-letters s t ≡ True → s Equal.≡ t
     lists Listed.[] Listed.[] e = Equal.refl
     lists (c Listed.∷ s) (d Listed.∷ t) e = joined (primCharToNatInjective c d (letter (primCharToNat c) (primCharToNat d) (both e)))
       (lists s t (rest {primCharToNat c == primCharToNat d} e))
@@ -279,6 +280,18 @@ instance
       where
       plain : {s t : String} → s Equal.≡ t → s ≡ t
       plain Equal.refl = refl
+
+text-same : (s : String) → (s == s) ≡ True
+text-same s = all (primStringToList s)
+  where
+  number : (n : Nat) → (n == n) ≡ True
+  number zero = refl
+  number (suc n) = number n
+  first : {a b : Bool} → a ≡ True → b ≡ True → (a && b) ≡ True
+  first refl e = e
+  all : (s : Listed.List Char) → equal-letters s s ≡ True
+  all Listed.[] = refl
+  all (c Listed.∷ s) = first (number (primCharToNat c)) (all s)
 
 -- A map from names or numbers, as the list of what was put into it. What was put in last comes first.
 OrdMap : Set → Set → Set
