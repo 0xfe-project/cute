@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `cute init NAME` makes a new directory `NAME` for the package. Before, it wrote
+  the files into the current directory. `cute init` without a name still does.
 - `cute serve` says which module and definition a hole, problem or note is in, as
   `(in "Algebra.Group" "inverse")`.
 - A recursive call with holes as its arguments is accepted where the goal says

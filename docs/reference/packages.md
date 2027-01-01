@@ -9,8 +9,8 @@ whose names begin with `Builtin`, because those come with cute.
 
 ## Making a package
 
-`cute init` makes the current directory a package. It writes this `cute.mod`
-and makes the directory `lib`:
+`cute init proofs` makes a new directory `proofs` with a package in it. It
+writes this `cute.mod` and makes the directory `lib`:
 
 ```
 package proofs
@@ -19,8 +19,10 @@ cute 0.7.1
 require std 0.1.1 from github.com/0xfe-project/cute-std
 ```
 
-The package is called like the directory, unless you give another name, as in
-`cute init example.org/proofs`. `std` is the
+The name of a package can be longer than that of its directory:
+`cute init example.org/proofs` also makes the directory `proofs`. Without a
+name, `cute init` makes the current directory a package and calls it like the
+directory. `std` is the
 [standard library](https://0xfe-project.github.io/cute-std/), whose modules
 have names that begin with `Cute`. Run `cute sync` to download it. If you do
 not need it, delete the line.

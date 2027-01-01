@@ -10,19 +10,18 @@ definition. At each step, cute tells you what is still missing.
 
 This page uses the
 [standard library](https://0xfe-project.github.io/cute-std/), which is a
-package of its own. To use it, make a directory for your proofs and turn it
-into a package too:
+package of its own. To use it, make a package for your proofs too:
 
 ```sh
-mkdir proofs
+cute init proofs
 cd proofs
-cute init
 cute sync
 ```
 
-`cute init` writes a file `cute.mod`, which says that your package requires
-the standard library, and `cute sync` downloads it. Put your files in the new
-directory `lib`. `cute check` without a file name then checks all of them.
+`cute init proofs` makes the directory `proofs` with a file `cute.mod`, which
+says that your package requires the standard library, and `cute sync` downloads
+it. Put your files in the directory `lib`. `cute check` without a file name then
+checks all of them.
 [Packages](../reference/packages.md) describes the details.
 
 ## Leaving a hole

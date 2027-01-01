@@ -8,7 +8,7 @@ title: Commands
 | `cute check --kept`            | checks the files without writing anything, and fails if their output files are [not up to date](extraction.md#whether-it-is-up-to-date) |
 | `cute check --times`           | checks the files and shows which definitions [took long](#where-the-time-goes)                                                          |
 | `cute fmt [FILE...]`           | makes the line above the floor of each box as wide as the box, and writes `M .unit` as `M.unit`                                         |
-| `cute init [NAME]`             | makes the current directory a package that uses the standard library: see [Packages](packages.md#making-a-package)                      |
+| `cute init [NAME]`             | makes a package that uses the standard library, in a new directory `NAME` or in the current one: see [Packages](packages.md#making-a-package)                      |
 | `cute sync`                    | fetches the packages listed in `cute.mod`: see [Packages](packages.md)                                                                  |
 | `cute get PACKAGE[@VERSION]`   | adds a package to `cute.mod` and fetches it; without a version, it uses the newest one                                                  |
 | `cute serve`                   | runs a server for editors that answers requests as s-expressions: see [Server for editors](server.md)                                      |

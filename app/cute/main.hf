@@ -91,7 +91,7 @@ commands =
     ((\package -> (Get package : Asked)) <$> arg "PACKAGE[@VERSION]" (None : Complete))
   , command
     "init"
-    "make this directory a package that uses the standard library, called NAME or like the directory"
+    "make a package that uses the standard library, in a new directory NAME or in this directory"
     ((\name -> (Init name : Asked)) <$> optional "NAME" (None : Complete))
   , command "sync" "fetch the packages that cute.mod requires" (give (Sync : Asked))
   , command
@@ -332,19 +332,24 @@ begunIn : {e : HFunctor}
 begunIn asked = do
   here <- workingDir
   let name = fromMaybe (Path.basename here) asked
-  there <- exists (Path.join here Manifest.fileName)
-  if there then failed "there is already a \(Manifest.fileName) here"
-  else if not (Manifest.isPath name)
+  let directory = maybeMap (\n -> Path.basename (Path.parse n)) asked
+  let within : String -> String = \file -> maybe file (\d -> "\(d)/\(file)") directory
+  let manifest = within Manifest.fileName
+  there <- exists (Path.join here (Path.parse manifest))
+  if not (Manifest.isPath name)
   then failed "\(name) is not a valid package name: run cute init NAME"
+  else if there then failed "there is already a \(manifest) here"
   else do
     result <-
       handle
         (attempted FileError e) (do
-          written [{ path = Manifest.fileName, contents = Manifest.started name }]
-          makeDirectory (Path.parse "lib"))
+          written [{ path = manifest, contents = Manifest.started name }]
+          makeDirectory (Path.parse (within "lib")))
     case result of
-      Left _ -> failed "\(Manifest.fileName) cannot be written"
-      Right _ -> print "wrote \(Manifest.fileName): run cute sync to fetch the standard library"
+      Left _ -> failed "\(manifest) cannot be written"
+      Right _ ->
+        print
+          "wrote \(manifest): run cute sync\(maybe "" (\d -> " in \(d)") directory) to fetch the standard library"
 
 served : {e : HFunctor}
        -> {{disk : filesystem <: e}}

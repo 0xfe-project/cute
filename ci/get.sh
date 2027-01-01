@@ -152,6 +152,12 @@ says 'run cute sync' "$cute" init
 release "$standard" "$(sed -n 's/^require std \([^ ]*\) from .*/\1/p' cute.mod)"
 says 'there is already a cute.mod here' "$cute" init
 grep -qx 'package begun' cute.mod
+says 'run cute sync in proofs' "$cute" init example.org/proofs
+grep -qx 'package example.org/proofs' proofs/cute.mod
+test -d proofs/lib
+says 'there is already a proofs/cute.mod here' "$cute" init proofs
+grep -qx 'package begun' cute.mod
+rm -r proofs
 printf 'open import Cute.Five\n' > lib/Uses.ct
 says 'which is not fetched' "$cute" check
 "$cute" sync
