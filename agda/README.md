@@ -125,8 +125,8 @@ parts, and no universe is such a type unless the start is the finish there. `Equ
 - For contexts that contain only places, `Kernel/PartsThere.agda` proves it, and also for contexts where the start is the
   finish. **For contexts with variables it is open**, and the kernel reaches such a context as soon as it goes under the binder of a
   function.
-- In a context without faces, the start is not the finish. `WithoutTypes.agda` proves this, so there no universe is a type of
-  functions.
+- In a context without faces, the start is not the finish. `WithoutTypes.agda` proves this. So the assumption says that no
+  universe is a type of functions there.
 - For all contexts the corresponding assumption is false: on a face that never holds, all types of one size are equal, also a
   universe and a type of functions. `Kernel/Contradiction.agda` proves that it is contradictory. The theorems used it at first.
 
