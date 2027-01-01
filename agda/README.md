@@ -56,8 +56,8 @@ postulates in any other file. It does not compare what the equalities state.
 
 ## Reading it in a browser
 
-`python3 site/build.py DIRECTORY` writes the proof as a book, with a chapter for each step and a page for each module. Each
-name links to its definition. It takes a few seconds once everything is checked. Start at `index.html`. To see what a name
+`python3 site/build.py DIRECTORY` writes the proof as a book, with a chapter for each large module and a page for each module.
+Each name links to its definition. It takes a few seconds once everything is checked. Start at `index.html`. To see what a name
 stands for by pointing at it, serve the directory, for example with `python3 -m http.server -d DIRECTORY`.
 
 ## How the long rules are covered
@@ -112,8 +112,8 @@ own equations.
 ## What is missing
 
 The goal is a proof that the kernel is correct: if it accepts a term at a type, the term has that type by the rules. That
-is not proved yet. Everything here is about the rules, and the code that checks proofs is not mentioned in Agda. Chapter 8 of
-the book lists what has to be proved about each part of the kernel.
+is not proved yet. Everything here is about the rules, and the code that checks proofs is not mentioned in Agda. The last
+chapter of the book lists what has to be proved about each part of the kernel.
 
 This part of cute's kernel is not covered, so nothing here says anything about it:
 

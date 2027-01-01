@@ -9,14 +9,14 @@ ROOT = HERE.parent
 REPOSITORY = "https://github.com/0xfe-project/cute"
 
 CHAPTERS = [
-    ("1-language", "The language", "Write down the types, the terms and their equations"),
-    ("2-terms", "What transport computes to", "Write the terms that the rules for transport and composition need"),
-    ("3-model", "What a proof has to give", "Say what has to be proved for each rule, so that it holds for every term"),
-    ("4-computable", "What computable means", "Define, for each type, what a computable element is"),
-    ("5-transport", "Transport stays computable", "Prove that transport and composition give computable elements in every type"),
-    ("6-together", "The model", "Put the parts together, so that every term is computable"),
-    ("7-results", "The results", "Read off that closed numbers are numerals, and that the language is consistent"),
-    ("8-kernel", "The kernel", "What is left to prove about the program itself"),
+    ("Syntax", "Syntax", "the language", "Writes down the types, the terms and their equations"),
+    ("Terms", "Terms", "what transport computes to", "Writes the terms that the rules for transport and composition need"),
+    ("Model", "Model", "what has to be proved", "Says what has to be given for each rule, so that something holds for every term"),
+    ("Cubes", "Cubes", "what computable means", "Defines, for each type, what a computable element is"),
+    ("Valued", "Valued", "transport stays computable", "Proves that transport and composition give computable elements in every type"),
+    ("Moving", "Moving", "the parts put together", "Makes a model of the parts, so that every term is computable"),
+    ("Canonical", "Canonical", "the results", "Reads off that closed numbers are numerals, and that the language is consistent"),
+    ("kernel", "The kernel", "what is left to prove", "Is the program itself. It is not proved yet, and this chapter says what is missing"),
 ]
 RESULTS = {"Canonical", "Examples", "Joined", "Terms.Univalence", "Terms.Arithmetic", "Terms.Levels"}
 KINDS = [
@@ -33,16 +33,16 @@ SECTIONS = ["For every type", "Functions", "Pairs", "Paths", "Sums", "Numbers an
 
 def chapter_of(module):
     if module in RESULTS:
-        return "7-results"
+        return "Canonical"
     if module in ("Equality", "Syntax") or module.startswith("Syntax."):
-        return "1-language"
+        return "Syntax"
     if module in ("Model", "Induction") or module.startswith("Model."):
-        return "3-model"
-    if module in ("Assignments", "Covered", "Decided") or module.startswith("Cubes."):
-        return "4-computable"
-    if module == "Cubes" or module.startswith("Moving."):
-        return "6-together"
-    return "2-terms" if module.startswith("Terms.") else "5-transport"
+        return "Model"
+    if module in ("Assignments", "Covered", "Decided") or module == "Cubes" or module.startswith("Cubes."):
+        return "Cubes"
+    if module.startswith("Moving."):
+        return "Moving"
+    return "Terms" if module.startswith("Terms.") else "Valued"
 
 
 def section_of(module):
@@ -207,11 +207,11 @@ def sections(names):
 
 def sidebar(modules, chapter, module=None):
     shown = ['<nav><ol>']
-    for key, title, _ in CHAPTERS:
+    for key, title, about, _ in CHAPTERS:
         here = ' aria-current="page"' if key == chapter and not module else ""
-        shown.append(f'<li><a href="{key}.html"{here}>{title}</a>')
+        shown.append(f'<li><a href="{key}.html"{here}>{title}<small>{about}</small></a>')
         if key == chapter:
-            for section, names in sections([name for name in modules if chapter_of(name) == key]).items():
+            for section, names in sections([name for name in modules if chapter_of(name) == key and name != key]).items():
                 links = "".join(f'<a href="{name}.html"{" aria-current=page" if name == module else ""}>{name}</a>' for name in names)
                 shown.append(f'<details{" open" if module in names else ""}><summary>{section}</summary>{links}</details>')
         shown.append("</li>")
@@ -272,7 +272,7 @@ def main():
     (to / "Everything.html").unlink()
     commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, check=True, capture_output=True, text=True).stdout.strip()
 
-    written = {"index", *(key for key, _, _ in CHAPTERS)}
+    written = {"index", *(key for key, *_ in CHAPTERS if key not in texts)}
     pages = {path.stem: with_definitions(path.read_text()) for path in to.glob("*.html") if path.stem not in written}
     assumed = {name: postulated(text) for name, text in texts.items()}
     numbers = {
@@ -281,7 +281,7 @@ def main():
         "induction": len(assumed["Induction"]),
         "long": len(proved_apart(texts, assumed)),
         "kernel": f"{sum(len(path.read_text().splitlines()) for path in (ROOT.parent / 'src/cute/kernel').glob('*.hf')):,}",
-        "chapters": "<ol>" + "".join(f'<li><a href="{key}.html">{title}</a>. {about}.</li>' for key, title, about in CHAPTERS) + "</ol>",
+        "chapters": "<ol>" + "".join(f'<li><a href="{key}.html">{title}</a> ({short}). {about}.</li>' for key, title, short, about in CHAPTERS) + "</ol>",
     }
 
     def filled(key):
@@ -291,11 +291,14 @@ def main():
         return re.sub(r"\{\{(\w+)\}\}", lambda found: str(numbers[found[1]]), text)
 
     (to / "index.html").write_text(page("What is proved about cute", sidebar(texts, None), filled("index")))
-    for number, (key, title, _) in enumerate(CHAPTERS):
-        names = [name for name in texts if chapter_of(name) == key]
-        content = f"<h1>{number + 1}. {title}</h1>\n{filled(key)}{listing(names, texts)}{onward(number)}"
+    for number, (key, title, about, _) in enumerate(CHAPTERS):
+        names = [name for name in texts if chapter_of(name) == key and name != key]
+        source = f"<h2>Source of {title}</h2>{body(pages[key])}" if key in pages else ""
+        content = f"<h1>{title}<small>{about}</small></h1>\n{filled(key)}{listing(names, texts)}{source}{onward(number)}"
         (to / f"{key}.html").write_text(page(title, sidebar(texts, key), content))
     for name, text in pages.items():
+        if any(name == key for key, *_ in CHAPTERS):
+            continue
         chapter = chapter_of(name) if name in texts else None
         (to / f"{name}.html").write_text(page(name, sidebar(texts, chapter, name), f'<h1 class="name">{name}</h1>\n{body(text)}'))
     for name in ("site.css", "preview.js"):
