@@ -1,22 +1,28 @@
 const pages = new Map()
-const linesOf = file => {
+const pageOf = file => {
   if (!pages.has(file)) {
-    pages.set(file, fetch(file).then(found => found.text()).then(text =>
-      new DOMParser().parseFromString(text, 'text/html').querySelector('pre.Agda').innerHTML.split('\n')))
+    pages.set(file, fetch(file).then(found => found.text()).then(text => new DOMParser().parseFromString(text, 'text/html')))
   }
   return pages.get(file)
 }
-const plain = line => line.replace(/<[^>]*>/g, '')
-const indent = line => plain(line).trim() ? plain(line).search(/\S/) : null
+const indent = line => Number(line.style.getPropertyValue('--indent'))
 const longest = 12
 
-const declared = (lines, mark) => {
-  const at = lines.findIndex(line => line.includes(`id="${mark}"`))
-  if (at < 0) return null
-  const own = indent(lines[at])
-  let end = at + 1
-  while (end < lines.length && end < at + longest && indent(lines[end]) !== null && (own === 0 || indent(lines[end]) > own)) end++
-  return lines.slice(at, end).map(line => line.slice(own)).join('\n').replace(/ id="[^"]*"/g, '')
+const declared = (page, mark) => {
+  const first = page.getElementById(mark)?.closest('.line')
+  if (!first) return null
+  const lines = [first]
+  let next = first.nextElementSibling
+  while (next?.textContent && lines.length < longest && (indent(first) === 0 || indent(next) > indent(first))) {
+    lines.push(next)
+    next = next.nextElementSibling
+  }
+  return lines.map(line => {
+    const copy = line.cloneNode(true)
+    copy.style.setProperty('--indent', indent(line) - indent(first))
+    for (const named of copy.querySelectorAll('[id]')) named.removeAttribute('id')
+    return copy
+  })
 }
 
 const box = document.createElement('div')
@@ -32,9 +38,12 @@ const near = link => {
 }
 const preview = async link => {
   const { pathname, hash } = new URL(link.href)
-  const shown = declared(await linesOf(pathname), decodeURIComponent(hash.slice(1)))
+  const shown = declared(await pageOf(pathname), decodeURIComponent(hash.slice(1)))
   if (wanted !== link || !shown) return
-  box.innerHTML = `<pre class="Agda">${shown}</pre>`
+  const code = document.createElement('pre')
+  code.className = 'Agda'
+  code.append(...shown)
+  box.replaceChildren(code)
   box.hidden = false
   near(link)
 }

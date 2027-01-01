@@ -1,5 +1,4 @@
 import html
-import json
 import re
 import subprocess
 import sys
@@ -9,14 +8,15 @@ HERE = Path(__file__).parent
 ROOT = HERE.parent
 REPOSITORY = "https://github.com/0xfe-project/cute"
 
-GROUPS = [
-    ("language", "The language", "Contexts, types, terms and their equations, as in cute"),
-    ("terms", "Terms for the long rules", "What transport and composition compute to, written in the language"),
-    ("model", "What a model is", "Everything that has to be given to prove something about the whole language"),
-    ("cubes", "What computable means", "The meaning of each type over a cube, and decisions about faces"),
-    ("valued", "Terms with their values", "The operations of each type, and the long rules as equations"),
-    ("moving", "The model", "All parts put together"),
-    ("results", "Results", "What follows from the model"),
+CHAPTERS = [
+    ("1-language", "The language", "Write down the types, the terms and their equations"),
+    ("2-terms", "What transport computes to", "Write the terms that the rules for transport and composition need"),
+    ("3-model", "What a proof has to give", "Say what has to be proved for each rule, so that it holds for every term"),
+    ("4-computable", "What computable means", "Define, for each type, what a computable element is"),
+    ("5-transport", "Transport stays computable", "Prove that transport and composition give computable elements in every type"),
+    ("6-together", "The model", "Put the parts together, so that every term is computable"),
+    ("7-results", "The results", "Read off that closed numbers are numerals, and that the language is consistent"),
+    ("8-kernel", "The kernel", "What is left to prove about the program itself"),
 ]
 RESULTS = {"Canonical", "Examples", "Joined", "Terms.Univalence", "Terms.Arithmetic", "Terms.Levels"}
 KINDS = [
@@ -28,25 +28,28 @@ KINDS = [
     ("Numbers and small types", r"Number|Small"),
     ("Universes", r"Universe|Raised|Codes"),
 ]
+SECTIONS = ["For every type", "Functions", "Pairs", "Paths", "Sums", "Numbers and small types", "Universes", "Glued types"]
 
 
-def group_of(module):
+def chapter_of(module):
     if module in RESULTS:
-        return "results"
+        return "7-results"
     if module in ("Equality", "Syntax") or module.startswith("Syntax."):
-        return "language"
+        return "1-language"
     if module in ("Model", "Induction") or module.startswith("Model."):
-        return "model"
+        return "3-model"
     if module in ("Assignments", "Covered", "Decided") or module.startswith("Cubes."):
-        return "cubes"
+        return "4-computable"
     if module == "Cubes" or module.startswith("Moving."):
-        return "moving"
-    return "terms" if module.startswith("Terms.") else "valued"
+        return "6-together"
+    return "2-terms" if module.startswith("Terms.") else "5-transport"
 
 
-def kind_of(module):
+def section_of(module):
+    if module in RESULTS:
+        return "For every type"
     name = module.split(".")[-1]
-    return next((kind for kind, pattern in KINDS if re.search(pattern, name)), "Shared")
+    return next((kind for kind, pattern in KINDS if re.search(pattern, name)), "For every type")
 
 
 def sources():
@@ -55,10 +58,6 @@ def sources():
         if "_build" not in path.parts:
             found[".".join(path.relative_to(ROOT).with_suffix("").parts)] = path.read_text()
     return found
-
-
-def imports(text, known):
-    return sorted({name for name in re.findall(r"^\s*(?:open )?import (\S+)", text, re.M) if name in known})
 
 
 def first_remark(text):
@@ -115,37 +114,37 @@ def definition(pages, module, name):
     return found[1] if found else sys.exit(f"{module} has no {name}")
 
 
+def plain(line):
+    return re.sub("<[^>]*>", "", line)
+
+
+def indent(line):
+    return len(plain(line)) - len(plain(line).lstrip())
+
+
+def laid_out(lines):
+    shown = []
+    for line in lines:
+        own = indent(line)
+        shown.append(f'<span class="line" style="--indent:{own}">{line[own:]}</span>')
+    return f'<pre class="Agda">{"".join(shown)}</pre>'
+
+
 def excerpt(pages, module, place):
     lines = code_of(pages[module]).split("\n")
     at = next(n for n, line in enumerate(lines) if f'<a id="{place}"' in line)
-
-    def indent(line):
-        plain = re.sub("<[^>]*>", "", line)
-        return len(plain) - len(plain.lstrip()) if plain.strip() else None
-
     own = indent(lines[at])
-    start = at
-    while start > 0 and 'class="Comment"' in lines[start - 1] and indent(lines[start - 1]) == own:
-        start -= 1
+    name = plain(lines[at]).split()[0]
     end = at + 1
-    name = re.sub("<[^>]*>", "", lines[at]).split()[0]
-
-    def belongs(line):
-        return own == 0 or indent(line) > own or re.sub("<[^>]*>", "", line).split()[0] == name
-
-    while end < len(lines) and indent(lines[end]) is not None and belongs(lines[end]):
+    while end < len(lines) and plain(lines[end]).strip() and (own == 0 or indent(lines[end]) > own or plain(lines[end]).split()[0] == name):
         end += 1
-    shown = "\n".join(line[own:] if line[:own].isspace() else line for line in lines[start:end])
-    return re.sub(r' id="[^"]*"', "", shown).replace("<a></a>", "")
+    return laid_out([re.sub(r' id="[^"]*"', "", line[own:]).replace("<a></a>", "") for line in lines[at:end]])
 
 
 def code(pages, target):
     module, name = target.split("#")
     place = definition(pages, module, name)
-    return (
-        f'<figure class="code"><figcaption><a href="{module}.html#{place}">{html.escape(name)}</a>'
-        f'<span>{module}</span></figcaption><pre class="Agda">{excerpt(pages, module, place)}</pre></figure>'
-    )
+    return f'<figure>{excerpt(pages, module, place)}<figcaption><a href="{module}.html#{place}">{module}</a></figcaption></figure>'
 
 
 def kernel_line(name):
@@ -164,41 +163,88 @@ def kernel_code(name, commit):
     while end < len(lines) and (not lines[end].strip() or lines[end][:own + 1].isspace() or lines[end].strip().startswith(f"{name} ")):
         end += 1
     shown = html.escape("\n".join(line[own:] for line in lines[number - 1:end]).rstrip())
-    return f'<figure class="code"><figcaption>{kernel_link(name, commit)}<span>{file}</span></figcaption><pre>{shown}</pre></figure>'
+    return f'<figure><pre>{shown}</pre><figcaption><a href="{REPOSITORY}/blob/{commit}/src/cute/kernel/{file}#L{number}">{file}</a></figcaption></figure>'
 
 
-def kernel_link(name, commit):
-    file, number = kernel_line(name)
-    return f'<a class="kernel" href="{REPOSITORY}/blob/{commit}/src/cute/kernel/{file}#L{number}"><code>{name}</code></a>'
+def body(page):
+    lines = code_of(page).rstrip("\n").split("\n")
+    start = 0
+    while start < len(lines) and (not plain(lines[start]).strip() or re.match(r"(open |import |module (?!_)\S*\.?\S* ?.*where$|  \S)", plain(lines[start]))):
+        start += 1
+    parts = [f"<details><summary>Module and imports</summary>{laid_out(lines[:start])}</details>"] if start else []
+    block = []
+
+    def close():
+        while block and not plain(block[-1]).strip():
+            block.pop()
+        if block:
+            parts.append(laid_out(block))
+            block.clear()
+
+    remark = []
+    for line in lines[start:]:
+        if plain(line).startswith("-- "):
+            close()
+            remark.append(plain(line)[3:])
+            continue
+        if remark:
+            parts.append(f"<p>{' '.join(remark)}</p>")
+            remark = []
+        if block or plain(line).strip():
+            block.append(line)
+    close()
+    return "".join(parts)
 
 
-def rule_parts(pages, commit):
-    parts = []
-    for rule in json.loads((HERE / "rules.json").read_text()):
-        stages = []
-        for stage in rule["stages"]:
-            shown = "".join(code(pages, target) for target in stage.get("code", []))
-            kernel = "".join(kernel_code(name, commit) for name in stage.get("kernel", []))
-            stages.append({"title": stage["title"], "says": stage["says"], "shown": shown + kernel})
-        parts.append({"name": rule["name"], "stages": stages})
-    return parts
+def sections(names):
+    grouped = {section: [name for name in names if section_of(name) == section] for section in SECTIONS}
+    return {section: own for section, own in grouped.items() if own}
 
 
-def wrapped(module, page, modules):
-    group = next((title for key, title, _ in GROUPS if key == modules[module]["group"]), "") if module in modules else "Part of Agda"
-    about = modules.get(module, {"uses": [], "used": []})
+def sidebar(modules, chapter, module=None):
+    shown = ['<nav><a class="home" href="index.html">What is proved about cute</a><ol>']
+    for key, title, _ in CHAPTERS:
+        here = ' aria-current="page"' if key == chapter and not module else ""
+        shown.append(f'<li><a href="{key}.html"{here}>{title}</a>')
+        if key == chapter:
+            for section, names in sections([name for name in modules if chapter_of(name) == key]).items():
+                links = "".join(f'<a href="{name}.html"{" aria-current=page" if name == module else ""}>{name}</a>' for name in names)
+                shown.append(f'<details{" open" if module in names else ""}><summary>{section}</summary>{links}</details>')
+        shown.append("</li>")
+    return "".join(shown) + "</ol></nav>"
 
-    def listed(title, names):
-        links = " ".join(f'<a href="{name}.html">{name}</a>' for name in names)
-        return f"<details><summary>{title} {len(names)}</summary><p>{links}</p></details>" if names else ""
 
-    head = (
-        f'<header class="module"><p><a href="index.html" target="_top">Guide</a> / {group}</p><h1>{module}</h1>'
-        f'{listed("Uses", about["uses"])}{listed("Used by", about["used"])}</header>'
+def page(title, side, content):
+    return (
+        f'<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+        f'<title>{title}</title>\n<link rel="stylesheet" href="site.css">\n</head>\n<body>\n{side}\n<main>\n{content}\n</main>\n<script src="preview.js"></script>\n</body>\n</html>\n'
     )
-    page = page.replace("<head>", '<head><meta name="viewport" content="width=device-width, initial-scale=1">')
-    page = re.sub(r"<body[^>]*>", lambda found: found[0] + head, page)
-    return page.replace("</body>", '<script src="preview.js"></script></body>')
+
+
+def listing(names, texts):
+    shown = ["<h2>Modules</h2>"] if names else []
+    grouped = sections(names)
+    for section, own in grouped.items():
+        rows = "".join(f'<dt><a href="{name}.html">{name}</a></dt><dd>{html.escape(first_remark(texts[name]))}</dd>' for name in own)
+        shown.append((f"<h3>{section}</h3>" if len(grouped) > 1 else "") + f"<dl>{rows}</dl>")
+    return "".join(shown)
+
+
+def onward(number):
+    links = []
+    if number > 0:
+        links.append(f'<a href="{CHAPTERS[number - 1][0]}.html">Previous: {CHAPTERS[number - 1][1]}</a>')
+    if number + 1 < len(CHAPTERS):
+        links.append(f'<a class="next" href="{CHAPTERS[number + 1][0]}.html">Next: {CHAPTERS[number + 1][1]}</a>')
+    return f'<p class="onward">{"".join(links)}</p>'
+
+
+def proved_apart(texts, assumed):
+    def named(folder, mark):
+        return {name for module, text in texts.items() if module.startswith(folder) for name in re.findall(rf"^ *(\S+){mark}\s+:\s", text, re.M)}
+
+    syntax = {name for module, names in assumed.items() if module.startswith("Syntax.") for name in names if re.match("(transp|comp)-", name)}
+    return syntax & named("Valued.", "ᵛ") - named("Model.", "ᴹ")
 
 
 def main():
@@ -215,42 +261,35 @@ def main():
     (to / "Everything.html").unlink()
     commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, check=True, capture_output=True, text=True).stdout.strip()
 
-    modules = {
-        name: {"group": group_of(name), "kind": kind_of(name), "about": first_remark(text), "uses": imports(text, texts), "used": [], "lines": len(text.splitlines())}
-        for name, text in texts.items()
-    }
-    for name, module in modules.items():
-        for used in module["uses"]:
-            modules[used]["used"].append(name)
-
-    pages = {path.stem: path.read_text() for path in to.glob("*.html") if path.stem != "index"}
+    written = {"index", *(key for key, _, _ in CHAPTERS)}
+    pages = {path.stem: path.read_text() for path in to.glob("*.html") if path.stem not in written}
     assumed = {name: postulated(text) for name, text in texts.items()}
     numbers = {
-        "modules": len(texts),
-        "lines": f"{sum(module['lines'] for module in modules.values()):,}",
         "syntax": sum(len(names) for name, names in assumed.items() if name.startswith("Syntax.")),
         "equality": len(assumed["Equality"]),
         "induction": len(assumed["Induction"]),
         "long": len(proved_apart(texts, assumed)),
         "kernel": f"{sum(len(path.read_text().splitlines()) for path in (ROOT.parent / 'src/cute/kernel').glob('*.hf')):,}",
+        "chapters": "<ol>" + "".join(f'<li><a href="{key}.html">{title}</a>. {about}.</li>' for key, title, about in CHAPTERS) + "</ol>",
     }
-    data = {
-        "groups": [{"key": key, "title": title, "about": about} for key, title, about in GROUPS],
-        "kinds": ["Shared"] + [kind for kind, _ in KINDS],
-        "modules": modules,
-        "rules": rule_parts(pages, commit),
-    }
-    page = (HERE / "index.html").read_text()
-    page = re.sub(r"\{\{code:([^}]+)\}\}", lambda found: code(pages, found[1]), page)
-    page = re.sub(r"\{\{kernel:([^}]+)\}\}", lambda found: kernel_link(found[1], commit), page)
-    page = re.sub(r"\{\{(\w+)\}\}", lambda found: str(numbers[found[1]]), page)
-    page = page.replace("/*data*/", json.dumps(data, ensure_ascii=False).replace("</", "<\\/"))
-    (to / "index.html").write_text(page)
+
+    def filled(key):
+        text = (HERE / "chapters" / f"{key}.html").read_text()
+        text = re.sub(r"\{\{code:([^}]+)\}\}", lambda found: code(pages, found[1]), text)
+        text = re.sub(r"\{\{kernel:([^}]+)\}\}", lambda found: kernel_code(found[1], commit), text)
+        return re.sub(r"\{\{(\w+)\}\}", lambda found: str(numbers[found[1]]), text)
+
+    (to / "index.html").write_text(page("What is proved about cute", sidebar(texts, None), filled("index")))
+    for number, (key, title, _) in enumerate(CHAPTERS):
+        names = [name for name in texts if chapter_of(name) == key]
+        content = f"<h1>{number + 1}. {title}</h1>\n{filled(key)}{listing(names, texts)}{onward(number)}"
+        (to / f"{key}.html").write_text(page(title, sidebar(texts, key), content))
     for name, text in pages.items():
-        (to / f"{name}.html").write_text(wrapped(name, text, modules))
-    for name in ("site.css", "guide.js", "preview.js"):
+        chapter = chapter_of(name) if name in texts else None
+        (to / f"{name}.html").write_text(page(name, sidebar(texts, chapter, name), f'<h1 class="name">{name}</h1>\n{body(text)}'))
+    for name in ("site.css", "preview.js"):
         (to / name).write_text((HERE / name).read_text())
-    print(f"{len(pages)} modules and the guide are in {to}")
+    print(f"{len(CHAPTERS)} chapters and {len(pages)} modules are in {to}")
 
 
 main()
