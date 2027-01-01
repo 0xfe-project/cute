@@ -298,6 +298,13 @@ each f (x :: xs) = do
   f x
   each f xs
 
+rejecting : Kernel.Refusal -> Error
+rejecting refusal = case refusal.mistake of
+  Just (AtEnds c) -> EndsDisagree c
+  Just AlongLine -> LineVaries
+  Just BetweenSides -> SidesDisagree
+  Nothing -> KernelRefuses refusal.why
+
 lifted : {a : Type} -> Either String a -> Elab a
 lifted (Left why) = fail (Internal why)
 lifted (Right x) = pure x

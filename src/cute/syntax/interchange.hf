@@ -1,5 +1,6 @@
 module cute.syntax.interchange (read)
 
+import cute.error
 import cute.kernel.syntax
 import cute.syntax.namespace
 import cute.syntax.presyntax
@@ -16,19 +17,22 @@ rowOf (Atom r _) = r
 rowOf (Text r _) = r
 rowOf (Nested r _ _) = r
 
-bad : {a : Type} -> Sexp -> String -> Result a
-bad s why = refuse "line \(rowOf s): \(why)"
+bad : {a : Type} -> Sexp -> Error -> Attempt a
+bad s why = refuse (on (rowOf s), why)
 
-all : {a b : Type} -> (a -> Result b) -> List a -> Result (List b)
+wanted : {a : Type} -> Sexp -> String -> Attempt a
+wanted s what = bad s (Wanted what)
+
+all : {a b : Type} -> (a -> Attempt b) -> List a -> Attempt (List b)
 all _ [] = pure []
 all f (x :: xs) = do
   y <- f x
   ys <- all f xs
   pure (y :: ys)
 
-word : Sexp -> Result String
+word : Sexp -> Attempt String
 word (Atom _ w) = pure w
-word s = bad s "expected a name"
+word s = wanted s "a name"
 
 binderParts : List Sexp -> List Sexp -> Maybe (List Sexp, List Sexp)
 binderParts _ [] = Nothing
@@ -42,19 +46,19 @@ splitLast (x :: xs) = case splitLast xs of
   Just (ys, y) -> Just (x :: ys, y)
   Nothing -> Nothing
 
-level : Sexp -> Result LevelSyntax
+level : Sexp -> Attempt LevelSyntax
 level s = case s of
   Atom _ w -> pure (levelWord w)
   Nested _ Round [Atom _ "+", l, Atom _ n] -> case parseInt n of
     Just by -> do
       k <- level l
       pure (LevelRaised k by)
-    Nothing -> bad s "(+ LEVEL NUMBER)"
+    Nothing -> wanted s "(+ LEVEL NUMBER)"
   Nested _ Round [Atom _ "max", a, b] -> do
     l <- level a
     k <- level b
     pure (LevelHighest l k)
-  _ -> bad s "expected a level, (+ LEVEL NUMBER) or (max LEVEL LEVEL)"
+  _ -> wanted s "a level, (+ LEVEL NUMBER) or (max LEVEL LEVEL)"
 
 wordsIn : Sexp -> List String
 wordsIn s = case s of
@@ -63,25 +67,25 @@ wordsIn s = case s of
   Nested _ _ xs -> List.concatMap wordsIn xs
 
 mutual
-  expression : Sexp -> Result Expression
+  expression : Sexp -> Attempt Expression
   expression s = case s of
     Atom r w -> pure (At (on r) (wordOf w))
     Text _ w -> pure (Letters w)
     Nested r Round xs -> do
       e <- form s xs
       pure (At (on r) e)
-    Nested _ _ _ -> bad s "unexpected bracket"
+    Nested _ _ _ -> wanted s "an expression in round brackets"
 
-  change : Sexp -> Result (String, Expression)
+  change : Sexp -> Attempt (String, Expression)
   change s = case s of
     Nested _ Round [Atom _ x, e] -> do
       u <- expression e
       pure (x, u)
-    _ -> bad s "(FIELD e)"
+    _ -> wanted s "(FIELD e)"
 
-  form : Sexp -> List Sexp -> Result Expression
+  form : Sexp -> List Sexp -> Attempt Expression
   form s xs = case xs of
-    [] -> bad s "an empty form"
+    [] -> wanted s "an expression between these brackets"
     _
       | isLevelSum ["+", "max"] (wordsIn s) -> do
         l <- level s
@@ -91,7 +95,7 @@ mutual
         [l] -> do
           k <- level l
           pure (Universe k)
-        _ -> bad s "(Type LEVEL)"
+        _ -> wanted s "(Type LEVEL)"
       "->" -> arrows s args
       "pi" -> telescoped s functionOver args
       "sigma" -> telescoped s pairsOver args
@@ -102,7 +106,7 @@ mutual
         [Nested _ Round names, body] -> do
           b <- expression body
           lambdas names b
-        _ -> bad s "(fn (NAMES) BODY)"
+        _ -> wanted s "(fn (NAMES) BODY)"
       "pair" -> do
         es <- all expression args
         paired s es
@@ -115,13 +119,13 @@ mutual
         [Atom _ x, e] -> do
           u <- expression e
           pure (FieldOf x u)
-        _ -> bad s "(field NAME e)"
+        _ -> wanted s "(field NAME e)"
       "with" -> case args of
         e :: changes -> do
           u <- expression e
           cs <- all change changes
           pure (Fixing u cs)
-        _ -> bad s "(with e (FIELD e) ...)"
+        _ -> wanted s "(with e (FIELD e) ...)"
       "path" -> case args of
         [Nested _ Curly [a], u, v] -> do
           x <- expression a
@@ -135,7 +139,7 @@ mutual
           y <- expression u
           z <- expression v
           pure (PathOver i x y z)
-        _ -> bad s "(pathp (i) A a b)"
+        _ -> wanted s "(pathp (i) A a b)"
       "/\\" -> binary s Meet args
       "\\/" -> binary s Join args
       "~" -> unary s Negated args
@@ -145,7 +149,7 @@ mutual
           y <- expression r
           z <- expression u
           pure (Transport i x y z)
-        _ -> bad s "(transp (i) A PHI a)"
+        _ -> wanted s "(transp (i) A PHI a)"
       "hcomp" -> case args of
         [Nested _ Round [Atom _ i], Nested _ Round bs, u] -> do
           sides <- all side bs
@@ -156,33 +160,33 @@ mutual
           sides <- all side bs
           e <- expression u
           pure (Composition i (Just x) sides e)
-        _ -> bad s "(hcomp (i) [A] ((PHI SIDE) ...) BASE)"
+        _ -> wanted s "(hcomp (i) [A] ((PHI SIDE) ...) BASE)"
       "comp" -> case args of
         [Nested _ Round [Atom _ i], a, Nested _ Round bs, u] -> do
           x <- expression a
           sides <- all side bs
           e <- expression u
           pure (Heterogeneous i x sides e)
-        _ -> bad s "(comp (i) A ((PHI SIDE) ...) BASE)"
+        _ -> wanted s "(comp (i) A ((PHI SIDE) ...) BASE)"
       "hfill" -> case args of
         [Nested _ Round [Atom _ i], Nested _ Round bs, u, r] -> do
           sides <- all side bs
           e <- expression u
           x <- expression r
           pure (Filling i Nothing sides e x)
-        _ -> bad s "(hfill (i) ((PHI SIDE) ...) BASE r)"
+        _ -> wanted s "(hfill (i) ((PHI SIDE) ...) BASE r)"
       "Glue" -> case args of
         [a, Nested _ Round bs] -> do
           x <- expression a
           es <- all piece bs
           pure (GlueType x es)
-        _ -> bad s "(Glue A ((PHI T e) ...))"
+        _ -> wanted s "(Glue A ((PHI T e) ...))"
       "glue" -> case args of
         [Nested _ Round bs, a] -> do
           sides <- all side bs
           x <- expression a
           pure (Glued sides x)
-        _ -> bad s "(glue ((PHI t) ...) a)"
+        _ -> wanted s "(glue ((PHI t) ...) a)"
       "unglue" -> unary s Unglued args
       "let" -> case args of
         [Nested _ Round [Atom _ x, e], body] -> do
@@ -194,13 +198,13 @@ mutual
           u <- expression e
           b <- expression body
           pure (Local x (Just t) u b)
-        _ -> bad s "(let (x [: A] e) BODY)"
+        _ -> wanted s "(let (x [: A] e) BODY)"
       "where" -> case splitLast args of
         Just (definitions, body) -> do
           ds <- all accompanying definitions
           e <- expression body
           pure (List.foldr Accompanied e ds)
-        Nothing -> bad s "(where DEFINITIONS ... BODY)"
+        Nothing -> wanted s "(where DEFINITIONS ... BODY)"
       "the" -> binary s (\a e -> Annotated e a) args
       "unfold" -> framed s Unfolding args
       "fold" -> framed s Folding args
@@ -209,17 +213,17 @@ mutual
           opened <- expression x
           u <- expression e
           pure (Opened opened u)
-        _ -> bad s "(open NAME e)"
+        _ -> wanted s "(open NAME e)"
       _ -> applied xs
     _ -> applied xs
 
-  applied : List Sexp -> Result Expression
-  applied [] = refuse "an empty application"
+  applied : List Sexp -> Attempt Expression
+  applied [] = refuse (wholeRow 1, Internal "an empty application")
   applied (f :: args) = do
     h <- expression f
     spine h args
 
-  spine : Expression -> List Sexp -> Result Expression
+  spine : Expression -> List Sexp -> Attempt Expression
   spine f [] = pure f
   spine f (Nested _ Curly [x] :: rest) = do
     e <- expression x
@@ -228,20 +232,20 @@ mutual
     e <- expression x
     spine (Application Explicit f e) rest
 
-  framed : Sexp -> (List String -> Frame) -> List Sexp -> Result Expression
+  framed : Sexp -> (List String -> Frame) -> List Sexp -> Attempt Expression
   framed s make args = case args of
     [Nested _ Round names, body] -> do
       xs <- all word names
       e <- expression body
       pure (Framed (make xs) e)
-    _ -> bad s "(unfold (NAMES) e)"
+    _ -> wanted s "(unfold (NAMES) e)"
 
-  accompanying : Sexp -> Result Helper
+  accompanying : Sexp -> Attempt Helper
   accompanying s = case s of
     Nested _ Round (Atom _ "def" :: args) -> definition s args
-    _ -> bad s "(def x (PARAMETERS) A BODY)"
+    _ -> wanted s "(def x (PARAMETERS) A BODY)"
 
-  definition : Sexp -> List Sexp -> Result Helper
+  definition : Sexp -> List Sexp -> Attempt Helper
   definition s args = case args of
     Atom _ x :: Nested _ Round ps :: a :: rest -> do
       qs <- all parameters ps
@@ -254,9 +258,9 @@ mutual
           , typ = t
           , body = b
           }
-    _ -> bad s "(def x (PARAMETERS) A BODY)"
+    _ -> wanted s "(def x (PARAMETERS) A BODY)"
 
-  bodyOf : Sexp -> List Sexp -> Result Body
+  bodyOf : Sexp -> List Sexp -> Attempt Body
   bodyOf s rest = case rest of
     [e] -> do
       u <- expression e
@@ -264,59 +268,59 @@ mutual
     Atom _ "by" :: cs -> do
       ks <- all clause cs
       pure (Clauses ks)
-    _ -> bad s "expected a body, or by CLAUSES ..."
+    _ -> wanted s "a body, or by CLAUSES ..."
 
-  unary : Sexp -> (Expression -> Expression) -> List Sexp -> Result Expression
+  unary : Sexp -> (Expression -> Expression) -> List Sexp -> Attempt Expression
   unary s f args = case args of
     [a] -> do
       x <- expression a
       pure (f x)
-    _ -> bad s "expected one argument"
+    _ -> wanted s "one argument"
 
   projected : Sexp
             -> (Expression -> Expression)
             -> List Sexp
-            -> Result Expression
+            -> Attempt Expression
   projected s f args = case args of
     a :: rest -> do
       x <- expression a
       spine (f x) rest
-    _ -> bad s "expected a pair"
+    _ -> wanted s "a pair"
 
   binary : Sexp
          -> (Expression -> Expression -> Expression)
          -> List Sexp
-         -> Result Expression
+         -> Attempt Expression
   binary s f args = case args of
     [a, b] -> do
       x <- expression a
       y <- expression b
       pure (f x y)
-    _ -> bad s "expected two arguments"
+    _ -> wanted s "two arguments"
 
-  arrows : Sexp -> List Sexp -> Result Expression
-  arrows s [] = bad s "an empty arrow"
+  arrows : Sexp -> List Sexp -> Attempt Expression
+  arrows s [] = wanted s "a type after ->"
   arrows _ [a] = expression a
   arrows s (a :: rest) = do
     x <- expression a
     b <- arrows s rest
     pure (Function Explicit "_" x b)
 
-  products : Sexp -> List Expression -> Result Expression
-  products s [] = bad s "an empty product"
+  products : Sexp -> List Expression -> Attempt Expression
+  products s [] = wanted s "a type after *"
   products _ [a] = pure a
   products s (a :: rest) = do
     b <- products s rest
     pure (Pairs "_" a b)
 
-  paired : Sexp -> List Expression -> Result Expression
-  paired s [] = bad s "an empty pair"
+  paired : Sexp -> List Expression -> Attempt Expression
+  paired s [] = wanted s "an expression after pair"
   paired _ [a] = pure a
   paired s (a :: rest) = do
     b <- paired s rest
     pure (PairOf a b)
 
-  lambdas : List Sexp -> Expression -> Result Expression
+  lambdas : List Sexp -> Expression -> Attempt Expression
   lambdas [] b = pure b
   lambdas (n :: rest) b = do
     inner <- lambdas rest b
@@ -334,21 +338,21 @@ mutual
   telescoped : Sexp
              -> (Parameter -> Expression -> Expression)
              -> List Sexp
-             -> Result Expression
+             -> Attempt Expression
   telescoped s f args = case splitLast args of
     Just (binders, body) -> do
       ps <- all parameters binders
       b <- expression body
       pure (List.foldr f b (List.concatMap (\p -> p) ps))
-    Nothing -> bad s "expected a body"
+    Nothing -> wanted s "a body"
 
-  parameters : Sexp -> Result (List Parameter)
+  parameters : Sexp -> Attempt (List Parameter)
   parameters s = case s of
     Nested _ Round xs -> declared Explicit xs
     Nested _ Curly xs -> declared Implicit xs
-    _ -> bad s "expected a binder (x : A)"
+    _ -> wanted s "a binder (x : A)"
     where
-    declared : Icit -> List Sexp -> Result (List Parameter)
+    declared : Icit -> List Sexp -> Attempt (List Parameter)
     declared icit xs = case binderParts [] xs of
       Just (written, [a]) -> do
         let (isOpen, names) : (Bool, List Sexp) = case written of
@@ -360,26 +364,26 @@ mutual
             (List.map
                (\n -> ({ icit = icit, name = n, typ = t, opened = isOpen } : Parameter))
                ns)
-      _ -> bad s "expected a binder (x : A)"
+      _ -> wanted s "a binder (x : A)"
 
-  side : Sexp -> Result Side
+  side : Sexp -> Attempt Side
   side s = case s of
     Nested _ Round [r, u] -> do
       x <- expression r
       e <- expression u
       pure (MkSide x e)
-    _ -> bad s "expected a side (PHI e)"
+    _ -> wanted s "a side (PHI e)"
 
-  piece : Sexp -> Result (Expression, Expression, Expression)
+  piece : Sexp -> Attempt (Expression, Expression, Expression)
   piece s = case s of
     Nested _ Round [r, t, e] -> do
       x <- expression r
       y <- expression t
       z <- expression e
       pure (x, y, z)
-    _ -> bad s "expected a piece (PHI T e)"
+    _ -> wanted s "a piece (PHI T e)"
 
-  clause : Sexp -> Result Clause
+  clause : Sexp -> Attempt Clause
   clause s = case s of
     Nested r Round (Atom _ "<=" :: Nested _ Round ps :: Nested _ Round (Atom _ "apply" :: e :: more) :: cs) -> do
       qs <- all pattern ps
@@ -387,7 +391,7 @@ mutual
       equation <- case more of
         [] -> pure Nothing
         [Atom _ "in", Atom _ x] -> pure (Just x)
-        _ -> bad s "expected (apply e) or (apply e in p)"
+        _ -> wanted s "(apply e) or (apply e in p)"
       below <- all premise cs
       pure (MkClause (on r) qs (Applies lemma equation below))
     Nested r Round (Atom _ "<=" :: Nested _ Round ps :: rule :: cs) -> do
@@ -403,11 +407,11 @@ mutual
       qs <- all pattern ps
       pure (MkClause (on r) qs (Gives Unknown))
     _ ->
-      bad
+      wanted
         s
-        "expected a clause ((PATTERNS) e) or (<= (PATTERNS) RULE CLAUSES ...)"
+        "a clause ((PATTERNS) e) or (<= (PATTERNS) RULE CLAUSES ...)"
 
-  premise : Sexp -> Result (Maybe String, Clause)
+  premise : Sexp -> Attempt (Maybe String, Clause)
   premise s = case s of
     Nested _ Round [Atom _ x, c] -> do
       below <- clause c
@@ -416,7 +420,7 @@ mutual
       c <- clause s
       pure (Nothing, c)
 
-  refinement : Sexp -> Result Refinement
+  refinement : Sexp -> Attempt Refinement
   refinement s = case s of
     Atom _ "intro" -> pure Introducing
     Atom _ "split" -> pure Splitting
@@ -437,18 +441,18 @@ mutual
       helper <- accompanying d
       pure (Having helper)
     _ ->
-      bad
+      wanted
         s
-        "expected intro, split, (apply e), (apply e in p), (elim e ...), (elim e in p), (open NAMESPACE), (unfolding NAMES ...) or (folding NAMES ...)"
+        "intro, split, (apply e), (apply e in p), (elim e ...), (elim e in p), (open NAMESPACE), (unfolding NAMES ...) or (folding NAMES ...)"
 
-  pattern : Sexp -> Result Pattern
+  pattern : Sexp -> Attempt Pattern
   pattern s = case s of
     Atom _ "!" -> pure Impossible
     Atom _ ".1" -> pure (Part 1)
     Atom _ ".2" -> pure (Part 2)
     Atom _ x | isField x -> pure (Field (String.trimPrefix "." x))
     Atom _ x -> case parseInt x of
-      Just _ -> bad s "expected a pattern of constructors, not the numeral \(x)"
+      Just n -> bad s (NumeralMatched n)
       Nothing -> pure (Variable x)
     Nested _ Round [Atom _ "pair", a, b] -> do
       p <- pattern a
@@ -463,15 +467,15 @@ mutual
     Nested _ Round (Atom _ c :: ps) -> do
       qs <- all pattern ps
       pure (Constructed c qs)
-    _ -> bad s "expected a pattern"
+    _ -> wanted s "a pattern"
 
-constructor : Sexp -> Result ConstructorSyntax
+constructor : Sexp -> Attempt ConstructorSyntax
 constructor s = case s of
   Atom _ c -> pure { name = c, arguments = [], dimensions = [], boundary = [] }
   Nested _ Round (Atom _ c :: rest) -> gathered c [] rest
-  _ -> bad s "expected a constructor"
+  _ -> wanted s "a constructor"
   where
-  gathered : String -> List Parameter -> List Sexp -> Result ConstructorSyntax
+  gathered : String -> List Parameter -> List Sexp -> Attempt ConstructorSyntax
   gathered c ps [] = pure { name = c, arguments = ps, dimensions = [], boundary = [] }
   gathered c ps (Nested _ Square dims :: bs) = do
     is <- all word dims
@@ -482,26 +486,26 @@ constructor s = case s of
     gathered c (ps ++ qs) rest
 
 mutual
-  located : Sexp -> Result Located
+  located : Sexp -> Attempt Located
   located s = do
     x <- statement s
     pure { position = on (rowOf s), statement = x }
 
-  renaming : Sexp -> Result (String, String)
+  renaming : Sexp -> Attempt (String, String)
   renaming s = case s of
     Nested _ Round [Atom _ old, Atom _ new] -> pure (old, new)
-    _ -> bad s "(OLD NEW)"
-  member : Sexp -> Result Member
+    _ -> wanted s "(OLD NEW)"
+  member : Sexp -> Attempt Member
   member s = case s of
     Nested _ Round [Atom _ "include", e, Nested _ Round renamed] -> included e renamed Nothing
     Nested _ Round [Atom _ "include", e, Nested _ Round renamed, Atom _ x] ->
       included e renamed (Just x)
-    Nested _ Round (Atom _ "include" :: _) -> bad s "(include e ((OLD NEW) ...) NAME?)"
+    Nested _ Round (Atom _ "include" :: _) -> wanted s "(include e ((OLD NEW) ...) NAME?)"
     _ -> do
       f <- field s
       pure (Single f)
     where
-    included : Sexp -> List Sexp -> Maybe String -> Result Member
+    included : Sexp -> List Sexp -> Maybe String -> Attempt Member
     included e renamed called = do
       u <- expression e
       xs <- all renaming renamed
@@ -512,13 +516,13 @@ mutual
              , renamed = xs
              , called = called
              })
-  field : Sexp -> Result FieldSyntax
+  field : Sexp -> Attempt FieldSyntax
   field s = case s of
     Nested _ Round [Atom _ x, a] -> do
       t <- expression a
       pure { position = on (rowOf s), name = x, typ = t }
-    _ -> bad s "(x A)"
-  importing : Importing -> List Sexp -> Result Importing
+    _ -> wanted s "(x A)"
+  importing : Importing -> List Sexp -> Attempt Importing
   importing i clauses = case clauses of
     [] -> pure i
     Atom _ "open" :: rest -> importing { i | opened = True } rest
@@ -534,10 +538,10 @@ mutual
       xs <- all renaming pairs
       importing { i | opened = True, renamed = xs } rest
     c :: _ ->
-      bad
+      wanted
         c
         "open, public, (as NAME), (using x ...), (hiding x ...) or (renaming (OLD NEW) ...)"
-  statement : Sexp -> Result Statement
+  statement : Sexp -> Attempt Statement
   statement s = case s of
     Nested _ Round (Atom _ h :: args) -> case h of
       "def" -> defining Plain args
@@ -546,14 +550,14 @@ mutual
         [Atom _ x, a] -> do
           t <- expression a
           pure (Assume x t)
-        _ -> bad s "(postulate x A)"
+        _ -> wanted s "(postulate x A)"
       "data" -> case args of
         Atom _ x :: Nested _ Round ps :: l :: cs -> do
           qs <- all parameters ps
           sort <- level l
           ks <- all constructor cs
           pure (Inductively x (List.concatMap (\q -> q) qs) sort ks)
-        _ -> bad s "(data D (PARAMETERS) LEVEL CONSTRUCTORS ...)"
+        _ -> wanted s "(data D (PARAMETERS) LEVEL CONSTRUCTORS ...)"
       "record" -> case args of
         Atom _ x :: Nested _ Round ls :: Nested _ Round ps :: l :: fs -> do
           levels <- all word ls
@@ -561,16 +565,16 @@ mutual
           sort <- level l
           members <- all member fs
           pure (Record x levels (List.concat qs) sort members)
-        _ -> bad s "(record R (LEVELS) (PARAMETERS) LEVEL (x A) ...)"
+        _ -> wanted s "(record R (LEVELS) (PARAMETERS) LEVEL (x A) ...)"
       "import" -> case args of
         Atom _ name :: rest -> do
-          require (isModuleName name) "line \(rowOf s): \(name) is not a valid module name"
+          require (isModuleName name) (on (rowOf s), NoModule name)
           i <- importing (plainly name) rest
           pure (Import i)
-        _ -> bad s "(import MODULE CLAUSES ...)"
+        _ -> wanted s "(import MODULE CLAUSES ...)"
       "open" -> case args of
         [Atom _ space] -> pure (Open space)
-        _ -> bad s "(open NAMESPACE)"
+        _ -> wanted s "(open NAMESPACE)"
       "namespace" -> case args of
         Atom _ space :: rest -> do
           ls <- all located rest
@@ -578,31 +582,31 @@ mutual
               (Namespace
                  space
                  (List.map (\(l : Located) -> (l.position, l.statement)) ls))
-        _ -> bad s "(namespace N STATEMENTS ...)"
+        _ -> wanted s "(namespace N STATEMENTS ...)"
       "refuse" -> case args of
         [x] -> do
           inner <- statement x
           pure (Refuse inner)
-        _ -> bad s "(refuse STATEMENT)"
+        _ -> wanted s "(refuse STATEMENT)"
       "accelerate" -> case args of
         [Atom _ x, Atom _ p] -> case List.lookup p primitives of
           Just q -> pure (Accelerate x q)
-          Nothing -> bad s "there is no built-in operation named \(p)"
-        _ -> bad s "(accelerate x PRIMITIVE)"
+          Nothing -> bad s (NoPrimitive p)
+        _ -> wanted s "(accelerate x PRIMITIVE)"
       "normal" -> case args of
         [e] -> do
           u <- expression e
           pure (Evaluate u)
-        _ -> bad s "(normal e)"
-      _ -> bad s "there is no statement named \(h)"
-    _ -> bad s "expected a statement"
+        _ -> wanted s "(normal e)"
+      _ -> bad s (WantedInstead ["a statement"] h)
+    _ -> wanted s "a statement"
     where
-    defining : Manner -> List Sexp -> Result Statement
+    defining : Manner -> List Sexp -> Attempt Statement
     defining manner args = do
       d <- definition s args
       pure (Define manner d.name d.parameters d.typ d.body)
 
-read : String -> Result (List Located)
+read : String -> Attempt (List Located)
 read text = do
   forms <- parse text
   all located forms

@@ -53,7 +53,8 @@ package you are working in. They are ignored in the packages it requires.
 If your version of cute is too old for the package, you get an error:
 
 ```
-cute.mod: this package is for cute 0.3.0 or newer, and this is cute 0.2.0
+cute.mod:2:1: error[C1005]: this package is for cute 0.3.0 or newer, and this is cute 0.2.0
+  help: install a newer version of cute
 ```
 
 ## Names and locations

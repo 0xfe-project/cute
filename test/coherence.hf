@@ -17,7 +17,7 @@ over name examine = integration name $ do
   let path = "test/Soundness/\(name).ct"
   loaded <- load [path]
   case loaded of
-    Left why -> failure why
+    Left why -> failure (failureLine why)
     Right sources -> do
       let r = elaborate sources
       golden

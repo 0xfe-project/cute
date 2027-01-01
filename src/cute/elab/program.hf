@@ -234,13 +234,13 @@ admitting d = do
   let ctx = plain s
   case Kernel.admit ctx d of
     Right after -> modify (\t -> { t | globals = after.globals })
-    Left why -> fail (rejected why)
+    Left refusal -> fail (rejected refusal)
   where
-  rejected : String -> Error
-  rejected = case d of
-    Declared _ -> NoSuchData
-    Accelerated _ _ -> NotAccelerated
-    _ -> KernelRefuses
+  rejected : Kernel.Refusal -> Error
+  rejected refusal = case d of
+    Declared _ -> NoSuchData refusal.why
+    Accelerated _ _ -> NotAccelerated refusal.why
+    _ -> rejecting refusal
 
 declaredName : String -> Elab String
 declaredName x = do

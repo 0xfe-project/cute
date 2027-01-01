@@ -7,7 +7,9 @@ module cute.project
   , load
   , loadGiven
   , Said
+  , saidAbout
   , line
+  , failureLine
   , Checked
   , Report
   , noReport
@@ -38,7 +40,6 @@ import cute.syntax.presyntax
 import cute.syntax.way as Way
 import cute.syntax.surface as Surface
 import cute.util.digest
-import cute.util.result as Result
 import cute.kernel.value
 import std.filesystem as Filesystem
 import std.ordmap as OrdMap
@@ -64,19 +65,19 @@ type Loaded =
   }
 
 type Reading =
-  { imports : List Importing
+  { imports : List (Position, Importing)
   , finish :
         List (Importing, Fixity.Fixities)
-        -> Result.Result (List Located, Fixity.Fixities, Fixity.Fixities)
+        -> Attempt (List Located, Fixity.Fixities, Fixity.Fixities)
   }
 
 beside : String -> String -> String
 beside from p = Path.render (Path.join (Path.dirname (Path.parse from)) (Path.parse p))
 
-importsOf : List Located -> List Importing
+importsOf : List Located -> List (Position, Importing)
 importsOf =
   List.mapMaybe (\(l : Located) -> case l.statement of
-    Import i -> Just i
+    Import i -> Just (l.position, i)
     _ -> Nothing)
 
 moduleIn : Source -> String -> Maybe String
@@ -85,47 +86,31 @@ moduleIn s name = List.lookup name s.modules
 isForeign : String -> Bool
 isForeign path = List.any (\end -> String.endsWith end path) [".h", ".c", ".hf"]
 
-contractsIn : String -> String -> Result.Result (List Located)
+contractsIn : String -> String -> Attempt (List Located)
 contractsIn path text =
   if String.endsWith ".hf" path then Heff.statementsIn text else C.statementsIn text
 
-misread : String -> (Position, Error) -> String
-misread path (place, error) =
-  let said = explained error in
-  "\(path):\(place.row):\(place.column): error[\(said.code)]: \(said.message)"
-  ^ maybe "" (\advice -> "\n  help: \(advice)") said.help
-
-readingOf : String -> Modules.Place -> String -> Result.Result Reading
-readingOf path place text =
-  if String.endsWith ".sexp" place.path
-  then case Interchange.read text of
-    Left why -> Left "\(path): \(why)"
-    Right ls ->
-      Right
-        { imports = importsOf ls
-        , finish = \_ -> Right (ls, Fixity.builtin, Fixity.builtin)
-        }
+readingOf : Modules.Place -> String -> Attempt Reading
+readingOf place text =
+  if String.endsWith ".sexp" place.path then withoutFixities [] (Interchange.read text)
   else if isForeign place.path
-  then case contractsIn place.path text of
-    Left why -> Left "\(path): \(why)"
-    Right ls ->
-      let brought : List Located =
-        List.map (\i -> { position = wholeRow 1, statement = Import i }) Clause.imports
-      in
-      Right
-        { imports = Clause.imports
-        , finish = \_ -> Right (brought ++ ls, Fixity.builtin, Fixity.builtin)
-        }
+  then withoutFixities
+      (List.map (\i -> { position = wholeRow 1, statement = Import i }) Clause.imports)
+      (contractsIn place.path text)
   else let o = Surface.outlineOf text in
        case Surface.modulesIn o of
-       Left why -> Left (misread path why)
-       Right imports ->
-         Right
-           { imports = imports
-           , finish = \fs -> case Surface.read fs o of
-               Left why -> Left (misread path why)
-               Right found -> Right found
-           }
+       Left why -> Left why
+       Right imports -> Right { imports = imports, finish = \fs -> Surface.read fs o }
+  where
+  withoutFixities : List Located -> Attempt (List Located) -> Attempt Reading
+  withoutFixities brought result = case result of
+    Left why -> Left why
+    Right ls ->
+      let whole = brought ++ ls in
+      Right
+        { imports = importsOf whole
+        , finish = \_ -> Right (whole, Fixity.builtin, Fixity.builtin)
+        }
 
 contentsOf : {e : HFunctor}
            -> {{disk : Filesystem.filesystem <: e}}
@@ -150,13 +135,13 @@ named : {e : HFunctor}
       -> Path.Path
       -> Modules.Project
       -> String
-      -> List String
-      -> Co e (Either String (List (String, Modules.Place)))
+      -> List (Position, String)
+      -> Co e (Attempt (List (String, Modules.Place)))
 named _ _ _ [] = pure (Right [])
-named from project package (x :: xs) = do
+named from project package ((position, x) :: xs) = do
   found <- Modules.find from project package x
   case found of
-    Left why -> pure (Left why)
+    Left why -> pure (Left (position, why))
     Right place -> do
       others <- named from project package xs
       pure (case others of
@@ -171,20 +156,20 @@ visit : {e : HFunctor}
       -> Loaded
       -> List String
       -> List Modules.Place
-      -> Co e (Either String Loaded)
+      -> Co e (Either Modules.Failure Loaded)
 visit _ _ _ done _ [] = pure (Right done)
 visit given from project done open (place :: rest) =
-  if List.elem p open then pure (Left "\(p): imports itself")
+  if List.elem p open then pure (Modules.unplaced (ImportsItself p))
   else if List.elem p done.seen then visit given from project done open rest
   else case OrdMap.lookup place.name done.named of
-    Just other -> pure (Left "\(p): \(other) is \(place.name) too")
+    Just other -> pure (Modules.unplaced (SameModule place.name p other))
     Nothing -> do
       text <- textOf given place.path p
       case text of
-        Left _ -> pure (Left "\(p): cannot be read")
+        Left _ -> pure (Modules.unplaced (NotRead p))
         Right original ->
           let contents : String = if isMarkdown p then codeIn original else original in
-          case readingOf p place contents of
+          case Modules.placed p (readingOf place contents) of
           Left why -> pure (Left why)
           Right reading -> do
             found <-
@@ -192,21 +177,23 @@ visit given from project done open (place :: rest) =
                 from
                 project
                 place.package
-                (List.map (\(i : Importing) -> i.from) reading.imports)
-            case found of
-              Left why -> pure (Left "\(p): \(why)")
+                (List.map (\(at, i) -> (at, (i : Importing).from)) reading.imports)
+            case Modules.placed p found of
+              Left why -> pure (Left why)
               Right places -> do
                 let imported = List.map snd places
                 result <- visit given from project done (p :: open) imported
                 case result of
                   Left why -> pure (Left why)
-                  Right after -> case reading.finish
-                      (List.mapMaybe
-                         (\(i, q) ->
-                            maybeMap
-                              (\f -> (i, f))
-                              (OrdMap.lookup (shown q) after.fixities))
-                         (List.zip reading.imports imported)) of
+                  Right after -> case Modules.placed
+                      p
+                      (reading.finish
+                         (List.mapMaybe
+                            (\((_, i), q) ->
+                               maybeMap
+                                 (\f -> (i, f))
+                                 (OrdMap.lookup (shown q) after.fixities))
+                            (List.zip reading.imports imported))) of
                     Left why -> pure (Left why)
                     Right (statements, inside, offered) ->
                       visit
@@ -240,7 +227,7 @@ loadGiven : {e : HFunctor}
           -> {{sys : Process.process <: e}}
           -> Given
           -> List String
-          -> Co e (Either String (List Source))
+          -> Co e (Either Modules.Failure (List Source))
 loadGiven texts paths = do
   from <- Process.workingDir
   let whole : String -> String = \p -> Path.render (Path.normal (Path.join from (Path.parse p)))
@@ -273,7 +260,7 @@ load : {e : HFunctor}
      -> {{disk : Filesystem.filesystem <: e}}
      -> {{sys : Process.process <: e}}
      -> List String
-     -> Co e (Either String (List Source))
+     -> Co e (Either Modules.Failure (List Source))
 load = loadGiven []
 
 type Said =
@@ -284,8 +271,13 @@ type Said =
   , standing : Standing = Noted
   }
 
-line : Said -> String
-line s = "\(s.path):\(s.place.row):\(s.place.column): \(standing)\(s.message)\(help)"
+saidAbout : String -> Position -> Error -> Said
+saidAbout path place error =
+  let e = explained error in
+  { path = path, place = place, message = e.message, help = e.help, standing = Wrong e.code }
+
+unplacedLine : Said -> String
+unplacedLine s = "\(standing)\(s.message)\(help)"
   where
   standing : String
   standing = case s.standing of
@@ -294,6 +286,14 @@ line s = "\(s.path):\(s.place.row):\(s.place.column): \(standing)\(s.message)\(h
     Refused code -> "refused[\(code)]: "
   help : String
   help = maybe "" (\h -> "\n  help: \(h)") s.help
+
+line : Said -> String
+line s = "\(s.path):\(s.place.row):\(s.place.column): \(unplacedLine s)"
+
+failureLine : Modules.Failure -> String
+failureLine failure = case failure.place of
+  Just (path, place) -> line (saidAbout path place failure.error)
+  Nothing -> unplacedLine (saidAbout "" (wholeRow 1) failure.error)
 
 type Checked =
   { source : Source
@@ -355,7 +355,7 @@ begunIn first r s =
   let imported =
     List.mapMaybe
       (\p -> maybeMap (\(c : Checked) -> c.state) (OrdMap.lookup p r.modules))
-      (List.mapMaybe (\(i : Importing) -> moduleIn s i.from) (importsOf s.statements))
+      (List.mapMaybe (\(_, i) -> moduleIn s (i : Importing).from) (importsOf s.statements))
   in
   begunAt (List.foldl joined { first | self = s.name, fixities = s.fixities } imported)
 

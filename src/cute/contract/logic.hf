@@ -1,6 +1,8 @@
 module cute.contract.logic (Node(..), placeOf, node, named)
 
 import cute.contract.token
+import cute.error
+import cute.syntax.presyntax as Syntax
 import cute.util.result
 import string as String
 
@@ -35,14 +37,14 @@ placeOf n = case n of
   Naming r _ _ _ -> r
   Between r _ _ -> r
 
-type Parsed a = Result (a, List Token)
+type Parsed a = Syntax.Attempt (a, List Token)
 
-unexpected : {a : Type} -> Int -> String -> List Token -> Result a
+unexpected : {a : Type} -> Int -> String -> List Token -> Syntax.Attempt a
 unexpected row wanted ts = case ts of
-  [] -> refuse "line \(row): expected \(wanted) at the end"
-  t :: _ -> refuse "line \(rowOf t): expected \(wanted), but found \(showing t)"
+  [] -> bad row (WantedInstead [wanted] ";")
+  t :: _ -> bad (rowOf t) (WantedInstead [wanted] (showing t))
 
-expect : Int -> String -> List Token -> Result (List Token)
+expect : Int -> String -> List Token -> Syntax.Attempt (List Token)
 expect row m ts = case ts of
   Mark _ n :: rest -> if m == n then pure rest else unexpected row m ts
   _ -> unexpected row m ts
@@ -185,13 +187,13 @@ mutual
       (args, after) <- arguments r rest
       case args of
         [a] -> pure (Before r a, after)
-        _ -> refuse "line \(r): expected \\old of one term"
+        _ -> bad r (Wanted "one term between the brackets of \\old")
     Word r "\\at" :: rest -> do
       (args, after) <- arguments r rest
       case args of
         [a, Variable _ "Pre"] -> pure (Before r a, after)
         [a, Variable _ "Old"] -> pure (Before r a, after)
-        _ -> refuse "line \(r): \\at only supports the labels Pre and Old"
+        _ -> bad r (Unsupported "\\at only supports the labels Pre and Old")
     Word r x :: Mark q "(" :: rest -> do
       (args, after) <- arguments r (Mark q "(" :: rest)
       pure (Applied r x args, after)

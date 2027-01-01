@@ -32,7 +32,6 @@ import cute.kernel.eval as Eval
 import cute.kernel.level
 import cute.kernel.syntax
 import cute.kernel.value
-import cute.util.result as Result
 
 x_ : Binder
 x_ = explicit "x"
@@ -158,10 +157,10 @@ prelude =
     ua
   ]
 
-loaded : List Declaration -> Result.Result Context
+loaded : List Declaration -> Either Kernel.Refusal Context
 loaded ds = go emptyContext ds
   where
-  go : Context -> List Declaration -> Result.Result Context
+  go : Context -> List Declaration -> Either Kernel.Refusal Context
   go ctx [] = Right ctx
   go ctx (e :: es) = case Kernel.admit ctx e of
     Left why -> Left why
@@ -169,12 +168,12 @@ loaded ds = go emptyContext ds
 
 accepted : List Declaration -> String
 accepted ds = case loaded (prelude ++ ds) of
-  Left why -> why
+  Left refusal -> refusal.why
   Right _ -> "accepted"
 
 equalIn : Term -> Term -> String
 equalIn t u = case loaded prelude of
-  Left why -> why
+  Left refusal -> refusal.why
   Right ctx ->
     if convert ctx (Eval.eval ctx empty t) (Eval.eval ctx empty u) then "equal"
     else "different"

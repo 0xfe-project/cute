@@ -1,6 +1,7 @@
 module test.manifest
 
 import check
+import cute.error
 import cute.manifest as Manifest
 import cute.modules
 import cute.version
@@ -9,12 +10,14 @@ import std.process
 
 whyOf : String -> String
 whyOf text = case Manifest.read text of
-  Left why -> why
+  Left (place, why) ->
+    let e = explained why in
+    "line \(place.row): \(e.code): \(e.message)"
   Right _ -> "read"
 
 parts : String -> List String
 parts text = case Manifest.read text of
-  Left why -> [why]
+  Left _ -> [whyOf text]
   Right p ->
     [p.name, p.cute]
     ++ List.map (\(r : Manifest.Require) -> "\(r.name) \(r.version) \(r.path)") p.require
@@ -27,7 +30,11 @@ manifests =
     [ unit "is read line by line" $ do
         parts
             "-- what is wanted\npackage example.org/a\ncute 0.1.0\n\nrequire example.org/b 0.1.0 -- the rest\nreplace example.org/b ../b\n"
-          `assertEqual` ["example.org/a", "0.1.0", "example.org/b 0.1.0 example.org/b", "example.org/b ../b"]
+          `assertEqual` [ "example.org/a"
+                        , "0.1.0"
+                        , "example.org/b 0.1.0 example.org/b"
+                        , "example.org/b ../b"
+                        ]
     , unit "gives a package a name of its own, and says where it is" $ do
         parts "package std\ncute 0.1.0\nrequire tools 0.2.0 from example.org/cute-tools\n"
           `assertEqual` ["std", "0.1.0", "tools 0.2.0 example.org/cute-tools"]
@@ -44,19 +51,19 @@ manifests =
             , "package a\ncute 0.1.0\nrequire b 0.1.0 from x\nrequire c 0.1.0 from x\n"
             , "package a\ncute 0.1.0\nrequire b 0.1.0 at x\n"
             ]
-          `assertEqual` [ "line 3: expected package NAME, cute VERSION, require NAME VERSION, require NAME VERSION from PATH or replace NAME DIRECTORY"
-                        , "line 2: new is not a valid version, such as 1.2.0"
-                        , "there is no line cute VERSION"
-                        , "there must be one line package NAME, not 2"
-                        , "line 1: ../a is not a valid package name, such as example.org/name"
-                        , "line 3: -x is not a valid package name, such as example.org/name"
-                        , "require b is given more than once"
-                        , "a package from x is given more than once"
-                        , "line 3: expected package NAME, cute VERSION, require NAME VERSION, require NAME VERSION from PATH or replace NAME DIRECTORY"
+          `assertEqual` [ "line 3: C1003: expected package NAME, cute VERSION, require NAME VERSION, require NAME VERSION from PATH or replace NAME DIRECTORY"
+                        , "line 2: C1002: new is not a valid version"
+                        , "line 1: C1004: there is no line cute VERSION"
+                        , "line 2: C1004: package NAME is given more than once"
+                        , "line 1: C1002: ../a is not a valid package name"
+                        , "line 3: C1002: -x is not a valid package name"
+                        , "line 4: C1004: require b is given more than once"
+                        , "line 4: C1004: a package from x is given more than once"
+                        , "line 3: C1003: expected package NAME, cute VERSION, require NAME VERSION, require NAME VERSION from PATH or replace NAME DIRECTORY"
                         ]
     , unit "is refused by a cute too old for it, whatever else it says" $ do
         whyOf "package a\ncute 1000.0.0\nwhatever comes later\n"
-          `assertEqual` "this package is for cute 1000.0.0 or newer, and this is cute \(version)"
+          `assertEqual` "line 2: C1005: this package is for cute 1000.0.0 or newer, and this is cute \(version)"
     , integration "of cute itself is for this cute" $ do
         root <- getEnv "HEFF_TEST_ROOT"
         text <- textOf (under (fromMaybe "." root) Manifest.fileName)
@@ -68,7 +75,10 @@ manifests =
         List.drop 2 (parts (fromMaybe "" text))
           `assertEqual` List.drop 2 (parts (Manifest.started "example.org/new"))
         parts (Manifest.started "example.org/new")
-          `assertEqual` ["example.org/new", version, "std \(standardVersion) github.com/0xfe-project/cute-std"]
+          `assertEqual` [ "example.org/new"
+                        , version
+                        , "std \(standardVersion) github.com/0xfe-project/cute-std"
+                        ]
     , unit "tells the newer of two versions" $ do
         List.map
             (\(a, b) -> Manifest.isNewer a b)

@@ -138,7 +138,7 @@ judged ctx deep short =
   in
   let (u, a) = close c.held c.term c.typ in
   case Kernel.admit ctx (Definition "it" 1 a u) of
-  Left why -> { accepted = False, why = why, problems = [] }
+  Left refusal -> { accepted = False, why = refusal.why, problems = [] }
   Right after ->
     { accepted = True
     , why = ""
@@ -187,7 +187,7 @@ block n = integration "seeds from \(n * 50)" $ do
   setWorkingDir (Path.parse (fromMaybe "." root))
   loaded <- load [source]
   case loaded of
-    Left why -> failure why
+    Left why -> failure (failureLine why)
     Right sources -> do
       let r = elaborate sources
       List.map line r.problems `assertEqual` []
@@ -203,7 +203,7 @@ elaborated n = integration "implicit arguments and levels from \(n * 50)" $ do
   setWorkingDir (Path.parse (fromMaybe "." root))
   loaded <- loadGiven [(path, text)] [path]
   case loaded of
-    Left why -> failure why
+    Left why -> failure (failureLine why)
     Right sources -> do
       let (undetermined, wrong) =
         List.partition

@@ -4,6 +4,7 @@ import cute.elab.monad as Elab
 import cute.elab.program as Program
 import cute.error
 import cute.elab.scope
+import cute.modules
 import cute.project
 import cute.syntax.fixity
 import cute.syntax.presyntax
@@ -208,7 +209,7 @@ rests session name c = case List.lookup name (seenIn c) of
 
 answer : Session -> String -> Answer
 answer session request = case parse request of
-  Left why -> Says session (wrongly why)
+  Left (place, why) -> Says session (wrongly "line \(place.row): \((explained why).message)")
   Right [Nested _ Round (Atom _ name :: args)] -> case (name, args) of
     ("check", [Text _ path]) ->
       Reads { session | texts = List.dropIf (\(p, _) -> p == path) session.texts } path
@@ -248,11 +249,12 @@ answer session request = case parse request of
     Just (_, path, hole) -> let (after, said) = use path hole in Says after said
     Nothing -> Says session (wrongly "there is no hole \(n)")
 
-unread : String -> String -> Sexp
-unread path why =
+unread : String -> Failure -> Sexp
+unread path failure =
+  let (at, place) = fromMaybe (path, wholeRow 1) failure.place in
   form
     "checked"
-    [text path, atom "unread", saidAs "problem" { path = path, place = wholeRow 1, message = why }]
+    [text path, atom "unread", saidAs "problem" (saidAbout at place failure.error)]
 
 files : Session -> Report -> String -> (Session, Sexp)
 files session report path =

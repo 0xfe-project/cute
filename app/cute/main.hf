@@ -44,7 +44,8 @@ linksAsked =
     { long = "link"
     , short = "l"
     , meta = "NAME=URL"
-    , doc = "link to the pages of the modules that begin with NAME, which are at URL; can be repeated"
+    , doc =
+        "link to the pages of the modules that begin with NAME, which are at URL; can be repeated"
     , values = []
     , repeated = True
     , required = False
@@ -53,8 +54,9 @@ linksAsked =
 
 linkOf : String -> Maybe (String, String)
 linkOf asked = case String.split "=" asked of
-  name :: (first :: rest) | name /= "" && first /= "" ->
-    Just (name, String.trimSuffix "/" (String.join "=" (first :: rest)))
+  name :: (first :: rest)
+    | name /= "" && first /= "" ->
+      Just (name, String.trimSuffix "/" (String.join "=" (first :: rest)))
   _ -> Nothing
 
 commands : List (Command Asked)
@@ -115,13 +117,13 @@ orLibrary : {e : HFunctor}
           -> List String
           -> (List String -> Co e Unit)
           -> Co e Unit
-orLibrary paths k = if not (List.null paths) then k paths
+orLibrary paths k =
+  if not (List.null paths) then k paths
   else do
     from <- workingDir
     above <- Modules.packageAbove from
     case above of
-      Nothing ->
-        failed "there is no cute.mod in this directory or above it, so name the files"
+      Nothing -> failed "there is no cute.mod in this directory or above it, so name the files"
       Just root -> do
         let library = Modules.under root "lib"
         found <-
@@ -133,7 +135,8 @@ orLibrary paths k = if not (List.null paths) then k paths
         case found of
           Left _ -> failed "\(Modules.shownFrom from library): cannot be read"
           Right [] -> failed "\(Modules.shownFrom from library): has no cute files"
-          Right files -> k (List.sort (List.map (\p -> Modules.shownFrom from (Path.render p)) files))
+          Right files ->
+            k (List.sort (List.map (\p -> Modules.shownFrom from (Path.render p)) files))
 
 elaborated : {e : HFunctor}
            -> {{disk : filesystem <: e}}
@@ -146,7 +149,7 @@ elaborated : {e : HFunctor}
 elaborated reading paths k = do
   loaded <- load paths
   case loaded of
-    Left why -> failed why
+    Left why -> failed (failureLine why)
     Right sources -> do
       r <- reading sources
       for note in r.notes do
@@ -315,7 +318,7 @@ got package = do
       (get (\path text -> written [{ path = Path.render path, contents = text }]) package)
   case result of
     Left _ -> failed "the fetched packages cannot be written"
-    Right (Left why) -> failed why
+    Right (Left why) -> failed (failureLine why)
     Right (Right 1) -> print "1 package fetched"
     Right (Right n) -> print "\(n) packages fetched"
 
@@ -336,10 +339,9 @@ begunIn asked = do
   else do
     result <-
       handle
-        (attempted FileError e)
-        (do
-         written [{ path = Manifest.fileName, contents = Manifest.started name }]
-         makeDirectory (Path.parse "lib"))
+        (attempted FileError e) (do
+          written [{ path = Manifest.fileName, contents = Manifest.started name }]
+          makeDirectory (Path.parse "lib"))
     case result of
       Left _ -> failed "\(Manifest.fileName) cannot be written"
       Right _ -> print "wrote \(Manifest.fileName): run cute sync to fetch the standard library"
@@ -397,11 +399,9 @@ main = do
   case readLine "cute" commands argv of
     Run (Check kept areTimed paths) -> orLibrary paths (checked kept areTimed)
     Run (Draw paths) -> orLibrary paths drawnIn
-    Run (Document asked out paths) ->
-      case List.find (\l -> linkOf l == Nothing) asked of
-        Just wrong ->
-          failed "\(wrong) is not a valid link, such as Builtin=https://example.org/docs"
-        Nothing -> orLibrary paths (documentedIn (List.mapMaybe linkOf asked) out)
+    Run (Document asked out paths) -> case List.find (\l -> linkOf l == Nothing) asked of
+      Just wrong -> failed "\(wrong) is not a valid link, such as Builtin=https://example.org/docs"
+      Nothing -> orLibrary paths (documentedIn (List.mapMaybe linkOf asked) out)
     Run (Get package) -> got (Just package)
     Run Sync -> got Nothing
     Run (Init name) -> begunIn name

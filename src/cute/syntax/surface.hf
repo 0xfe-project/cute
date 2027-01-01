@@ -22,8 +22,6 @@ import string as String
 
 type Outline = List Line
 
-type Attempt a = Either (Position, Error) a
-
 all : {a b : Type} -> (a -> Attempt b) -> List a -> Attempt (List b)
 all _ [] = pure []
 all f (x :: xs) = do
@@ -1314,13 +1312,15 @@ imported way given_ = case Leaf (placeIn (wholeRow 1) given_) way :: given_ of
     name <- moduleNamed m
     clauses { plainly name | opened = opened } rest
 
-importing : Line -> Maybe (Attempt Importing)
+importing : Line -> Maybe (Attempt (Position, Importing))
 importing line = case line.stated of
   Commanding way rest
     | way == "import" || List.any (isLeaf "import") (List.take 1 rest) ->
       Just (case line.mistake of
         Just (place, why) -> bad place why
-        Nothing -> fromMaybe (bad line.position (Wanted "import MODULE")) (imported way rest))
+        Nothing -> do
+          i <- fromMaybe (bad line.position (Wanted "import MODULE")) (imported way rest)
+          pure (line.position, i))
   _ -> Nothing
 
 broken : (Position, Error) -> Located
@@ -1414,7 +1414,7 @@ mutual
       ("include", _) -> bad here IncludeOutside
       _ -> case importing line of
         Just read_ -> do
-          i <- read_
+          (_, i) <- read_
           single (Import i)
         Nothing -> bad here (Wanted "open NAMESPACE")
     isLevel : Piece -> Bool
@@ -1622,7 +1622,7 @@ placed space = folded one
 outlineOf : String -> Outline
 outlineOf = linesOf
 
-modulesIn : Outline -> Attempt (List Importing)
+modulesIn : Outline -> Attempt (List (Position, Importing))
 modulesIn outline = all (\r -> r) (List.mapMaybe importing outline)
 
 read : List (Importing, Fixities)

@@ -31,7 +31,9 @@ itself.
 
 **Unfinished string or rune**
 
-A string or a rune must be closed on the line where it starts.
+A string or a rune must be closed on the line where it starts. In the C and
+heff files of [contracts](contracts.md), this is also the error for a comment
+that is not closed.
 
 ```cute fragment
 open import Builtin.String
@@ -521,6 +523,40 @@ open import Builtin.Nat
 ℕ => Type 0
 ```
 
+### C0208
+
+**Module not found**
+
+No file has this module name in the directories that the message lists.
+Check the spelling. If the module belongs to another package, add that
+package with `cute get`. Outside a [package](packages.md), only modules whose
+names begin with `Builtin` can be imported.
+
+```cute fragment
+open import Builtin.Natural
+```
+
+### C0209
+
+**Module found in more than one place**
+
+Two packages, or two directories of one package, have a file for this
+module. Rename one of the files.
+
+### C0210
+
+**Module that imports itself**
+
+The imports lead from this file back to itself. Move what both files need
+into a third one.
+
+### C0211
+
+**Two files for one module**
+
+Two of the files you are checking have the same module name, such as
+`lib/Numbers.ct` and `src/Numbers.ct`. Rename one of them.
+
 ## Types
 
 ### C0301
@@ -738,6 +774,56 @@ open import Builtin.Bool
 
 wrong : Bool
 wrong => [ ]
+```
+
+### C0315
+
+**Line that is not constant**
+
+In `transp (λ i → A) φ a`, the line `A` must be constant where `φ` is `1`,
+because the result there is `a` itself. Write `0` for `φ` if the line is not
+constant anywhere.
+
+```cute fragment
+open import Builtin.Path
+
+moved {A B : Type 0} (p : A ≡ B) (a : A) : B
+moved => transp (λ i → p i) 1 a
+```
+
+### C0316
+
+**Sides that do not agree**
+
+Two sides of a [box](boxes.md) or of a `Glue` type must have the same value
+where both of their faces hold. In this example, both walls apply where
+`i = 0`, but `p` and `q` can be different paths.
+
+```cute fragment
+open import Builtin.Path
+
+lid {A : Type 0} {a : A} (p q : a ≡ a) : a ≡ a
+lid i <= box j
+  i = 0 ↦ p j
+  i = 0 ↦ q j
+  i = 1 ↦ a
+  ───────────
+  a
+```
+
+### C0317
+
+**Missing side of `glue`**
+
+An element of a `Glue` type needs one side for each face of the type. Here,
+the side for `i = 1` is missing.
+
+```cute fragment
+open import Builtin.Path
+open import Builtin.Equiv
+
+along {A B : Type 0} (e : A ≃ B) (a : A) : PathP (λ i → ua e i) a (e.map a)
+along => λ i → glue [ i = 0 ↦ a ] (e.map a)
 ```
 
 ## Levels
@@ -1048,6 +1134,25 @@ message says which rule is broken.
 ```cute fragment
 data Wrong : Type 0 where
   wrong : (Wrong → Wrong) → Wrong
+```
+
+### C0418
+
+**Clause that does not agree with its ends**
+
+The clause for a path constructor must agree with the clauses for its ends.
+Replace each point in the clause by `0` and by `1`, and compare the result
+with what the function gives for that end. Here, `loop` starts and ends at
+`base`, so the last clause must be `0` at both ends.
+
+```cute fragment
+open import Cute.HITs.Circle
+open import Builtin.Nat
+
+count : S1 → ℕ
+count x <= elim x
+  base => 0
+  (loop i) => 1
 ```
 
 ## Lemmas
@@ -1417,21 +1522,9 @@ of this error, so you should not see this code.
 
 **Rejected by the kernel**
 
-The kernel checks every finished definition again. Some rules are only
-checked there: for example, the clause for a path constructor must agree
-with the clauses for its ends. If your definition looks right, please
-[report it](https://github.com/0xfe-project/cute/issues).
-
-```cute fragment
-open import Builtin.Path
-open import Cute.HITs.Circle
-open import Builtin.Nat
-
-count : S1 → ℕ
-count x <= elim x
-  base => 0
-  (loop i) => 1
-```
+The kernel checks every finished definition again, and it rejected one that
+the rest of cute had accepted. This should not happen. Please [report
+it](https://github.com/0xfe-project/cute/issues) and include the file.
 
 ### C0902
 
@@ -1439,3 +1532,200 @@ count x <= elim x
 
 This is a bug in cute, not in your file. Please [report
 it](https://github.com/0xfe-project/cute/issues) and include the file.
+
+## Files and packages
+
+An error in a `cute.mod` shows the line. Other errors in this section are not
+about a line of a file, so they are printed without `FILE:ROW:COLUMN`.
+
+### C1001
+
+**File cannot be read**
+
+The file does not exist, or you are not allowed to read it.
+
+### C1002
+
+**Invalid package name or version**
+
+A package name consists of parts separated by `/`, such as `std` or
+`example.org/name`. A part can contain letters, digits, `.`, `-`, `_` and
+`~`, but cannot start with `.` or `-`. A version consists of three numbers,
+such as `1.2.0`.
+
+```
+package example.org/proofs
+cute new
+```
+
+### C1003
+
+**Unknown line in cute.mod**
+
+The message lists the lines that are allowed. See [What cute.mod
+says](packages.md#what-cutemod-says).
+
+```
+package example.org/proofs
+cute 0.1.0
+needs example.org/tools
+```
+
+### C1004
+
+**Missing or repeated line in cute.mod**
+
+`package` and `cute` must each appear exactly once. A package can only be
+required once, and replaced once.
+
+```
+package example.org/proofs
+```
+
+### C1005
+
+**cute is too old**
+
+The package needs a newer version of cute than the one you are using.
+
+```
+package example.org/proofs
+cute 1000.0.0
+```
+
+### C1006
+
+**No package here**
+
+`cute get` and `cute sync` only work in a directory with a `cute.mod`, or
+below one. `cute init` writes a `cute.mod`.
+
+### C1007
+
+**Package not fetched**
+
+`cute check` does not download anything. Run `cute sync` first.
+
+### C1008
+
+**Package does not match cute.sum**
+
+The contents of a required package are not the ones recorded in `cute.sum`.
+If the message says that a tag was moved, the authors of the package changed
+a version after it was released. If you trust the change, delete the line of
+that package from `cute.sum` and run `cute sync` again.
+
+### C1009
+
+**Package cannot be fetched**
+
+The message ends with what git reported. Check the name and the version of
+the package, and your connection. Version `0.1.0` of a package is the git tag
+`v0.1.0`.
+
+### C1010
+
+**Package required from two places**
+
+All packages in a project must agree on where a package comes from. Change
+one of the `require` lines, or use `replace`.
+
+### C1011
+
+**Package with another name**
+
+The `cute.mod` of the required package gives a different name from the one in
+your `require` line. The help shows the line to write.
+
+## Contracts
+
+These errors are about the [contracts](contracts.md) in C and heff files.
+Contracts can also have errors from the sections above, such as C0005 or
+C0201.
+
+### C1101
+
+**Not supported in a contract**
+
+cute reads a part of C, of heff and of ACSL. The message says what is not
+supported.
+
+```c
+/*@ assigns \nothing; */
+long next(int x);
+```
+
+### C1102
+
+**Wrong kind of value in a contract**
+
+For example, a pointer was used where a number is expected, or a number was
+used as a statement.
+
+```c
+/*@ assigns \nothing;
+    ensures \result == p; */
+int first(const int *p);
+```
+
+### C1103
+
+**No such result or earlier state**
+
+`\result` can only be used in `ensures`, and only if the function returns
+something. If a heff function returns several results, write `\result.1`,
+`\result.2` and so on. `\old` and `\at` can only be used in the `ensures` of a
+C function.
+
+```c
+/*@ requires \result == 0;
+    assigns \nothing; */
+int zero(void);
+```
+
+### C1104
+
+**Contract without a matching function**
+
+A contract must be directly above a function, and cute must be able to read
+the type of that function and the names of its arguments.
+
+```c
+/*@ assigns \nothing; */
+int next(int);
+```
+
+### C1105
+
+**Missing `assigns`**
+
+The contract of a C function must say which memory the function changes.
+
+```c
+/*@ requires 0 < x; */
+int next(int x);
+```
+
+### C1106
+
+**Name that cannot be used in a contract**
+
+Two arguments have the same name, a variable has the name of another one, or
+the name already has a meaning in cute, such as `int32`.
+
+```c
+/*@ assigns \nothing; */
+int same(int x, int x);
+```
+
+### C1107
+
+**Second contract for a function**
+
+Put all clauses into one contract.
+
+```haskell
+{-@ requires 0 < 1; -}
+{-@ ensures 0 < 1; -}
+one : Int
+```

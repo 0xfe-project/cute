@@ -3,6 +3,7 @@ module cute.contract.c (statementsIn)
 import cute.contract.clause
 import cute.contract.token
 import cute.syntax.presyntax as Syntax
+import cute.error
 import cute.util.result
 import string as String
 
@@ -18,7 +19,7 @@ scalars =
   , ("size_t", "uint64")
   ]
 
-typeNamed : Int -> List String -> Result (Maybe String)
+typeNamed : Int -> List String -> Syntax.Attempt (Maybe String)
 typeNamed r ws = case ws of
   ["void"] -> pure Nothing
   _ -> case List.lookup (String.unwords ws) scalars of
@@ -26,7 +27,8 @@ typeNamed r ws = case ws of
     Nothing ->
       bad
         r
-        "\(String.unwords ws) is not a supported type: the supported types are \(String.join ", " (List.map (\(x, _) -> x) scalars))"
+        (Unsupported
+           "\(String.unwords ws) is not a supported type: the supported types are \(String.join ", " (List.map (\(x, _) -> x) scalars))")
 
 wordsOf : List Token -> Maybe (List String)
 wordsOf ts = case ts of
@@ -34,7 +36,7 @@ wordsOf ts = case ts of
   Word _ x :: rest -> maybeMap (\xs -> x :: xs) (wordsOf rest)
   _ -> Nothing
 
-parameterOf : Int -> List Token -> Result Parameter
+parameterOf : Int -> List Token -> Syntax.Attempt Parameter
 parameterOf r ts = case split [] ts of
   (before, Mark _ "*" :: after) -> case (wordsOf before, wordsOf after) of
     (Just ws, Just xs) -> case List.dropIf (\x -> List.elem x ["const", "restrict"]) xs of
@@ -57,8 +59,8 @@ parameterOf r ts = case split [] ts of
     _ -> strange
   _ -> strange
   where
-  strange : {a : Type} -> Result a
-  strange = bad r "expected an argument as int32_t x or const int32_t *xs"
+  strange : {a : Type} -> Syntax.Attempt a
+  strange = bad r (NoFunctionBelow "expected an argument such as int32_t x or const int32_t *xs")
   plain : List String -> List String
   plain = List.dropIf (\x -> x == "const")
   split : List Token -> List Token -> (List Token, List Token)
@@ -66,7 +68,7 @@ parameterOf r ts = case split [] ts of
     Mark q m :: rest -> (List.reverse done, Mark q m :: rest)
     u :: rest -> split (u :: done) rest
     [] -> (List.reverse done, [])
-  pointing : String -> List String -> Result Parameter
+  pointing : String -> List String -> Syntax.Attempt Parameter
   pointing x ws = do
     t <- typeNamed r (plain ws)
     case t of
@@ -75,13 +77,13 @@ parameterOf r ts = case split [] ts of
         pure { name = x, holds = Pointing scalar, row = r }
       Nothing -> strange
 
-prototypeOf : Int -> List Token -> List Token -> Result Prototype
+prototypeOf : Int -> List Token -> List Token -> Syntax.Attempt Prototype
 prototypeOf r heading inside = case maybeMap List.reverse (wordsOf heading) of
   Just (x :: us) -> do
     readable r x
     returns <- typeNamed r (List.dropIf qualifying (List.reverse us))
     parameters <- case inside of
-      [] -> bad r "expected \(x)(void) where there are no arguments"
+      [] -> bad r (NoFunctionBelow "expected \(x)(void) where there are no arguments")
       [Word _ "void"] -> pure []
       _ -> all (parameterOf r) (pieces [] inside)
     distinct r parameters
@@ -92,7 +94,8 @@ prototypeOf r heading inside = case maybeMap List.reverse (wordsOf heading) of
         , parameters = parameters
         , division = \m -> if m == "/" then "ℤ.quot" else "ℤ.rem"
         }
-  _ -> bad r "expected a function that returns a number, or nothing after its contract"
+  _ ->
+    bad r (NoFunctionBelow "expected a function that returns a number or void after its contract")
   where
   qualifying : String -> Bool
   qualifying w = List.elem w ["static", "extern", "inline", "const"]
@@ -102,9 +105,9 @@ prototypeOf r heading inside = case maybeMap List.reverse (wordsOf heading) of
     Mark _ "," :: rest -> List.reverse done :: pieces [] rest
     t :: rest -> pieces (t :: done) rest
 
-skipped : Int -> Int -> List Token -> Result (List Token)
+skipped : Int -> Int -> List Token -> Syntax.Attempt (List Token)
 skipped r depth ts = case ts of
-  [] -> bad r "this declaration does not end"
+  [] -> bad r (NoFunctionBelow "this declaration does not end")
   Mark _ m :: rest ->
     if List.elem m ["(", "[", "{"] then skipped r (depth + 1) rest
     else if m == "}" && depth == 1 then pure rest
@@ -125,7 +128,7 @@ renamesType ts = case ts of
     _ :: rest -> go rest
     [] -> False
 
-functionAfter : Int -> List Token -> Result (Prototype, List Token)
+functionAfter : Int -> List Token -> Syntax.Attempt (Prototype, List Token)
 functionAfter row ts = do
   (heading, after) <- until "(" [] ts
   (inside, rest) <- until ")" [] after
@@ -138,19 +141,19 @@ functionAfter row ts = do
     Mark q "{" :: more -> do
       end <- skipped q 1 more
       pure (f, end)
-    _ -> bad r "expected ; or a body after \(f.name)"
+    _ -> bad r (NoFunctionBelow "expected ; or a body after \(f.name)")
   where
-  until : String -> List Token -> List Token -> Result (List Token, List Token)
+  until : String -> List Token -> List Token -> Syntax.Attempt (List Token, List Token)
   until m done us = case us of
     Mark q n :: rest ->
       if n == m then pure (List.reverse done, rest)
       else if List.elem n [";", "{", "}"]
-      then bad q "expected a function after its contract"
+      then bad q (NoFunctionBelow "expected a function after its contract")
       else until m (Mark q n :: done) rest
     u :: rest -> until m (u :: done) rest
-    [] -> bad row "expected a function after its contract"
+    [] -> bad row (NoFunctionBelow "expected a function after its contract")
 
-declarations : List Token -> Result (List Syntax.Located)
+declarations : List Token -> Syntax.Attempt (List Syntax.Located)
 declarations ts = case ts of
   [] -> pure []
   Annotation r text :: rest -> do
@@ -159,17 +162,19 @@ declarations ts = case ts of
     let assigning = List.keepIf (\(c : Clause) -> c.about == "assigns") clauses
     require
         (not (List.null assigning))
-        "line \(f.row): \(f.name) does not say what it assigns, as in assigns \\nothing;"
+        (Syntax.wholeRow f.row, NothingAssigned f.name)
     places <- all (assigned (entry f)) assigning
     first <- contractOf f True (List.concat places) clauses
     others <- declarations after
     pure (first :: others)
   t :: _ -> do
-    require (not (renamesType ts)) "line \(rowOf t): an integer type cannot be redefined"
+    require
+        (not (renamesType ts))
+        (Syntax.wholeRow (rowOf t), Unsupported "an integer type cannot be redefined")
     after <- skipped (rowOf t) 0 ts
     declarations after
 
-statementsIn : String -> Result (List Syntax.Located)
+statementsIn : String -> Syntax.Attempt (List Syntax.Located)
 statementsIn text = do
   ts <- tokens text
   declarations ts

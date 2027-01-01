@@ -21,6 +21,14 @@
   as in `add ?k ?m`. Before, this was an error, and none of the other holes of
   the definition were reported. Whether the argument is smaller is checked when
   the hole is filled.
+- Errors about modules, packages and contracts, and those in `.sexp` files, now
+  have a code and an entry in the reference too.
+- Mistakes that only the kernel finds have their own codes instead of `C0901`:
+  `C0315` for a `transp` along a line that is not constant where it must be,
+  `C0316` for sides that do not agree, and `C0418` for the clause of a path
+  constructor that does not agree with the clauses for its ends.
+- A `glue` without a side for each face of its type is now an error, `C0317`.
+  Before, it could stop cute with a stack overflow.
 
 ## 0.6.1
 

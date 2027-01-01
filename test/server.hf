@@ -2,6 +2,7 @@ module test.server
 
 import check
 import co
+import cute.error
 import cute.server
 import cute.syntax.sexp
 import std.path as Path
@@ -224,7 +225,7 @@ misread =
     if goesOn (List.foldl (\g line -> withLine line g) noLines (String.split "\n" request))
     then "goes on"
     else case parse request of
-      Left why -> why
+      Left (place, why) -> "line \(place.row): \((explained why).message)"
       Right forms -> String.join " " (List.map rendered forms)
   told : String -> String
   told request = String.replace "\n" "\\n" request ^ "  =>  " ^ readAs request

@@ -418,6 +418,8 @@ mutual
                unify now (Eval.unglue now (VGlue k b es) v) base
                pure t)
               (sidePairs sides)
+          let given = Eval.evalPieces ctx s.kernel.env pieces
+          require (sameSystem ctx (\_ _ _ -> True) (facesIn es) (facesIn given)) FacesDiffer
           t <- readIn s ty
           pure (GlueElement t pieces a)
         _ -> wrong s "an element of a glue type" ty
@@ -430,6 +432,9 @@ mutual
         ctx <- context s
         unify ctx a goal
         pure u)
+
+  facesIn : System Value -> System Unit
+  facesIn = mapSystem (\_ -> ())
 
   listed : Scope -> List Expression -> Value -> Elab Term
   listed s es ty = do

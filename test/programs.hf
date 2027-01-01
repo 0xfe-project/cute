@@ -13,7 +13,7 @@ saidAt name path = integration name $ do
   setWorkingDir (Path.parse (fromMaybe "." root))
   loaded <- load [path]
   case loaded of
-    Left why -> golden "\(name).txt" (why ^ "\n")
+    Left why -> golden "\(name).txt" (failureLine why ^ "\n")
     Right sources -> do
       let r = elaborate sources
       golden

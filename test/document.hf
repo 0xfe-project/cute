@@ -26,7 +26,7 @@ documenting = integration "documenting" $ do
     ]
   loaded <- load paths
   case loaded of
-    Left why -> failure why
+    Left why -> failure (failureLine why)
     Right sources ->
       golden
         "pages.txt"
@@ -43,7 +43,7 @@ linking = integration "linking to pages elsewhere" $ do
   let paths : List String = ["test/Pages/Raise.ct", "test/Pages/EckmannHilton.ct"]
   loaded <- load paths
   case loaded of
-    Left why -> failure why
+    Left why -> failure (failureLine why)
     Right sources -> do
       let site = "https://example.org/cute/api"
       let pages = documented [("Builtin", site)] paths sources (elaborateWatching sources)

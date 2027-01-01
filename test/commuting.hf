@@ -8,7 +8,6 @@ import cute.kernel.interval
 import cute.kernel.level
 import cute.kernel.syntax
 import cute.kernel.value
-import cute.util.result as Result
 import std.ordmap as OrdMap
 import string as String
 
@@ -30,7 +29,7 @@ everything s b =
     VDim r -> if sameInterval r (dimension l) then Just n else position l vs (n + 1)
     _ -> position l vs (n + 1)
 
-checked : Kernel.Scope -> Term -> Value -> Result.Result Unit
+checked : Kernel.Scope -> Term -> Value -> Either Kernel.Refusal Unit
 checked = Kernel.check
 
 type Open = { scope : Kernel.Scope, term : Term, typ : Value, dims : List Int }
@@ -138,7 +137,7 @@ opened ctx x o =
     Right n ->
       says "\(x): nf differs" (convert c v (Eval.eval c env n))
       ++ (case checked o.scope n o.typ of
-          Left why -> ["\(x): nf ill typed (\(show eager)): \(why)"]
+          Left refusal -> ["\(x): nf ill typed (\(show eager)): \(refusal.why)"]
           Right _ -> [])
       ++ commuting n "nf then subst"
   in
@@ -162,7 +161,7 @@ opened ctx x o =
                      (Kernel.underFace o.scope f)
                      n
                      o.typ of
-                   Left why -> ["\(x): nf under \(name) ill typed: \(why)"]
+                   Left refusal -> ["\(x): nf under \(name) ill typed: \(refusal.why)"]
                    Right _ -> [])))
       (corners o.dims)
   in
@@ -212,7 +211,7 @@ atOthers old x count a u =
   Right n ->
     says "\(x): nf at other levels differs" (convert ctx v (Eval.eval ctx empty n))
     ++ (case checked s n ty of
-        Left why -> ["\(x): nf at other levels ill typed: \(why)"]
+        Left refusal -> ["\(x): nf at other levels ill typed: \(refusal.why)"]
         Right _ -> [])
 
 incoherent : Context -> (String, Global) -> List String
