@@ -13,7 +13,7 @@ fi
 
 site='^docs/(src/|astro\.config\.mjs$|package(-lock)?\.json$|tsconfig\.json$|site\.json$)'
 workflows='^\.github/workflows/(docs|release)\.yml$|^ci/(api|release)\.sh$|^ci/doc-(moved|versions)\.mjs$'
-unread="$site|$workflows|^(CHANGELOG\.md|LICENSE|\.gitignore)$"
+unread="$site|$workflows|^(CHANGELOG\.md|LICENSE|\.gitignore|\.pre-commit-config\.yaml)$"
 pages='^docs/home/|^docs/(index|tutorial/[^/]+)\.md$|^docs/reference/([^e]|e[^r])[^/]*\.md$|^README\.md$|^ci/(docs|get)\.sh$|^ci/doc-(links|home)\.mjs$'
 
 affects emit "$unread"
