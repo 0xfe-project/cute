@@ -19,7 +19,7 @@ import string as String
 type Leaf =
   { checks : Scope -> Expression -> Value -> Elab Term
   , infers : Scope -> Maybe Value -> Expression -> Elab (Term, Value)
-  , names : Scope -> Expression -> Elab (Term, Value)
+  , names : Scope -> Maybe Value -> Expression -> Elab (Term, Value)
   , defines : Scope -> Helper -> Elab (Scope, Term -> Term)
   }
 
@@ -251,7 +251,7 @@ eliminated : Leaf
            -> Value
            -> Elab Lemma
 eliminated leaf s named equation how h args goal = do
-  (t, a) <- leaf.names named h
+  (t, a) <- leaf.names named Nothing h
   taken <-
     takingArguments
       leaf.checks
@@ -344,7 +344,7 @@ lemmaOf leaf s named equation e goal = do
   let (_, args) = headAndArguments e
   seen <-
     glancing (do
-      (_, a) <- leaf.names named h
+      (_, a) <- leaf.names named Nothing h
       eliminatorIn s a)
   case seen of
     Right (Just how) -> eliminated leaf s named equation how h args goal

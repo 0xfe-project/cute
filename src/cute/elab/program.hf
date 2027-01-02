@@ -63,8 +63,9 @@ start =
   { self = ""
   , scope = empty_
   , written = empty_
+  , members = empty_
   , interfaces = (OrdMap.empty : OrdMap.OrdMap String Interface)
-  , offered = noInterface
+  , offered = empty_
   , globals = (OrdMap.empty : OrdMap.OrdMap String Global)
   , metas = (OrdMap.empty : OrdMap.OrdMap Int Value)
   , solutions = (OrdMap.empty : OrdMap.OrdMap Int Term)
@@ -78,6 +79,7 @@ start =
   , universes = []
   , binding = False
   , current = Nothing
+  , stated = Nothing
   , place = wholeRow 0
   , reports = []
   , files = []
@@ -85,7 +87,7 @@ start =
   , aim = Nothing
   , occurrences = []
   , sightings = []
-  , constructings = []
+  , meant = []
   , widenings = []
   , sought = []
   , passed = []
@@ -100,8 +102,8 @@ start =
   , unread = []
   , readers = []
   , meanings = []
+  , undecided = []
   , failures = []
-  , owners = (OrdMap.empty : OrdMap.OrdMap String (List String))
   , labels = (OrdMap.empty : OrdMap.OrdMap Int String)
   , reached = []
   , hidden = []
@@ -138,19 +140,13 @@ solved : Term -> Elab Term
 solved t = do
   settle
   begun <- look
-  let (filled, open_) = List.partition (solvedAlready begun) (List.reverse begun.holes)
-  notes <- traverse (\h -> noteOf (remembering begun h)) filled
-  modify (\u -> { u | reports = List.reverse notes ++ u.reports, holes = [] })
-  case open_ of
-    [] -> pure ()
-    MkHole first :: _ ->
-      failWith
-        { place = first.place
-        , error = HolesLeft
-        , unfounded = False
-        , open_ = List.map (remembering begun) open_
-        }
+  let holes = List.reverse begun.holes
+  modify (\u -> { u | holes = [] })
+  if List.all (solvedAlready begun) holes then pure () else leaving begun holes
   s <- look
+  each
+      (\(MkUndecided place _ name _) -> located place (failUnfounded name))
+      (List.reverse s.undecided)
   ctx <- refreshed emptyContext
   each
       (\(place, l) ->
@@ -185,7 +181,19 @@ solved t = do
         sighted
         glimpsed
         drawn
+        leaving begun holes
         pure done
+  where
+  leaving : State -> List Hole -> Elab Unit
+  leaving s holes = case holes of
+    [] -> pure ()
+    MkHole first :: _ ->
+      failWith
+        { place = first.place
+        , error = HolesLeft
+        , unfounded = False
+        , open_ = List.map (remembering s) holes
+        }
 
 forgetting : Elab Unit
 forgetting =
@@ -203,6 +211,7 @@ forgetting =
        , levels = (OrdMap.empty : OrdMap.OrdMap Int Level)
        , reached = []
        , holes = []
+       , undecided = []
        , asked = []
        , conditions = []
        , computedFrom = []
@@ -229,30 +238,43 @@ admitting d = do
   let ctx = plain s
   case Kernel.admit ctx d of
     Right after -> modify (\t -> { t | globals = after.globals })
-    Left why -> fail (rejected why)
+    Left refusal -> fail (rejected refusal)
   where
-  rejected : String -> Error
-  rejected = case d of
-    Declared _ -> NoSuchData
-    Accelerated _ _ -> NotAccelerated
-    _ -> KernelRefuses
+  rejected : Kernel.Refusal -> Error
+  rejected refusal = case d of
+    Declared _ -> NoSuchData refusal.why
+    Accelerated _ _ -> NotAccelerated refusal.why
+    _ -> rejecting refusal
 
 declaredName : String -> Elab String
 declaredName x = do
   s <- look
   let name = qualified s.home x
   let global = qualified s.self name
-  let known = at_ name s.scope
+  let isConstruction : String -> Bool = \y -> maybe False (\_ -> True) (ownerOf s y)
+  let known = List.dropIf isConstruction (at_ name s.scope)
   require (not (List.elem global known)) (DefinedTwice name)
   require
       (List.null known)
       (ImportedAlready name known)
-  let nearest = meaning (\y -> y == name || isWritten s y) (spacesOf s.frames) x
+  let isTaken : String -> Bool = \y -> not (List.all isConstruction (at_ y s.scope))
+  let nearest = meaning (\y -> y == name || isTaken y) (spacesOf s.frames) x
   require
       (nearest == name)
       (HiddenBy x nearest)
   modify (\t -> offering name [global] (namedAs name [global] t))
   pure global
+
+constructorNamed : String -> String -> String -> Elab Unit
+constructorNamed short family c =
+  modify
+    (\t ->
+       List.foldl
+         (\u x ->
+            let name = qualified t.home x in
+            offering name [qualified family c] (namedAs name [qualified family c] u))
+         t
+         [c, qualified short c])
 
 failing : Problem -> Elab Unit
 failing why = modify (\t -> { t | failures = why :: t.failures })
@@ -299,7 +321,10 @@ definedOver : (Elab Term -> Elab (Term, Int))
 definedOver levelled x ps a body = do
   unread body
   (scope, typ, count) <- signed levelled ps a
+  outer <- look
+  modify (\t -> { t | stated = Just typ })
   result <- attempt (functionBy settling x scope ps body typ)
+  modify (\t -> { t | stated = outer.stated })
   case result of
     Right term -> admitting (Definition x count typ term)
     Left why -> do
@@ -359,7 +384,9 @@ namesOf m = case m of
     let brought = List.dropIf (\y -> List.elem y fixed) (fieldsIn r)
     s <- look
     each
-        (\(old, _) -> require (List.elem old brought) (BringsNoField (calledIn s x) old))
+        (\(old, _) -> do
+         require (List.elem old brought) (BringsNoField (calledIn s x) old)
+         resolved ".\(old)" (qualified x old))
         i.renamed
     pure (List.map (newName i) brought ++ maybe [] (\y -> [y]) i.called)
   where
@@ -662,7 +689,6 @@ inductive x ps sort cs = do
                -> Elab (List Constructor)
   constructors _ _ _ done [] = pure done
   constructors levels level parameters done (c :: rest) = do
-    before <- look
     let family : Inductive =
       { name = x
       , parameters = parameters
@@ -676,11 +702,7 @@ inductive x ps sort cs = do
            { t
            | globals = OrdMap.insert x (Family family) t.globals
            })
-    each
-        (\(k : Constructor) -> modify (\t -> { t | owners = OrdMap.insert k.name [x] t.owners }))
-        done
     made <- constructorOver levels parameters c
-    modify (\t -> { t | owners = before.owners })
     forgetting
     constructors levels level parameters (done ++ [made]) rest
 
@@ -690,7 +712,7 @@ importing i = do
   case OrdMap.lookup i.from s.interfaces of
     Nothing -> fail ImportNotFirst
     Just theirs -> do
-      let names = OrdMap.toList theirs.names
+      let names = OrdMap.toList theirs
       each
           (\x ->
              require
@@ -703,24 +725,14 @@ importing i = do
             (\(x, gs) -> maybeMap (\y -> (y, gs)) (seenThrough i x))
             names
         else []
-      let withNames : State -> State = \t ->
-          List.foldl
-            (\u (x, gs) -> namedAs x gs u)
-            t
-            (List.map (\(x, gs) -> (qualified i.called x, gs)) names ++ opened)
-      let constructors = OrdMap.toList theirs.constructors
       modify
           (\t ->
-             { withNames t
-             | owners = List.foldl (\os (c, ds) -> adding c ds os) t.owners constructors
-             })
-      if i.public
-      then modify
-          (\t ->
              List.foldl
-               (\u (c, ds) -> constructing c ds u)
-               (List.foldl (\u (x, gs) -> offering x gs u) t opened)
-               constructors)
+               (\u (x, gs) -> namedAs x gs u)
+               t
+               (List.map (\(x, gs) -> (qualified i.called x, gs)) names ++ opened))
+      if i.public
+      then modify (\t -> List.foldl (\u (x, gs) -> offering x gs u) t opened)
       else pure ()
   where
   chosen : Choice -> List String
@@ -729,33 +741,13 @@ importing i = do
     Only names -> names
     Except names -> names
 
-revealing : String -> State -> State
-revealing space s = { s | owners = List.foldl (\os (c, d) -> adding c [d] os) s.owners inside }
-  where
-  constructorsOf : String -> List (String, String)
-  constructorsOf global = case OrdMap.lookup global s.globals of
-    Just (Family d) -> List.map (\(c : Constructor) -> (c.name, global)) d.constructors
-    _ -> []
-  inside : List (String, String)
-  inside =
-    List.concatMap
-      (\(x, globals) ->
-         if String.startsWith (space ^ ".") x then List.concatMap constructorsOf globals else [])
-      (OrdMap.toList s.scope)
-
 entering : String -> State -> State
 entering name s =
   let space = qualified s.home name in
-  revealing space { s | home = space, frames = Opening space :: s.frames }
+  { s | home = space, frames = Opening space :: s.frames }
 
 leaving : State -> State -> State
-leaving before s =
-  { s
-  | home = before.home
-  , frames = before.frames
-  , owners = before.owners
-  , offered = { s.offered | constructors = before.offered.constructors }
-  }
+leaving before s = { s | home = before.home, frames = before.frames }
 
 unreadIn : Statement -> Maybe Error
 unreadIn st = case st of
@@ -807,8 +799,10 @@ normalised : (Scope -> Elab (Term, Value)) -> Elab Term
 normalised elaborate = do
   modify (\t -> { t | universes = [] })
   s <- look
-  (t, _) <- elaborate (top (elaborating s))
+  (t, ty) <- elaborate (top (elaborating s))
   u <- solved t
+  now <- refreshed (plain s)
+  inKernel (Kernel.check (Kernel.topScope now) u ty)
   forgetting
   let ctx = plain s
   computed (quote (normalising s) ctx (Eval.eval ctx empty u))
@@ -869,8 +863,8 @@ statement st = do
       unlessMade st x (postulate x a)
     Inductively short ps level cs -> do
       x <- declaredName short
+      each (\(c : ConstructorSyntax) -> constructorNamed short x c.name) cs
       unlessMade st x (inductive x ps level cs)
-      each (\(c : ConstructorSyntax) -> modify (constructing c.name [x])) cs
     Record short levels ps sort members -> do
       x <- declaredName short
       names <- namesTogether members
@@ -884,7 +878,7 @@ statement st = do
     Import i -> importing i
     Open space -> do
       frame <- framed (Opening space)
-      modify (\s -> revealing space { s | frames = frame :: s.frames })
+      modify (\s -> { s | frames = frame :: s.frames })
     Namespace name ls -> do
       before <- look
       modify (entering name)
@@ -1018,13 +1012,19 @@ typeShown scope e = do
 normalShown : Scope -> Expression -> Elab String
 normalShown scope e = do
   fixedFirst (Evaluate e)
-  (t, _) <- inferred scope e
+  (t, ty) <- inferred scope e
   settle
   s <- look
   ctx <- context scope
+  done <- written t
+  if List.null (metasIn done)
+  then inKernel (Kernel.check { scope.kernel | ctx = ctx } done ty)
+  else pure ()
   let v = Eval.eval ctx scope.kernel.env t
+  relabelled scope
+  shown <- look
   n <- computed (quote (normalising s) ctx v)
-  pure (numbered (print (styleOf s) (List.map fst scope.names) n))
+  pure (numbered (print (styleOf s) (labelsIn shown ctx) n))
 
 globalShown : State -> String -> Maybe String
 globalShown s x = case OrdMap.lookup x s.globals of
@@ -1138,7 +1138,8 @@ refining (MkHole h) rule = case rule of
   Refining r -> leavingBy (MkHole h) r
   Applying e equation -> do
     fixedFirst (Evaluate e)
-    lemma <- lemmaOf (leaf ()) h.scope h.scope equation e h.goal
+    let calls = leaf ()
+    lemma <- lemmaOf { calls | infers = calls.names } h.scope h.scope equation e h.goal
     let asking =
       List.keepIf (\(p : Premise) -> p.binder.icit == Explicit && not (isGiven p)) lemma.premises
     case lemma.abstracted of
@@ -1200,7 +1201,4 @@ filling scope goal place body = do
   unify ctx hole v
   settle
   s <- look
-  pure
-      (List.map
-         (remembering s)
-         (List.dropIf (solvedAlready s) (List.reverse s.holes)))
+  pure (List.map (remembering s) (List.reverse s.holes))

@@ -33,7 +33,7 @@ top edge:
 ```
 
 ```cute
-open import Cute.Path
+open import Builtin.Path
 
 growing {A : Type ℓ} {a b : A} (p : a ≡ b)
   : PathP (a ≡ p ◌) refl p
@@ -99,4 +99,4 @@ endpoints of a path constructor in a
 [data type](../tutorial/paths.md#shapes).
 
 `transp A r a` transports `a` along the line of types `A`. When `r` is `1`,
-the result is `a` itself. [Built in](../api/Built-in.md) has a drawing.
+the result is `a` itself. [Primitives](../api/Primitives.md) has a drawing.

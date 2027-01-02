@@ -1,5 +1,7 @@
 module cute.kernel.check
-  ( Scope
+  ( Mistake(..)
+  , Refusal
+  , Scope
   , Entry(..)
   , topScope
   , defining
@@ -27,6 +29,29 @@ import cute.kernel.value
 import cute.util.result
 import std.ordmap as OrdMap
 
+data Mistake
+  = AtEnds String
+  | AlongLine
+  | BetweenSides
+
+type Refusal = { why : String, mistake : Maybe Mistake }
+
+type Result a = Either Refusal a
+
+refuse : {a : Type} -> String -> Result a
+refuse why = Left { why = why, mistake = Nothing }
+
+mistaken : {a : Type} -> Mistake -> String -> Result a
+mistaken mistake why = Left { why = why, mistake = Just mistake }
+
+require : Bool -> String -> Result Unit
+require holds why = if holds then pure () else refuse why
+
+within : {a : Type} -> String -> Result a -> Result a
+within place result = case result of
+  Left refusal -> Left { refusal | why = "\(place): \(refusal.why)" }
+  Right x -> Right x
+
 data Entry = Element Value | Dimension
 
 type Scope = { ctx : Context, env : Environment, entries : List Entry }
@@ -43,7 +68,7 @@ binding : Scope -> Value -> Scope
 binding s a = defining { s | ctx = extend s.ctx } (fresh s.ctx) (Element a)
 
 bindingDim : Scope -> Scope
-bindingDim s = defining { s | ctx = extend s.ctx } (VDim (freshDim s.ctx)) Dimension
+bindingDim s = defining { s | ctx = extendDim s.ctx } (VDim (freshDim s.ctx)) Dimension
 
 underFace : Scope -> Face -> Scope
 underFace s f = { s | ctx = under s.ctx f }
@@ -148,11 +173,13 @@ compatible s same ((f, x) :: rest) = do
   compatible s same rest
   where
   agree : Scope -> a -> Result Unit
-  agree t y = require (same t x y) "the sides of a system disagree where they meet"
+  agree t y =
+    if same t x y then pure ()
+    else mistaken BetweenSides "the sides of a system disagree where they meet"
 
 sameLines : Scope -> Line -> Line -> Bool
 sameLines s a b =
-  let c = extend s.ctx in
+  let c = extendDim s.ctx in
   convert c (Eval.at a c (freshDim s.ctx)) (Eval.at b c (freshDim s.ctx))
 
 sameHere : Scope -> Value -> Value -> Bool
@@ -176,13 +203,17 @@ escapes s bound =
     , name = \x _ -> unknown x
     , numeral = unknown
     , eliminated = unknown
-    , level = \l -> inScope s l /= Right ()
+    , level = outOfScope
     , unsolved = True
     }
     0
   where
   unknown : String -> Bool
   unknown x = not (OrdMap.member x s.ctx.globals)
+  outOfScope : Level -> Bool
+  outOfScope l = case inScope s l of
+    Left _ -> True
+    Right _ -> False
 
 atLevels : Scope -> String -> Int -> List Level -> Result Unit
 atLevels s x count ls = do
@@ -273,12 +304,14 @@ mutual
                s
                f
                (\t ->
-                  require
-                    (sameLines
+                  if sameLines
                        t
                        (lineIn t a)
-                       (\_ c _ -> Eval.at (lineIn t a) c zero))
-                    "transport along a line that is not constant where it must be"))
+                       (\_ c _ -> Eval.at (lineIn t a) c zero)
+                  then pure ()
+                  else mistaken
+                      AlongLine
+                      "transport along a line that is not constant where it must be"))
           (solutions (evaluateDim s r))
       check s u (Eval.at (lineIn s a) s.ctx zero)
       pure (Eval.at (lineIn s a) s.ctx one)
@@ -449,7 +482,7 @@ mutual
       other -> wanted s.ctx other "a pair"
     PLam _ b -> case Eval.whnf s.ctx ty of
       VPathP _ a u v -> do
-        check (bindingDim s) b (a [] (extend s.ctx) (freshDim s.ctx))
+        check (bindingDim s) b (a [] (extendDim s.ctx) (freshDim s.ctx))
         require
             (convert s.ctx (Eval.at (lineIn s b) s.ctx zero) u)
             "a path with the wrong left end"
@@ -550,15 +583,17 @@ mutual
                   whole
                   f
                   (\t ->
-                     require
-                       (convert
+                     if convert
                           t.ctx
                           (evaluate t b)
                           (Eval.eliminate
                              t.ctx
                              opened.general
-                             (Eval.eval t.ctx opened.boundary w)))
-                       "it does not meet the boundary of its constructor"))
+                             (Eval.eval t.ctx opened.boundary w))
+                     then pure ()
+                     else mistaken
+                         (AtEnds c.name)
+                         "it does not meet the boundary of its constructor"))
              (solutions (Eval.evalDim whole.ctx opened.boundary r)))
         c.boundary
 

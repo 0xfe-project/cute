@@ -12,8 +12,7 @@ module cute.syntax.sexp
 
 import cute.syntax.parts
 import cute.syntax.reader as Reader
-import cute.error
-import cute.util.result
+import cute.syntax.presyntax
 import string as String
 
 data Bracket = Round | Square | Curly
@@ -71,10 +70,8 @@ formsIn f = case f of
   SquareForm at within_ -> [Nested (startOf at) Square (formsIn within_)]
   CurlyForm at within_ -> [Nested (startOf at) Curly (formsIn within_)]
 
-parse : String -> Result (List Sexp)
-parse s = case Reader.wellRead formsIn (readForms s) of
-  Right forms -> Right forms
-  Left (place, error) -> Left "line \(place.row): \((explained error).message)"
+parse : String -> Attempt (List Sexp)
+parse s = Reader.wellRead formsIn (readForms s)
 
 type Gathered = { lines : List String, isBlank : Bool, depth : Int, withinText : Bool }
 

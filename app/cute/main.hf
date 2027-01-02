@@ -3,6 +3,8 @@ module app.cute.main
 import co
 import cute.document
 import cute.fetching
+import cute.manifest as Manifest
+import cute.modules as Modules
 import cute.project
 import cute.server
 import cute.stamp
@@ -29,16 +31,39 @@ type Written = { path : String, contents : String }
 data Asked
   = Check Bool Bool (List String)
   | Draw (List String)
-  | Document String (List String)
-  | Get (Maybe String)
+  | Document (List String) String (List String)
+  | Get String
+  | Sync
+  | Init (Maybe String)
   | Serve
   | Version
+
+linksAsked : {{s : Args}} -> s.A (List String)
+linksAsked =
+  s.flag
+    { long = "link"
+    , short = "l"
+    , meta = "NAME=URL"
+    , doc =
+        "link to the pages of the modules that begin with NAME, which are at URL; can be repeated"
+    , values = []
+    , repeated = True
+    , required = False
+    , complete = None
+    }
+
+linkOf : String -> Maybe (String, String)
+linkOf asked = case String.split "=" asked of
+  name :: (first :: rest)
+    | name /= "" && first /= "" ->
+      Just (name, String.trimSuffix "/" (String.join "=" (first :: rest)))
+  _ -> Nothing
 
 commands : List (Command Asked)
 commands =
   [ command
     "check"
-    "check cute files and those they import, and write the files they ask for"
+    "check cute files and those they import, and write the files they ask for; without files, check all of lib"
     ((\kept timed paths -> (Check kept timed paths : Asked))
      <$> switch
        "kept"
@@ -48,21 +73,27 @@ commands =
        "times"
        "t"
        "list the definitions that took 10 ms or more, the slowest first"
-     <*> some "FILE" (Files ".ct"))
+     <*> many "FILE" (Files ".ct"))
   , command
     "fmt"
-    "draw the line above the floor of each box as wide as the box"
-    ((\paths -> (Draw paths : Asked)) <$> some "FILE" (Files ".ct"))
+    "draw the line above the floor of each box as wide as the box; without files, in all of lib"
+    ((\paths -> (Draw paths : Asked)) <$> many "FILE" (Files ".ct"))
   , command
     "doc"
-    "write a page of Markdown under a directory for each file: its definitions and their types"
-    ((\out paths -> (Document out paths : Asked))
-     <$> arg "DIRECTORY" Dirs
-     <*> some "FILE" (Files ".ct"))
+    "write a page of Markdown under a directory for each file, or for each in lib: its definitions and their types"
+    ((\links out paths -> (Document links out paths : Asked))
+     <$> linksAsked
+     <*> arg "DIRECTORY" Dirs
+     <*> many "FILE" (Files ".ct"))
   , command
     "get"
-    "fetch the packages that cute.mod requires; with PACKAGE, add it to cute.mod first, at its newest version unless one is given"
-    ((\package -> (Get package : Asked)) <$> optional "PACKAGE[@VERSION]" (None : Complete))
+    "add a package to cute.mod, at its newest version unless one is given, and fetch it"
+    ((\package -> (Get package : Asked)) <$> arg "PACKAGE[@VERSION]" (None : Complete))
+  , command
+    "init"
+    "make a package that uses the standard library, in a new directory NAME or in this directory"
+    ((\name -> (Init name : Asked)) <$> optional "NAME" (None : Complete))
+  , command "sync" "fetch the packages that cute.mod requires" (give (Sync : Asked))
   , command
     "serve"
     "answer requests read from the input, one s-expression for each"
@@ -79,6 +110,34 @@ failed why = do
   printErr why
   exit 1
 
+orLibrary : {e : HFunctor}
+          -> {{disk : filesystem <: e}}
+          -> {{io : stdio <: e}}
+          -> {{sys : process <: e}}
+          -> List String
+          -> (List String -> Co e Unit)
+          -> Co e Unit
+orLibrary paths k =
+  if not (List.null paths) then k paths
+  else do
+    from <- workingDir
+    above <- Modules.packageAbove from
+    case above of
+      Nothing -> failed "there is no cute.mod in this directory or above it, so name the files"
+      Just root -> do
+        let library = Modules.under root "lib"
+        found <-
+          handle
+            (attempted FileError e)
+            (findFiles
+               (Path.parse library)
+               (\p _ -> String.endsWith ".ct" (Path.render p)))
+        case found of
+          Left _ -> failed "\(Modules.shownFrom from library): cannot be read"
+          Right [] -> failed "\(Modules.shownFrom from library): has no cute files"
+          Right files ->
+            k (List.sort (List.map (\p -> Modules.shownFrom from (Path.render p)) files))
+
 elaborated : {e : HFunctor}
            -> {{disk : filesystem <: e}}
            -> {{io : stdio <: e}}
@@ -90,7 +149,7 @@ elaborated : {e : HFunctor}
 elaborated reading paths k = do
   loaded <- load paths
   case loaded of
-    Left why -> failed why
+    Left why -> failed (failureLine why)
     Right sources -> do
       r <- reading sources
       for note in r.notes do
@@ -230,15 +289,16 @@ documentedIn : {e : HFunctor}
              -> {{io : stdio <: e}}
              -> {{sys : process <: e}}
              -> {{cu : custodian <: e}}
+             -> List (String, String)
              -> String
              -> List String
              -> Co e Unit
-documentedIn out paths = do
+documentedIn links out paths = do
   elaborated (\sources -> pure (elaborateWatching sources)) paths (\sources report -> do
     let pages : List Written =
       List.map
         (\(p : Page) -> { path = "\(out)/\(p.path)", contents = p.contents })
-        (documented paths sources report)
+        (documented links paths sources report)
     result <- handle (attempted FileError e) (written pages)
     case result of
       Left _ -> failed "\(out) cannot be written"
@@ -258,9 +318,38 @@ got package = do
       (get (\path text -> written [{ path = Path.render path, contents = text }]) package)
   case result of
     Left _ -> failed "the fetched packages cannot be written"
-    Right (Left why) -> failed why
+    Right (Left why) -> failed (failureLine why)
     Right (Right 1) -> print "1 package fetched"
     Right (Right n) -> print "\(n) packages fetched"
+
+begunIn : {e : HFunctor}
+        -> {{disk : filesystem <: e}}
+        -> {{io : stdio <: e}}
+        -> {{sys : process <: e}}
+        -> {{cu : custodian <: e}}
+        -> Maybe String
+        -> Co e Unit
+begunIn asked = do
+  here <- workingDir
+  let name = fromMaybe (Path.basename here) asked
+  let directory = maybeMap (\n -> Path.basename (Path.parse n)) asked
+  let within : String -> String = \file -> maybe file (\d -> "\(d)/\(file)") directory
+  let manifest = within Manifest.fileName
+  there <- exists (Path.join here (Path.parse manifest))
+  if not (Manifest.isPath name)
+  then failed "\(name) is not a valid package name: run cute init NAME"
+  else if there then failed "there is already a \(manifest) here"
+  else do
+    result <-
+      handle
+        (attempted FileError e) (do
+          written [{ path = manifest, contents = Manifest.started name }]
+          makeDirectory (Path.parse (within "lib")))
+    case result of
+      Left _ -> failed "\(manifest) cannot be written"
+      Right _ ->
+        print
+          "wrote \(manifest): run cute sync\(maybe "" (\d -> " in \(d)") directory) to fetch the standard library"
 
 served : {e : HFunctor}
        -> {{disk : filesystem <: e}}
@@ -313,10 +402,14 @@ main : Co (stdio <+> process <+> filesystem <+> custodian <+> time) Unit
 main = do
   argv <- args
   case readLine "cute" commands argv of
-    Run (Check kept areTimed paths) -> checked kept areTimed paths
-    Run (Draw paths) -> drawnIn paths
-    Run (Document out paths) -> documentedIn out paths
-    Run (Get package) -> got package
+    Run (Check kept areTimed paths) -> orLibrary paths (checked kept areTimed)
+    Run (Draw paths) -> orLibrary paths drawnIn
+    Run (Document asked out paths) -> case List.find (\l -> linkOf l == Nothing) asked of
+      Just wrong -> failed "\(wrong) is not a valid link, such as Builtin=https://example.org/docs"
+      Nothing -> orLibrary paths (documentedIn (List.mapMaybe linkOf asked) out)
+    Run (Get package) -> got (Just package)
+    Run Sync -> got Nothing
+    Run (Init name) -> begunIn name
     Run Serve -> served
     Run Version -> print "cute \(version)"
     Out text -> write text

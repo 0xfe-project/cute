@@ -8,28 +8,26 @@ to find it step by step, and the second explains the lemmas it uses.
 
 ## Installing
 
-Each [release](https://github.com/0xfe-project/cute/releases) has archives
-for macOS (arm64) and Linux (x64 and arm64). The commands below install the
-one for macOS. On Linux, replace `macos-arm64` with `linux-x64` or
-`linux-arm64`:
+On macOS (arm64) or Linux (x64 and arm64), run:
 
 ```sh
-mkdir -p ~/.cute
-curl -fsSL https://github.com/0xfe-project/cute/releases/download/v0.4.1/cute-0.4.1-macos-arm64.tar.gz |
-  tar -xz -C ~/.cute --strip-components 1
-export PATH="$HOME/.cute/bin:$PATH"
+curl -fsSL https://0xfe-project.github.io/cute/install.sh | sh
 ```
 
-The archive includes the library, so `cute check FILE.ct` works in any
-directory.
+This installs the newest release in `~/.cute` and prints how to add it to your
+`PATH`. Run it again to update, or set `CUTE_VERSION` to install another
+[release](https://github.com/0xfe-project/cute/releases).
+
+cute comes with the modules whose names begin with `Builtin`. This page needs
+only those, so you can put its file in any directory.
 
 ## A function
 
 Create a file `Double.ct` with this content:
 
 ```cute
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 open ℕ
 
@@ -44,8 +42,7 @@ definition into cases on `n`. A natural number is either `zero` or `suc n`,
 the successor of another number. So there are two cases below that line, and
 each gives its result after `=>`.
 
-The imports bring in the library's natural numbers and its lemmas about
-equality. `open ℕ` lets you write `+` instead of `ℕ.+`.
+The imports bring in the natural numbers and lemmas about equality. `open ℕ` lets you write `+` instead of `ℕ.+`.
 
 To run the function, add a `#normal` command, which prints the value of a
 term:
@@ -87,7 +84,7 @@ side to `suc (n + suc n)`. The proof that they are equal has three parts:
 
 1. `double-is-sum n` proves `double n ≡ n + n`. Here the function calls
    itself on a smaller number. This is how you write a proof by induction.
-2. `add-suc n n`, from the library, proves `n + suc n ≡ suc (n + n)`. We
+2. `add-suc n n`, from `Builtin.Nat`, proves `n + suc n ≡ suc (n + n)`. We
    need this equality in the other direction, and `⁻¹` reverses it.
 3. `∙` combines a proof of `a ≡ b` and a proof of `b ≡ c` into a proof of
    `a ≡ c`, and `ap suc` applies `suc` to both sides of an equality.

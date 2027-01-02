@@ -17,9 +17,9 @@ occur. The data type `Product` describes such a product, and `meaning` turns a
 description into an element of the monoid:
 
 ```cute
-open import Cute.Path
-open import Cute.Data.Nat
-open import Cute.Data.List
+open import Builtin.Path
+open import Builtin.Nat
+open import Builtin.List
 open import Cute.Algebra.Monoid
 
 data Product : Type 0 where
@@ -114,7 +114,7 @@ A lemma can require a condition that is computed from the description. The
 condition is an implicit argument, whose type is computed from `p`:
 
 - If the type computes to `Unit`, cute fills in the argument.
-- If it computes to [`Refused why`](../api/Cute/Refusal.md), cute rejects the
+- If it computes to [`Refused why`](../api/Builtin/Refusal.md), cute rejects the
   use of the lemma with the message `why`. The message is a list of `words`
   and `shown p`. `shown p` is printed as the term that `p` was read from.
 
@@ -122,4 +122,4 @@ To compute the condition, cute needs to know the plain arguments in the
 description, such as `n` in `exactly n`. These must therefore be numerals or
 other values without variables.
 
-[`linear`](reasoning.md#linear-arithmetic) is implemented this way.
+[`linear`](https://0xfe-project.github.io/cute-std/reference/reasoning/#linear-arithmetic) is implemented this way.

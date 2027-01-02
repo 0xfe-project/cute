@@ -7,9 +7,31 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
+  changed:
+    runs-on: ubuntu-24.04
+    outputs:
+      emit: ${{ steps.changed.outputs.emit }}
+      test: ${{ steps.changed.outputs.test }}
+      c: ${{ steps.changed.outputs.c }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          passed=${BASE:-$(gh run list --workflow ci.yml --branch main --event push --status success --limit 1 --json headSha --jq '.[0].headSha')}
+          echo "compared with ${passed:-nothing}"
+          ci/changed.sh "$passed" | tee -a "$GITHUB_OUTPUT"
+
   test:
+    needs: changed
+    if: needs.changed.outputs.test == 'true'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -23,23 +45,35 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: 0xfe-project/setup-heff@v1
+      - uses: ./.github/actions/packages
       - run: heff test ${{ matrix.suite }}
 
   emit:
+    needs: changed
+    if: needs.changed.outputs.emit == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       - uses: 0xfe-project/setup-heff@v1
+      - name: Builtin does not import the standard library
+        run: '! grep -rnE "import +Cute\." builtin/Builtin'
+      - uses: ./.github/actions/packages
       - run: heff build
-      - run: .heff/bin/cute check $(find lib examples src -name '*.ct')
+      - run: .heff/bin/cute check $(find builtin examples src -name '*.ct')
       - shell: bash
         run: |
-          .heff/bin/cute check --times $(find lib -name '*.ct') | tee times.txt
+          ci/library.sh | tee times.txt
           { echo '```'; cat times.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - run: .heff/bin/cute check --kept src/Grammar/Extract.ct test/Programs/Extracting.ct test/Programs/Agreeing.ct examples/Parsing/Heff/Extract.ct
-      - run: .heff/bin/cute fmt $(find lib examples src test -name '*.ct')
+      - run: .heff/bin/cute fmt $(find builtin examples src test -name '*.ct')
       - run: git diff --exit-code -- '*.ct'
       - run: ci/get.sh
+      - name: heff install brings Builtin along
+        run: |
+          heff install
+          cd "$(mktemp -d)"
+          echo 'import Builtin.Nat' > Uses.ct
+          "${HEFF_HOME:-$HOME/.heff}/bin/cute" check Uses.ct
       - run: ci/docs.sh
       - uses: actions/upload-artifact@v7
         with:
@@ -47,7 +81,8 @@ jobs:
           path: examples/c
 
   emitted-c:
-    needs: emit
+    needs: [changed, emit]
+    if: needs.changed.outputs.c == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -58,7 +93,8 @@ jobs:
       - run: ci/c.sh examples/c
 
   frama-c:
-    needs: emit
+    needs: [changed, emit]
+    if: needs.changed.outputs.c == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7

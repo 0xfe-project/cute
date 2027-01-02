@@ -8,8 +8,8 @@ itself is written.
 `Double.ct` defines a function, proves a fact about it, and runs it:
 
 ```agda
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 open ℕ
 
@@ -34,38 +34,66 @@ Double.ct:16:1: 42
 3 files hold
 ```
 
-The [tutorial](https://0xfe-project.github.io/cute/tutorial/first-proof/)
+The [tutorial](https://0xfe-project.github.io/cute/docs/tutorial/first-proof/)
 explains this example step by step and continues from there.
 
 ## Install
 
-On macOS with an arm64 processor, run:
+On macOS (arm64) or Linux (x64 and arm64), run:
 
 ```sh
-mkdir -p ~/.cute
-curl -fsSL https://github.com/0xfe-project/cute/releases/download/v0.4.1/cute-0.4.1-macos-arm64.tar.gz |
-  tar -xz -C ~/.cute --strip-components 1
-export PATH="$HOME/.cute/bin:$PATH"
+curl -fsSL https://0xfe-project.github.io/cute/install.sh | sh
 ```
 
-On Linux, replace `macos-arm64` with `linux-x64` or `linux-arm64`. The
-archive includes the library, so `cute check FILE.ct` works in any
-directory.
+This installs the newest release in `~/.cute` and prints how to add it to your
+`PATH`. Run it again to update.
+
+You can then check a file that imports only `Builtin` in any directory. To use the
+standard library, make a
+[package](https://0xfe-project.github.io/cute/docs/reference/packages/).
 
 ## Documentation
 
-The tutorial, the reference and the documentation of the library are at
-<https://0xfe-project.github.io/cute/>. [CHANGELOG.md](CHANGELOG.md) lists
-the changes in each release.
+- [Tutorial and reference](https://0xfe-project.github.io/cute/docs/)
+- [Standard library](https://0xfe-project.github.io/cute-std/)
+- [Changes in each release](CHANGELOG.md)
+
+## Design
+
+- **Equality is a path**: a proof of `a ≡ b` is a function from the interval,
+  with `a` at one end and `b` at the other. Function extensionality and
+  univalence are theorems that compute, not axioms.
+- **No tactic language**: a proof is written like a program, in clauses. After
+  `<=` comes the rule that splits the goal, and after `=>` comes the answer.
+- **Proofs about programs that run**: cute can write a function as C or heff,
+  and can prove that C and heff functions work together correctly, based on
+  their contracts.
+
+It builds on:
+
+- Cohen, Coquand, Huber & Mörtberg, *Cubical Type Theory: a constructive
+  interpretation of the univalence axiom*,
+  [arXiv:1611.02108](https://arxiv.org/abs/1611.02108): the type theory that
+  cute implements, with its interval, faces and `Glue`.
+- Coquand, Huber & Mörtberg, *On Higher Inductive Types in Cubical Type
+  Theory*, [arXiv:1802.01170](https://arxiv.org/abs/1802.01170): higher
+  inductive types, and composition divided into `transp` and `hcomp`.
+- Sterling, [Project Pterodactyl](https://www.jonmsterling.com/019E/), and
+  [its implementation](https://tangled.org/jonmsterling.com/project-pterodactyl):
+  the syntax of clauses with `<=` and `=>`.
+- McBride & McKinna, *The view from the left*,
+  [doi.org/10.1017/S0956796803004829](https://doi.org/10.1017/S0956796803004829):
+  the idea behind `<= elim`.
 
 ## Build from source
 
-You need heff 0.9.0 and zig 0.17.1:
+You need heff 0.9.1 and zig 0.17.1:
 
 ```sh
 git clone https://github.com/0xfe-project/cute
 cd cute
-heff build
+heff install
 ```
 
-The result is `.heff/bin/cute`.
+This puts `cute` in `~/.heff/bin`, beside `heff`. Run it again after each
+change. Some tests and examples use the standard library. `cute sync` fetches it.

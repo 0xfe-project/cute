@@ -60,5 +60,5 @@ definition depends on, send [`(rests "FILE" "NAME")`](server.md) to
 
 `Cute.Program.C` is a cute function that generates C code. Nothing is
 proven about the generated code itself, because cute does not have a
-semantics of C. To make up for this, Frama-C proves the contracts of the
+semantics of C. To make up for this, [Frama-C](https://frama-c.com/) proves the contracts of the
 generated code again, and the code is tested with ASan and UBSan.

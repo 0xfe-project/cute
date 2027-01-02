@@ -4,6 +4,7 @@ import check
 import co
 import cute.contract.c as C
 import cute.contract.heff as Heff
+import cute.error
 import cute.project
 import cute.syntax.presyntax
 import cute.trust
@@ -11,9 +12,11 @@ import std.path as Path
 import std.process
 import string as String
 
-outcome : Either String (List Located) -> String
+outcome : Attempt (List Located) -> String
 outcome read = case read of
-  Left why -> why
+  Left (place, why) ->
+    let e = explained why in
+    "line \(place.row): \(e.code): \(e.message)"
   Right ls -> String.join ", " (List.mapMaybe defined ls)
   where
   defined : Located -> Maybe String
@@ -79,7 +82,7 @@ restsOn name path = integration name $ do
   setWorkingDir (Path.parse (fromMaybe "." root))
   loaded <- load [path]
   case loaded of
-    Left why -> failure why
+    Left why -> failure (failureLine why)
     Right sources -> do
       let report = elaborate sources
       golden
@@ -138,6 +141,6 @@ contracts =
     , restsOn "rests-on-postulates" "test/Programs/Trusting.ct"
     ]
   where
-  listed : (String -> Either String (List Located)) -> List (String, String) -> String
+  listed : (String -> Attempt (List Located)) -> List (String, String) -> String
   listed read these =
     String.unlines (List.map (\(what, text) -> "\(what): \(outcome (read text))") these)

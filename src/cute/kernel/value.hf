@@ -12,6 +12,7 @@ data GlobalOver v
 
 type ContextOver v =
   { level : Int
+  , points : List Int
   , faces : Face
   , globals : OrdMap.OrdMap String (GlobalOver v)
   , metas : OrdMap.OrdMap Int v
@@ -103,6 +104,9 @@ empty = { values = [], levels = [] }
 extend : Context -> Context
 extend ctx = { ctx | level = ctx.level + 1 }
 
+extendDim : Context -> Context
+extendDim ctx = { ctx | level = ctx.level + 1, points = ctx.level :: ctx.points }
+
 fresh : Context -> Value
 fresh ctx = VNeutral (NVar ctx.level) Rigid
 
@@ -115,6 +119,7 @@ under ctx f = { ctx | faces = mergeFaces f ctx.faces }
 emptyContext : Context
 emptyContext =
   { level = 0
+  , points = []
   , faces = []
   , globals = (OrdMap.empty : OrdMap.OrdMap String Global)
   , metas = (OrdMap.empty : OrdMap.OrdMap Int Value)

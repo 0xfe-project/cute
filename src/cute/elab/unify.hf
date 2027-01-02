@@ -13,6 +13,7 @@ module cute.elab.unify
   , flexible
   , levels
   , printedBy
+  , labelsIn
   , slotsOf
   , assign
   , solve
@@ -24,6 +25,7 @@ module cute.elab.unify
   )
 
 import cute.error
+import cute.elab.calls
 import cute.elab.monad
 import cute.elab.print
 import cute.elab.readback
@@ -42,19 +44,18 @@ import std.ordmap as OrdMap
 levels : Context -> Renaming
 levels ctx = { base = 0, indexOf = \_ -> Nothing, forbidden = -1, eager = False }
 
-printedBy : Renaming -> Style -> State -> Context -> Value -> String
-printedBy renaming style s ctx v = case quote renaming ctx v of
-  Right t ->
-    print
-      style
-      (List.generate ctx.level (\i -> labelAt (ctx.level - 1 - i)))
-      t
-  Left why -> "<\(why)>"
+labelsIn : State -> Context -> List String
+labelsIn s ctx = List.generate ctx.level (\i -> labelAt (ctx.level - 1 - i))
   where
   labelAt : Int -> String
   labelAt l = case OrdMap.lookup l s.labels of
     Just x -> x
     Nothing -> "x" ^ show l
+
+printedBy : Renaming -> Style -> State -> Context -> Value -> String
+printedBy renaming style s ctx v = case quote renaming ctx v of
+  Right t -> print style (labelsIn s ctx) (if style.leveled then t else withCalls s t)
+  Left why -> "<\(why)>"
 
 printValue : State -> Context -> Value -> String
 printValue s ctx = printedBy (levels ctx) (styleOf s) s ctx
@@ -104,14 +105,14 @@ blocked ctx v = case Eval.whnf ctx v of
     NUnglue _ m -> stuck m
     NElim _ m -> stuck m
     NTransp _ a _ u ->
-      let inner = extend ctx in
+      let inner = extendDim ctx in
       blocked inner (Eval.at a inner (freshDim ctx)) || blocked ctx u
     NHComp a bs u ->
       blocked ctx a
       || blocked ctx u
       || List.any
         (\(f, b) ->
-           let inner = extend (under ctx f) in
+           let inner = extendDim (under ctx f) in
            blocked inner (Eval.at b inner (freshDim ctx)))
         bs
 
@@ -173,7 +174,7 @@ assign ctx m arity body = do
   solveMeta
       m
       solution
-      (Eval.eval { now | level = 0, faces = [] } empty solution)
+      (Eval.eval { now | level = 0, points = [], faces = [] } empty solution)
 
 spineOf : Term -> List Term -> Maybe (Int, List Term)
 spineOf (Meta m) args = Just (m, args)
@@ -457,7 +458,7 @@ mutual
 
   unifyLine : Context -> Line -> Line -> Elab Unit
   unifyLine ctx b c =
-    let inner = extend ctx in
+    let inner = extendDim ctx in
     unify
       inner
       (Eval.at b inner (freshDim ctx))
@@ -718,7 +719,10 @@ mutual
     _ -> unify ctx (VNeutral n Rigid) (VNeutral m Rigid)
 
 variablesOf : Context -> List Value
-variablesOf ctx = List.generate ctx.level (\i -> VNeutral (NVar (ctx.level - 1 - i)) Rigid)
+variablesOf ctx = List.generate ctx.level (\i -> variable (ctx.level - 1 - i))
+  where
+  variable : Int -> Value
+  variable l = if List.elem l ctx.points then VDim (dimension l) else VNeutral (NVar l) Rigid
 
 written : Term -> Elab Term
 written t = do

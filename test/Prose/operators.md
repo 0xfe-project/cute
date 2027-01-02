@@ -1,12 +1,12 @@
 # Operators
 
 ```cute
-open import Cute.Path
-open import Cute.Data.Nat
-open import Cute.Data.Int
-open import Cute.Data.Integer
-open import Cute.Data.List
-open import Cute.Data.Rune
+open import Builtin.Path
+open import Builtin.Nat
+open import Builtin.Int
+open import Builtin.Integer
+open import Builtin.List
+open import Builtin.Rune
 open ℤ
 
 first-two : List Rune

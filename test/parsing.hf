@@ -35,10 +35,10 @@ isCute s = String.endsWith ".ct" s.path
 endsAndKeepsAll : Test
 endsAndKeepsAll = integration "whatever comes in is read to its end, and no byte of it is lost" $ do
   home
-  found <- filesUnder ".ct" "lib"
+  found <- filesUnder ".ct" "builtin"
   now <- load found
   case now of
-    Left why -> failure why
+    Left why -> failure (failureLine why)
     Right all_ -> do
       let sources = List.map (\(s : Source) -> s.written) (List.keepIf isCute all_)
       let given = damaged 20261229 sources

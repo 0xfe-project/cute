@@ -13,7 +13,7 @@ saidAt name path = integration name $ do
   setWorkingDir (Path.parse (fromMaybe "." root))
   loaded <- load [path]
   case loaded of
-    Left why -> golden "\(name).txt" (why ^ "\n")
+    Left why -> golden "\(name).txt" (failureLine why ^ "\n")
     Right sources -> do
       let r = elaborate sources
       golden
@@ -58,9 +58,16 @@ programs =
     , said "Degree"
     , said "Pairs"
     , said "Blanks"
+    , said "Waiting"
+    , said "Found"
+    , said "Calls"
+    , said "Hidden"
+    , said "Points"
     , said "Unequal"
     , said "Opening"
     , said "Infix"
+    , said "NamesByType"
+    , said "OperatorsByType"
     , said "Members"
     , said "Shared"
     , said "Hits"

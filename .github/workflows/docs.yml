@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths:
       - docs/**
-      - lib/**
+      - builtin/**
       - src/**
       - app/**
       - package.hf
@@ -14,6 +14,7 @@ on:
       - ci/doc-versions.mjs
       - .github/workflows/docs.yml
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -36,15 +37,21 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: main
+      - uses: actions/checkout@v7
+        with:
+          repository: 0xfe-project/cute
+          ref: main
+          path: .look
       - id: versions
         run: |
           git ls-remote --tags origin 'v*' > tags
-          git ls-files -s .github/workflows/docs.yml ci/doc-versions.mjs docs/src docs/astro.config.mjs docs/package.json docs/package-lock.json docs/tsconfig.json > look
-          echo "list=$(node ci/doc-versions.mjs json < tags)" >> "$GITHUB_OUTPUT"
-          if [ -n "$(node ci/doc-versions.mjs < tags)" ]; then
+          git -C .look ls-files -s .github/workflows/docs.yml ci/doc-versions.mjs docs/src docs/astro.config.mjs docs/package.json docs/package-lock.json docs/tsconfig.json > look
+          git ls-files -s docs/site.json >> look
+          echo "list=$(node .look/ci/doc-versions.mjs json < tags)" >> "$GITHUB_OUTPUT"
+          if [ -n "$(node .look/ci/doc-versions.mjs < tags)" ]; then
             echo "releases=cute-docs-releases-$(cat tags look | sha256sum | cut -c 1-16)" >> "$GITHUB_OUTPUT"
           fi
-          node ci/doc-versions.mjs < tags
+          node .look/ci/doc-versions.mjs < tags
       - id: releases
         if: steps.versions.outputs.releases
         uses: actions/cache/restore@v6
@@ -54,7 +61,7 @@ jobs:
           lookup-only: true
       - id: matrix
         run: |
-          node ci/doc-versions.mjs matrix < tags > matrix.json
+          node .look/ci/doc-versions.mjs matrix < tags > matrix.json
           if [ "${{ steps.releases.outputs.cache-hit }}" = true ]; then
             jq -c 'map(select(.ref == "main"))' matrix.json > main.json
             mv main.json matrix.json
@@ -72,6 +79,11 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ matrix.ref }}
+      - uses: actions/checkout@v7
+        with:
+          repository: 0xfe-project/cute
+          ref: main
+          path: .look
       - id: ref
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - id: api
@@ -82,25 +94,30 @@ jobs:
           key: cute-docs-api-${{ steps.ref.outputs.sha }}
       - if: steps.api.outputs.cache-hit != 'true'
         uses: 0xfe-project/setup-heff@v1
+        with:
+          package-file: ${{ hashFiles('package.hf') && 'package.hf' || '.look/package.hf' }}
       - if: steps.api.outputs.cache-hit != 'true'
         run: ci/api.sh
-      - if: matrix.ref != 'main'
-        run: |
+      - run: |
           git fetch --depth 1 origin main
+          git checkout FETCH_HEAD -- docs/site.json
           rm -rf docs/src
-          git checkout FETCH_HEAD -- docs/src docs/astro.config.mjs docs/package.json docs/package-lock.json docs/tsconfig.json
+          for file in src astro.config.mjs package.json package-lock.json tsconfig.json; do
+            cp -R ".look/docs/$file" docs/
+          done
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: docs/package-lock.json
+          cache-dependency-path: .look/docs/package-lock.json
       - run: npm ci
         working-directory: docs
       - run: |
+          root=$(jq -r .root site.json)
           for dir in ${{ matrix.dirs }}; do
-            if [ "$dir" = . ]; then base=/cute; else base=/cute/$dir; fi
+            if [ "$dir" = . ]; then base=$root; else base=$root/$dir; fi
             rm -rf dist
-            DOCS_ROOT=/cute DOCS_BASE=$base DOCS_VERSION=${{ matrix.version }} npm run build
+            DOCS_BASE=$base DOCS_VERSION=${{ matrix.version }} npm run build
             mkdir -p "$RUNNER_TEMP/site/$dir"
             cp -R dist/. "$RUNNER_TEMP/site/$dir/"
           done
@@ -118,6 +135,11 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: main
+      - uses: actions/checkout@v7
+        with:
+          repository: 0xfe-project/cute
+          ref: main
+          path: .look
       - if: needs.versions.outputs.cached == 'true'
         uses: actions/cache/restore@v6
         with:
@@ -143,10 +165,16 @@ jobs:
       - env:
           LIST: ${{ needs.versions.outputs.list }}
         run: printf '%s\n' "$LIST" > site/versions.json
-      - run: node ci/doc-moved.mjs site /cute
+      - run: node .look/ci/doc-moved.mjs site "$(jq -r .root docs/site.json)"
+      - run: |
+          root=$(jq -r .root docs/site.json)
+          to=public${root#"/${GITHUB_REPOSITORY#*/}"}
+          mkdir -p "$to"
+          cp -R site/. "$to"
+          if [ -d docs/home ]; then cp -R docs/home/. public/; fi
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: site
+          path: public
 
   deploy:
     needs: pages

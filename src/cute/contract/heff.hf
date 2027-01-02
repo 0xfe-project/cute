@@ -3,6 +3,7 @@ module cute.contract.heff (statementsIn)
 import cute.contract.clause
 import cute.contract.token
 import cute.syntax.presyntax as Syntax
+import cute.error
 import cute.util.result
 import string as String
 
@@ -58,7 +59,7 @@ isSymbolByte b =
 blanked : String -> String
 blanked = String.mapBytes (\b -> if b == 10 then 10 else 32)
 
-outlineOf : String -> Result Outline
+outlineOf : String -> Syntax.Attempt Outline
 outlineOf s = go 0 1 [] []
   where
   lineEnd : Int -> Int
@@ -75,12 +76,12 @@ outlineOf s = go 0 1 [] []
     { rows = List.map (\(k, l) -> { number = k + 1, text = l }) (List.indexed lines)
     , notes = List.reverse notes
     }
-  go : Int -> Int -> List String -> List Noted -> Result Outline
+  go : Int -> Int -> List String -> List Noted -> Syntax.Attempt Outline
   go i row kept notes =
     if i >= String.length s then pure (finished kept notes)
     else if at s i "{-"
     then case commentEnd s 1 (i + 2) of
-      Nothing -> bad row "this comment is not closed"
+      Nothing -> bad row (NotFinished "this comment" ["-}"])
       Just end ->
         let text = String.slice i end s in
         let after = row + String.occurrences "\n" text in
@@ -97,11 +98,11 @@ outlineOf s = go 0 1 [] []
       Just end ->
         let text = String.slice i end s in
         go end (row + String.occurrences "\n" text) (blanked text :: kept) notes
-      Nothing -> bad row "this string is not closed"
+      Nothing -> bad row (NotFinished "this string" ["\""])
     else if at s i "'"
     then case runeEnd (i + 1) of
       Just end -> go (end + 1) row (blanked (String.slice i (end + 1) s) :: kept) notes
-      Nothing -> bad row "this character is not closed"
+      Nothing -> bad row (NotFinished "this character" ["'"])
     else if at s i "\n" then go (i + 1) (row + 1) ("\n" :: kept) notes
     else if isWordByte (String.byteAt i s)
     then let end = wordEnd i in
@@ -121,7 +122,7 @@ declarationFrom rows = case List.dropWhile isBlank rows of
     let inside : Row -> Bool = \r -> isBlank r || indentOf r > indentOf first in
     Just (first, List.takeWhile inside rest, List.dropWhile inside rest)
 
-tokensIn : List Row -> Result (List Token)
+tokensIn : List Row -> Syntax.Attempt (List Token)
 tokensIn rows = do
   ts <- all (\(r : Row) -> tokensFrom r.number r.text) rows
   pure (List.concat ts)
@@ -153,7 +154,7 @@ scalars =
   , ("Int", Nothing)
   ]
 
-heldOf : Int -> List Token -> Result Held
+heldOf : Int -> List Token -> Syntax.Attempt Held
 heldOf r ts = case ts of
   [Word _ x] -> case List.lookup x scalars of
     Just t -> pure (Whole t)
@@ -167,15 +168,16 @@ heldOf r ts = case ts of
     Just inside -> heldOf r inside
     Nothing -> strange
   where
-  strange : {a : Type} -> Result a
+  strange : {a : Type} -> Syntax.Attempt a
   strange =
     bad
       r
-      "\(String.unwords (List.map showing ts)) is not a supported type: the supported types are \(String.join ", " (List.map (\(x, _) -> x) scalars)), and Array of these"
+      (Unsupported
+         "\(String.unwords (List.map showing ts)) is not a supported type: the supported types are \(String.join ", " (List.map (\(x, _) -> x) scalars)), and Array of these")
 
 type Argument = { called : Maybe String, holds : Held }
 
-argumentsOf : Int -> List Token -> Result (List Argument)
+argumentsOf : Int -> List Token -> Syntax.Attempt (List Argument)
 argumentsOf r ts = case unwrapped ts of
   Just inside -> case piecesAt ":" inside of
     [names, typ] -> do
@@ -183,31 +185,31 @@ argumentsOf r ts = case unwrapped ts of
       all
           (\t -> case t of
            Word _ x -> pure { called = Just x, holds = h }
-           _ -> bad r "expected a name, but found \(showing t)")
+           _ -> bad r (WantedInstead ["a name"] (showing t)))
           names
     _ -> plain
   Nothing -> plain
   where
-  plain : Result (List Argument)
+  plain : Syntax.Attempt (List Argument)
   plain = do
     h <- heldOf r ts
     pure [{ called = Nothing, holds = h }]
 
-resultsOf : Int -> List Token -> Result (List Held)
+resultsOf : Int -> List Token -> Syntax.Attempt (List Held)
 resultsOf r ts = case unwrapped ts of
   Just inside -> all (heldOf r) (piecesAt "," inside)
   Nothing -> do
     h <- heldOf r ts
     pure [h]
 
-patternsOf : Row -> String -> List Row -> Result (List String)
+patternsOf : Row -> String -> List Row -> Syntax.Attempt (List String)
 patternsOf signature name rows = case declarationFrom rows of
   Nothing -> strange
   Just (first, rest, _) -> do
     ts <- tokensIn (headed (first :: rest))
     case piecesAt "=" ts of
       (Word _ x :: patterns) :: _ :: _ -> do
-        require (x == name) (said strangeText)
+        require (x == name) unnamed
         all
             (\t -> case t of
              Word _ y -> pure y
@@ -215,12 +217,14 @@ patternsOf signature name rows = case declarationFrom rows of
             patterns
       _ -> strange
   where
-  strangeText : String
-  strangeText = "the arguments of \(name) are named in its type, or by names in the clause below it"
-  said : String -> String
-  said why = "line \(signature.number): \(why)"
-  strange : {a : Type} -> Result a
-  strange = refuse (said strangeText)
+  unnamed : (Syntax.Position, Error)
+  unnamed =
+    ( Syntax.wholeRow signature.number
+    , NoFunctionBelow
+      "the arguments of \(name) must be named in its type, or by names in the clause below it"
+    )
+  strange : {a : Type} -> Syntax.Attempt a
+  strange = refuse unnamed
   headed : List Row -> List Row
   headed rs = case rs of
     [] -> []
@@ -228,7 +232,7 @@ patternsOf signature name rows = case declarationFrom rows of
       Just (before, _) -> [{ r | text = before ^ "= 0" }]
       Nothing -> r :: headed more
 
-prototypeOf : Row -> List Row -> List Row -> Result Prototype
+prototypeOf : Row -> List Row -> List Row -> Syntax.Attempt Prototype
 prototypeOf first rest after = do
   let r = first.number
   ts <- tokensIn (first :: rest)
@@ -238,7 +242,7 @@ prototypeOf first rest after = do
       let pieces = List.reverse (piecesAt "->" typ)
       (result, taken) <- case pieces of
         last :: before -> pure (last, List.reverse before)
-        [] -> bad r "expected a type"
+        [] -> bad r (Wanted "a type")
       returns <- resultsOf r result
       groups <- all (argumentsOf r) taken
       let arguments = List.concat groups
@@ -248,7 +252,10 @@ prototypeOf first rest after = do
         else patternsOf first name after
       require
           (List.length names == List.length arguments)
-          "line \(r): \(name) names \(List.length names) arguments of \(List.length arguments)"
+          ( Syntax.wholeRow r
+          , NoFunctionBelow
+            "\(name) has \(List.length arguments) arguments, but the clause below its type names \(List.length names)"
+          )
       let parameters : List Parameter =
         List.map
           (\(k, (x, h)) ->
@@ -263,19 +270,18 @@ prototypeOf first rest after = do
           , parameters = parameters
           , division = \m -> "ℤ.◌\(m)◌"
           }
-    _ -> bad r "expected the type of a function after its contract"
+    _ -> bad r (NoFunctionBelow "expected the type of a function after its contract")
 
-statementsIn : String -> Result (List Syntax.Located)
+statementsIn : String -> Syntax.Attempt (List Syntax.Located)
 statementsIn text = do
   outline <- outlineOf text
   found <- all (contracted outline.rows) outline.notes
   let rows = List.map (\(l : Syntax.Located) -> l.position.row) found
-  require
-      (List.length (List.unique rows) == List.length rows)
-      "this function already has a contract"
-  pure found
+  case List.find (\r -> List.count (\q -> q == r) rows > 1) rows of
+    Just r -> bad r ContractTwice
+    Nothing -> pure found
   where
-  contracted : List Row -> Noted -> Result Syntax.Located
+  contracted : List Row -> Noted -> Syntax.Attempt Syntax.Located
   contracted rows note = do
     clauses <- clausesOf ["requires", "ensures"] note.row note.says
     let below =
@@ -283,7 +289,7 @@ statementsIn text = do
         (\(r : Row) -> r.number < note.row + String.occurrences "\n" note.says)
         rows
     case declarationFrom below of
-      Nothing -> bad note.row "expected a function after its contract"
+      Nothing -> bad note.row (NoFunctionBelow "expected a function after its contract")
       Just (first, rest, after) -> do
         f <- prototypeOf first rest after
         contractOf f False [] clauses

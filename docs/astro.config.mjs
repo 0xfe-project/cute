@@ -2,28 +2,39 @@ import { themes } from './src/mango.js';
 import { diagrams } from './src/diagrams.js';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
-import { globSync, readFileSync } from 'node:fs';
+import { globSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 import { base, ref } from './src/site.mjs';
+import site from './site.json' with { type: 'json' };
 
-const repository = 'https://github.com/0xfe-project/cute';
+const { repository } = site;
 const root = fileURLToPath(new URL('.', import.meta.url));
 const local = (file) => readFileSync(new URL(file, import.meta.url), 'utf8');
 
-function listed(section, first) {
+function listed({ directory: section, first }, index, sections) {
   const written = globSync(`${section}/*.md`, { cwd: path.join(root, 'api/docs') }).map((file) => file.split(path.sep).join('/').replace(/\.md$/, '')).sort();
   const named = first.map((name) => `${section}/${name}`).filter((page) => written.includes(page));
-  return [...named, ...written.filter((page) => !named.includes(page))];
+  const shared = sections.filter(({ directory }) => directory === section);
+  if (shared.at(-1) !== sections[index]) return named;
+  const placed = shared.flatMap((each) => each.first.map((name) => `${section}/${name}`));
+  return [...named, ...written.filter((page) => !placed.includes(page))];
+}
+
+function modules() {
+  const written = readdirSync(path.join(root, 'api'), { withFileTypes: true }).filter(({ name }) => name !== 'docs').sort((a, b) => (a.name < b.name ? -1 : 1));
+  return written.map((entry) => (entry.isDirectory() ? { label: entry.name, items: [{ autogenerate: { directory: `api/${entry.name}` } }] } : `api/${entry.name.replace(/\.md$/, '').toLowerCase()}`));
 }
 
 function pageUrl(dir, url) {
   const absolute = `${repository}/blob/main/`;
   if (url.startsWith(absolute)) return `${repository}/blob/${ref}/${url.slice(absolute.length)}`;
+  const elsewhere = /^(https:\/\/0xfe-project\.github\.io\/[^#]+)\.md(#.*)?$/.exec(url);
+  if (elsewhere) return `${elsewhere[1].toLowerCase()}/${elsewhere[2] ?? ''}`;
   if (url.includes(':')) return url;
-  const source = /^((?:lib|examples|test)\/[^#]+)(#.*)?$/.exec(url);
+  const source = /^((?:builtin|lib|examples|test)\/[^#]+)(#.*)?$/.exec(url);
   if (source) return `${repository}/blob/${ref}/${source[1]}${source[2] ?? ''}`;
   const page = /^([^#]+?)(\/?index)?\.md(#.*)?$/.exec(url);
   if (!page) return url;
@@ -59,18 +70,15 @@ export default defineConfig({
   markdown: { remarkPlugins: [remarkMath, diagrams, pages], rehypePlugins: [rehypeKatex] },
   integrations: [
     starlight({
-      title: 'cute',
+      title: site.title,
       social: [{ icon: 'github', label: 'GitHub', href: repository }],
       customCss: ['@fontsource/juliamono/400.css', 'katex/dist/katex.min.css', 'node-tikzjax/css/fonts.css', './src/theme.css', './src/cute-code.css'],
       head: ['cute-code', 'boxes', 'sidebar', 'kinds'].map((name) => ({ tag: 'script', content: local(`./src/${name}.js`) })),
       components: { SiteTitle: './src/components/SiteTitle.astro', Banner: './src/components/Banner.astro' },
       sidebar: [
-        { label: 'Tutorial', items: listed('tutorial', ['first-proof', 'holes', 'paths', 'contracts']) },
-        {
-          label: 'Reference',
-          items: listed('reference', ['commands', 'packages', 'syntax', 'strings', 'theory', 'interval', 'reasoning', 'reading-back', 'contracts', 'programs', 'extraction', 'server', 'trust', 'errors']),
-        },
-        { label: 'API', items: [{ autogenerate: { directory: 'api' } }] },
+        ...site.sections.map((section, index, sections) => ({ label: section.label, items: listed(section, index, sections) })),
+        { label: 'API', items: modules() },
+        ...site.links,
       ],
       expressiveCode: {
         themes,
@@ -79,7 +87,7 @@ export default defineConfig({
           codeBackground: 'var(--ct-bg)',
           borderColor: 'var(--ct-border)',
           frames: {
-            terminalTitlebarBackground: 'var(--sl-color-accent-low)',
+            terminalTitlebarBackground: 'var(--ct-bar)',
             terminalTitlebarBorderBottomColor: 'var(--ct-border)',
             terminalBackground: 'var(--ct-bg)',
             frameBoxShadowCssValue: 'none',

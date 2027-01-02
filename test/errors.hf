@@ -3,16 +3,16 @@ module test.errors
 import check
 import co
 import cute.error
+import cute.manifest as Manifest
 import cute.project
 import std.filesystem
 import std.path as Path
 import std.process
 import string as String
 
-type Section =
-  { code : String
-  , example : Maybe String
-  }
+type Example = { code : String, language : String, text : String }
+
+type Section = { code : String, example : Maybe Example }
 
 isCode : String -> Bool
 isCode word =
@@ -30,20 +30,55 @@ sectionsIn text = go (String.split "\n" text)
   codeOf l =
     let word = String.trimPrefix "### " l in
     if String.startsWith "### " l && isCode word then Just word else Nothing
-  exampleIn : List String -> Maybe String
-  exampleIn ls = case List.dropWhile (\l -> l /= "```cute fragment") ls of
+  exampleIn : String -> List String -> Maybe Example
+  exampleIn code ls = case List.dropWhile (\l -> not (String.startsWith "```" l)) ls of
     [] -> Nothing
-    _ :: inside -> Just (String.unlines (List.takeWhile (\l -> l /= "```") inside))
+    fence :: inside ->
+      Just
+        { code = code
+        , language = String.trimPrefix "```" fence
+        , text = String.unlines (List.takeWhile (\l -> l /= "```") inside)
+        }
   go : List String -> List Section
   go [] = []
   go (l :: ls) = case codeOf l of
     Nothing -> go ls
     Just code ->
       let (own, after) = List.span (\x -> codeOf x == Nothing) ls in
-      { code = code, example = exampleIn own } :: go after
+      { code = code, example = exampleIn code own } :: go after
+
+endingOf : String -> Maybe String
+endingOf language = List.lookup language [("cute fragment", "ct"), ("c", "h"), ("haskell", "hf")]
 
 pathOf : String -> String
 pathOf code = "test/Programs/\(code).ct"
+
+manifestCode : Example -> Maybe String
+manifestCode e = case Manifest.read e.text of
+  Left (_, why) -> Just (explained why).code
+  Right _ -> Nothing
+
+type Given = { code : String, files : List (String, String) }
+
+given : List Given
+given =
+  [ { code = "C0007", files = [("test/Wrong.sexp", "(normal zero))")] }
+  , { code = "C0005", files = [("test/Wrong.sexp", "(normally zero)")] }
+  , { code = "C0101", files = [("test/Wrong.sexp", "(normal)")] }
+  , { code = "C0102", files = [("test/Wrong.sexp", "(import builtin)")] }
+  , { code = "C0111", files = [("test/Wrong.sexp", "(def f () A by ((0) a))")] }
+  , { code = "C0155", files = [("test/Wrong.sexp", "(accelerate f doubling)")] }
+  , { code = "C0208", files = [("test/Wrong.sexp", "(import Builtin.Natural)")] }
+  , { code = "C0002", files = [("test/wrong.h", "/* one")] }
+  , { code = "C0005"
+    , files = [("test/wrong.h", "/*@ assigns \\nothing; ensures 0 < ; */ int f(void);")]
+    }
+  , { code = "C0201"
+    , files = [("test/wrong.h", "/*@ assigns \\nothing; ensures x == 0; */ int f(void);")]
+    }
+  , { code = "C0210", files = [("builtin/Builtin/Bool.ct", "import Builtin.Bool")] }
+  , { code = "C0211", files = [("lib/Same.ct", ""), ("src/Same.ct", "")] }
+  ]
 
 codeSaid : Said -> Maybe String
 codeSaid said = coded said.standing
@@ -58,14 +93,16 @@ firstCode code r = case List.find
 eachRead : {e : HFunctor}
          -> {{disk : filesystem <: e}}
          -> {{sys : process <: e}}
-         -> List (String, String)
-         -> List String
-         -> Co e (List (String, Either String (List Source)))
-eachRead _ [] = pure []
-eachRead texts (code :: codes) = do
-  loaded <- loadGiven texts [pathOf code]
-  others <- eachRead texts codes
-  pure ((code, loaded) :: others)
+         -> List Given
+         -> Co e (List (String, Maybe String))
+eachRead [] = pure []
+eachRead (g :: rest) = do
+  loaded <- loadGiven g.files (List.map fst g.files)
+  others <- eachRead rest
+  let found : Maybe String = case loaded of
+    Left why -> Just (explained why.error).code
+    Right _ -> Nothing
+  pure ((g.code, found) :: others)
 
 errors : Test
 errors = integration "errors" $ do
@@ -75,22 +112,27 @@ errors = integration "errors" $ do
   page <- readFile (Path.parse "docs/reference/errors.md")
   let sections = sectionsIn page
   assertEqual (List.map (\s -> s.code) sections) (codesIn source)
-  let examples = List.concatMap (\s -> maybe [] (\e -> [(s.code, e)]) s.example) sections
-  let texts = List.map (\(code, text) -> (pathOf code, text)) examples
-  tried <- eachRead texts (List.map fst examples)
-  assertEqual (List.concatMap silent tried) []
-  let readable = List.concatMap read tried
-  together <- loadGiven texts (List.map pathOf readable)
+  let examples = List.mapMaybe (\s -> s.example) sections
+  let manifests = List.keepIf (\(e : Example) -> e.language == "") examples
+  others (List.map (\e -> (e.code, manifestCode e)) manifests) `assertEqual` []
+  unread <- eachRead given
+  others unread `assertEqual` []
+  let sources = List.mapMaybe asFile examples
+  tried <- eachRead sources
+  let (readable, failing) = List.partition (\(_, found) -> found == Nothing) tried
+  others failing `assertEqual` []
+  let codes = List.map fst readable
+  together <- loadGiven (List.concatMap (\(g : Given) -> g.files) sources) (List.map pathOf codes)
   case together of
-    Left why -> failure why
-    Right sources -> do
-      let report = elaborate sources
-      let found = List.map (\code -> (code, firstCode code report)) readable
-      assertEqual (List.dropIf (\(code, c) -> c == Just code) found) []
+    Left why -> failure (failureLine why)
+    Right loaded -> do
+      let report = elaborate loaded
+      others (List.map (\code -> (code, firstCode code report)) codes) `assertEqual` []
   where
-  silent : (String, Either String (List Source)) -> List (String, String)
-  silent (code, Left why) = if String.contains "[\(code)]" why then [] else [(code, why)]
-  silent (_, Right _) = []
-  read : (String, Either String (List Source)) -> List String
-  read (_, Left _) = []
-  read (code, Right _) = [code]
+  others : List (String, Maybe String) -> List (String, Maybe String)
+  others = List.dropIf (\(code, found) -> found == Just code)
+  asFile : Example -> Maybe Given
+  asFile e =
+    maybeMap
+      (\ending -> { code = e.code, files = [("test/Programs/\(e.code).\(ending)", e.text)] })
+      (endingOf e.language)

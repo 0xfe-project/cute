@@ -31,10 +31,12 @@ itself.
 
 **Unfinished string or rune**
 
-A string or a rune must be closed on the line where it starts.
+A string or a rune must be closed on the line where it starts. In the C and
+heff files of [contracts](contracts.md), this is also the error for a comment
+that is not closed.
 
 ```cute fragment
-open import Cute.Data.String
+open import Builtin.String
 
 greeting : String
 greeting => "hello
@@ -49,7 +51,7 @@ A rune is a single character or a single escape between two `'`. In
 string interpolation, so `\(` is not allowed in a string.
 
 ```cute fragment
-open import Cute.Data.Rune
+open import Builtin.Rune
 
 letter : Rune
 letter => 'ab'
@@ -63,7 +65,7 @@ This word cannot appear here. If only a few things could, the message
 lists them.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 first : ℕ → ℕ → ℕ
 first m n <= elim m | n
@@ -77,7 +79,7 @@ first m n <= elim m | n
 The message says what was expected here and what was found.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 namespace Numbers
   three : ℕ
@@ -92,7 +94,7 @@ The text ends, or the next definition begins, before this one is
 complete.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 number : ℕ
 number => (3
@@ -105,7 +107,7 @@ number => (3
 Remove the bracket, or add the opening one.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 number : ℕ
 number => 3)
@@ -120,7 +122,7 @@ further only to continue the line above, or to start a block after a
 word such as `where`.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 number : ℕ
 number => 3
@@ -136,7 +138,7 @@ lines below, indented further. Below a rule such as `elim`, the `where`
 comes after all the clauses.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 number : ℕ
 number => three
@@ -154,7 +156,7 @@ Something is missing from the expression or statement. The message shows
 what its full form looks like.
 
 ```cute fragment
-open import Cute.Path
+open import Builtin.Path
 
 same {A : Type 0} (a : A) : Type 0
 same => PathP a a
@@ -168,7 +170,7 @@ Keywords such as `Type` cannot be used as names. Each part of a module
 name must begin with a capital letter.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 record Type : Type 0 where
   size : ℕ
@@ -179,7 +181,7 @@ record Type : Type 0 where
 **Operators that cannot be combined**
 
 No precedence is declared between these operators. Add brackets, or
-[declare one](syntax.md#operators).
+[declare one](operators.md#precedence).
 
 ```cute fragment
 order sums
@@ -201,9 +203,9 @@ b => a + a & a
 This expression can be read in more than one way. Add brackets.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
-open import Cute.Data.List
+open import Builtin.List
 
 functions : List (ℕ → ℕ)
 functions => [ λ n → n , suc ]
@@ -220,7 +222,7 @@ A pattern cannot be a field either. In a clause that defines a field, put a
 space before it: `f x .unit => e`.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 record Point : Type 0 where
   x y : ℕ
@@ -238,7 +240,7 @@ message says where.
 
 ```cute fragment
 namespace Numbers where
-  open import Cute.Data.Nat
+  open import Builtin.Nat
 ```
 
 ### C0107
@@ -249,7 +251,7 @@ Only `open import` can have `using`, `hiding` or `renaming`, and an
 import can have either `using` or `hiding`, but not both.
 
 ```cute fragment
-import Cute.Data.Nat using (ℕ)
+import Builtin.Nat using (ℕ)
 ```
 
 ### C0108
@@ -261,7 +263,7 @@ have one yet, write a hole: `f => ?`. A postulate cannot have parameters
 before the colon, so write them in its type.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 number : ℕ
 ```
@@ -274,7 +276,7 @@ The clauses of a function must come directly below its type and start
 with its name.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 open ℕ
 
@@ -290,7 +292,7 @@ A clause needs `=>` and a term, or `<=` and a rule. You can only leave
 them out if the clause contains the impossible pattern `()`.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 double : ℕ → ℕ
 double n
@@ -304,7 +306,7 @@ Patterns are built from constructors. Write `zero` or `(suc zero)`
 instead of `0` or `1`.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 before : ℕ → ℕ
 before n <= elim n
@@ -320,8 +322,8 @@ before n <= elim n
 of `f n`, write `elim (f n)`.
 
 ```cute fragment
-open import Cute.Data.Nat
-open import Cute.Data.Bool
+open import Builtin.Nat
+open import Builtin.Bool
 
 pick (f : ℕ → Bool) (n : ℕ) : ℕ
 pick <= elim f n
@@ -338,7 +340,7 @@ constructor takes points of `𝕀`, they must come after its other
 arguments.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 data Tree : Type 0 where
   leaf : ℕ
@@ -362,8 +364,9 @@ along => comp (λ i → A) (λ j → [ ]) a
 
 **Unknown operator or order**
 
-A precedence can only refer to operators and orders that are in scope.
-Declare the order first, or open the module that contains it.
+A precedence can only refer to operators and orders of this file and of the
+modules it imports. Declare the order first, or import the module that
+contains it.
 
 ```cute fragment
 postulate A : Type 0
@@ -375,9 +378,8 @@ left ◌+◌ in sums
 
 **Precedence declared twice**
 
-An order and the precedence of an operator can only be declared once. If
-two imported modules disagree about a constructor, hide it in one of the
-imports.
+In one namespace, an order and the precedence of an operator can only be
+declared once.
 
 ```cute fragment
 order sums
@@ -418,7 +420,7 @@ left ◌+◌
 `order`, `sameness`, `quotient` and `remainder`.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 open ℕ
 
@@ -438,7 +440,7 @@ Check the spelling. The name may also be defined further down, or in a
 module that is not imported.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 number : ℕ
 number => suc nmber
@@ -463,15 +465,15 @@ The module does not define this name. Check the spelling, or look at the
 page of the module.
 
 ```cute fragment
-open import Cute.Data.Nat using (double)
+open import Builtin.Nat using (double)
 ```
 
 ### C0204
 
 **Missing import for a literal**
 
-String literals need `Cute.Data.String`, and rune literals need
-`Cute.Data.Rune`.
+String literals need `Builtin.String`, and rune literals need
+`Builtin.Rune`.
 
 ```cute fragment
 #normal "hello"
@@ -498,7 +500,7 @@ open import Cute.Truncated
 Rename one of the definitions, or put them in different namespaces.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 number : ℕ
 number => 3
@@ -515,11 +517,45 @@ An open module or namespace already has this name. Hide it in the
 import, or choose another name.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 ℕ : Type 1
 ℕ => Type 0
 ```
+
+### C0208
+
+**Module not found**
+
+No file has this module name in the directories that the message lists.
+Check the spelling. If the module belongs to another package, add that
+package with `cute get`. Outside a [package](packages.md), only modules whose
+names begin with `Builtin` can be imported.
+
+```cute fragment
+open import Builtin.Natural
+```
+
+### C0209
+
+**Module found in more than one place**
+
+Two packages, or two directories of one package, have a file for this
+module. Rename one of the files.
+
+### C0210
+
+**Module that imports itself**
+
+The imports lead from this file back to itself. Move what both files need
+into a third one.
+
+### C0211
+
+**Two files for one module**
+
+Two of the files you are checking have the same module name, such as
+`lib/Numbers.ct` and `src/Numbers.ct`. Rename one of them.
 
 ## Types
 
@@ -532,8 +568,8 @@ both. If the term is `refl`, its two sides do not compute to the same
 value. They may still be equal, but you need another proof.
 
 ```cute fragment
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 open ℕ
 
@@ -550,8 +586,8 @@ Give an implicit argument, as in `f {n}`, or the type of a term, as in
 `(e : A)`.
 
 ```cute fragment
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 at-zero {f : ℕ → ℕ} (p : f 0 ≡ 0) : ℕ
 at-zero => 0
@@ -569,8 +605,8 @@ result of a function, but no clause of the function gives this result,
 or more than one does.
 
 ```cute fragment
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 data Sign : Type 0 where
   minus plus : Sign
@@ -595,7 +631,7 @@ The expected type does not allow this kind of term. For example, a `λ`
 was used where a number is expected.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 number : ℕ
 number => λ n → n
@@ -609,8 +645,8 @@ A point of `𝕀` is not an element of a type. A path must be applied to a
 point of `𝕀`, and an ordinary function to an element.
 
 ```cute fragment
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 wrong (n : ℕ) (p : n ≡ n) : ℕ
 wrong => p n
@@ -635,7 +671,7 @@ A `_` or an implicit argument could have more than one value. Write the
 value.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 number : ℕ
 number => _
@@ -650,8 +686,8 @@ in scope where the argument is given. In the example, `k` would have to
 be `n`, but it must be the same for every `n`.
 
 ```cute fragment
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 constant {k : ℕ} (p : (n : ℕ) → n ≡ k) : ℕ
 constant => k
@@ -668,7 +704,7 @@ In `PathP (F (g ◌)) a b`, if `F` takes a function, then `g ◌` is that
 function, and `PathP` does not get a line. Write the line as `λ i → …`.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 Shifted (f : ℕ → ℕ) : Type 0
 Shifted => ℕ
@@ -685,7 +721,7 @@ A term is applied to an argument, but it is not a function. There may be
 an extra argument or missing brackets.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 wrong (n : ℕ) : ℕ
 wrong => n 3
@@ -698,7 +734,7 @@ wrong => n 3
 `.1` and `.2` only work on pairs.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 wrong (n : ℕ) : ℕ
 wrong => n.1
@@ -719,7 +755,7 @@ Write `{x}` only for an implicit argument. A `λ` must also have the same
 kind of argument as its type.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 wrong : ℕ
 wrong => suc {3}
@@ -733,11 +769,61 @@ Numerals only work for types of numbers. A list literal needs a type
 with the constructors `nil` and `◌∷◌`.
 
 ```cute fragment
-open import Cute.Data.Nat
-open import Cute.Data.Bool
+open import Builtin.Nat
+open import Builtin.Bool
 
 wrong : Bool
 wrong => [ ]
+```
+
+### C0315
+
+**Line that is not constant**
+
+In `transp (λ i → A) φ a`, the line `A` must be constant where `φ` is `1`,
+because the result there is `a` itself. Write `0` for `φ` if the line is not
+constant anywhere.
+
+```cute fragment
+open import Builtin.Path
+
+moved {A B : Type 0} (p : A ≡ B) (a : A) : B
+moved => transp (λ i → p i) 1 a
+```
+
+### C0316
+
+**Sides that do not agree**
+
+Two sides of a [box](boxes.md) or of a `Glue` type must have the same value
+where both of their faces hold. In this example, both walls apply where
+`i = 0`, but `p` and `q` can be different paths.
+
+```cute fragment
+open import Builtin.Path
+
+lid {A : Type 0} {a : A} (p q : a ≡ a) : a ≡ a
+lid i <= box j
+  i = 0 ↦ p j
+  i = 0 ↦ q j
+  i = 1 ↦ a
+  ───────────
+  a
+```
+
+### C0317
+
+**Missing side of `glue`**
+
+An element of a `Glue` type needs one side for each face of the type. Here,
+the side for `i = 1` is missing.
+
+```cute fragment
+open import Builtin.Path
+open import Builtin.Equiv
+
+along {A B : Type 0} (e : A ≃ B) (a : A) : PathP (λ i → ua e i) a (e.map a)
+along => λ i → glue [ i = 0 ↦ a ] (e.map a)
 ```
 
 ## Levels
@@ -749,7 +835,7 @@ wrong => [ ]
 Write the level, as in `Monoid 0`.
 
 ```cute fragment
-open import Cute.Path
+open import Builtin.Path
 
 Pointed : Type (ℓ + 1)
 Pointed => (A : Type ℓ) × A
@@ -765,7 +851,7 @@ forget P => (A : Type 0) → A
 A definition can only use levels that appear in its type.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 number : ℕ
 number => let A : Type 1 = Type ℓ in 0
@@ -779,7 +865,7 @@ A level is not a term. You can only write one directly after `Type`, or
 after a name that takes levels.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 wrong : ℕ
 wrong => suc (ℓ + 1)
@@ -792,7 +878,7 @@ wrong => suc (ℓ + 1)
 Write all the levels of a name, or none of them.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 wrong : ℕ ℓ
 wrong => 0
@@ -807,7 +893,7 @@ wrong => 0
 Add a clause for the case in the message.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 before : ℕ → ℕ
 before n <= elim n
@@ -821,7 +907,7 @@ before n <= elim n
 The clauses above this one already cover all its cases.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 first : ℕ → ℕ
 first n => n
@@ -836,7 +922,7 @@ A constructor pattern is only allowed below a rule such as `elim`. The
 help shows the rule to add.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 before : ℕ → ℕ
 before zero => 0
@@ -850,7 +936,7 @@ before (suc n) => n
 Use a different name for each argument of a clause.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 first : ℕ → ℕ → ℕ
 first n n => n
@@ -864,7 +950,7 @@ A clause needs one pattern for each argument, and a constructor pattern
 needs all the arguments of the constructor.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 open ℕ
 
@@ -880,8 +966,8 @@ This pattern does not belong to the type being matched. Use one of the
 constructors of that type, or `(a , b)` for a pair.
 
 ```cute fragment
-open import Cute.Data.Nat
-open import Cute.Data.Bool
+open import Builtin.Nat
+open import Builtin.Bool
 
 before : ℕ → ℕ
 before n <= elim n
@@ -906,7 +992,7 @@ file.
 argument, write the pattern in its place.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 before : ℕ → ℕ
 before n <= elim n
@@ -922,7 +1008,7 @@ before n <= elim n
 without constructors. Write one clause for each constructor instead.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 wrong : ℕ → ℕ
 wrong n <= elim n
@@ -937,7 +1023,7 @@ A clause below a rule must match the case that the rule is in. Clauses
 for other cases go below the outer rule.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 before : ℕ → ℕ
 before n <= elim n
@@ -953,7 +1039,7 @@ before n <= elim n
 `elim` only works on elements of a type defined by `data`.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 wrong : (ℕ → ℕ) → ℕ
 wrong f <= elim f
@@ -967,7 +1053,7 @@ wrong f <= elim f
 Write each variable only once after `elim`.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 wrong : ℕ → ℕ → ℕ
 wrong m n <= elim m m
@@ -983,7 +1069,7 @@ pattern, so it only works for a single value. For several values, use
 one `elim` below another.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 wrong : ℕ → ℕ → ℕ
 wrong m n <= elim m n in p
@@ -998,8 +1084,8 @@ If `e` is not an argument, each clause below `elim e` needs all the
 arguments first, then `|` and a pattern for `e`.
 
 ```cute fragment
-open import Cute.Data.Nat
-open import Cute.Data.Bool
+open import Builtin.Nat
+open import Builtin.Bool
 
 pick : (f : ℕ → Bool) (n : ℕ) → ℕ
 pick f n <= elim (f n)
@@ -1016,7 +1102,7 @@ Clauses for parts and clauses for the whole value cannot be mixed, and
 parts only work if the result is a pair or a record.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 both : ℕ × ℕ
 both <= split
@@ -1031,7 +1117,7 @@ A function can only call itself on a smaller argument, which means a
 variable from a constructor pattern of the original argument.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 forever : ℕ → ℕ
 forever n => forever (suc n)
@@ -1050,6 +1136,25 @@ data Wrong : Type 0 where
   wrong : (Wrong → Wrong) → Wrong
 ```
 
+### C0418
+
+**Clause that does not agree with its ends**
+
+The clause for a path constructor must agree with the clauses for its ends.
+Replace each point in the clause by `0` and by `1`, and compare the result
+with what the function gives for that end. Here, `loop` starts and ends at
+`base`, so the last clause must be `0` at both ends.
+
+```cute fragment
+open import Cute.HITs.Circle
+open import Builtin.Nat
+
+count : S1 → ℕ
+count x <= elim x
+  base => 0
+  (loop i) => 1
+```
+
 ## Lemmas
 
 ### C0501
@@ -1060,8 +1165,8 @@ The conclusion of the lemma is not the current goal. Check the arguments
 of the lemma, or use another one.
 
 ```cute fragment
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 open ℕ
 
@@ -1080,8 +1185,8 @@ The lemma has assumptions that are not proved yet. Add a clause for each
 one in the message.
 
 ```cute fragment
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 open ℕ
 
@@ -1101,8 +1206,8 @@ The lemma does not need a clause with this name. Check the spelling. You
 may also have given this argument directly already.
 
 ```cute fragment
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 joined {A : Type 0} (a b c : A) (first : a ≡ b) (second : b ≡ c) : a ≡ c
 joined => first ∙ second
@@ -1122,8 +1227,8 @@ The case has one clause with its pattern and one with its name. Remove
 one of them.
 
 ```cute fragment
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 two-steps {P : ℕ → Type ℓ} (at-zero : P 0) (at-one : P 1)
   (further : (n : ℕ) → P n → P (suc (suc n))) : (n : ℕ) → P n
@@ -1146,8 +1251,8 @@ In a case of an eliminator, extra arguments such as induction hypotheses
 come after `|`. The message shows how the clause should start.
 
 ```cute fragment
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 two-steps {P : ℕ → Type ℓ} (at-zero : P 0) (at-one : P 1)
   (further : (n : ℕ) → P n → P (suc (suc n))) : (n : ℕ) → P n
@@ -1169,8 +1274,8 @@ The eliminator does not have a case with these patterns. The message
 lists the cases it has.
 
 ```cute fragment
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 two-steps {P : ℕ → Type ℓ} (at-zero : P 0) (at-one : P 1)
   (further : (n : ℕ) → P n → P (suc (suc n))) : (n : ℕ) → P n
@@ -1193,8 +1298,8 @@ Patterns are not enough to tell which assumption of the lemma each
 clause proves. Start each clause with one of the names in the message.
 
 ```cute fragment
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 open ℕ
 
@@ -1211,8 +1316,8 @@ The remaining arguments are proved by clauses below the lemma, so do not
 write them after its name.
 
 ```cute fragment
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 two-steps {P : ℕ → Type ℓ} (at-zero : P 0) (at-one : P 1)
   (further : (n : ℕ) → P n → P (suc (suc n))) : (n : ℕ) → P n
@@ -1233,8 +1338,8 @@ same n <= two-steps n n
 Write the value to take apart after the name of the eliminator.
 
 ```cute fragment
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 two-steps {P : ℕ → Type ℓ} (at-zero : P 0) (at-one : P 1)
   (further : (n : ℕ) → P n → P (suc (suc n))) : (n : ℕ) → P n
@@ -1257,7 +1362,7 @@ same n <= two-steps
 The record does not have a field with this name. Check the spelling.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 record Point : Type 0 where
   x y : ℕ
@@ -1274,7 +1379,7 @@ The value of this field is already known, from `with` in the type or
 from the other fields. Remove the clause.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 record Pointed ℓ : Type (ℓ + 1) where
   Element : Type ℓ
@@ -1295,7 +1400,7 @@ open. If the type of a fixed field depends on another field, you must
 fix that one too.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 record Pointed ℓ : Type (ℓ + 1) where
   Element : Type ℓ
@@ -1329,7 +1434,7 @@ record Twice ℓ : Type (ℓ + 1) where
 Fields, `open`, `include` and `with` only work with records.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 wrong (n : ℕ) : ℕ
 wrong => n.size
@@ -1345,7 +1450,7 @@ The statement below `#refuse` is correct. If this is what you want,
 remove the `#refuse`.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 #refuse
   number : ℕ
@@ -1361,7 +1466,7 @@ open import Cute.Data.Nat
 string cannot depend on a postulate.
 
 ```cute fragment
-open import Cute.Data.String
+open import Builtin.String
 
 postulate greeting : String
 
@@ -1373,11 +1478,11 @@ postulate greeting : String
 **Cannot be extracted**
 
 The message names the function and explains which part of it cannot be
-translated to heff. See [Extraction](extraction.md).
+translated to heff. See [Translating to heff](extraction.md).
 
 ```cute fragment
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 there : ℕ ≡ ℕ
 there => refl
@@ -1396,7 +1501,7 @@ moved => transp (λ i → there i) 0 n
 the built-in operation. The message says what differs.
 
 ```cute fragment
-open import Cute.Data.Nat
+open import Builtin.Nat
 
 second : ℕ → ℕ → ℕ
 second n m => m
@@ -1417,21 +1522,9 @@ of this error, so you should not see this code.
 
 **Rejected by the kernel**
 
-The kernel checks every finished definition again. Some rules are only
-checked there: for example, the clause for a path constructor must agree
-with the clauses for its ends. If your definition looks right, please
-[report it](https://github.com/0xfe-project/cute/issues).
-
-```cute fragment
-open import Cute.Path
-open import Cute.HITs.Circle
-open import Cute.Data.Nat
-
-count : S1 → ℕ
-count x <= elim x
-  base => 0
-  (loop i) => 1
-```
+The kernel checks every finished definition again, and it rejected one that
+the rest of cute had accepted. This should not happen. Please [report
+it](https://github.com/0xfe-project/cute/issues) and include the file.
 
 ### C0902
 
@@ -1439,3 +1532,200 @@ count x <= elim x
 
 This is a bug in cute, not in your file. Please [report
 it](https://github.com/0xfe-project/cute/issues) and include the file.
+
+## Files and packages
+
+An error in a `cute.mod` shows the line. Other errors in this section are not
+about a line of a file, so they are printed without `FILE:ROW:COLUMN`.
+
+### C1001
+
+**File cannot be read**
+
+The file does not exist, or you are not allowed to read it.
+
+### C1002
+
+**Invalid package name or version**
+
+A package name consists of parts separated by `/`, such as `std` or
+`example.org/name`. A part can contain letters, digits, `.`, `-`, `_` and
+`~`, but cannot start with `.` or `-`. A version consists of three numbers,
+such as `1.2.0`.
+
+```
+package example.org/proofs
+cute new
+```
+
+### C1003
+
+**Unknown line in cute.mod**
+
+The message lists the lines that are allowed. See [What cute.mod
+says](packages.md#what-cutemod-says).
+
+```
+package example.org/proofs
+cute 0.1.0
+needs example.org/tools
+```
+
+### C1004
+
+**Missing or repeated line in cute.mod**
+
+`package` and `cute` must each appear exactly once. A package can only be
+required once, and replaced once.
+
+```
+package example.org/proofs
+```
+
+### C1005
+
+**cute is too old**
+
+The package needs a newer version of cute than the one you are using.
+
+```
+package example.org/proofs
+cute 1000.0.0
+```
+
+### C1006
+
+**No package here**
+
+`cute get` and `cute sync` only work in a directory with a `cute.mod`, or
+below one. `cute init` writes a `cute.mod`.
+
+### C1007
+
+**Package not fetched**
+
+`cute check` does not download anything. Run `cute sync` first.
+
+### C1008
+
+**Package does not match cute.sum**
+
+The contents of a required package are not the ones recorded in `cute.sum`.
+If the message says that a tag was moved, the authors of the package changed
+a version after it was released. If you trust the change, delete the line of
+that package from `cute.sum` and run `cute sync` again.
+
+### C1009
+
+**Package cannot be fetched**
+
+The message ends with what git reported. Check the name and the version of
+the package, and your connection. Version `0.1.0` of a package is the git tag
+`v0.1.0`.
+
+### C1010
+
+**Package required from two places**
+
+All packages in a project must agree on where a package comes from. Change
+one of the `require` lines, or use `replace`.
+
+### C1011
+
+**Package with another name**
+
+The `cute.mod` of the required package gives a different name from the one in
+your `require` line. The help shows the line to write.
+
+## Contracts
+
+These errors are about the [contracts](contracts.md) in C and heff files.
+Contracts can also have errors from the sections above, such as C0005 or
+C0201.
+
+### C1101
+
+**Not supported in a contract**
+
+cute reads a part of C, of heff and of ACSL. The message says what is not
+supported.
+
+```c
+/*@ assigns \nothing; */
+long next(int x);
+```
+
+### C1102
+
+**Wrong kind of value in a contract**
+
+For example, a pointer was used where a number is expected, or a number was
+used as a statement.
+
+```c
+/*@ assigns \nothing;
+    ensures \result == p; */
+int first(const int *p);
+```
+
+### C1103
+
+**No such result or earlier state**
+
+`\result` can only be used in `ensures`, and only if the function returns
+something. If a heff function returns several results, write `\result.1`,
+`\result.2` and so on. `\old` and `\at` can only be used in the `ensures` of a
+C function.
+
+```c
+/*@ requires \result == 0;
+    assigns \nothing; */
+int zero(void);
+```
+
+### C1104
+
+**Contract without a matching function**
+
+A contract must be directly above a function, and cute must be able to read
+the type of that function and the names of its arguments.
+
+```c
+/*@ assigns \nothing; */
+int next(int);
+```
+
+### C1105
+
+**Missing `assigns`**
+
+The contract of a C function must say which memory the function changes.
+
+```c
+/*@ requires 0 < x; */
+int next(int x);
+```
+
+### C1106
+
+**Name that cannot be used in a contract**
+
+Two arguments have the same name, a variable has the name of another one, or
+the name already has a meaning in cute, such as `int32`.
+
+```c
+/*@ assigns \nothing; */
+int same(int x, int x);
+```
+
+### C1107
+
+**Second contract for a function**
+
+Put all clauses into one contract.
+
+```haskell
+{-@ requires 0 < 1; -}
+{-@ ensures 0 < 1; -}
+one : Int
+```

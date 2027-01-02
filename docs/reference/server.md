@@ -1,5 +1,5 @@
 ---
-title: Talking to cute
+title: Server for editors
 ---
 
 `cute serve` keeps running and answers requests. It reads one
@@ -29,15 +29,22 @@ In a request, HOLE is the number of a hole. In an answer:
 - STANDING is `holds`, `open` (there are holes but no errors), `wrong`,
   or `unread` if FILE or something it imports cannot be loaded.
 - HOLE is
-  `(hole N "NAME" "FILE" SPAN (given ("x" "TYPE") …) (goal "TYPE"))`.
-  `N` is the number of the hole until the next `check`. For a hole left
+  `(hole N "NAME" "FILE" SPAN (in "MODULE" "DEFINITION") (given ("x" "TYPE") …) (goal "TYPE"))`.
+  If the value of the hole follows from the rest of the definition,
+  `(found "TERM")` comes after the goal. The hole stays open until you write a
+  term there. `N` is the number of the hole until the next `check`. For a hole left
   by `try`, the rows and columns are positions in TERM.
 - PROBLEM is
-  `(problem "FILE" SPAN "MESSAGE" (code "C0301") (help "…"))`. The code
+  `(problem "FILE" SPAN "MESSAGE" (in "MODULE" "DEFINITION") (code "C0301") (help "…"))`. The code
   is explained on the page [Errors](errors.md), and the help is advice on
   how to fix the problem.
 - NOTE is `(note …)` with the same contents. It only has a code if it
   reports a statement that `#refuse` refused.
+- `(in "MODULE" "DEFINITION")` names the module and the definition that
+  the hole, problem or note is in, as in `(in "Algebra.Group" "Sub.inverse")`
+  for `inverse` in `namespace Sub`. DEFINITION is left out outside of a
+  definition, such as in an `import` or a `#normal`. The whole form is left out
+  if FILE is `unread`.
 - `(wrong "WHY")` can also have a code and help:
   `(wrong "WHY" (code "…") (help "…"))`. In all three forms, `(code …)`
   and `(help …)` are left out if there is no code or no help.
@@ -68,7 +75,7 @@ text of FILE from the last check:
   is left out.
 - `means` is only there if the term is the name of a definition. It gives
   the full name. For a constructor, the full name includes its type, as
-  in `Cute.Data.Nat.ℕ.suc`, so you can tell apart constructors of
+  in `Builtin.Nat.ℕ.suc`, so you can tell apart constructors of
   different types that have the same name.
 - BY is one of `parameter`, `clause` for a name from the patterns of a
   clause, `equation` for the name after `in`, `lambda`, `let`, `where`,
@@ -100,7 +107,7 @@ as all of these are unchanged:
 
 A definition with a hole, a problem or a note is always checked again.
 The same is true for `#normal` and the other commands. A definition that
-uses a string is checked again if anything in `Cute.Data` has changed.
+uses a string is checked again if anything in `Builtin` has changed.
 
 The answers are the same as if cute had just been started. Nothing is
 saved to disk, so `cute check` always checks everything.

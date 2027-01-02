@@ -3,7 +3,7 @@
 Some prose, with `p` in it.
 
 ```cute
-open import Cute.Path
+open import Builtin.Path
 
 joined {A : Type ℓ} {a b c : A} (p : a ≡ b) (q : b ≡ c) : a ≡ c
 joined i <= box

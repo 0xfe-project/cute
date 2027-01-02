@@ -1,0 +1,63 @@
+open import Builtin.Path
+open import Builtin.Nat
+open import Builtin.Int
+open import Builtin.Integer
+open import Programs.Infix
+
+-- where the type is known, operators need no open
+three : ℕ
+three => 1 + 2
+
+seven : ℕ
+seven => 1 + 2 * 3
+
+less : ℤ
+less => 1 + 2 * -3
+
+#normal three
+#normal seven
+#normal less
+
+-- an operator of a record that is imported, or bound by let
+imported : ℕ
+imported => 2 sums.· 3
+
+bound : ℕ
+bound => let M : Monoid 0 = products in 2 M.· 3
+
+unannotated : ℕ
+unannotated => let M = products in 2 M.· 3 M.· 4
+
+#normal imported
+#normal bound
+#normal unannotated
+
+-- without a type, nothing says which + is meant
+#refuse
+  #normal 1 + 2
+
+-- an operator that two types give different precedence
+data A : Type 0 where
+  a : A
+
+data B : Type 0 where
+  b : B
+
+namespace A where
+  left ◌&◌
+  ◌&◌ : A → A → A
+  x & y => x
+
+namespace B where
+  right ◌&◌
+  ◌&◌ : B → B → B
+  x & y => y
+
+fine : A
+fine => a & a
+
+fine-too : A
+fine-too => (a & a) & a
+
+clear : B
+clear => b & (b & b)

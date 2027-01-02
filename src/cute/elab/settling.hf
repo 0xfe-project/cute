@@ -38,15 +38,25 @@ firstTo f (x :: xs) = do
   after <- look
   if hasGrown before after then pure True else firstTo f xs
 
+compared : Context -> Constraint -> Elab Bool
+compared ctx c = do
+  before <- look
+  isSolved <- firstTo (\_ -> guessed ctx c.left c.right) [c]
+  if isSolved then pure () else modify (\_ -> before)
+  pure isSolved
+
 readFirst : List Constraint -> Elab Bool
 readFirst cs = case cs of
   [] -> pure False
   c :: rest -> do
     ctx <- refreshed c.ctx
-    found <- readBack ctx c.left c.right
-    case found of
-      Fits -> pure True
-      _ -> readFirst rest
+    isCompared <- if stuckAlike ctx c.left c.right then compared ctx c else pure False
+    if isCompared then pure True
+    else do
+      found <- readBack ctx c.left c.right
+      case found of
+        Fits -> pure True
+        _ -> readFirst rest
 
 wakeGuessing : Elab Unit
 wakeGuessing = do
@@ -89,7 +99,7 @@ wakeReading = do
     if hasGrown s after then wakeReading else pure ()
 
 refusedBy : String
-refusedBy = "Cute.Refusal.Refused"
+refusedBy = "Builtin.Refusal.Refused"
 
 listIn : Context -> Value -> List Value
 listIn ctx v = case Eval.whnf ctx v of
@@ -159,11 +169,14 @@ refusedOnes = do
        case filling of
          Impossible [why] -> do
            ctx <- refreshed p.scope.ctx
-           said <- traverse
-              (reasonIn
-                 (fromMaybe [] (maybe Nothing (\(m, _) -> List.lookup m s.computedFrom) (leftOver p.term s)))
-                 ctx)
-              (listIn ctx why)
+           said <-
+             traverse
+               (reasonIn
+                  (fromMaybe
+                     []
+                     (maybe Nothing (\(m, _) -> List.lookup m s.computedFrom) (leftOver p.term s)))
+                  ctx)
+               (listIn ctx why)
            located p.place (fail (Refusal (String.join "" said)))
          _ -> pure ())
       (List.reverse s.typed)
@@ -220,6 +233,18 @@ readingRefused = do
          _ -> pure ())
       (List.reverse s.postponed)
 
+callsDecided : Elab Unit
+callsDecided = do
+  s <- look
+  modify (\u -> { u | undecided = [] })
+  each
+      (\(MkUndecided place frames name decide) -> do
+       isDecided <- located place (seeing frames decide)
+       if isDecided then pure ()
+       else modify
+           (\u -> { u | undecided = MkUndecided place frames name decide :: u.undecided }))
+      (List.reverse s.undecided)
+
 mutual
   settle : Elab Unit
   settle = do
@@ -227,6 +252,7 @@ mutual
     wakeReading
     before <- look
     filledIn
+    callsDecided
     after <- look
     if hasGrown before after then settle
     else do

@@ -1,0 +1,24 @@
+open import Builtin.Nat
+open import Builtin.Int
+open import Builtin.Integer
+
+-- The fixed-width integer types of C.
+data Scalar : Type 0 where
+  int32 int64 uint32 uint64 : Scalar
+
+smallest : Scalar → ℤ
+smallest s <= elim s
+  int32 => -2147483648
+  int64 => -9223372036854775808
+  uint32 => 0
+  uint64 => 0
+
+largest : Scalar → ℤ
+largest s <= elim s
+  int32 => 2147483647
+  int64 => 9223372036854775807
+  uint32 => 4294967295
+  uint64 => 18446744073709551615
+
+Fits (t : Scalar) (n : ℤ) : Type 0
+Fits => smallest t ≤ n × n ≤ largest t

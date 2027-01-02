@@ -1,0 +1,15 @@
+open import Builtin.Nat
+
+open ℕ
+
+two-types : {A B : Type 0} → (A → B) → ℕ → B → B
+two-types f n b <= elim n
+  f zero b => ?none
+  f (suc x) b => ?some
+
+four-types : {A B C D : Type 0} → (A → B) → (C → D) → ℕ → B → B
+four-types f g n b <= elim n
+  f g zero b => ?none
+  f g (suc x) b <= elim x
+    f g (suc zero) b => ?one
+    f g (suc (suc y)) b => ?more

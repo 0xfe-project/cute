@@ -1,0 +1,63 @@
+open import Builtin.Path
+open import Builtin.HLevel
+open import Builtin.Nat
+open import Builtin.Int
+open import Builtin.Bool
+open import Builtin.Unit
+open import Builtin.Maybe
+open import Builtin.Sum
+open import Builtin.Integer
+open import Builtin.Order
+open import Builtin.Discrete
+
+open ℕ
+
+-- A number is a Unicode scalar value from 0 to 0x10FFFF, leaving out the
+-- surrogates, 0xD800 to 0xDFFF.
+is-scalar (n : ℕ) : Bool
+is-scalar => n ≤? 55295 ∨ (not (n ≤? 57343) ∧ n ≤? 1114111)
+
+-- A Unicode scalar value, written `'a'`. What a reader sees as one character
+-- may consist of several.
+data Rune : Type 0 where
+  rune : (code : ℕ) (scalar : isTrue (is-scalar code)) → Rune
+
+namespace Rune where
+  none ◌≟◌ ◌≤?◌ ◌<?◌ stronger than ◌∧◌ ◌∨◌, weaker than ◌+◌ ◌*◌
+
+  code : Rune → ℕ
+  code (rune n p) => n
+
+  -- The rune with this number, if there is one.
+  from-code (n : ℕ) : Maybe Rune
+  from-code <= elim (decide (is-scalar n))
+    | left p => some (rune n p)
+    | right no => none
+
+  -- The rune that stands for bytes that are not valid UTF-8.
+  replacement : Rune
+  replacement => rune 65533 ⋆
+
+  ◌≟◌ (c d : Rune) : Bool
+  ◌≟◌ => code c ℕ.≟ code d
+
+  ◌≤?◌ (c d : Rune) : Bool
+  ◌≤?◌ => code c ℕ.≤? code d
+
+  ◌<?◌ (c d : Rune) : Bool
+  ◌<?◌ => not (code d ℕ.≤? code c)
+
+  same-code : (c d : Rune) → code c ≡ code d → c ≡ d
+  same-code (rune m p) (rune n q) r =>
+    λ i →
+      rune (r i)
+        (isProp-over {ℕ} {λ k → isTrue (is-scalar k)} (λ k → isProp-isTrue (is-scalar k)) r p q i)
+
+  ≟-path (c d : Rune) (p : isTrue (c ≟ d)) : c ≡ d
+  ≟-path => same-code c d (eqNat-path (code c) (code d) p)
+
+  ≟-refl (c : Rune) : isTrue (c ≟ c)
+  ≟-refl => eqNat-refl (code c)
+
+  isSet-Rune : isSet Rune
+  isSet-Rune => hedberg (discrete-by ◌≟◌ ≟-path ≟-refl)

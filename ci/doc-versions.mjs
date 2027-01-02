@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-const oldest = [0, 4, 1];
+const oldest = JSON.parse(readFileSync('docs/site.json', 'utf8')).oldest.split('.').map(Number);
 
 function versions(text) {
   const found = new Map();

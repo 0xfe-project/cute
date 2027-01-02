@@ -1,0 +1,23 @@
+open import Builtin.Path
+open import Builtin.Nat
+open import Builtin.Int
+open import Builtin.Bool
+open import Builtin.Sum
+open import Builtin.Integer
+open import Builtin.Order
+open import Builtin.HLevel
+
+discrete-by {A : Type ℓ} (same : A → A → Bool) (sound : (x y : A) → isTrue (same x y) → x ≡ y)
+  (reflexive : (x : A) → isTrue (same x x))
+  : Discrete A
+discrete-by x y <= elim (decide (same x y))
+  x y | left p => left (sound x y p)
+  x y | right no =>
+    right
+      (λ q → contradiction (same x y) (subst (λ z → isTrue (same x z)) q (reflexive x)) no)
+
+isSet-Nat : isSet ℕ
+isSet-Nat => hedberg (discrete-by ℕ.◌≟◌ eqNat-path eqNat-refl)
+
+isSet-Int : isSet ℤ
+isSet-Int => hedberg (discrete-by ◌≟◌ eq-path eq-refl)

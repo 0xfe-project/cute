@@ -5,9 +5,9 @@ title: Strings
 cute has the same `String` and `Rune` types as heff.
 
 ```cute
-open import Cute.Data.List
-open import Cute.Data.Rune
-open import Cute.Data.String
+open import Builtin.List
+open import Builtin.Rune
+open import Builtin.String
 
 open String
 
@@ -50,7 +50,7 @@ Reading a string never produces such an invalid rune.
 If a string contains invalid UTF-8, `runes` replaces the invalid parts with
 U+FFFD. An incomplete encoding of a rune gives one U+FFFD, and so does each
 byte that cannot start a rune. The string itself is not changed.
-[`Cute.Data.StringLaws`](../api/Cute/Data/StringLaws.md) proves that
+[`Cute.Data.StringLaws`](https://0xfe-project.github.io/cute-std/api/cute/data/stringlaws/) proves that
 `runes (from-runes cs)` is `cs`, and that `from-runes (runes s)` is `s` when
 `s` is valid.
 
@@ -118,5 +118,5 @@ While cute itself computes, each step along a string copies that number, so
 reading a long string is slow. Extract the function to heff for that.
 
 `#extract` turns `String` into heff's packed strings, and each function of
-`Cute.Data.String` into the corresponding heff function. A test runs both
+`Builtin.String` into the corresponding heff function. A test runs both
 versions, including on invalid UTF-8, and compares the results.

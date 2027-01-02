@@ -20,12 +20,12 @@ above = "examples/Compose.ct"
 text : String
 text =
   String.unlines
-    [ "open import Cute.Path"
-    , "open import Cute.Data.Nat"
-    , "open import Cute.Data.Int"
-    , "open import Cute.Data.Integer"
+    [ "open import Builtin.Path"
+    , "open import Builtin.Nat"
+    , "open import Builtin.Int"
+    , "open import Builtin.Integer"
     , "open import Cute.Reasoning.Linear"
-    , "open import Cute.Data.List"
+    , "open import Builtin.List"
     , "open import Compose"
     , "open ℕ"
     , "one : ℕ"
@@ -42,6 +42,11 @@ text =
     , "turned f <= elim f"
     , "  up => down"
     , "  down => up"
+    , "namespace Flag where"
+    , "  side : Flag"
+    , "  side => up"
+    , "sided : Path Flag side up"
+    , "sided => refl"
     , "namespace Near where"
     , "  far : ℕ"
     , "  far => 3"
@@ -86,6 +91,7 @@ edits =
     "alone : ℕ"
     "data Place : Type 0 where\n  place : Place\nalone : ℕ"
   , within "a constructor more" "up down : Flag" "up down between : Flag"
+  , within "a name found by its type" "side => up" "side => down"
   , within "a nearer name" "far => 3\n" "far => 3\n  suc : ℕ → ℕ\n  suc n => n\n"
   , within "a name taken twice" "two : ℕ" "one : ℕ\none => 1\ntwo : ℕ"
   , within
@@ -105,7 +111,7 @@ written t = String.replace "\n" "\\n" (String.replace "\"" "\\\"" t)
 
 requests : Edit -> List String
 requests e =
-  [ "(check \"\(above)\" \"\(written "open import Cute.Data.Nat\nbase : ℕ\nbase => \(e.base)")\")"
+  [ "(check \"\(above)\" \"\(written "open import Builtin.Nat\nbase : ℕ\nbase => \(e.base)")\")"
   , "(check \"\(path)\" \"\(written (if e.old == "" then text else String.replace e.old e.new text))\")"
   , "(names \"\(path)\" \"\")"
   , "(try 1 \"λ i → ?inner\")"

@@ -39,7 +39,7 @@ timing = integration "each definition is timed" $ do
   setWorkingDir (Path.parse (fromMaybe "." root))
   loaded <- loadGiven [("test/Timed.ct", text)] ["test/Timed.ct"]
   case loaded of
-    Left why -> failure why
+    Left why -> failure (failureLine why)
     Right sources -> do
       let ((report, times), _) = handle slowing (elaborateTimed sources) 0
       assertEqual

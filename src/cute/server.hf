@@ -4,6 +4,7 @@ import cute.elab.monad as Elab
 import cute.elab.program as Program
 import cute.error
 import cute.elab.scope
+import cute.modules
 import cute.project
 import cute.syntax.fixity
 import cute.syntax.presyntax
@@ -15,10 +16,12 @@ import cute.util.result as Result
 import std.ordmap as OrdMap
 import string as String
 
+type Origin = { path : String, within : String, definition : Maybe String }
+
 type Session =
   { modules : OrdMap.OrdMap String Checked
   , texts : List (String, String)
-  , holes : List (Int, String, Elab.Hole)
+  , holes : List (Int, Origin, Elab.Hole)
   , next : Int
   }
 
@@ -58,11 +61,21 @@ besides standing help =
   maybe [] (\code -> [form "code" [text code]]) (coded standing)
   ++ maybe [] (\h -> [form "help" [text h]]) help
 
-saidAs : String -> Said -> Sexp
-saidAs name s =
+originIn : Source -> Position -> Origin
+originIn s place = { path = s.path, within = s.name, definition = definedAt s.statements place }
+
+originAs : Origin -> Sexp
+originAs o = form "in" (text o.within :: maybe [] (\x -> [text x]) o.definition)
+
+saidAs : String -> Maybe Origin -> Said -> Sexp
+saidAs name origin s =
   form
     name
-    (text s.path :: spanAs s.place ++ [text s.message] ++ besides s.standing s.help)
+    (text s.path
+     :: spanAs s.place
+        ++ [text s.message]
+        ++ maybe [] (\o -> [originAs o]) origin
+        ++ besides s.standing s.help)
 
 refusedAs : Elab.Note -> Sexp
 refusedAs n = form "wrong" (text n.message :: besides n.standing n.help)
@@ -80,35 +93,27 @@ readAs r = case r of
 around : Elab.Hole -> Elab.State
 around hole = fromMaybe Program.start (Elab.partsOf hole).around
 
-holeAs : (Int, String, Elab.Hole) -> Sexp
-holeAs (n, path, hole) =
+holeAs : (Int, Origin, Elab.Hole) -> Sexp
+holeAs (n, origin, hole) =
   let h = Elab.partsOf hole in
   case asked (around hole) (seenFrom hole) of
   Left why -> wrongly why.message
   Right seen ->
     form
       "hole"
-      ([number n, text h.name, text path]
+      ([number n, text h.name, text origin.path]
        ++ spanAs h.place
-       ++ [ form "given" (List.map (\(x, a) -> Nested 0 Round [text x, text a]) seen.given)
+       ++ [ originAs origin
+          , form "given" (List.map (\(x, a) -> Nested 0 Round [text x, text a]) seen.given)
           , form "goal" [text seen.goal]
-          ])
+          ]
+       ++ maybe [] (\v -> [form "found" [text v]]) seen.found)
 
-numbered : Int -> List (String, Elab.Hole) -> List (Int, String, Elab.Hole)
-numbered from found = List.map (\(i, (p, h)) -> (from + i, p, h)) (List.indexed found)
-
-fixitiesAt : Elab.Hole -> Fixities
-fixitiesAt hole = List.foldr opened state.fixities state.frames
-  where
-  state : Elab.State
-  state = around hole
-  opened : Frame -> Fixities -> Fixities
-  opened frame f = case frame of
-    Opening space -> opening space f
-    _ -> f
+numbered : Int -> List (Origin, Elab.Hole) -> List (Int, Origin, Elab.Hole)
+numbered from found = List.map (\(i, (o, h)) -> (from + i, o, h)) (List.indexed found)
 
 readIn_ : Elab.Hole -> String -> Either Elab.Note Expression
-readIn_ hole e = readAs (Surface.expressionIn (fixitiesAt hole) e)
+readIn_ hole e = readAs (Surface.expressionIn (around hole).fixities e)
 
 written : Elab.Hole -> String -> Either Elab.Note Body
 written hole e = case readIn_ hole e of
@@ -116,19 +121,19 @@ written hole e = case readIn_ hole e of
   Right u -> Right (Direct u)
 
 ruled : Elab.Hole -> String -> Either Elab.Note Body
-ruled hole rule = case readAs (Surface.ruleIn (fixitiesAt hole) rule) of
+ruled hole rule = case readAs (Surface.ruleIn (around hole).fixities rule) of
   Left why -> Left why
   Right r -> asked (around hole) (Program.refining hole r)
 
-filled : Session -> String -> Elab.Hole -> Either Elab.Note Body -> (Session, Sexp)
-filled session path hole given = case given of
+filled : Session -> Origin -> Elab.Hole -> Either Elab.Note Body -> (Session, Sexp)
+filled session origin hole given = case given of
   Left why -> (session, refusedAs why)
   Right u ->
     let h = Elab.partsOf hole in
     case Program.filling h.scope h.goal h.term u (around hole) of
     Left why -> (session, refusedAs (Elab.noteAbout why))
     Right (left_, _) ->
-      let found = numbered session.next (List.map (\x -> (path, x)) left_) in
+      let found = numbered session.next (List.map (\x -> (origin, x)) left_) in
       ( { session | holes = session.holes ++ found, next = session.next + List.length found }
       , form "fits" (List.map holeAs found)
       )
@@ -218,7 +223,7 @@ rests session name c = case List.lookup name (seenIn c) of
 
 answer : Session -> String -> Answer
 answer session request = case parse request of
-  Left why -> Says session (wrongly why)
+  Left (place, why) -> Says session (wrongly "line \(place.row): \((explained why).message)")
   Right [Nested _ Round (Atom _ name :: args)] -> case (name, args) of
     ("check", [Text _ path]) ->
       Reads { session | texts = List.dropIf (\(p, _) -> p == path) session.texts } path
@@ -230,9 +235,9 @@ answer session request = case parse request of
         path
     ("holes", []) -> Says session (form "holes" (List.map holeAs session.holes))
     ("try", [Atom _ n, Text _ e]) ->
-      inside n (\path hole -> filled session path hole (written hole e))
+      inside n (\origin hole -> filled session origin hole (written hole e))
     ("refine", [Atom _ n, Text _ rule]) ->
-      inside n (\path hole -> filled session path hole (ruled hole rule))
+      inside n (\origin hole -> filled session origin hole (ruled hole rule))
     ("type", [Atom _ n, Text _ e]) -> inside n (\_ hole -> (session, typed hole e))
     ("normal", [Atom _ n, Text _ e]) -> inside n (\_ hole -> (session, normal hole e))
     ("names", [Text _ path, Text _ part]) -> Says session (checkedAt session path (names part))
@@ -251,33 +256,45 @@ answer session request = case parse request of
     "a request is (check \"FILE\"), (check \"FILE\" \"TEXT\"), (holes), (try HOLE \"TERM\"), "
     ^ "(refine HOLE \"RULE\"), (type HOLE \"TERM\"), (normal HOLE \"TERM\"), (names \"FILE\" \"PART\"), "
     ^ "(rests \"FILE\" \"NAME\"), (at \"FILE\" ROW COLUMN) or (quit)"
-  inside : String -> (String -> Elab.Hole -> (Session, Sexp)) -> Answer
+  inside : String -> (Origin -> Elab.Hole -> (Session, Sexp)) -> Answer
   inside n use = case List.find
       (\(k, _, _) -> "\(k)" == n)
       session.holes of
-    Just (_, path, hole) -> let (after, said) = use path hole in Says after said
+    Just (_, origin, hole) -> let (after, said) = use origin hole in Says after said
     Nothing -> Says session (wrongly "there is no hole \(n)")
 
-unread : String -> String -> Sexp
-unread path why =
+unread : String -> Failure -> Sexp
+unread path failure =
+  let (at, place) = fromMaybe (path, wholeRow 1) failure.place in
   form
     "checked"
-    [text path, atom "unread", saidAs "problem" { path = path, place = wholeRow 1, message = why }]
+    [text path, atom "unread", saidAs "problem" Nothing (saidAbout at place failure.error)]
 
 files : Session -> Report -> String -> (Session, Sexp)
 files session report path =
   let found =
     List.concatMap
-      (\(_, c) -> List.map (\h -> ((c : Checked).source.path, h)) c.holes)
+      (\(_, c) ->
+         List.map
+           (\h -> (originIn (c : Checked).source (Elab.partsOf h).place, h))
+           c.holes)
       (OrdMap.toList report.modules)
   in
   let holes = numbered 1 found in
   let onlyHoles : Said -> Bool = \p ->
       List.any
-        (\(_, at, hole) -> at == p.path && samePlace (Elab.partsOf hole).place p.place)
+        (\(_, origin, hole) -> origin.path == p.path && samePlace (Elab.partsOf hole).place p.place)
         holes
   in
   let wrong = List.dropIf onlyHoles report.problems in
+  let placed : String -> Said -> Sexp = \name p ->
+      saidAs
+        name
+        (maybeMap
+           (\(c : Checked) -> originIn c.source p.place)
+           (OrdMap.lookup p.path report.modules))
+        p
+  in
   let standing : String =
     if not (List.null wrong) then "wrong"
     else if not (List.null holes) then "open"
@@ -292,6 +309,6 @@ files session report path =
     "checked"
     ([text path, atom standing]
      ++ List.map holeAs holes
-     ++ List.map (saidAs "problem") wrong
-     ++ List.map (saidAs "note") report.notes)
+     ++ List.map (placed "problem") wrong
+     ++ List.map (placed "note") report.notes)
   )

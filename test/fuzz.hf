@@ -36,12 +36,12 @@ home x = "\(place x).\(x)"
   where
   place : String -> String
   place y =
-    if List.elem y ["Bool", "not", "notPath"] then "Cute.Data.Bool"
-    else if List.elem y ["ℕ", "ℕ.◌+◌"] then "Cute.Data.Nat"
+    if List.elem y ["Bool", "not", "notPath"] then "Builtin.Bool"
+    else if List.elem y ["ℕ", "ℕ.◌+◌"] then "Builtin.Nat"
     else if y == "S1" then "Cute.HITs.Circle"
     else if y == "Trunc" then "Cute.HITs.Truncation"
     else if y == "Raise" then "Cute.Raise"
-    else if y == "idEquiv" then "Cute.Equiv"
+    else if y == "idEquiv" then "Builtin.Equiv"
     else "Soundness.Fuzzed"
 
 type Case = { held : List Held, term : Term, typ : Term }
@@ -138,7 +138,7 @@ judged ctx deep short =
   in
   let (u, a) = close c.held c.term c.typ in
   case Kernel.admit ctx (Definition "it" 1 a u) of
-  Left why -> { accepted = False, why = why, problems = [] }
+  Left refusal -> { accepted = False, why = refusal.why, problems = [] }
   Right after ->
     { accepted = True
     , why = ""
@@ -187,7 +187,7 @@ block n = integration "seeds from \(n * 50)" $ do
   setWorkingDir (Path.parse (fromMaybe "." root))
   loaded <- load [source]
   case loaded of
-    Left why -> failure why
+    Left why -> failure (failureLine why)
     Right sources -> do
       let r = elaborate sources
       List.map line r.problems `assertEqual` []
@@ -203,7 +203,7 @@ elaborated n = integration "implicit arguments and levels from \(n * 50)" $ do
   setWorkingDir (Path.parse (fromMaybe "." root))
   loaded <- loadGiven [(path, text)] [path]
   case loaded of
-    Left why -> failure why
+    Left why -> failure (failureLine why)
     Right sources -> do
       let (undetermined, wrong) =
         List.partition

@@ -1,5 +1,7 @@
-module cute.contract.token (Token(..), rowOf, tokens, tokensFrom, showing)
+module cute.contract.token (Token(..), bad, rowOf, tokens, tokensFrom, showing)
 
+import cute.error
+import cute.syntax.presyntax as Syntax
 import cute.util.result
 import string as String
 
@@ -9,6 +11,9 @@ data Token
   | Mark Int String
   | Quoted Int
   | Annotation Int String
+
+bad : {a : Type} -> Int -> Error -> Syntax.Attempt a
+bad row why = refuse (Syntax.wholeRow row, why)
 
 rowOf : Token -> Int
 rowOf t = case t of
@@ -44,7 +49,7 @@ endOf inside s i =
 rowsIn : String -> Int
 rowsIn = String.occurrences "\n"
 
-numeral : Int -> String -> Result Int
+numeral : Int -> String -> Syntax.Attempt Int
 numeral row written =
   let plain =
     List.foldl
@@ -59,7 +64,7 @@ numeral row written =
   in
   case value of
   Just n -> pure n
-  Nothing -> refuse "line \(row): \(written) is not an integer that is supported here"
+  Nothing -> bad row (Unsupported "\(written) is not an integer that is supported here")
 
 plainDirective : List String -> Bool
 plainDirective ws = case ws of
@@ -70,7 +75,7 @@ plainDirective ws = case ws of
   "#endif" :: _ -> True
   _ -> False
 
-tokensFrom : Int -> String -> Result (List Token)
+tokensFrom : Int -> String -> Syntax.Attempt (List Token)
 tokensFrom first s = go 0 first True []
   where
   at : Int -> String -> Bool
@@ -83,7 +88,7 @@ tokensFrom first s = go 0 first True []
     else if String.byteAt i s == 92 then quoteEnd q (i + 2)
     else if String.byteAt i s == q then Just (i + 1)
     else quoteEnd q (i + 1)
-  go : Int -> Int -> Bool -> List Token -> Result (List Token)
+  go : Int -> Int -> Bool -> List Token -> Syntax.Attempt (List Token)
   go i row fresh done =
     if i >= String.length s then pure (List.reverse done)
     else let b = String.byteAt i s in
@@ -94,7 +99,7 @@ tokensFrom first s = go 0 first True []
          else if at i "//" then go (lineEnd i) row fresh done
          else if at i "/*"
          then case String.indexOf "*/" (i + 2) s of
-           Nothing -> refuse "line \(row): this comment is not closed"
+           Nothing -> bad row (NotFinished "this comment" ["*/"])
            Just end ->
              if at i "/*@"
              then let text = String.slice (i + 3) end s in
@@ -104,10 +109,12 @@ tokensFrom first s = go 0 first True []
          then let line = String.slice i (lineEnd i) s in
               if fresh && not (String.endsWith "\\" line) && plainDirective (String.words line)
               then go (lineEnd i) row fresh done
-              else refuse "line \(row): \(line): only #include and an include guard are supported"
+              else bad
+                  row
+                  (Unsupported "only #include and an include guard are supported, not \(line)")
          else if b == 34 || b == 39
          then case quoteEnd b (i + 1) of
-           Nothing -> refuse "line \(row): this quotation is not closed"
+           Nothing -> bad row (NotFinished "this quotation" [if b == 34 then "\"" else "'"])
            Just end -> go end row False (Quoted row :: done)
          else if isLetter b || b == 92
          then let end = endOf (\c -> isLetter c || isDigit c) s (i + 1) in
@@ -120,5 +127,5 @@ tokensFrom first s = go 0 first True []
          else let m = fromMaybe (String.slice i (i + 1) s) (List.find (at i) marks) in
               go (i + String.length m) row False (Mark row m :: done)
 
-tokens : String -> Result (List Token)
+tokens : String -> Syntax.Attempt (List Token)
 tokens = tokensFrom 1

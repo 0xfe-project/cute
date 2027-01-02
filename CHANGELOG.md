@@ -1,5 +1,112 @@
 # Changelog
 
+## Unreleased
+
+- `cute init` uses version 0.1.2 of the standard library.
+
+## 0.7.3
+
+- cute looks for the modules of `Builtin` in the directory `builtin` beside its
+  `bin`, and no longer in `lib`. The cute that `heff install` builds from the
+  source therefore finds them. Before, it said that there is no module
+  `Builtin.Nat`.
+
+## 0.7.2
+
+- `cute init NAME` makes a new directory `NAME` for the package. Before, it wrote
+  the files into the current directory. `cute init` without a name still does.
+- `cute serve` says which module and definition a hole, problem or note is in, as
+  `(in "Algebra.Group" "inverse")`.
+- A recursive call with holes as its arguments is accepted where the goal says
+  what they are, as in `ap suc (comm ?a ?b)`. Before, `add ?a ?b = add n m` was
+  read as `?a = 0` and `?b = add n m`, for other calls as well.
+- In the clauses of `elim`, the goal and the context show hidden variables of the
+  signature by their own names. Before, they could be shown by the name of
+  another variable, as in `f : x → x`.
+
+## 0.7.1
+
+- A hole stays a hole if its value follows from the goal, as in
+  `ap suc (same ?m)`. Before, the file was accepted although `?m` was still
+  in it, and editors could not ask about the hole. The value is now shown with
+  the goal, as `found: n`, and `cute serve` sends it as `(found "n")`.
+- Goals and error messages show a recursive call by the name of the function, as
+  in `a + b ≡ a + b`, where they showed an `elim` with all its cases before.
+- `normal` in `cute serve` shows the variables of a clause by their names, and
+  not as `<free>`.
+
+## 0.7.0
+
+- A data type is now a namespace that contains its constructors: `ℕ.suc` is
+  `suc`. Where an element of a data type is expected, names are also looked up
+  in the namespace of that type, without `open`.
+- `import M` without `open` no longer brings the constructors of `M` into
+  scope. They are still found where the type is known. Otherwise write `M.suc`.
+- Operators are found in the same way: `three : ℕ` can be defined by
+  `three => 1 + 2` without `open ℕ`.
+- A precedence now belongs to the symbol, such as `+`, and not to one definition
+  of it.
+- `x M.· y` also works if `M` is a definition or bound by `let`.
+- `open M in e` opens a record as well as a namespace. Write this instead of
+  `open Monoid M in e`.
+- In the pages that `cute doc` writes, operators and fields link to the
+  definition that is meant. Before, `*` on ℕ could link to the one on ℤ.
+- `cute init` uses version 0.1.1 of the standard library.
+- A call of a function in its own definition can have holes for its arguments,
+  as in `add ?k ?m`. Before, this was an error, and none of the other holes of
+  the definition were reported. Whether the argument is smaller is checked when
+  the hole is filled.
+- Errors about modules, packages and contracts, and those in `.sexp` files, now
+  have a code and an entry in the reference too.
+- Mistakes that only the kernel finds have their own codes instead of `C0901`:
+  `C0315` for a `transp` along a line that is not constant where it must be,
+  `C0316` for sides that do not agree, and `C0418` for the clause of a path
+  constructor that does not agree with the clauses for its ends.
+- A `glue` without a side for each face of its type is now an error, `C0317`.
+  Before, it could stop cute with a stack overflow.
+- Fixed a crash, `not a point of 𝕀`, when a value was left out or proved by a
+  lemma such as `linear`, and its type contained a variable of the interval.
+- `#normal` now rejects terms that the kernel rejects. Before, it printed a value
+  for a `transp` along a line that is not constant where it must be.
+
+## 0.6.1
+
+- Fixed a bug in the kernel: transport along a line of `Glue` types, or of
+  compositions of types, could give a wrong value or stop cute with
+  `unglueing what is not glued`. This happened if the types were constant on
+  the face that `transp` was given, but their parts were not.
+- Each release has a file `SHA256SUMS` with the checksums of the programs.
+
+## 0.6.0
+
+- The standard library is no longer part of cute, but the package `std` at
+  <https://github.com/0xfe-project/cute-std>. Only the modules whose names begin
+  with `Builtin` come with cute. To keep using the others in an existing
+  package, run `cute get github.com/0xfe-project/cute-std`.
+- `cute init` makes a directory a package that requires `std`, and `cute sync`
+  then fetches it.
+
+## 0.5.0
+
+- The 21 modules that cute itself uses are now called `Builtin`, so that the
+  rest of the library can become a package of its own. `Cute.Data.Nat` becomes
+  `Builtin.Nat`, and `Cute.Path` becomes `Builtin.Path`. From `Cute.Data`, this
+  concerns `Bool`, `Discrete`, `Empty`, `If`, `Int`, `Integer`, `List`, `Maybe`,
+  `Nat`, `Order`, `Rune`, `Scalar`, `String`, `Sum`, `Unit` and `Utf8`, and from
+  `Cute`, `Contract`, `Equiv`, `HLevel`, `Path` and `Refusal`. All other
+  modules keep their names.
+- A package can have a name that is not its git URL. Its `cute.mod` says
+  `package std`, and packages that use it write
+  `require std 0.1.0 from example.org/cute-std`. `cute get` writes this line.
+- `cute sync` fetches the packages that `cute.mod` requires. Before, this was
+  `cute get` without a package.
+- `cute check`, `cute fmt` and `cute doc` use all files under `lib` if no files
+  are named.
+- The Linux and macOS programs run on every processor of their kind. Before,
+  `cute` stopped with `Illegal instruction` on some x64 processors.
+- `cute doc --link Builtin=https://example.org/docs` links to pages on another
+  site, so that each package can publish its own documentation.
+
 ## 0.4.1
 
 - `Cute.Theorem.FourthGroupModuloTwo` proves that the fourth homotopy group of

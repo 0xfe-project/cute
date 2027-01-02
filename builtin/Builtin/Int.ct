@@ -1,0 +1,37 @@
+open import Builtin.Path
+open import Builtin.Nat
+open import Builtin.Equiv
+
+data ℤ : Type 0 where
+  pos : (n : ℕ) → ℤ
+  negsuc : (n : ℕ) → ℤ
+
+sucInt : ℤ → ℤ
+sucInt n <= elim n
+  (pos n) => pos (suc n)
+  (negsuc zero) => 0
+  (negsuc (suc n)) => negsuc n
+
+predInt : ℤ → ℤ
+predInt n <= elim n
+  (pos zero) => -1
+  (pos (suc n)) => pos n
+  (negsuc n) => negsuc (suc n)
+
+sucPred : (n : ℤ) → sucInt (predInt n) ≡ n
+sucPred n <= elim n
+  (pos zero) => refl
+  (pos (suc n)) => refl
+  (negsuc n) => refl
+
+predSuc : (n : ℤ) → predInt (sucInt n) ≡ n
+predSuc n <= elim n
+  (pos n) => refl
+  (negsuc zero) => refl
+  (negsuc (suc n)) => refl
+
+sucEquiv : ℤ ≃ ℤ
+sucEquiv => isoToEquiv sucInt predInt sucPred predSuc
+
+sucPath : ℤ ≡ ℤ
+sucPath => ua sucEquiv

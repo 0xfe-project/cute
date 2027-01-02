@@ -2,6 +2,7 @@ module test.server
 
 import check
 import co
+import cute.error
 import cute.server
 import cute.syntax.sexp
 import std.path as Path
@@ -13,10 +14,10 @@ buffer : String
 buffer =
   String.join
     "\\n"
-    [ "open import Cute.Path"
-    , "open import Cute.Data.Nat"
-    , "open import Cute.Data.Int"
-    , "open import Cute.Data.Integer"
+    [ "open import Builtin.Path"
+    , "open import Builtin.Nat"
+    , "open import Builtin.Int"
+    , "open import Builtin.Integer"
     , "open import Cute.Reasoning.Linear"
     , "open ℕ"
     , "step : (n m : ℕ) → n ≡ m → suc n ≡ suc m"
@@ -71,13 +72,13 @@ asked =
   , "(refine 1 \"◌∙◌ (ap suc p)\")"
   , "(refine 1 \"ℕ-is\")"
   , "(try 99 \"p\")"
-  , "(check \"examples/Buffer.ct\" \"open import Cute.Data.Nat\\nboth : ℕ × ℕ\\nboth => ?both\\neither : ℕ × ℕ → ℕ\\neither p => ?either\\nseveral : ℕ → ℕ\\nseveral => ?several\\nof-next : ℕ → ℕ\\nof-next n <= elim n\\n  (suc k) => ?of-next\\n  zero => 0\")"
+  , "(check \"examples/Buffer.ct\" \"open import Builtin.Nat\\nboth : ℕ × ℕ\\nboth => ?both\\neither : ℕ × ℕ → ℕ\\neither p => ?either\\nseveral : ℕ → ℕ\\nseveral => ?several\\nof-next : ℕ → ℕ\\nof-next n <= elim n\\n  (suc k) => ?of-next\\n  zero => 0\")"
   , "(refine 1 \"split\")"
   , "(refine 2 \"elim p\")"
   , "(refine 3 \"intro\")"
   , "(refine 4 \"elim k\")"
   , "(refine 4 \"intro\")"
-  , "(check \"examples/Buffer.ct\" \"open import Cute.Data.Nat\\nrecord Point : Type 0 where\\n  x y : ℕ\\norigin : Point\\norigin => ?origin\\nfirst (p : Point) : ℕ\\nfirst => ?first\")"
+  , "(check \"examples/Buffer.ct\" \"open import Builtin.Nat\\nrecord Point : Type 0 where\\n  x y : ℕ\\norigin : Point\\norigin => ?origin\\nfirst (p : Point) : ℕ\\nfirst => ?first\")"
   , "(refine 1 \"split\")"
   , "(refine 2 \"split\")"
   , "(try 2 \"p .x\")"
@@ -86,21 +87,39 @@ asked =
   , "(refine 1 \"split\")"
   , "(refine 2 \"split\")"
   , "(try 2 \"(a : Pointed _ with [ .Element => A ])\")"
-  , "(check \"examples/Buffer.ct\" \"open import Cute.Path\\nopen import Cute.Data.Nat\\ntwo-steps {P : ℕ → Type ℓ} (at-zero : P 0) (at-one : P 1) (further : (n : ℕ) → P n → P (suc (suc n))) : (n : ℕ) → P n\\ntwo-steps => ?cases\\nsame : (n : ℕ) → n ≡ 0 → n ℕ.+ 0 ≡ n\\nsame n p => ?same\")"
+  , "(check \"examples/Buffer.ct\" \"open import Builtin.Path\\nopen import Builtin.Nat\\ntwo-steps {P : ℕ → Type ℓ} (at-zero : P 0) (at-one : P 1) (further : (n : ℕ) → P n → P (suc (suc n))) : (n : ℕ) → P n\\ntwo-steps => ?cases\\nsame : (n : ℕ) → n ≡ 0 → n ℕ.+ 0 ≡ n\\nsame n p => ?same\")"
   , "(refine 2 \"two-steps n\")"
   , "(refine 2 \"two-steps\")"
   , "(refine 2 \"two-steps {λ k → k ℕ.+ 0 ≡ k} n\")"
   , "(refine 2 \"two-steps n in q\")"
+  , "(check \"examples/Buffer.ct\" \"open import Builtin.Nat\\nopen ℕ\\nadd : ℕ → ℕ → ℕ\\nadd n m <= elim n\\n  zero m => ?base\\n  (suc k) m => suc (add ?k ?m)\\nsum : ℕ → ℕ → ℕ\\nsum n m <= elim n\\n  zero m => m\\n  (suc k) m => ?step\")"
+  , "(try 2 \"k\")"
+  , "(try 2 \"suc ?j\")"
+  , "(try 2 \"suc k\")"
+  , "(try 2 \"m\")"
+  , "(refine 4 \"sum\")"
+  , "(refine 4 \"sum (suc k)\")"
+  , "(try 4 \"sum k ?more\")"
+  , "(try 4 \"sum (suc k) ?more\")"
+  , "(normal 4 \"k\")"
+  , "(check \"examples/Buffer.ct\" \"open import Builtin.Path\\nopen import Builtin.Nat\\nopen ℕ\\nsame : (n : ℕ) → n ≡ n\\nsame n => refl\\nmore : (n : ℕ) → suc n ≡ suc n\\nmore n => ap suc (same ?m)\")"
+  , "(holes)"
+  , "(try 1 \"n\")"
+  , "(try 1 \"0\")"
+  , "(check \"examples/Buffer.ct\" \"open import Builtin.Bool\\nvalue : Bool\\nvalue => ?value\")"
+  , "(normal 1 \"transp (λ i → notPath i) 0 true\")"
+  , "(normal 1 \"transp (λ i → notPath i) 1 true\")"
+  , "(normal 1 \"λ (b : Bool) → true ∧ b\")"
   , "(check \"examples/Nowhere.ct\")"
   , "(check \"examples/Buffer.ct\" \"kept : Type 1\\nkept => Type 0\")"
   , "(holes)"
   , "(check"
-  , "(check \"examples/Compose.ct\" \"open import Cute.Data.Nat\\nbase : ℕ\\nbase => 1\")"
-  , "(check \"examples/First.ct\" \"open import Compose\\nopen import Cute.Path\\nfirst : base ≡ 1\\nfirst => refl\")"
-  , "(check \"examples/Second.ct\" \"open import Compose\\nopen import Cute.Path\\nsecond : base ≡ 1\\nsecond => refl\")"
-  , "(check \"examples/Compose.ct\" \"open import Cute.Data.Nat\\nbase : ℕ\\nbase => 2\")"
-  , "(check \"examples/First.ct\" \"open import Compose\\nopen import Cute.Path\\nfirst : base ≡ 2\\nfirst => refl\")"
-  , "(check \"examples/Second.ct\" \"open import Compose\\nopen import Cute.Path\\nsecond : base ≡ 1\\nsecond => refl\")"
+  , "(check \"examples/Compose.ct\" \"open import Builtin.Nat\\nbase : ℕ\\nbase => 1\")"
+  , "(check \"examples/First.ct\" \"open import Compose\\nopen import Builtin.Path\\nfirst : base ≡ 1\\nfirst => refl\")"
+  , "(check \"examples/Second.ct\" \"open import Compose\\nopen import Builtin.Path\\nsecond : base ≡ 1\\nsecond => refl\")"
+  , "(check \"examples/Compose.ct\" \"open import Builtin.Nat\\nbase : ℕ\\nbase => 2\")"
+  , "(check \"examples/First.ct\" \"open import Compose\\nopen import Builtin.Path\\nfirst : base ≡ 2\\nfirst => refl\")"
+  , "(check \"examples/Second.ct\" \"open import Compose\\nopen import Builtin.Path\\nsecond : base ≡ 1\\nsecond => refl\")"
   , "(check \"test/Programs/Trusting.ct\")"
   , "(rests \"test/Programs/Trusting.ct\" \"again\")"
   , "(rests \"test/Programs/Trusting.ct\" \"Deep.used\")"
@@ -109,14 +128,16 @@ asked =
   , "(check \"examples/ComposeHeff.ct\")"
   , "(rests \"examples/ComposeHeff.ct\" \"twice-within-fits\")"
   , "(rests \"examples/Nowhere.ct\" \"again\")"
+  , "(check \"examples/Buffer.ct\" \"open import Builtin.Nat\\nopen ℕ\\nnamespace A where\\n  namespace B where\\n    f : ℕ → ℕ\\n    f n <= elim n\\n      zero => ?z\\n      (suc n) => g ?s\\n        where\\n        g : ℕ → ℕ\\n        g n => ?w\\n  h : ℕ\\n  h => nope\\nbad : ℕ\\nbad => suc +\\ndata D : Type 0 where\\n  c : nope → D\\n#normal nope\\n#refuse\\n  r : ℕ\\n  r => nope\\nlast : nope\\nlast => 0\")"
+  , "(try 1 \"suc ?x\")"
   ]
 
 terms : List String
 terms =
-  [ "open import Cute.Path"
-  , "open import Cute.Data.Nat"
-  , "open import Cute.Data.Bool"
-  , "open import Cute.Data.Empty"
+  [ "open import Builtin.Path"
+  , "open import Builtin.Nat"
+  , "open import Builtin.Bool"
+  , "open import Builtin.Empty"
   , "data Test : Type 0 where"
   , "  same : (n : ℕ) → Test"
   , "data Claim : Type 0 where"
@@ -174,7 +195,7 @@ askedAt =
        , (25, "∙")
        , (27, "n")
        , (30, "Element")
-       , (1, "Cute")
+       , (1, "Builtin")
        ]
      ++ ["(at \"examples/Buffer.ct\" 1 x)", "(at \"examples/Nowhere.ct\" 1 1)"]
 
@@ -215,7 +236,7 @@ misread =
     if goesOn (List.foldl (\g line -> withLine line g) noLines (String.split "\n" request))
     then "goes on"
     else case parse request of
-      Left why -> why
+      Left (place, why) -> "line \(place.row): \((explained why).message)"
       Right forms -> String.join " " (List.map rendered forms)
   told : String -> String
   told request = String.replace "\n" "\\n" request ^ "  =>  " ^ readAs request

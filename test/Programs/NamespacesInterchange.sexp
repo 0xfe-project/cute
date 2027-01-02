@@ -1,4 +1,4 @@
-(import Cute.Data.Integer open)
+(import Builtin.Integer open)
 (namespace Mine
   (def seven () ℕ (open ℕ (◌+◌ 3 4))))
 (def eight ((n : ℕ)) ℕ by

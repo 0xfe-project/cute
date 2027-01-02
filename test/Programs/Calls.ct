@@ -1,0 +1,33 @@
+open import Builtin.Nat
+open import Builtin.Path
+open ℕ
+
+assoc : (a b c : ℕ) → a + b + c ≡ a + (b + c)
+assoc a b c <= elim a
+  zero b c => refl
+  (suc a) b c => ap suc ?step
+
+data List (A : Type ℓ) : Type ℓ where
+  nil : List A
+  cons : A → List A → List A
+
+open List
+
+append : {A : Type ℓ} → List A → List A → List A
+append xs ys <= elim xs
+  nil ys => ys
+  (cons x xs) ys => cons x (append xs ys)
+
+assoc-append : {A : Type ℓ} (x : A) (a b c : List A) → append (append (cons x a) b) c ≡ append (cons x a) (append b c)
+assoc-append x a b c => ap (cons x) ?again
+
+plus : ℕ → ℕ → ℕ
+plus n m <= elim n
+  zero m => m
+  (suc n) m => suc (plus n m)
+
+by-its-own-name : (a b : ℕ) → plus (suc a) b ≡ plus (suc a) b
+by-its-own-name a b => ap suc ?own
+
+by-the-other-name : (a b : ℕ) → suc a + b ≡ suc a + b
+by-the-other-name a b => ap suc ?other

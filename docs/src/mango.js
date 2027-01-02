@@ -31,12 +31,12 @@ const mango = (name, type, c) => ({
 
 export const themes = [
   mango('mango-dark', 'dark', {
-    background: '#262015',
-    text: '#fbf3df',
+    background: '#171613',
+    text: '#f7f5f0',
     keyword: '#ffb35c',
     name: '#8fdb9f',
-    literal: '#ffd468',
-    symbol: '#b3a582',
+    literal: '#ffcf40',
+    symbol: '#b3aea2',
   }),
   mango('mango-light', 'light', {
     background: '#fffbee',

@@ -55,7 +55,6 @@ data Error
   | ChoiceOfClosed String
   | ChosenTwice
   | PostulateTakes
-  | OpenWithoutRecord
   | LineTwoNames String String
   | NoPrimitive String
   | NoOperator String
@@ -63,7 +62,6 @@ data Error
   | StrongerThanItself String
   | NotOfThisFile String
   | PlacedTwice String
-  | PlacedDifferently String
   | NotInScope String
   | NoPoint String
   | NoNamespace String
@@ -73,6 +71,12 @@ data Error
   | ImportedAlready String (List String)
   | HiddenBy String String
   | NotImported String String
+  | ModuleMissing String (List String)
+  | ModuleNotInStandard String (List String) String
+  | ModuleWithoutPackage String
+  | ManyModules String (List String)
+  | ImportsItself String
+  | SameModule String String String
   | Mismatch String String
   | NotKnownEqual String String
   | Different String
@@ -93,6 +97,9 @@ data Error
   | NotFitting String String
   | HiddenGiven
   | OtherKind
+  | LineVaries
+  | SidesDisagree
+  | FacesDiffer
   | NoNumeral Int String
   | NoList String String String
   | LevelNotSettled
@@ -132,6 +139,7 @@ data Error
   | PartOf String
   | NotSmaller String
   | NoSuchData String
+  | EndsDisagree String
   | LemmaShows String String
   | LemmaLeaves (List String)
   | LeavesNo String
@@ -152,7 +160,7 @@ data Error
   | FixesTooFew String String
   | ComesTwice String
   | NotOfRecord String String
-  | OpensNoRecord String String
+  | OpensNoRecord String
   | IncludesNoRecord
   | WithoutRecord
   | BringsNoField String String
@@ -165,6 +173,28 @@ data Error
   | HolesLeft
   | KernelRefuses String
   | Internal String
+  | NotRead String
+  | NoPackageName String
+  | NoVersion String
+  | NoPackageAsked String
+  | UnknownPackageLine
+  | PackageLineMissing String
+  | PackageLineTwice String
+  | CuteTooOld String String
+  | NoPackage
+  | NotFetched String String String
+  | CacheDiffers String String
+  | TagMoved String String
+  | NotFetchable String
+  | TwoSources String String String String
+  | NamedOtherwise String String String String String
+  | Unsupported String
+  | WrongValue String
+  | NothingBefore String
+  | NoFunctionBelow String
+  | NothingAssigned String
+  | ContractName String
+  | ContractTwice
   deriving (Equality)
 
 type Explanation = { code : String, message : String, help : Maybe String }
@@ -223,14 +253,13 @@ explained error = case error of
     | help = Just "because of its indentation, this line continues the one above"
     }
   Wanted what -> says "C0101" "expected \(what)"
-  OpenWithoutRecord -> says "C0101" "expected a record type, as in (open M : Monoid ℓ)"
   EquationWithoutElim -> says "C0101" "in p is only allowed after elim e or an eliminator"
   NoName word -> says "C0102" "\(word) is not a valid name"
   NoModule word ->
     advises
       "C0102"
       "\(word) is not a valid module name"
-      "each part begins with a capital letter, as in Cute.Data.Nat"
+      "each part begins with a capital letter, as in Builtin.Nat"
   NoReading names -> advises "C0103" "cannot combine these operators: \(names)" "add brackets"
   ManyReadings names ->
     advises "C0104" "there is more than one way to read these operators: \(names)" "add brackets"
@@ -293,8 +322,6 @@ explained error = case error of
   NoOperator x -> says "C0151" "there is no operator or order named \(x)"
   OrderTwice x -> says "C0152" "the order \(x) is already declared"
   PlacedTwice x -> says "C0152" "the precedence of \(x) is already declared"
-  PlacedDifferently x ->
-    says "C0152" "two imported modules give the constructor \(x) different precedences"
   StrongerThanItself x -> says "C0153" "this would make \(x) stronger than itself"
   NotOfThisFile x ->
     says "C0154" "\(x) is not defined in this file, so its precedence cannot be declared here"
@@ -317,6 +344,21 @@ explained error = case error of
       "import it hiding (\(x))"
   HiddenBy x nearest ->
     says "C0207" "\(nearest) is open here and would hide this definition of \(x)"
+  ModuleMissing x dirs -> says "C0208" (missing x dirs)
+  ModuleNotInStandard x dirs path ->
+    advises
+      "C0208"
+      (missing x dirs)
+      "it may be in the standard library, which cute get \(path) adds"
+  ModuleWithoutPackage x ->
+    advises
+      "C0208"
+      "cannot find \(x), because there is no cute.mod in this directory or above it"
+      "run cute init to write one"
+  ManyModules x paths ->
+    says "C0209" "\(x) is found in more than one place: \(String.join ", " paths)"
+  ImportsItself path -> says "C0210" "\(path) imports itself"
+  SameModule x path other -> says "C0211" "\(path) and \(other) are both the module \(x)"
   Mismatch left right -> says "C0301" "\(left)\n  is not equal to\n  \(right)"
   Different what -> says "C0301" "these have different \(what)"
   Refusal why -> says "C0301" why
@@ -352,6 +394,17 @@ explained error = case error of
   NoNumeral n typ -> says "C0314" "\(show n) is not a numeral of \(typ)"
   NoList typ nil cons ->
     says "C0314" "a list cannot be an element of \(typ), which does not have \(nil) and \(cons)"
+  LineVaries ->
+    advises
+      "C0315"
+      "the line of a transp is not constant where its second argument is 1"
+      "use 0 as the second argument if the line is not constant anywhere"
+  SidesDisagree -> says "C0316" "two sides have different values where both of their faces hold"
+  FacesDiffer ->
+    advises
+      "C0317"
+      "this glue does not have the same faces as its type"
+      "write one side for each face of the Glue type"
   BlankLevelNotSettled -> advises "C0351" "cannot infer the level _" "write the level"
   LevelNotSettled -> advises "C0351" "cannot infer a level here" "write the level"
   NoLevel x -> says "C0352" "the level \(x) does not appear in the type of this definition"
@@ -412,6 +465,7 @@ explained error = case error of
   PartOf typ -> says "C0415" "expected an element of \(typ), but this clause gives a part of a pair"
   NotSmaller x -> says "C0416" "this call of \(x) is not on a structurally smaller argument"
   NoSuchData why -> says "C0417" "this data type is not allowed: \(why)"
+  EndsDisagree c -> says "C0418" "the clause for \(c) does not agree with the clauses for its ends"
   LemmaShows shows typ ->
     says "C0501" "expected a proof of\n  \(typ)\n  but this lemma proves\n  \(shows)"
   LemmaLeaves left ->
@@ -462,8 +516,10 @@ explained error = case error of
     says
       "C0605"
       "cannot take the field .\(x) of an element of\n  \(typ)\n  because it is not a record"
-  OpensNoRecord x typ ->
-    says "C0605" "expected an element of the record \(x), but found one of\n  \(typ)"
+  OpensNoRecord typ ->
+    says
+      "C0605"
+      "only a namespace or an element of a record can be opened, not an element of\n  \(typ)"
   IncludesNoRecord -> says "C0605" "include must be followed by a record type"
   WithoutRecord -> says "C0605" "with [ … ] must come after a record type"
   Accepted -> says "C0701" "#refuse expected an error, but this is accepted"
@@ -478,8 +534,66 @@ explained error = case error of
   HolesLeft -> says "C0801" "there are unfilled holes"
   KernelRefuses why -> says "C0901" "the kernel rejects this: \(why)"
   Internal why -> advises "C0902" why "this is a bug in cute"
+  NotRead path -> says "C1001" "\(path) cannot be read"
+  NoPackageName x ->
+    advises
+      "C1002"
+      "\(x) is not a valid package name"
+      "a name looks like std or example.org/name"
+  NoVersion x -> advises "C1002" "\(x) is not a valid version" "a version looks like 1.2.0"
+  NoPackageAsked x ->
+    advises
+      "C1002"
+      "\(x) is not a valid package"
+      "write a name, as in example.org/name, or a name and a version, as in example.org/name@0.1.0"
+  UnknownPackageLine ->
+    says
+      "C1003"
+      "expected package NAME, cute VERSION, require NAME VERSION, require NAME VERSION from PATH or replace NAME DIRECTORY"
+  PackageLineMissing what -> says "C1004" "there is no line \(what)"
+  PackageLineTwice what -> says "C1004" "\(what) is given more than once"
+  CuteTooOld needed own ->
+    advises
+      "C1005"
+      "this package is for cute \(needed) or newer, and this is cute \(own)"
+      "install a newer version of cute"
+  NoPackage ->
+    advises
+      "C1006"
+      "there is no cute.mod in this directory or above it"
+      "run cute init to write one"
+  NotFetched by name version ->
+    advises
+      "C1007"
+      "\(by) requires \(name) \(version), which is not fetched"
+      "run cute sync"
+  CacheDiffers dir sums -> advises "C1008" "\(dir) does not match \(sums)" "run cute sync"
+  TagMoved package sums -> says "C1008" "\(package) does not match \(sums): its tag was moved"
+  NotFetchable why -> says "C1009" why
+  TwoSources by name path other ->
+    says
+      "C1010"
+      "\(by) requires \(name) from \(path), but another package requires it from \(other)"
+  NamedOtherwise by name own version path ->
+    advises
+      "C1011"
+      "\(by) requires \(name), but the package is named \(own)"
+      "write require \(own) \(version) from \(path)"
+  Unsupported why -> says "C1101" why
+  WrongValue why -> says "C1102" why
+  NothingBefore why -> says "C1103" why
+  NoFunctionBelow why -> says "C1104" why
+  NothingAssigned x ->
+    advises
+      "C1105"
+      "\(x) does not say what it assigns"
+      "if it changes no memory, write assigns \\nothing;"
+  ContractName why -> says "C1106" why
+  ContractTwice -> says "C1107" "this function already has a contract"
   where
   says : String -> String -> Explanation
   says code message = { code = code, message = message, help = Nothing }
   advises : String -> String -> String -> Explanation
   advises code message help = { code = code, message = message, help = Just help }
+  missing : String -> List String -> String
+  missing x dirs = "there is no module \(x) in \(String.join ", " dirs)"

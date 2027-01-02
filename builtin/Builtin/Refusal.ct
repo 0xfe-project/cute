@@ -1,0 +1,10 @@
+open import Builtin.List
+open import Builtin.String using (String)
+
+data Reason : Type 1 where
+  words : (text : String) → Reason
+  shown : {A : Type 0} (a : A) → Reason
+
+-- A type without elements. If an implicit argument of this type has to be inferred, cute reports an
+-- error whose text is made from these words and values.
+data Refused (why : List Reason) : Type 0

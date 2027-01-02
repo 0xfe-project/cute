@@ -52,7 +52,7 @@ mutual
   pieces e = case e of
     At _ u -> Mark "at" :: pieces u
     Reaching u -> Mark "reaching" :: pieces u
-    Opened x u b -> Mark "opened" :: Mention x :: pieces u ++ pieces b
+    Opened u b -> Mark "opened" :: Opens (nameLeading u) :: pieces u ++ pieces b
     Name x -> Mark "name" :: List.map Mention (x :: ownersOf x)
     Unknown -> [Mark "unknown"]
     Goal x -> [Mark "goal", Mark x]
@@ -103,8 +103,7 @@ mutual
   parameterPieces p =
     icitPiece p.icit
     :: Mention p.name
-    :: maybe [] (\record -> [Mark "opened", Mention record]) p.opened
-    ++ pieces p.typ
+    :: (if p.opened then [Mark "opened"] else []) ++ pieces p.typ
 
   helperPieces : Helper -> List Piece
   helperPieces h =
@@ -179,7 +178,7 @@ statementPieces st = case st of
          ++ optional mentioned i.called
 
 library : String
-library = "Cute.Data."
+library = "Builtin."
 
 fixings : State -> Statement -> List (String, List String)
 fixings s st = List.unique (List.concatMap fixing these)
@@ -253,14 +252,16 @@ keyOf s st x =
   spaces : List String
   spaces = opened ++ spacesOf s.frames
   keyed : String -> List String
-  keyed global = [global, fromMaybe "" (OrdMap.lookup global s.keys)]
+  keyed global =
+    let holder = maybe global (\(d, _) -> d.name) (ownerOf s global) in
+    [global, fromMaybe "" (OrdMap.lookup holder s.keys)]
   meaningsOf : String -> List String
   meaningsOf w = List.keepIf (isWritten s) (w :: List.map (\space -> qualified space w) spaces)
   meaningKeys : String -> List String
   meaningKeys w =
     counted
       (List.concatMap (\y -> y :: counted (List.concatMap keyed (at_ y s.scope))) (meaningsOf w))
-    ++ counted (List.concatMap keyed (at_ w s.owners))
+    ++ counted (List.concatMap keyed (at_ w s.members))
   spaceKeys : String -> List String
   spaceKeys space =
     [ show

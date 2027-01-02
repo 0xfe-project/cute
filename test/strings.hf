@@ -17,7 +17,7 @@ agreeing = integration "a string computed by cute is the one computed by heff" $
   setWorkingDir (Path.parse (fromMaybe "." root))
   loaded <- load [computed]
   case loaded of
-    Left why -> failure why
+    Left why -> failure (failureLine why)
     Right sources -> do
       let r = elaborate sources
       List.map line r.problems `assertEqual` []

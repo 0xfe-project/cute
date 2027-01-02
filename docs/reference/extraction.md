@@ -1,5 +1,5 @@
 ---
-title: Functions as heff
+title: Translating to heff
 ---
 
 `#extract` translates a function to
@@ -35,7 +35,7 @@ An output file starts with a header. It contains the version of cute that
 wrote the file, and the SHA-256 hash of the text below the header:
 
 ```heff
--- Written by cute 0.4.1; to change it, change what it is written from.
+-- Written by cute 0.7.3; to change it, change what it is written from.
 -- sha256 e90a10cc2e7f0ce02a5a1f3c34605862093712d3d4216377d34df13c62d5b74f
 ```
 
@@ -62,7 +62,7 @@ see whether the copy is up to date.
 | `ℕ`, `ℤ`                               | `Int`, which is unbounded                  |
 | `Bool`, `List`, `Unit`, pairs          | the corresponding types of heff            |
 | `String`, `Rune`                       | the corresponding types of heff            |
-| the functions of `Cute.Data.String`    | the corresponding functions of heff, such as `strRuneAt` |
+| the functions of `Builtin.String`    | the corresponding functions of heff, such as `strRuneAt` |
 | any other data type                    | a new `data` type                          |
 | a record                               | a record type without the fields that are proofs; if only one field remains, just the type of that field |
 | an argument that is a type             | an implicit argument                       |

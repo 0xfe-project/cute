@@ -6,14 +6,32 @@ The [previous page](first-proof.md) showed a finished proof, but not how to
 find one. This page proves the same fact again, starting from an unfinished
 definition. At each step, cute tells you what is still missing.
 
+## A package
+
+This page uses the
+[standard library](https://0xfe-project.github.io/cute-std/), which is a
+package of its own. To use it, make a package for your proofs too:
+
+```sh
+cute init proofs
+cd proofs
+cute sync
+```
+
+`cute init proofs` makes the directory `proofs` with a file `cute.mod`, which
+says that your package requires the standard library, and `cute sync` downloads
+it. Put your files in the directory `lib`. `cute check` without a file name then
+checks all of them.
+[Packages](../reference/packages.md) describes the details.
+
 ## Leaving a hole
 
 If you do not know yet what to write somewhere, write `?` and a name. This
 is called a hole:
 
 ```cute fragment
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 open import Cute.Reasoning.Path
 
 open ℕ
@@ -41,6 +59,11 @@ Double.ct:15:14: ?step
 
 A file with holes is not finished, so `cute check` does not accept it yet.
 But it checks everything else in the file as usual.
+
+Sometimes only one term can replace a hole, because the goal around it
+determines the value. cute then prints this term below the goal, for example
+`found: n`, but still leaves it to you to write it. If you want cute to fill in
+the value itself, write `_` instead of a hole.
 
 ## Filling it in steps
 
@@ -80,8 +103,8 @@ with `⁻¹` and apply `suc` to both sides. With both holes filled, the file is
 complete:
 
 ```cute
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 open import Cute.Reasoning.Path
 
 open ℕ
@@ -125,7 +148,7 @@ The lines that begin with `>` are the questions:
 hole. `try` tells you whether a term fits the hole, and if not, why. The
 term may contain new holes, as `?inner` in the last question, and these are
 then left to fill. There is also `refine`, which lists the cases that remain
-after a rule such as `<= elim n`. [Talking to cute](../reference/server.md)
+after a rule such as `<= elim n`. [Server for editors](../reference/server.md)
 describes all the questions.
 
 You can now find proofs with the lemmas of the library. The next page,

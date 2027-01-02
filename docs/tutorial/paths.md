@@ -27,8 +27,8 @@ The simplest path is constant: it returns the same value for every `i`. This
 is `refl`:
 
 ```cute
-open import Cute.Path
-open import Cute.Data.Nat
+open import Builtin.Path
+open import Builtin.Nat
 
 open ℕ
 
@@ -167,7 +167,7 @@ longer {A : Type ℓ} {m n : ℕ} (e : m ≡ n) (a : A) {v : Vector A m} {w : Ve
 longer i => a ∷ same i
 ```
 
-In the library, [`append-empty`](../api/Cute/Data/Vector.md#append-empty) is
+In the library, [`append-empty`](https://0xfe-project.github.io/cute-std/api/cute/data/vector/#append-empty) is
 a theorem of this kind. It says that appending an empty vector to `v` gives
 `v` again.
 
@@ -203,7 +203,7 @@ around c <= elim c
 equal, because `loop` goes around the circle and `refl` does not. The
 library proves more than that: the paths from `base` to itself correspond
 exactly to the integers, which count how many times a path goes around (see
-[`Cute.HITs.Circle`](../api/Cute/HITs/Circle.md)).
+[`Cute.HITs.Circle`](https://0xfe-project.github.io/cute-std/api/cute/hits/circle/)).
 
 ## Equal types
 
@@ -217,7 +217,7 @@ carried => transport p a
 ```
 
 Paths between types come from equivalences, which are functions with an
-inverse. [`Cute.Univalence`](../api/Cute/Univalence.md) turns every
+inverse. [`Cute.Univalence`](https://0xfe-project.github.io/cute-std/api/cute/univalence/) turns every
 equivalence into a path. `transport` along such a path computes: it applies
 the function of the equivalence.
 
@@ -227,5 +227,5 @@ the function of the equivalence.
   to check calls of C functions.
 - [The interval](../reference/interval.md) describes the other operations on
   the interval, and how to construct squares from paths.
-- [Reasoning](../reference/reasoning.md) describes chains for other
-  relations, such as `≤` and equivalence of types.
+- [How to use `Cute.Reasoning`](https://0xfe-project.github.io/cute-std/reference/reasoning/) describes chains
+  for other relations, such as `≤` and equivalence of types.

@@ -18,7 +18,7 @@ import std.ordmap as OrdMap
 import string as String
 
 top : Context -> Scope
-top ctx = { kernel = Kernel.topScope ctx, kinds = [], names = [], recursive = [] }
+top ctx = { kernel = Kernel.topScope ctx, kinds = [], labels = [], names = [], recursive = [] }
 
 depth : Scope -> Int
 depth s = List.length s.kinds
@@ -48,18 +48,28 @@ naming x s e = if x == "_" then s else { s | names = (x, held s (Var 0) e) :: s.
 label : Int -> String -> Elab Unit
 label l x = modify (\t -> { t | labels = OrdMap.insert l x t.labels })
 
-bound : Scope -> Kernel.Scope -> Scope
-bound s k = { s | kernel = k, kinds = Bound :: s.kinds }
+bound : Scope -> String -> Kernel.Scope -> Scope
+bound s x k = { s | kernel = k, kinds = Bound :: s.kinds, labels = x :: s.labels }
+
+labelOf : Scope -> Int -> String
+labelOf s i =
+  fromMaybe "_" (List.index (List.count (\k -> k == Bound) (List.take i s.kinds)) s.labels)
+
+labelling : List String -> Scope -> Elab Scope
+labelling xs s = do
+  let count = List.length xs
+  each (\(n, x) -> label (s.kernel.ctx.level - count + n) x) (List.indexed xs)
+  pure { s | labels = List.reverse xs ++ List.drop count s.labels }
 
 binding : Scope -> String -> Value -> Elab Scope
 binding s x a = do
   label s.kernel.ctx.level x
-  pure (naming x (bound s (Kernel.binding s.kernel a)) (Element a))
+  pure (naming x (bound s x (Kernel.binding s.kernel a)) (Element a))
 
 bindingDim : Scope -> String -> Elab Scope
 bindingDim s x = do
   label s.kernel.ctx.level x
-  pure (naming x (bound s (Kernel.bindingDim s.kernel)) Dimension)
+  pure (naming x (bound s x (Kernel.bindingDim s.kernel)) Dimension)
 
 defining : Scope -> String -> Value -> Value -> Scope
 defining s x v a =
@@ -176,7 +186,16 @@ entryShown s (x, held_) = case held_.entry of
     pure (x, shown)
 
 relabelled : Scope -> Elab Unit
-relabelled s = modify (\st -> { st | labels = List.foldr named st.labels s.names })
+relabelled s =
+  modify
+    (\st ->
+       { st
+       | labels =
+           List.foldr
+             named
+             (OrdMap.fromList (List.indexed (List.reverse s.labels)))
+             s.names
+       })
   where
   levelAt : Int -> Maybe Int
   levelAt i = case List.drop i s.kinds of
@@ -227,12 +246,12 @@ isWrittenName : (String, Held) -> Bool
 isWrittenName (x, _) = not (String.contains " " x)
 
 resolved : String -> String -> Elab Unit
-resolved x family =
+resolved x global =
   modify
     (\st ->
        if st.watching
        then { st
-            | constructings = { place = st.place, name = x, family = family } :: st.constructings
+            | meant = { place = st.place, name = x, global = global } :: st.meant
             }
        else st)
 
@@ -323,18 +342,31 @@ glimpsed = do
         , means = maybe Nothing meantBy p.term
         }
 
-type Seen = { given : List (String, String), goal : String }
+type Seen = { given : List (String, String), goal : String, found : Maybe String }
 
 seenFrom : Hole -> Elab Seen
 seenFrom (MkHole h) = do
   relabelled h.scope
   goal <- display h.scope h.goal
   given <- traverse (entryShown h.scope) (List.reverse h.scope.names)
-  let shown = numberedTogether (List.map snd given ++ [goal])
+  found <- valueFound
+  let shown = numberedTogether (List.map snd given ++ [goal] ++ maybe [] (\v -> [v]) found)
+  let after = List.drop (List.length given) shown
   pure
       { given = List.zip (List.map fst given) shown
-      , goal = fromMaybe goal (List.last shown)
+      , goal = fromMaybe goal (List.head after)
+      , found = List.head (List.drop 1 after)
       }
+  where
+  valueFound : Elab (Maybe String)
+  valueFound = do
+    s <- look
+    case metasIn (zonk (\m -> OrdMap.lookup m s.solutions) h.term) of
+      [] -> do
+        v <- evaluate h.scope h.term
+        shown <- display h.scope v
+        pure (Just shown)
+      _ -> pure Nothing
 
 noteOf : Hole -> Elab Note
 noteOf (MkHole h) = do
@@ -342,5 +374,10 @@ noteOf (MkHole h) = do
   let given = List.map (\(x, a) -> "  \(x) : \(a)\n") seen.given
   pure
       { place = h.place
-      , message = "?\(h.name)\n" ^ String.join "" given ^ "  : " ^ seen.goal
+      , message =
+          "?\(h.name)\n"
+          ^ String.join "" given
+          ^ "  : "
+          ^ seen.goal
+          ^ maybe "" (\v -> "\n  found: " ^ v) seen.found
       }

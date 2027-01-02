@@ -41,10 +41,7 @@ type Meaning = { family : String, meta : Int, arity : Int, term : Term, scope : 
 
 type Equation = { left : Level, right : Level, place : Position }
 
-type Interface =
-  { names : OrdMap.OrdMap String (List String)
-  , constructors : OrdMap.OrdMap String (List String)
-  }
+type Interface = OrdMap.OrdMap String (List String)
 
 data Kind = Bound | Given
   deriving (Equality, Debug)
@@ -72,6 +69,7 @@ type Recursing =
 type Scope =
   { kernel : Kernel.Scope
   , kinds : List Kind
+  , labels : List String
   , names : List (String, Held)
   , recursive : List Recursing
   }
@@ -94,7 +92,7 @@ type Sighting =
   , isRow : Bool
   }
 
-type Constructing = { place : Position, name : String, family : String }
+type Meant = { place : Position, name : String, global : String }
 
 data Told = OfType Value | OfInterval | Untold
 
@@ -142,6 +140,8 @@ mutual
 
   data Hole = MkHole HoleParts
 
+  data Undecided = MkUndecided Position (List Frame) String (State -> Either Problem (Bool, State))
+
   type HoleParts =
     { place : Position
     , name : String
@@ -156,6 +156,7 @@ mutual
     { self : String
     , scope : OrdMap.OrdMap String (List String)
     , written : OrdMap.OrdMap String (List String)
+    , members : OrdMap.OrdMap String (List String)
     , interfaces : OrdMap.OrdMap String Interface
     , offered : Interface
     , globals : OrdMap.OrdMap String Global
@@ -171,6 +172,7 @@ mutual
     , universes : List String
     , binding : Bool
     , current : Maybe String
+    , stated : Maybe Term
     , place : Position
     , reports : List Note
     , files : List (String, String)
@@ -178,7 +180,7 @@ mutual
     , aim : Maybe Aim
     , occurrences : List Occurrence
     , sightings : List Sighting
-    , constructings : List Constructing
+    , meant : List Meant
     , widenings : List (Position, Position)
     , sought : List Position
     , passed : List Passed
@@ -193,8 +195,8 @@ mutual
     , unread : List Int
     , readers : List String
     , meanings : List Meaning
+    , undecided : List Undecided
     , failures : List Problem
-    , owners : OrdMap.OrdMap String (List String)
     , labels : OrdMap.OrdMap Int String
     , reached : List Int
     , hidden : List String
@@ -298,9 +300,20 @@ each f (x :: xs) = do
   f x
   each f xs
 
+rejecting : Kernel.Refusal -> Error
+rejecting refusal = case refusal.mistake of
+  Just (AtEnds c) -> EndsDisagree c
+  Just AlongLine -> LineVaries
+  Just BetweenSides -> SidesDisagree
+  Nothing -> KernelRefuses refusal.why
+
 lifted : {a : Type} -> Either String a -> Elab a
 lifted (Left why) = fail (Internal why)
 lifted (Right x) = pure x
+
+inKernel : {a : Type} -> Either Kernel.Refusal a -> Elab a
+inKernel (Left refusal) = fail (rejecting refusal)
+inKernel (Right x) = pure x
 
 framesShow : List Frame -> List String -> String -> Bool
 framesShow [] hidden x = not (List.elem x hidden)
@@ -316,9 +329,6 @@ spacesOf =
 
 empty_ : OrdMap.OrdMap String (List String)
 empty_ = (OrdMap.empty : OrdMap.OrdMap String (List String))
-
-noInterface : Interface
-noInterface = { names = empty_, constructors = empty_ }
 
 at_ : String -> OrdMap.OrdMap String (List String) -> List String
 at_ x m = fromMaybe [] (OrdMap.lookup x m)
@@ -353,20 +363,23 @@ namedAs x globals s =
   { s
   | scope = adding x globals s.scope
   , written = List.foldl (\m g -> adding g [x] m) s.written globals
+  , members = adding (shortOf x) globals s.members
   }
 
 offering : String -> List String -> State -> State
-offering x globals s =
-  { s
-  | offered = { s.offered | names = adding x globals s.offered.names }
-  }
+offering x globals s = { s | offered = adding x globals s.offered }
 
-constructing : String -> List String -> State -> State
-constructing c families s =
-  { s
-  | owners = adding c families s.owners
-  , offered = { s.offered | constructors = adding c families s.offered.constructors }
-  }
+ownerOf : State -> String -> Maybe (Inductive, Constructor)
+ownerOf s global = case maybeMap (\d -> OrdMap.lookup d s.globals) (List.last (ownersOf global)) of
+  Just (Just (Family d)) ->
+    maybeMap (\c -> (d, c)) (constructorOf (String.trimPrefix (d.name ^ ".") global) d)
+  _ -> Nothing
+
+constructorsIn : State -> String -> List (Inductive, Constructor)
+constructorsIn s x = List.mapMaybe (ownerOf s) (meaningsIn s x)
+
+isConstructor : State -> String -> Bool
+isConstructor s x = not (List.null (constructorsIn s x))
 
 fieldsIn : Recorded -> List String
 fieldsIn r =
@@ -396,7 +409,7 @@ fixedAs s x = case OrdMap.lookup x s.records of
 
 styleOf : State -> Style
 styleOf s =
-  { fixities = List.foldr opening s.fixities (spacesOf s.frames)
+  { fixities = s.fixities
   , called = calledIn s
   , universes = s.universes
   , leveled = False
@@ -439,6 +452,9 @@ defined x = do
       pure global
     several -> ambiguous x several
 
+isNamespace : State -> String -> Bool
+isNamespace s space = List.any (\(x, _) -> covers space x && x /= space) (OrdMap.toList s.scope)
+
 framed : Frame -> Elab Frame
 framed frame = do
   each
@@ -448,12 +464,7 @@ framed frame = do
       (namesWithin frame)
   s <- look
   case frame of
-    Opening space ->
-      require
-        (List.any
-           (\(x, _) -> String.startsWith (space ^ ".") x)
-           (OrdMap.toList s.scope))
-        (NoNamespace space)
+    Opening space -> require (isNamespace s space) (NoNamespace space)
     _ -> pure ()
   pure (renamed (\x -> fromMaybe x (List.head (meaningsIn s x))) frame)
 

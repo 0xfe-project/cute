@@ -12,7 +12,7 @@ bodies.
 `import Contracts.Bounds` looks for `Contracts/bounds.h`, and then for
 `Contracts/bounds.c`. For a module name of several words, such as
 `BinarySearch`, the file is `binary_search.h`. Each function with a contract
-in ACSL becomes a [`Contract`](../api/Cute/Contract.md) with the name of the
+in [ACSL](https://frama-c.com/html/acsl.html) becomes a [`Contract`](../api/Builtin/Contract.md) with the name of the
 function.
 
 - **Clauses:** cute reads `requires`, `assigns` and `ensures`. They can use
@@ -23,7 +23,7 @@ function.
   it uses anything else that cute does not support, cute reports an error
   with the line.
 - **Types:** The supported types are the 32-bit and 64-bit types of
-  `<stdint.h>`, `int` with 32 bits, and `size_t` with 64 bits. Frama-C uses
+  `<stdint.h>`, `int` with 32 bits, and `size_t` with 64 bits. [Frama-C](https://frama-c.com/) uses
   the same sizes.
 - **Preprocessor:** Included files are not read. Macros and conditionals are
   errors, except for an include guard.
@@ -71,7 +71,7 @@ calls, and the `ensures` of all calls together imply the `ensures` of
 The theorem `fits-is-honest` shows why this is useful: if every function that
 is called satisfies its contract, then the calls together satisfy `contract`.
 
-[`linear`](reasoning.md#linear-arithmetic) can prove the arithmetic parts of
+[`linear`](https://0xfe-project.github.io/cute-std/reference/reasoning/#linear-arithmetic) can prove the arithmetic parts of
 `Fits`. You pass it the parts of `requires` and `ensures` that it needs. For
 longer proofs, see `level-fits` in
 [`examples/Compose.ct`](examples/Compose.ct), which writes to memory, and

@@ -1,0 +1,186 @@
+open import Builtin.Nat
+open import Builtin.Int
+open import Builtin.Bool
+open import Builtin.If
+open import Builtin.Integer
+open import Builtin.List
+open import Builtin.Sum
+open import Builtin.Rune
+
+open ℕ
+
+-- Bytes are packed into a single number: 0 is the empty string, and `after b n` puts the byte `b`
+-- before those of `n`. Each number represents exactly one string.
+after (b : ℕ) : ℕ → ℕ
+after n <= elim n
+  zero => suc b
+  (suc n) => suc (suc n * 256 + b)
+
+-- What some bytes begin with: nothing if there are none, or a rune, with its
+-- width in bytes and the bytes after it.
+data Reading : Type 0 where
+  at-end : Reading
+  begins : (c : Rune) (width behind : ℕ) → Reading
+
+is-following (b : ℕ) : Bool
+is-following => not (b ≤? 127) ∧ b ≤? 191
+
+-- The low six bits of the next byte, if it is a continuation byte.
+following (found : ℕ → ℕ → Reading) (otherwise : Reading) : ℕ → Reading
+following n <= elim n
+  zero => otherwise
+  (suc n) =>
+    if is-following (n % 256) then found ((n % 256) ∸ 128) (n / 256) else otherwise
+
+rune-of (n : ℕ) : Rune
+rune-of <= elim (decide (is-scalar n))
+  | left p => rune n p
+  | right no => Rune.replacement
+
+lost (width behind : ℕ) : Reading
+lost => begins Rune.replacement width behind
+
+ends (width high low behind : ℕ) : Reading
+ends => begins (rune-of (high * 64 + low)) width behind
+
+of-two (high behind : ℕ) : Reading
+of-two => following (ends 2 high) (lost 1 behind) behind
+
+-- The first two of three bytes must not encode what fits in two bytes, or a surrogate.
+opens-three (high : ℕ) : Bool
+opens-three => not (high ≤? 31) ∧ (high ≤? 863 ∨ not (high ≤? 895))
+
+third-of-three (lost-after-one : Reading) (high n : ℕ) : Reading
+third-of-three =>
+  if opens-three high then following (ends 3 high) (lost 2 n) n else lost-after-one
+
+of-three (high behind : ℕ) : Reading
+of-three =>
+  following (λ low → third-of-three (lost 1 behind) (high * 64 + low)) (lost 1 behind) behind
+
+-- The first two of four bytes must not encode what fits in three bytes, or anything beyond U+10FFFF.
+opens-four (high : ℕ) : Bool
+opens-four => not (high ≤? 15) ∧ high ≤? 271
+
+fourth-of-four (high n : ℕ) : Reading
+fourth-of-four => following (ends 4 high) (lost 3 n) n
+
+third-of-four (lost-after-one : Reading) (high n : ℕ) : Reading
+third-of-four =>
+  if opens-four high then following (λ low → fourth-of-four (high * 64 + low)) (lost 2 n) n
+  else lost-after-one
+
+of-four (high behind : ℕ) : Reading
+of-four =>
+  following (λ low → third-of-four (lost 1 behind) (high * 64 + low)) (lost 1 behind) behind
+
+started (b behind : ℕ) : Reading
+started =>
+  if b ≤? 127 then begins (rune-of b) 1 behind
+  else if b ≤? 193 then lost 1 behind
+  else if b ≤? 223 then of-two (b ∸ 192) behind
+  else if b ≤? 239 then of-three (b ∸ 224) behind
+  else of-four (b ∸ 240) behind
+
+-- If the bytes are not valid UTF-8, the longest incomplete sequence at the
+-- start is read as one U+FFFD. If there is none, a single byte is.
+reading : ℕ → Reading
+reading n <= elim n
+  zero => at-end
+  (suc n) => started (n % 256) (n / 256)
+
+runes-from (later : ℕ → List Rune) : Reading → List Rune
+runes-from r <= elim r
+  at-end => nil
+  (begins c width behind) => c ∷ later behind
+
+runes-within : ℕ → ℕ → List Rune
+runes-within more n <= elim more
+  zero n => nil
+  (suc more) n => runes-from (λ behind → runes-within more behind) (reading n)
+
+runes-in (n : ℕ) : List Rune
+runes-in => runes-within n n
+
+two-bytes (r n : ℕ) : ℕ
+two-bytes => after (192 + r / 64) (after (128 + r % 64) n)
+
+three-bytes (r n : ℕ) : ℕ
+three-bytes => after (224 + r / 64 / 64) (after (128 + r / 64 % 64) (after (128 + r % 64) n))
+
+four-bytes (r n : ℕ) : ℕ
+four-bytes =>
+  after (240 + r / 64 / 64 / 64)
+    (after (128 + r / 64 / 64 % 64) (after (128 + r / 64 % 64) (after (128 + r % 64) n)))
+
+encoded (r n : ℕ) : ℕ
+encoded =>
+  if r ≤? 127 then after r n
+  else if r ≤? 2047 then two-bytes r n
+  else if r ≤? 65535 then three-bytes r n
+  else four-bytes r n
+
+of-runes : List Rune → ℕ
+of-runes cs <= elim cs
+  nil => 0
+  (c ∷ cs) => encoded (Rune.code c) (of-runes cs)
+
+before-within : ℕ → ℕ → ℕ → ℕ
+before-within more m n <= elim more m
+  zero m n => n
+  (suc more) zero n => n
+  (suc more) (suc m) n => after (m % 256) (before-within more (m / 256) n)
+
+-- The bytes of `m` followed by those of `n`.
+before (m n : ℕ) : ℕ
+before => before-within m m n
+
+bytes-within : ℕ → ℕ → ℕ
+bytes-within more n <= elim more n
+  zero n => 0
+  (suc more) zero => 0
+  (suc more) (suc n) => suc (bytes-within more (n / 256))
+
+power-within : ℕ → ℕ → ℕ
+power-within more k <= elim more k
+  zero k => 1
+  (suc more) zero => 1
+  (suc more) (suc k) =>
+    let half = power-within more (suc k / 2) in
+    half * half * (if suc k % 2 ≟ 0 then 1 else 256)
+
+-- 256 to the power `k`, computed in few steps.
+power (k : ℕ) : ℕ
+power => power-within k k
+
+-- The bytes of `n` from position `k` on. The smallest number with `k` bytes has
+-- a digit 1 at each place.
+from-place (k n : ℕ) : ℕ
+from-place => let p = power k in (n ∸ ((p ∸ 1) / 255)) / p
+
+up-to (k n : ℕ) : ℕ
+up-to => n ∸ (power k * from-place k n)
+
+below-within : ℕ → ℕ → ℕ → Bool
+below-within more m n <= elim more m n
+  zero m n => false
+  (suc more) m zero => false
+  (suc more) zero (suc n) => true
+  (suc more) (suc m) (suc n) =>
+    if m % 256 ≟ n % 256 then below-within more (m / 256) (n / 256)
+    else not (n % 256 ≤? m % 256)
+
+first-byte : ℕ → ℤ
+first-byte n <= elim n
+  zero => -1
+  (suc n) => pos (n % 256)
+
+first-rune : Reading → Rune × ℕ
+first-rune r <= elim r
+  at-end => (Rune.replacement , 0)
+  (begins c width behind) => (c , width)
+
+count : List Rune → ℕ
+count cs <= elim cs
+  nil => 0
+  (c ∷ cs) => suc (count cs)

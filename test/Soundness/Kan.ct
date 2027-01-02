@@ -1,7 +1,7 @@
-open import Cute.Path
-open import Cute.Equiv
-open import Cute.Data.Bool
-open import Cute.Data.Unit
+open import Builtin.Path
+open import Builtin.Equiv
+open import Builtin.Bool
+open import Builtin.Unit
 
 glue-transp-up {A B : Type 0} (e : A ≃ B) (a : A) : Unit
 glue-transp-up =>
@@ -186,4 +186,17 @@ glue-in-path {A B : Type 0} (e : A ≃ B) {x y : A} (f : x ≡ y) : Unit
 glue-in-path =>
   let t : PathP (λ j → Path (ua e j) _ _) _ _ =
     λ j k → transp (λ i → ua e (i ∧ j)) (~ j) (f k) in
+  ⋆
+
+glue-reached {A B C : Type 0} (P : B ≡ C) (d : A ≃ B) (d' : A ≃ C) (e : PathP (λ i → A ≃ P i) d d') (a : A)
+  : Path C (transp (λ i → P i) 0 (d.map a)) (d'.map a)
+glue-reached => λ j →
+  unglue (transp (λ i → Glue (P i) [ j = 1 ↦ A , e i ]) j (glue [ j = 1 ↦ a ] (d.map a)))
+
+u-hcomp-reached {A B : Type 0} (P : A ≡ B) {a b : A}
+  (u : PathP (λ j → ((λ _ → A) ∙ (λ _ → A)) j) a b)
+  : Unit
+u-hcomp-reached =>
+  let x : PathP (λ j → ((λ _ → B) ∙ (λ k → P (~ k))) j) _ _ =
+    λ j → transp (λ i → ((λ _ → P i) ∙ (λ k → P (i ∧ ~ k))) j) j (u j) in
   ⋆
