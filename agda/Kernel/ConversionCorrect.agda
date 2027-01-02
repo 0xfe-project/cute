@@ -270,8 +270,7 @@ module _ (means : Definitions) (at : Nat → Nat) where
 
   opened-at : ∀ f {ctx} {ρ : World Γ} {b x} → Fits' ctx ρ → Line-is means at ρ b x →
     Holds (Gives' (ρ ▷I[ Context.level ctx ]) x) (E.at f b (extend ctx) (freshDim ctx))
-  opened-at f {ctx} {ρ} {x = x} F b = holds-as means at (trans (moved-twice (pI ↑I) ⟨ qI ⟩I x) (moved-id x))
-    (at-right means at f (line-moves means at (past-place ρ (Context.level ctx) (free F)) b) (insideI F) (new-point (Context.level ctx)))
+  opened-at = Evaluator.at-new means at
 
   end-right : ∀ f {ctx} {ρ : World Γ} {b x r k} → Fits' ctx ρ → Line-is means at ρ b x → (∀ {Δ} {ρ : World Δ} → Point-is ρ r (k [ ε ]I)) →
     Holds (Gives' (ρ ▷I[ Context.level ctx ]) (moved pI (moved ⟨ k [ ε ]I ⟩I x))) (E.at f b (extend ctx) r)
