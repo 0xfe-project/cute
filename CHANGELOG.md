@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.3
 
 - cute looks for the modules of `Builtin` in the directory `builtin` beside its
   `bin`, and no longer in `lib`. The cute that `heff install` builds from the

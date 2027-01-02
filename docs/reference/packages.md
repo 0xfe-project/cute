@@ -14,7 +14,7 @@ writes this `cute.mod` and makes the directory `lib`:
 
 ```
 package proofs
-cute 0.7.2
+cute 0.7.3
 
 require std 0.1.1 from github.com/0xfe-project/cute-std
 ```
