@@ -1,4 +1,4 @@
-module Valued.FunctionJoin where
+module Valued.FunctionJoin (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
@@ -7,14 +7,14 @@ open import Syntax.Faces
 open import Syntax.Functions
 open import Syntax.Kan
 open import Syntax.FunctionCompositions
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Functions
-open import Valued.Moves
-open import Valued.Joins
-open import Valued.Families
-open import Valued.JoinedFunctions
-open import Valued.JoinLaws
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Functions Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables
+open import Valued.Families Variables
+open import Valued.JoinedFunctions Variables
+open import Valued.JoinLaws Variables
 
 -- Composing functions, known only by its laws
 module _ {Γ : Conᵛ} (F : Familyᵛ Γ i) {r : Int ⌊ Γ ⌋} {s : Int (⌊ Γ ⌋ ▷I)} (c : s ≡ r [ pI ]I)

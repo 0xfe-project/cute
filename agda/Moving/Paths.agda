@@ -1,29 +1,31 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Moving.Paths (decisions : Decisions) where
+module Moving.Paths (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Paths
-open import Cubes.KanTypes using (raw)
-open import Cubes.Points using (Pathᶜ)
+open import Cubes.KanTypes Variables using (raw)
+open import Cubes.Points Variables using (Pathᶜ)
 import Cubes.Paths
 import Cubes.Contexts
-open import Moving.Base
-open import Moving.Whole
-open import Moving.Said
+open import Moving.Base Variables
+open import Moving.Whole Variables
+open import Moving.Said Variables
 import Model.Paths
-open import Valued.Contexts using (pIᵛ; both)
-open import Valued.Moves using (Whole-kan; type-of)
-open import Valued.Paths using (Pathᵛ)
-open import Valued.Ends decisions using (ends-ofᵛ)
-open import Valued.PathType decisions using (Pathᴷ; Pathᴷ-[]; Pathᴷ-type)
+open import Valued.Contexts Variables using (pIᵛ; both)
+open import Valued.Moves Variables using (Whole-kan; type-of)
+open import Valued.Paths Variables using (Pathᵛ)
+open import Valued.Ends Variables decisions using (ends-ofᵛ)
+open import Valued.PathType Variables decisions using (Pathᴷ; Pathᴷ-[]; Pathᴷ-type)
 open Model.Paths sorts substitutions contexts
 
 private
-  module O = Model.Paths.PathOperations Cubes.Paths.operations
-  module L = Model.Paths.PathLaws Cubes.Paths.laws
-  module X = Model.Paths.PathExtensionality Cubes.Paths.extensionality
+  module O = Model.Paths.PathOperations (Cubes.Paths.operations Variables)
+  module L = Model.Paths.PathLaws (Cubes.Paths.laws Variables)
+  module X = Model.Paths.PathExtensionality (Cubes.Paths.extensionality Variables)
 
 -- The ends of a path, after variables are replaced
 moved-end : {Γᴹ : Conᴹ Γ} {Δᴹ : Conᴹ Δ} {A : Ty (Γ ▷I) i} (Aᴷ : Tyᴹ (Γᴹ ▷Iᴹ) i A) {r : Int Γ} (rᴹ : Intᴹ Γᴹ r) {x : Tm Γ (A [ ⟨ r ⟩I ]T)} → Tmᴹ Γᴹ (Aᴷ [ oneI rᴹ ]Tᴹ) x → {σ : Sub Δ Γ} (σᴹ : Subᴹ Δᴹ Γᴹ σ) →

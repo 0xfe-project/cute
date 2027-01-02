@@ -1,21 +1,23 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.GluedOnTop (decisions : Decisions) where
+module Valued.GluedOnTop (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Places
 open import Syntax.Faces
 open import Syntax.Kan
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Joins
-open import Valued.Gluings decisions
-open import Valued.GluedType decisions
-open import Valued.GluedSides decisions
-open import Valued.GluedLine decisions using (top-ofᵛ)
-open import Valued.GluedJoined decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables
+open import Valued.Gluings Variables decisions
+open import Valued.GluedType Variables decisions
+open import Valued.GluedSides Variables decisions
+open import Valued.GluedLine Variables decisions using (top-ofᵛ)
+open import Valued.GluedJoined Variables decisions
 
 from-top : (g : Gluingᵛ Γᵛ i) (f : faceᵛ g ≡ finish) {u : Tmᵛ Γᵛ (Gluedᵛ g)} {v : Tmᵛ Γᵛ (type-of (top-ofᵛ g f))} → at-topᵛ g f u ≡ω v → u ≡ω v [ idᵛ ]ᵛ Glued-reachedᵛ g f
 from-top g f refl = refl

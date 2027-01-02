@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.PairCarry (decisions : Decisions) where
+module Valued.PairCarry (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
@@ -9,13 +11,13 @@ open import Syntax.Faces
 open import Syntax.Pairs
 open import Syntax.Kan
 open import Syntax.PairOperations
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Pairs
-open import Valued.Moves
-open import Valued.Families
-open import Valued.PairFamilies
-open import Valued.CarriedPairs decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Pairs Variables
+open import Valued.Moves Variables
+open import Valued.Families Variables
+open import Valued.PairFamilies Variables
+open import Valued.CarriedPairs Variables decisions
 
 -- Along a line that does not change, with every place reached, a pair is carried to itself.
 module _ {Γ : Conᵛ} (K : Familyᵛ Γ i) (c : Unchangingᶠ (K [ pIᵛ ]ᶠ) finish) (t : Tmᵛ Γ (Pairsᵛ K)) where

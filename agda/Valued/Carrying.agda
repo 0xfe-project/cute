@@ -1,17 +1,19 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.Carrying (decisions : Decisions) where
+module Valued.Carrying (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Places
 open import Terms.Equivalences
 open import Terms.Carrying
-open import Valued.Contexts
-open import Valued.Functions
-open import Valued.Moves
-open import Valued.Covering decisions
-open import Valued.Equivalences decisions
+open import Valued.Contexts Variables
+open import Valued.Functions Variables
+open import Valued.Moves Variables
+open import Valued.Covering Variables decisions
+open import Valued.Equivalences Variables decisions
 
 plain-kind : {A B : Kan Γᵛ i} → A ≡ω B → ⌊ type-of A ⌋ᵀ ≡ ⌊ type-of B ⌋ᵀ
 plain-kind refl = refl

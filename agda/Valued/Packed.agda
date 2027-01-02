@@ -1,15 +1,17 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.Packed (decisions : Decisions) where
+module Valued.Packed (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
-open import Cubes.Base
-open import Valued.Contexts
-open import Valued.Moves
-open import Valued.Cubes
-open import Valued.Packing
-open import Valued.Kept decisions
+open import Cubes.Base Variables
+open import Valued.Contexts Variables
+open import Valued.Moves Variables
+open import Valued.Cubes Variables
+open import Valued.Packing Variables
+open import Valued.Kept Variables decisions
 
 opaque
   unfolding movesᵛ pack

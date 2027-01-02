@@ -1,8 +1,16 @@
 <p><code>Cubes</code> defines what it means that a term is computable. The model in this proof says that every term is.</p>
-<p>A cube is a context that contains only places, and what computable means for a term over a cube depends on its type.</p>
+<p>A cube is a context that contains places and, if <code>Variables</code> holds, also variables. What computable means for a term over a cube depends on its type.</p>
 <p>A number is computable if it is zero or the successor of a computable number:</p>
 {{code:Cubes.Recursion#Number}}
 <p>A function is computable if it takes every computable argument to a computable result, also after places are replaced:</p>
 {{code:Cubes.Functions#Fun}}
+<h2 id="unknown">Unknown values</h2>
+<p>With variables, not every number is zero or a successor. So a value may say that it is unknown. It can still become known when places are replaced, so it comes with a region where it is known, and with its values there:</p>
+{{code:Cubes.Partial#Partly}}
+<p>A region contains all further replacements of what it contains. It is decidable whether a replacement is in it:</p>
+{{code:Cubes.Regions#Region}}
+<p>A type has to give a value to every term that is known in a region, and it has to be the known one there. This is the operation <code>complete</code>:</p>
+{{code:Cubes.Kan#Part}}
+<p>A function out of a number that is unknown uses this operation of its result type. Without variables there are no unknown values, and the two cases in which they occur are impossible.</p>
 <h2>The model</h2>
 <p>The module <code>Cubes</code> itself contains the finished model. Its fields come from <a href="Moving.html"><code>Moving</code></a>, two steps further.</p>

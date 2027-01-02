@@ -1,30 +1,32 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.GluedTypes (decisions : Decisions) where
+module Valued.GluedTypes (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts hiding (A; B)
 open import Syntax.Places
 open import Syntax.Faces
 open import Syntax.Kan
-open import Cubes.Base
-open import Cubes.KanTypes
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Joins using (sides-startᵛ; sides-finishᵛ)
-open import Valued.Cubes
-open import Valued.CubeLines
-open import Valued.Kept decisions
-open import Valued.Equivalences decisions
-open import Valued.Gluings decisions
-open import Valued.GluedType decisions
-open import Valued.GluedLine decisions
-open import Valued.GluedMoves decisions
-open import Valued.GluedOperations decisions
-open import Valued.GluedKeeps decisions
-open import Valued.GluedKan decisions
-open import Valued.Carryings decisions
+open import Cubes.Base Variables
+open import Cubes.KanTypes Variables
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables using (sides-startᵛ; sides-finishᵛ)
+open import Valued.Cubes Variables
+open import Valued.CubeLines Variables
+open import Valued.Kept Variables decisions
+open import Valued.Equivalences Variables decisions
+open import Valued.Gluings Variables decisions
+open import Valued.GluedType Variables decisions
+open import Valued.GluedLine Variables decisions
+open import Valued.GluedMoves Variables decisions
+open import Valued.GluedOperations Variables decisions
+open import Valued.GluedKeeps Variables decisions
+open import Valued.GluedKan Variables decisions
+open import Valued.Carryings Variables decisions
 
 -- The glued type over a cube with its operations, from what it is glued from
 moving-from : Sourceᵛ (yoᵛ Ψ) i → Moving Ψ i

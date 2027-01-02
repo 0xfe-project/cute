@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.GluedCubes (decisions : Decisions) where
+module Valued.GluedCubes (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
@@ -8,27 +10,22 @@ open import Syntax.Places
 open import Syntax.Faces
 open import Terms.Gluing using (Gluing; face; on; under; map; _[_]ᴳ)
 open import Syntax.Glued
-open import Cubes.Base hiding (says)
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Cubes
-open import Valued.Described
-open import Valued.Operations using (along)
-open import Valued.Equivalences decisions
-open import Valued.Gluings decisions
-open import Valued.GluedValues decisions
-open import Valued.GluedType decisions
-open import Valued.Gluing decisions
-open import Valued.Glue decisions
-open import Valued.GluedTerms decisions
-open import Valued.Terms
+open import Cubes.Base Variables hiding (says)
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Cubes Variables
+open import Valued.Described Variables
+open import Valued.Operations Variables using (along)
+open import Valued.Equivalences Variables decisions
+open import Valued.Gluings Variables decisions
+open import Valued.GluedValues Variables decisions
+open import Valued.GluedType Variables decisions
+open import Valued.Gluing Variables decisions
+open import Valued.Glue Variables decisions
+open import Valued.GluedTerms Variables decisions
+open import Valued.Terms Variables
 open Decisions decisions
-
--- A term of a type described in one way, seen in an equal type
-seen-in : {A B : Tyᵛ (yoᵛ Ψ) i} (E : A ≡ω B) {t : Tm (cube Ψ) ⌊ A ⌋ᵀ} (v : Holdsᵛ A t) (H : Holdsᵛ A t ≡ Holdsᵛ B (t [ id ] sym (same-types E))) →
-  tmᵛ A t v [ idᵛ ]ᵛ symω E ≡ω tmᵛ B (t [ id ] sym (same-types E)) (carry₀ (λ X _ → X) v H)
-seen-in refl v H = refl
 
 module _ (g : Gluingᵛ (yoᵛ Ψ) i) where
   opaque

@@ -1,14 +1,14 @@
-module Valued.Faces where
+module Valued.Faces (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Places
 open import Syntax.Faces
-open import Cubes.Base
-open import Cubes.Contexts
+open import Cubes.Base Variables
+open import Cubes.Contexts Variables
 open Contexts contexts
-open import Cubes.Faces
-open import Valued.Contexts
+open import Cubes.Faces Variables
+open import Valued.Contexts Variables
 
 infixl 5 _▷Fᵛ_ _,Fᵛ_
 

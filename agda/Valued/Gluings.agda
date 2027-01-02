@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.Gluings (decisions : Decisions) where
+module Valued.Gluings (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Agda.Primitive using (Propω)
 open import Equality
@@ -10,13 +12,13 @@ open import Syntax.Faces
 open import Terms.EndFaces
 open import Terms.Equivalences
 open import Terms.Gluing using (Source; given; composed; _[_]ˢ; Gives; gives-given; gives-composed; Gluing; gluing; _[_]ᴳ; face; on; under; map)
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Functions
-open import Valued.Moves
-open import Valued.Joins using (sides-startᵛ; same-terms)
-open import Valued.Equivalences decisions
-open import Valued.Carrying decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Functions Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables using (sides-startᵛ; same-terms)
+open import Valued.Equivalences Variables decisions
+open import Valued.Carrying Variables decisions
 
 sides-endᵛ : {r : Int ⌊ Γᵛ ⌋} {s : Int (⌊ Γᵛ ⌋ ▷I)} → s ≡ r [ pI ]I → Subᵛ (Γᵛ ▷Fᵛ r) (Γᵛ ▷Iᵛ ▷Fᵛ s)
 sides-endᵛ {r = r} {s} c = _,Fᵛ_ {r = s} (pFᵛ {r = r} ,Iᵛ finish) (trans (cong (_[ pF ,I finish ]I) c) on-face)

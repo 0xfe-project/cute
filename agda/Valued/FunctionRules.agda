@@ -1,30 +1,32 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.FunctionRules (decisions : Decisions) where
+module Valued.FunctionRules (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts hiding (A; B)
 open import Syntax.Places
 open import Syntax.Faces
 open import Syntax.Kan
-open import Cubes.Base
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Joins
-open import Valued.Cubes
-open import Valued.Operations
-open import Valued.Packing
-open import Valued.Terms
-open import Valued.Points decisions
-open import Valued.Kept decisions
-open import Valued.Computed decisions
-open import Valued.Families
-open import Valued.OverCubes decisions
-open import Valued.FamilyLines decisions
-open import Valued.FunctionType decisions
-open import Valued.FunctionCarry decisions
-open import Valued.FunctionJoin
+open import Cubes.Base Variables
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables
+open import Valued.Cubes Variables
+open import Valued.Operations Variables
+open import Valued.Packing Variables
+open import Valued.Terms Variables
+open import Valued.Points Variables decisions
+open import Valued.Kept Variables decisions
+open import Valued.Computed Variables decisions
+open import Valued.Families Variables
+open import Valued.OverCubes Variables decisions
+open import Valued.FamilyLines Variables decisions
+open import Valued.FunctionType Variables decisions
+open import Valued.FunctionCarry Variables decisions
+open import Valued.FunctionJoin Variables
 
 -- Transport and composition of functions are what the rules say.
 over-cube-Π : {F : Familyᵛ (yoᵛ Ψ ▷Iᵛ) i} (F₀ : Familyᵛ (yoᵛ (Ψ +)) i) → F ≡ω F₀ [ onᵛ {yoᵛ Ψ ▷Iᵛ} id ]ᶠ → (r : Int (cube Ψ)) (k : Unchangingᵛ (Πᴷ F) r) (c : Unchangingᶠ F r) (t : Tmᵛ (yoᵛ Ψ) (Functionsᵛ F [ ⟨ start ⟩Iᵛ ]ᵛᵀ)) →

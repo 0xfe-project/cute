@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.Grounded (decisions : Decisions) where
+module Valued.Grounded (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
@@ -9,12 +11,12 @@ open import Syntax.Faces
 open import Syntax.Kan
 open import Terms.TwoFaces using (Problem; comp₂; module Two-faces)
 open import Terms.Grounded using (nowhere; gcomp; ground-problem)
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Joins
-open import Valued.Covering decisions using (nowhere-terms)
-open import Valued.TwoFaces decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables
+open import Valued.Covering Variables decisions using (nowhere-terms)
+open import Valued.TwoFaces Variables decisions
 
 module _ {Γ : Conᵛ} {i : Nat} (A : Kan Γ i) {r : Int ⌊ Γ ⌋} {s : Int (⌊ Γ ⌋ ▷I)} (c : s ≡ r [ pI ]I) where
   private T = type-of A

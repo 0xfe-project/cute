@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.GluedKan (decisions : Decisions) where
+module Valued.GluedKan (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Agda.Primitive using (Propω)
 open import Equality
@@ -9,33 +11,33 @@ open import Syntax.Places
 open import Syntax.Faces
 open import Syntax.Kan
 open import Syntax.Glued
-open import Cubes.Base
-open import Cubes.Kan hiding (sides)
-open import Cubes.KanTypes
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Joins
-open import Valued.Cubes
-open import Valued.CubeLines
-open import Valued.Operations
-open import Valued.Packing
-open import Valued.Points decisions
-open import Valued.Lines decisions
-open import Valued.Kept decisions
-open import Valued.Packed decisions
-open import Valued.SameMoves decisions
-open import Valued.Gluings decisions
-open import Valued.GluedType decisions
-open import Valued.GluedSides decisions
-open import Valued.GluedJoined decisions
-open import Valued.GluedLine decisions
-open import Valued.GluedMoves decisions
-open import Valued.GluedOperations decisions
-open import Valued.GluedOnTop decisions hiding (joined-there)
+open import Cubes.Base Variables
+open import Cubes.Kan Variables hiding (sides)
+open import Cubes.KanTypes Variables
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables
+open import Valued.Cubes Variables
+open import Valued.CubeLines Variables
+open import Valued.Operations Variables
+open import Valued.Packing Variables
+open import Valued.Points Variables decisions
+open import Valued.Lines Variables decisions
+open import Valued.Kept Variables decisions
+open import Valued.Packed Variables decisions
+open import Valued.SameMoves Variables decisions
+open import Valued.Gluings Variables decisions
+open import Valued.GluedType Variables decisions
+open import Valued.GluedSides Variables decisions
+open import Valued.GluedJoined Variables decisions
+open import Valued.GluedLine Variables decisions
+open import Valued.GluedMoves Variables decisions
+open import Valued.GluedOperations Variables decisions
+open import Valued.GluedOnTop Variables decisions hiding (joined-there)
 import Valued.GluedOnTop
 open Decisions decisions
-open import Valued.GluedKeeps decisions
+open import Valued.GluedKeeps Variables decisions
 
 -- Every line of a gluing in any context is determined in this way.
 record Settled {Γ : Conᵛ} {i : Nat} {g : Gluingᵛ Γ i} (C : Carryingᵛ g) : Propω where

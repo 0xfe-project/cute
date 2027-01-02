@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Moving.Carried (decisions : Decisions) where
+module Moving.Carried (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
@@ -11,27 +13,27 @@ open import Terms.Carrying
 open import Terms.Gluing
 open import Syntax.Kan
 open import Model.Sorts using (fstω)
-open import Cubes.KanTypes using (raw)
+open import Cubes.KanTypes Variables using (raw)
 import Cubes.Splits
 import Cubes.Contexts
-open import Moving.Base
-open import Moving.Whole
-open import Moving.Faces decisions
-open import Moving.Numbers decisions using (numbers)
-open import Moving.Functions decisions
-open import Moving.Pairs decisions
-open import Moving.Paths decisions
-open import Moving.Universes decisions
-open import Moving.Transport decisions
-open import Moving.NumberCompositions decisions using (compositions)
-open import Moving.Equivalences decisions
-open import Moving.Maps decisions
-open import Valued.Contexts
-open import Valued.Functions using (Πᵛ; lamᵛ)
-open import Valued.Faces using (pFᵛ)
-open import Valued.Moves using (Kan; Whole-kan; type-of; _[_]ᴷᵛ; transpᵛ)
-open import Valued.Equivalences decisions
-open import Valued.Carrying decisions
+open import Moving.Base Variables
+open import Moving.Whole Variables
+open import Moving.Faces Variables decisions
+open import Moving.Numbers Variables decisions using (numbers)
+open import Moving.Functions Variables decisions
+open import Moving.Pairs Variables decisions
+open import Moving.Paths Variables decisions
+open import Moving.Universes Variables decisions
+open import Moving.Transport Variables decisions
+open import Moving.NumberCompositions Variables decisions using (compositions)
+open import Moving.Equivalences Variables decisions
+open import Moving.Maps Variables decisions
+open import Valued.Contexts Variables
+open import Valued.Functions Variables using (Πᵛ; lamᵛ)
+open import Valued.Faces Variables using (pFᵛ)
+open import Valued.Moves Variables using (Kan; Whole-kan; type-of; _[_]ᴷᵛ; transpᵛ)
+open import Valued.Equivalences Variables decisions
+open import Valued.Carrying Variables decisions
 open import Model.Places sorts substitutions contexts
 open Places places
 open import Model.Faces sorts substitutions contexts places

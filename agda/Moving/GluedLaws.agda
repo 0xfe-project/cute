@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Moving.GluedLaws (decisions : Decisions) where
+module Moving.GluedLaws (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Agda.Primitive using (Propω)
 open import Equality
@@ -12,29 +14,29 @@ open import Terms.Carrying
 open import Terms.Gluing
 open import Syntax.Kan
 open import Model.Sorts using (fstω)
-open import Cubes.KanTypes using (raw)
+open import Cubes.KanTypes Variables using (raw)
 import Cubes.Splits
 import Cubes.Contexts
-open import Moving.Base
-open import Moving.Whole
-open import Moving.Faces decisions
-open import Moving.Numbers decisions using (numbers)
-open import Moving.Functions decisions
-open import Moving.Pairs decisions
-open import Moving.Paths decisions
-open import Moving.Universes decisions
-open import Moving.Transport decisions
-open import Moving.NumberCompositions decisions using (compositions)
-open import Moving.Equivalences decisions
-open import Moving.Maps decisions
-open import Moving.Carried decisions
-open import Valued.Contexts
-open import Valued.GivenSource decisions
-open import Valued.Faces
-open import Valued.Moves using (Kan; Whole-kan; type-of; _[_]ᴷᵛ; transpᵛ)
-open import Valued.Equivalences decisions
-open import Valued.Gluings decisions
-open import Valued.Carrying decisions
+open import Moving.Base Variables
+open import Moving.Whole Variables
+open import Moving.Faces Variables decisions
+open import Moving.Numbers Variables decisions using (numbers)
+open import Moving.Functions Variables decisions
+open import Moving.Pairs Variables decisions
+open import Moving.Paths Variables decisions
+open import Moving.Universes Variables decisions
+open import Moving.Transport Variables decisions
+open import Moving.NumberCompositions Variables decisions using (compositions)
+open import Moving.Equivalences Variables decisions
+open import Moving.Maps Variables decisions
+open import Moving.Carried Variables decisions
+open import Valued.Contexts Variables
+open import Valued.GivenSource Variables decisions
+open import Valued.Faces Variables
+open import Valued.Moves Variables using (Kan; Whole-kan; type-of; _[_]ᴷᵛ; transpᵛ)
+open import Valued.Equivalences Variables decisions
+open import Valued.Gluings Variables decisions
+open import Valued.Carrying Variables decisions
 open import Model.Places sorts substitutions contexts
 open Places places
 open import Model.Faces sorts substitutions contexts places
@@ -47,37 +49,37 @@ open Functions functions
 open import Model.Compositions sorts substitutions contexts places faces numbers
 open import Model.Equivalences sorts substitutions contexts functions pairs paths
 open import Model.Gluings sorts substitutions contexts places faces functions pairs paths numbers transport compositions universes
-open import Moving.Gluings decisions
-open import Moving.GluingMoves decisions
-open import Moving.Placed
-open import Moving.Said
+open import Moving.Gluings Variables decisions
+open import Moving.GluingMoves Variables decisions
+open import Moving.Placed Variables
+open import Moving.Said Variables
 open import Syntax.Glued
-open import Valued.GluedType decisions
-open import Valued.GluedKinds decisions
-open import Valued.Glue decisions
-open import Valued.GlueOperations decisions
-open import Valued.GluedWhole decisions
+open import Valued.GluedType Variables decisions
+open import Valued.GluedKinds Variables decisions
+open import Valued.Glue Variables decisions
+open import Valued.GlueOperations Variables decisions
+open import Valued.GluedWhole Variables decisions
 open import Model.Sorts using (Σω; _,_)
-open import Moving.GluedTypes decisions
-open import Valued.Gluing decisions
-open import Valued.GluedTerms decisions using (glueᵛ)
-open import Moving.GlueOperations decisions
-open import Moving.Compositions decisions using (comp-with; terms-are)
+open import Moving.GluedTypes Variables decisions
+open import Valued.Gluing Variables decisions
+open import Valued.GluedTerms Variables decisions using (glueᵛ)
+open import Moving.GlueOperations Variables decisions
+open import Moving.Compositions Variables decisions using (comp-with; terms-are)
 import Model.Universes
 open import Syntax.Universes
 open Model.Universes sorts substitutions contexts
 open Universes universes
 open Compositions compositions
-open import Moving.GlueLaws decisions
-open import Cubes.KanUniverse using (codeʷ)
-open import Valued.Codes
-open import Valued.UniverseType decisions using (Uᴷ)
-open import Valued.UniverseLaws decisions
-open import Valued.GluedTypes decisions using (Compositionᴷ)
-open import Valued.Joins using (compᵛ; same-terms; sides-startᵛ)
+open import Moving.GlueLaws Variables decisions
+open import Cubes.KanUniverse Variables using (codeʷ)
+open import Valued.Codes Variables
+open import Valued.UniverseType Variables decisions using (Uᴷ)
+open import Valued.UniverseLaws Variables decisions
+open import Valued.GluedTypes Variables decisions using (Compositionᴷ)
+open import Valued.Joins Variables using (compᵛ; same-terms; sides-startᵛ)
 import Valued.Joins as J
-open import Moving.GlueReached decisions
-open import Moving.UniverseLaws decisions
+open import Moving.GlueReached Variables decisions
+open import Moving.UniverseLaws Variables decisions
 
 gluedTypes : GluedTypes
 gluedTypes = record

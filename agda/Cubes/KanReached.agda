@@ -1,4 +1,4 @@
-module Cubes.KanReached where
+module Cubes.KanReached (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
@@ -6,12 +6,12 @@ open import Syntax.Places
 open import Syntax.Faces
 open import Syntax.Kan
 open import Model.Sorts using (Σω; fst; snd; _,_; fstω)
-open import Cubes.Base
-open import Cubes.Contexts
+open import Cubes.Base Variables
+open import Cubes.Contexts Variables
 open Contexts contexts
 open import Model.Lifting sorts substitutions contexts
-open import Cubes.Kan
-open import Cubes.KanTypes
+open import Cubes.Kan Variables
+open import Cubes.KanTypes Variables
 
 -- An element over a cube together with its type and its value
 record Valued (Ψ : Cube) (i : Nat) : Set (lsuc (lev i)) where
@@ -51,19 +51,21 @@ transpᶜ-reached : {Γᴹ : Conᴹ Γ} {A : Ty (Γ ▷I) i} (Aᴷ : Tyᴷ (Γ�
   valued (kind-at (raw Aᴷ [ oneI finishᴹ ]ᶜ) x) (transp A r c t refl [ γ ] refl) (value (transpᶜ Aᴷ r c h tᴹ) Ψ γ x) ≡ valued (kind-at (raw Aᴷ [ oneI startᴹ ]ᶜ) x) (t [ γ ] refl) (value tᴹ Ψ γ x)
 transpᶜ-reached {A = A} Aᴷ r c h {t} tᴹ Ψ γ x f E = move-valued (moves Aᴷ (Ψ +) (γ ↑I) (onward x)) Ψ id (r [ γ ]I) _ _ (t [ γ ] refl) (value tᴹ Ψ γ x) f E
 
+-- Equal elements with the same type and term have equal values.
+from-valued : ∀ {Ψ i} {X : About Ψ i} {t : Tm (cube Ψ) (type X)} {v w : holds (said X) Ψ id t} → valued X t v ≡ valued X t w → v ≡ w
+from-valued {X = X} {t} {v} s = found s refl refl
+  where
+  found : ∀ {z} → valued X t v ≡ z → (k : kind z ≡ X) (e : element z [ id ] sym (cong type k) ≡ t) → v ≡ carry₀ (λ t _ → holds (said X) _ id t) (moved-to k (element z) (worth z)) e
+  found refl k e = refl
+
 -- Equal terms have the same values if each of them says the same over every cube.
 tm-same : {Γᴹ : Conᴹ Γ} {A : Ty Γ i} {Aᴹ : Tyᴹ Γᴹ i A} {t u : Tm Γ A} (tᴹ : Tmᴹ Γᴹ Aᴹ t) (uᴹ : Tmᴹ Γᴹ Aᴹ u) (e : t ≡ u) →
   (∀ Ψ γ (x : Elem Γᴹ Ψ γ) → valued (about (A [ γ ]T) (here Aᴹ x)) (t [ γ ] refl) (value tᴹ Ψ γ x) ≡ valued (about (A [ γ ]T) (here Aᴹ x)) (u [ γ ] refl) (value uᴹ Ψ γ x)) →
   _≡ω_ {A = Σω (Tm Γ A) (Tmᴹ Γᴹ Aᴹ)} (t , tᴹ) (u , uᴹ)
-tm-same {A = A} {Aᴹ} {t} tᴹ uᴹ refl h = on-second (tm-equal tᴹ uᴹ λ Ψ γ x → back (h Ψ γ x) refl refl)
+tm-same {A = A} {Aᴹ} {t} tᴹ uᴹ refl h = on-second (tm-equal tᴹ uᴹ λ Ψ γ x → from-valued (h Ψ γ x))
   where
   on-second : {v w : Tmᴹ _ Aᴹ t} → v ≡ω w → _≡ω_ {A = Σω (Tm _ A) (Tmᴹ _ Aᴹ)} (t , v) (t , w)
   on-second refl = refl
-  back : ∀ {Ψ i} {X : About Ψ i} {t : Tm (cube Ψ) (type X)} {v w : holds (said X) Ψ id t} → valued X t v ≡ valued X t w → (k : X ≡ X) (e : t ≡ t) → v ≡ w
-  back {X = X} {t} {v} s k e = found s refl refl
-    where
-    found : ∀ {z} → valued X t v ≡ z → (k : kind z ≡ X) (e : element z [ id ] sym (cong type k) ≡ t) → v ≡ carry₀ (λ t _ → holds (said X) _ id t) (moved-to k (element z) (worth z)) e
-    found refl k e = refl
 
 valued-cast : {Γᴹ : Conᴹ Γ} {A B : Ty Γ i} {Aᴹ : Tyᴹ Γᴹ i A} {Bᴹ : Tyᴹ Γᴹ i B} (e : Bᴹ is Aᴹ) → ∀ Ψ γ (x : Elem Γᴹ Ψ γ) u v →
   valued (kind-at Bᴹ x) (u [ id ] cong (_[ γ ]T) (fstω e)) (cast {Aᴹ = Aᴹ} {Bᴹ} e Ψ γ x u v) ≡ valued (kind-at Aᴹ x) u v

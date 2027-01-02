@@ -1,4 +1,4 @@
-module Valued.Sides where
+module Valued.Sides (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
@@ -6,19 +6,21 @@ open import Syntax.Places
 open import Syntax.Faces
 open import Syntax.Kan
 open import Model.Sorts using (Σω; _,_; fst; snd; fstω)
-open import Cubes.Base
-open import Cubes.Contexts
+open import Cubes.Base Variables
+open import Cubes.Contexts Variables
 open Contexts contexts
 open import Model.Lifting sorts substitutions contexts
-open import Cubes.Faces
-open import Cubes.Kan hiding (sides)
-open import Cubes.KanReached
-open import Cubes.KanArrows using (yo; yo-self)
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves using (whole-tm)
-open import Valued.Joins using (sides-startᵛ; sides-finishᵛ)
-open import Valued.Cubes
+open import Cubes.Faces Variables
+open import Cubes.Kan Variables hiding (sides)
+open import Cubes.KanReached Variables
+open import Cubes.KanArrows Variables using (yo; yo-self)
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Regions Variables
+open import Cubes.Regions Variables using (Region; covers; leaveᶜ; is-inside)
+open import Valued.Moves Variables using (whole-tm)
+open import Valued.Joins Variables using (sides-startᵛ; sides-finishᵛ)
+open import Valued.Cubes Variables
 
 -- Sides and a base over a cube, as terms with their values
 opaque
@@ -56,3 +58,24 @@ opaque
   finish-at : {A : Tyᵛ (yoᵛ Ψ) i} {r : Int (cube Ψ)} {s : Int (cube Ψ ▷I)} (c : s ≡ r [ pI ]I) {u : Tm (cube Ψ ▷I ▷F s) (⌊ A ⌋ᵀ [ pI ∘ pF ]T)} (U : Sides (saysᵛ A) s u) (f : r ≡ finish) →
     atᵛ A (sidesᵛ A s u U refl [ sides-finishᵛ {r = r} {s} c f ]ᵛ refl) ≡ side U Ψ (id ,I finish) (trans (cong (_[ id ,I finish ]I) c) f)
   finish-at c U f = refl
+
+-- A term that is known in a region of a cube
+opaque
+  unfolding saysᵛ inside? regionᵛ pRᵛ
+
+  partᵛ : (A : Tyᵛ (yoᵛ Ψ) i) (t : Tm (cube Ψ) ⌊ A ⌋ᵀ) (P : Part (saysᵛ A) t) → {X : Tyᵛ (yoᵛ Ψ ▷Rᵛ regionᵛ (known-on P)) i} → X ≡ω A [ pRᵛ {K = regionᵛ (known-on P)} ]ᵛᵀ → Tmᵛ (yoᵛ Ψ ▷Rᵛ regionᵛ (known-on P)) X
+  partᵛ A t P {X} e = both (t [ id ] same-types e) (retype {t = t} {Aᴹ = Whole-ty.val A [ leaveᶜ {K = regionᵛ (known-on P)} ]ᶜ} {Whole-ty.val X} (is-type e) (tm (λ Φ γ x → known P Φ γ (is-inside (at x Φ id))) (λ Φ γ x Φ' ρ → known-shift P Φ γ (is-inside (at x Φ id)) Φ' ρ)))
+
+  syn-part : {A : Tyᵛ (yoᵛ Ψ) i} {t : Tm (cube Ψ) ⌊ A ⌋ᵀ} {P : Part (saysᵛ A) t} {X : Tyᵛ (yoᵛ Ψ ▷Rᵛ regionᵛ (known-on P)) i} {e : X ≡ω A [ pRᵛ {K = regionᵛ (known-on P)} ]ᵛᵀ} → ⌊ partᵛ A t P e ⌋ᵗ ≡ t [ id ] same-types e
+  syn-part = refl
+{-# REWRITE syn-part #-}
+
+opaque
+  unfolding partᵛ sidesᵛ
+
+  part-atᵛ : {A : Tyᵛ (yoᵛ Ψ) i} {t : Tm (cube Ψ) ⌊ A ⌋ᵀ} {P : Part (saysᵛ A) t} (δ : Φ ⇒ Ψ) → partᵛ A t P refl [ _↑Rᵛ {K = regionᵛ (known-on P)} (onᵛ δ) ]ᵛ refl ≡ω partᵛ (A [ onᵛ δ ]ᵛᵀ) (t [ δ ] refl) (P ∣ᵖ δ) refl
+  part-atᵛ δ = refl
+
+  part-there : {A : Tyᵛ (yoᵛ Ψ) i} {t : Tm (cube Ψ) ⌊ A ⌋ᵀ} (P : Part (saysᵛ A) t) (f : covers (known-on P) Ψ id ≡ true) →
+    atᵛ A (partᵛ A t P refl [ _,Rᵛ_ {K = regionᵛ (known-on P)} idᵛ (everywhere {K = regionᵛ (known-on P)} f) ]ᵛ refl) ≡ known P Ψ id f
+  part-there P f = refl

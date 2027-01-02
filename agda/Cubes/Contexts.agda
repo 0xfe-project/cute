@@ -1,9 +1,9 @@
-module Cubes.Contexts where
+module Cubes.Contexts (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
 open import Model.Sorts using (Σω; fst; snd; _,_; fstω)
-open import Cubes.Base
+open import Cubes.Base Variables
 open Substitutions substitutions public
 open import Model.Contexts sorts substitutions public
 

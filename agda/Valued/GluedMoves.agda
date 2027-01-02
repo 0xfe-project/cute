@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.GluedMoves (decisions : Decisions) where
+module Valued.GluedMoves (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Agda.Primitive using (Propω)
 open import Equality
@@ -11,27 +13,25 @@ open import Syntax.Always
 open import Syntax.Kan
 open import Terms.Gluing using (Gluing)
 open import Syntax.Glued
-open import Terms.EndsCovered decisions using (unchanging-type)
+open import Terms.EndsCovered Variables decisions using (unchanging-type)
 open import Terms.GluedLine using (unchanged-glued; top-equal)
-open import Cubes.Base
-open import Cubes.Kan hiding (sides)
-open import Cubes.KanTypes
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Cubes
-open import Valued.CubeLines
-open import Valued.Kinds
-open import Valued.Points decisions
-open import Valued.Lines decisions
-open import Valued.Kept decisions
-open import Valued.Gluings decisions
-open import Valued.GluedType decisions
-open import Valued.GluedLine decisions
+open import Cubes.Base Variables
+open import Cubes.Kan Variables hiding (sides)
+open import Cubes.KanTypes Variables
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Cubes Variables
+open import Valued.CubeLines Variables
+open import Valued.Kinds Variables
+open import Valued.Points Variables decisions
+open import Valued.Lines Variables decisions
+open import Valued.Kept Variables decisions
+open import Valued.Gluings Variables decisions
+open import Valued.GluedType Variables decisions
+open import Valued.GluedLine Variables decisions
+open import Valued.StayingLines Variables decisions public
 open Decisions decisions
-
-at-start : ∀ {Φ} → (Φ +) ⇒ (Φ +)
-at-start = ⟨ start ⟩I ∘ pI
 
 -- A line of gluings stays the same if the line of types on the face does, where the face is reached on the whole line,
 -- and otherwise if it is the same as its start.
@@ -47,9 +47,6 @@ record Keptᴳ {Φ : Cube} {i : Nat} (h : Gluingᵛ (yoᵛ (Φ +)) i) : Propω w
     tops-same : (w : faceᵛ h ≡ finish) (w' : faceᵛ h [ at-start ]I ≡ finish) → top-ofᵛ h w ≡ω top-ofᵛ (h [ onᵛ at-start ]ᴳᵛ) w'
 open Keptᴳ public
 
-same-types-of : {A B : Kan Γᵛ i} → A ≡ω B → type-of A ≡ω type-of B
-same-types-of refl = refl
-
 kept-stay : (h : Gluingᵛ (yoᵛ (Φ +)) i) (d : Reached? (faceᵛ h)) → Stayᴳ h d → Keptᴳ h
 kept-stay {Φ = Φ} h (is-reached w) s = keptᴳ
   (transω (Glued-reachedᵛ h w) (transω (same-types-of e) (symω (Glued-reachedᵛ (h [ onᵛ at-start ]ᴳᵛ) (cong (_[ at-start ]I) w)))))
@@ -63,9 +60,6 @@ stay-same : (h : Gluingᵛ (yoᵛ (Φ +)) i) → h ≡ω h [ onᵛ at-start ]ᴳ
 stay-same {Φ = Φ} h e (is-reached w) = same-type-still (top-ofᵛ h w) Φ id (top-sameᵛ e w (cong (_[ at-start ]I) w))
 stay-same h e (not-reached n) = e
 
-nothing : {P : Prop} → ⊥ᵖ → P
-nothing ()
-
 line-shift : (h : Gluingᵛ (yoᵛ (Φ +)) i) → h ≡ω h [ onᵛ at-start ]ᴳᵛ → (δ : Φ' ⇒ Φ) (k : Int (cube (Φ' +))) →
   h [ onᵛ {yoᵛ (Φ' +)} {Φ +} ((δ ∘ pI) ,I k) ]ᴳᵛ ≡ω h [ onᵛ {yoᵛ (Φ' +)} {Φ +} ((δ ∘ pI) ,I start) ]ᴳᵛ
 line-shift {Φ = Φ} {Φ' = Φ'} h s δ k = transω (congω (_[ onᵛ {yoᵛ (Φ' +)} {Φ +} ((δ ∘ pI) ,I k) ]ᴳᵛ) s) (moved-gluing h (onᵛ {yoᵛ (Φ +)} {Φ +} at-start) (onᵛ {yoᵛ (Φ' +)} {Φ +} ((δ ∘ pI) ,I k)))
@@ -77,35 +71,6 @@ stay-shift h (is-reached w) s δ k (not-reached n) = nothing (n (cong (_[ (δ �
 stay-shift {Φ = Φ} {Φ' = Φ'} h (not-reached n) s δ k d' = stay-same (h [ onᵛ {yoᵛ (Φ' +)} {Φ +} ((δ ∘ pI) ,I k) ]ᴳᵛ)
   (transω (line-shift h s δ k) (transω (symω (line-shift h s δ (k [ at-start ]I))) (symω (moved-gluing h (onᵛ {yoᵛ (Φ' +)} {Φ +} ((δ ∘ pI) ,I k)) (onᵛ {yoᵛ (Φ' +)} {Φ' +} at-start))))) d'
 
--- A line of types stays the same where r is reached if it does so over every cube.
-module _ {Φ : Cube} {i : Nat} (G : Tyᵛ (yoᵛ (Φ +)) i) (r : Int (cube Φ))
-    (s : ∀ Φ' (δ : Φ' ⇒ Φ) → r [ δ ]I ≡ finish → G [ onᵛ {yoᵛ (Φ' +)} {Φ +} (δ ↑I) ]ᵛᵀ ≡ω G [ onᵛ {yoᵛ (Φ' +)} {Φ +} ((δ ∘ pI) ,I start) ]ᵛᵀ) where
-  plain-line : Unchanging ⌊ G ⌋ᵀ r
-  plain-line = unchanging-type Φ r ⌊ G ⌋ᵀ λ Φ' δ f → same-kindᵛ (s Φ' δ f)
-
-  line-stays : ∀ {Δ} (σ : Subᵛ Δ (yoᵛ Φ)) → r [ ⌊ σ ⌋ˢ ]I ≡ finish → (j k : Int ⌊ Δ ⌋) → G [ onᵛ {Δ} {Φ +} (⌊ σ ⌋ˢ ,I j) ]ᵛᵀ ≡ω G [ onᵛ {Δ} {Φ +} (⌊ σ ⌋ˢ ,I k) ]ᵛᵀ
-  line-stays {Δ} σ f j k = types-equalᵛ (trans (cong (_[ (⌊ σ ⌋ˢ ,F f) ,I j ]T) plain-line) (sym (cong (_[ (⌊ σ ⌋ˢ ,F f) ,I k ]T) plain-line))) λ Φ' τ →
-    transω (at-place τ j) (symω (at-place τ k))
-    where
-    at-place : ∀ {Φ'} (τ : Subᵛ (yoᵛ Φ') Δ) (j : Int ⌊ Δ ⌋) → G [ onᵛ {yoᵛ Φ'} {Φ +} ((⌊ σ ⌋ˢ ∘ ⌊ τ ⌋ˢ) ,I (j [ ⌊ τ ⌋ˢ ]I)) ]ᵛᵀ ≡ω G [ onᵛ {yoᵛ Φ'} {Φ +} ((⌊ σ ⌋ˢ ∘ ⌊ τ ⌋ˢ) ,I start) ]ᵛᵀ
-    at-place {Φ'} τ j = congω (_[ onᵛ {yoᵛ Φ'} {Φ' +} ⟨ j [ ⌊ τ ⌋ˢ ]I ⟩I ]ᵛᵀ) (s Φ' (⌊ σ ⌋ˢ ∘ ⌊ τ ⌋ˢ) (cong (_[ ⌊ τ ⌋ˢ ]I) f))
-
--- The same for a line of types on a face, with its operations
-module _ {Φ : Cube} {i : Nat} (o r : Int (cube Φ)) (T : Kan (yoᵛ Φ ▷Fᵛ o ▷Iᵛ) i) (plain : Unchanging ⌊ type-of T ⌋ᵀ (r [ pF ]I))
-    (s : ∀ Φ' (δ : Φ' ⇒ Φ) (w : o [ δ ]I ≡ finish) → r [ δ ]I ≡ finish →
-      T [ _,Fᵛ_ {r = o} (onᵛ {yoᵛ Φ'} {Φ} δ) w ∘ᵛ onᵛ {yoᵛ (Φ' +)} {Φ'} pI ,Iᵛ qI ]ᴷᵛ ≡ω T [ _,Fᵛ_ {r = o} (onᵛ {yoᵛ Φ'} {Φ} δ) w ∘ᵛ onᵛ {yoᵛ (Φ' +)} {Φ'} pI ,Iᵛ start ]ᴷᵛ) where
-  types-stay : Unchangingᵛ T (r [ pF ]I)
-  types-stay = kans-equal plain λ Φ' γ x → at-cube (fromᵛ x)
-    where
-    at-cube : ∀ {Φ'} (σ : Subᵛ (yoᵛ Φ') (yoᵛ Φ ▷Fᵛ o ▷Fᵛ r [ pF ]I ▷Iᵛ)) → T [ pFᵛ {r = r [ pF ]I} ↑Iᵛ ]ᴷᵛ [ σ ]ᴷᵛ ≡ω T [ (pFᵛ {r = r [ pF ]I} ∘ᵛ pIᵛ) ,Iᵛ start ]ᴷᵛ [ σ ]ᴷᵛ
-    at-cube {Φ'} σ = transω (congω (λ z → T [ z ,Iᵛ qI [ ⌊ σ ⌋ˢ ]I ]ᴷᵛ) same-place)
-      (transω (congω (_[ onᵛ {yoᵛ Φ'} {Φ' +} ⟨ qI [ ⌊ σ ⌋ˢ ]I ⟩I ]ᴷᵛ) (s Φ' (pF ∘ pF ∘ pI ∘ ⌊ σ ⌋ˢ) (cong (_[ pF ∘ pI ∘ ⌊ σ ⌋ˢ ]I) on-face) (cong (_[ pI ∘ ⌊ σ ⌋ˢ ]I) on-face)))
-        (symω (congω (λ z → T [ z ,Iᵛ start ]ᴷᵛ) same-place)))
-      where
-      place : Subᵛ (yoᵛ Φ') (yoᵛ Φ ▷Fᵛ o)
-      place = pFᵛ {r = r [ pF ]I} ∘ᵛ pIᵛ ∘ᵛ σ
-      same-place : place ≡ω _,Fᵛ_ {r = o} (onᵛ {yoᵛ Φ'} {Φ} (pF ∘ ⌊ place ⌋ˢ)) (cong (_[ pF ∘ pI ∘ ⌊ σ ⌋ˢ ]I) on-face)
-      same-place = on-face-places place (cong (_[ pF ∘ pI ∘ ⌊ σ ⌋ˢ ]I) on-face)
 -- A line of gluings stays the same where r is reached if it does so over every cube.
 module _ {Φ : Cube} {i : Nat} (h : Gluingᵛ (yoᵛ (Φ +)) i) (r : Int (cube Φ))
     (s : ∀ Φ' (δ : Φ' ⇒ Φ) → r [ δ ]I ≡ finish → Keptᴳ (h [ onᵛ {yoᵛ (Φ' +)} {Φ +} (δ ↑I) ]ᴳᵛ)) where

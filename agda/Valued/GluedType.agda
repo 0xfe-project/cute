@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.GluedType (decisions : Decisions) where
+module Valued.GluedType (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
@@ -8,15 +10,15 @@ open import Syntax.Places
 open import Syntax.Faces
 open import Terms.Gluing using (Gluing; face; _[_]ᴳ)
 open import Syntax.Glued
-open import Cubes.Base hiding (says)
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Cubes
-open import Valued.Equivalences decisions
-open import Valued.Gluings decisions
-open import Valued.GluedValues decisions
-open import Valued.Described
+open import Cubes.Base Variables hiding (says)
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Cubes Variables
+open import Valued.Equivalences Variables decisions
+open import Valued.Gluings Variables decisions
+open import Valued.GluedValues Variables decisions
+open import Valued.Described Variables
 open Decisions decisions
 
 -- What a value of a glued type is, once it is known whether the face is reached

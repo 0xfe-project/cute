@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.GluedJoined (decisions : Decisions) where
+module Valued.GluedJoined (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
@@ -8,15 +10,15 @@ open import Syntax.Places
 open import Syntax.Faces
 open import Syntax.Kan
 open import Syntax.Glued
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Joins
-open import Valued.Gluings decisions
-open import Valued.GluedType decisions
-open import Valued.GluedSides decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables
+open import Valued.Gluings Variables decisions
+open import Valued.GluedType Variables decisions
+open import Valued.GluedSides Variables decisions
 import Valued.GluedJoin
-module Join = Valued.GluedJoin decisions
+module Join = Valued.GluedJoin Variables decisions
 
 -- The composition in a glued type, known only by its laws
 module _ {Γ : Conᵛ} {i : Nat} (g : Gluingᵛ Γ i) {r : Int ⌊ Γ ⌋} {s : Int (⌊ Γ ⌋ ▷I)} (c : s ≡ r [ pI ]I) (u : Tmᵛ (Γ ▷Iᵛ ▷Fᵛ s) (Gluedᵛ g [ pIᵛ ∘ᵛ pFᵛ {r = s} ]ᵛᵀ)) (a : Tmᵛ Γ (Gluedᵛ g))

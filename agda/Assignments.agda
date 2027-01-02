@@ -1,12 +1,12 @@
-module Assignments where
+module Assignments (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Places
 open import Syntax.Faces
 open import Syntax.Always
-open import Cubes.Cube
-open import Covered
+open import Cubes.Cube Variables
+open import Covered Variables
 
 data Bool : Set where
   yes no : Bool
@@ -43,7 +43,7 @@ at-finish = four yes no
 neither = four no no
 either-way = four yes yes
 
--- An assignment gives such a value to every place of a cube.
+-- An assignment gives such a value to every place of a cube, and nothing to its variables.
 record Nothing : Set where
   constructor nothing-given
 
@@ -58,6 +58,7 @@ open _∧_ public
 Env : Cube → Set
 Env ∙ = Nothing
 Env (Ψ +) = Env Ψ ∧ Four
+Env (Ψ & A [ o ]) = Env Ψ
 
 Value : Cube → Set
 Value Ψ = Env Ψ → Four
@@ -65,6 +66,7 @@ Value Ψ = Env Ψ → Four
 bottom : ∀ Ψ → Env Ψ
 bottom ∙ = nothing-given
 bottom (Ψ +) = bottom Ψ & neither
+bottom (Ψ & A [ o ]) = bottom Ψ
 
 private variable
   Φ Ψ Ω : Cube
@@ -76,6 +78,7 @@ data Shape : (Ψ : Cube) → Int (cube Ψ) → Value Ψ → Prop where
   newest-shape : Shape (Ψ +) qI latest
   opposite-newest : Shape (Ψ +) (opposite qI) (λ e → swap (latest e))
   older-shape : {r : Int (cube Ψ)} {v : Value Ψ} → Shape Ψ r v → Shape (Ψ +) (r [ pI ]I) (λ e → v (earlier e))
+  under-shape : {A : Ty (cube Ψ) i} {o : Variables} {r : Int (cube Ψ)} {v : Value Ψ} → Shape Ψ r v → Shape (Ψ & A [ o ]) (r [ p ]I) v
   union-shape : {r s : Int (cube Ψ)} {v w : Value Ψ} → Shape Ψ r v → Shape Ψ s w → Shape Ψ (r ∪ s) (λ e → join (v e) (w e))
   meet-shape : {r s : Int (cube Ψ)} {v w : Value Ψ} → Shape Ψ r v → Shape Ψ s w → Shape Ψ (r ∩ s) (λ e → meet (v e) (w e))
 
@@ -85,6 +88,7 @@ opposite-shape finish-shape = start-shape
 opposite-shape newest-shape = opposite-newest
 opposite-shape opposite-newest = newest-shape
 opposite-shape (older-shape k) = older-shape (opposite-shape k)
+opposite-shape (under-shape k) = under-shape (opposite-shape k)
 opposite-shape (union-shape k l) = meet-shape (opposite-shape k) (opposite-shape l)
 opposite-shape (meet-shape k l) = union-shape (opposite-shape k) (opposite-shape l)
 
@@ -92,6 +96,7 @@ opposite-shape (meet-shape k l) = union-shape (opposite-shape k) (opposite-shape
 data Known (Φ : Cube) : (Ψ : Cube) → Φ ⇒ Ψ → (Env Φ → Env Ψ) → Prop where
   none-known : {γ : Φ ⇒ ∙} → Known Φ ∙ γ (λ _ → nothing-given)
   one-more : {γ : Φ ⇒ Ψ +} {e : Env Φ → Env Ψ} {v : Value Φ} → Known Φ Ψ (pI ∘ γ) e → Shape Φ (qI [ γ ]I) v → Known Φ (Ψ +) γ (λ x → e x & v x)
+  one-below : {A : Ty (cube Ψ) i} {o : Variables} {γ : Φ ⇒ Ψ & A [ o ]} {e : Env Φ → Env Ψ} → Known Φ Ψ (p ∘ γ) e → Known Φ (Ψ & A [ o ]) γ e
 
 shape-replaced : {r : Int (cube Ψ)} {v : Value Ψ} {γ : Φ ⇒ Ψ} {e : Env Φ → Env Ψ} → Shape Ψ r v → Known Φ Ψ γ e → Shape Φ (r [ γ ]I) (λ x → v (e x))
 shape-replaced start-shape g = start-shape
@@ -99,16 +104,24 @@ shape-replaced finish-shape g = finish-shape
 shape-replaced newest-shape (one-more g l) = l
 shape-replaced opposite-newest (one-more g l) = opposite-shape l
 shape-replaced (older-shape k) (one-more g l) = shape-replaced k g
+shape-replaced (under-shape k) (one-below g) = shape-replaced k g
 shape-replaced (union-shape k l) g = union-shape (shape-replaced k g) (shape-replaced l g)
 shape-replaced (meet-shape k l) g = meet-shape (shape-replaced k g) (shape-replaced l g)
 
 known-older : {γ : Φ ⇒ Ψ} {e : Env Φ → Env Ψ} → Known Φ Ψ γ e → Known (Φ +) Ψ (γ ∘ pI) (λ x → e (earlier x))
 known-older none-known = none-known
 known-older (one-more g l) = one-more (known-older g) (older-shape l)
+known-older (one-below g) = one-below (known-older g)
+
+known-under : {A : Ty (cube Φ) i} {o : Variables} {γ : Φ ⇒ Ψ} {e : Env Φ → Env Ψ} → Known Φ Ψ γ e → Known (Φ & A [ o ]) Ψ (γ ∘ p) e
+known-under none-known = none-known
+known-under (one-more g l) = one-more (known-under g) (under-shape l)
+known-under (one-below g) = one-below (known-under g)
 
 known-id : ∀ Ψ → Known Ψ Ψ id (λ x → x)
 known-id ∙ = none-known
 known-id (Ψ +) = one-more (known-older (known-id Ψ)) newest-shape
+known-id (Ψ & A [ o ]) = one-below (known-under (known-id Ψ))
 
 -- A replacement that keeps the newest place
 known-along : {γ : Φ ⇒ Ψ} {e : Env Φ → Env Ψ} → Known Φ Ψ γ e → Known (Φ +) (Ψ +) (γ ↑I) (λ x → e (earlier x) & latest x)
@@ -148,12 +161,14 @@ data Sure (v : Four) : Prop where
 is-finish : {r : Int (cube Ψ)} {v : Value Ψ} → Shape Ψ r v → pos (v (bottom Ψ)) ≡ yes → r ≡ finish
 is-finish finish-shape e = refl
 is-finish (older-shape k) e = cong (_[ pI ]I) (is-finish k e)
+is-finish (under-shape k) e = cong (_[ p ]I) (is-finish k e)
 is-finish (union-shape {r = r} {s} k l) = from-or (λ e → cong (_∪ s) (is-finish k e)) (λ e → cong (r ∪_) (is-finish l e))
 is-finish (meet-shape {s = s} k l) = from-and (λ e e' → trans (cong (_∩ s) (is-finish k e)) (is-finish l e'))
 
 sure-finish : {r : Int (cube Ψ)} {v : Value Ψ} → Shape Ψ r v → pos (v (bottom Ψ)) ≡ yes → ∀ x → Sure (v x)
 sure-finish finish-shape e x = sure refl refl
 sure-finish (older-shape k) e x = sure-finish k e (earlier x)
+sure-finish (under-shape k) e x = sure-finish k e x
 sure-finish (union-shape {v = v} {w} k l) e x = from-or (λ e → left-sure (sure-finish k e x)) (λ e → right-sure (sure-finish l e x)) e
   where
   left-sure : Sure (v x) → Sure (join (v x) (w x))
@@ -171,6 +186,7 @@ shape-covered finish-shape = covered-plain plain-finish
 shape-covered newest-shape = covered-plain newest-place
 shape-covered opposite-newest = covered-opposite {r = qI} (covered-plain newest-place)
 shape-covered (older-shape {r = r} k) Φ γ (g , l) = shape-covered k Φ (pI ∘ γ) g
+shape-covered (under-shape {r = r} k) Φ γ (under g) = shape-covered k Φ (p ∘ γ) g
 shape-covered (union-shape {r = r} {s} k l) = covered-∪ {r = r} {s} (shape-covered k) (shape-covered l)
 shape-covered (meet-shape {r = r} {s} k l) = covered-∩ {r = r} {s} (shape-covered k) (shape-covered l)
 
@@ -178,7 +194,7 @@ shape-covered (meet-shape {r = r} {s} k l) = covered-∩ {r = r} {s} (shape-cove
 throughout : Value (Ψ +) → Value Ψ
 throughout v x = four (pos (v (x & neither))) (neg (v (x & either-way)))
 
-always-shape : {r : Int (cube (Ψ +))} {v : Value (Ψ +)} → Shape (Ψ +) r v → Shape Ψ (always r) (throughout v)
+always-shape : {r : Int (cube (Ψ +))} {v : Value (Ψ +)} → Shape (Ψ +) r v → Shape Ψ (always r) (throughout {Ψ} v)
 always-shape start-shape = start-shape
 always-shape finish-shape = finish-shape
 always-shape newest-shape = start-shape
@@ -189,6 +205,9 @@ always-shape (meet-shape k l) = meet-shape (always-shape k) (always-shape l)
 
 known-rest : {γ : Φ ⇒ Ψ +} {e : Env Φ → Env (Ψ +)} → Known Φ (Ψ +) γ e → Known Φ Ψ (pI ∘ γ) (λ x → earlier (e x))
 known-rest (one-more g l) = g
+
+known-under-rest : {A : Ty (cube Ψ) i} {o : Variables} {γ : Φ ⇒ Ψ & A [ o ]} {e : Env Φ → Env Ψ} → Known Φ (Ψ & A [ o ]) γ e → Known Φ Ψ (p ∘ γ) e
+known-under-rest (one-below g) = g
 
 known-last : {γ : Φ ⇒ Ψ +} {e : Env Φ → Env (Ψ +)} → Known Φ (Ψ +) γ e → Shape Φ (qI [ γ ]I) (λ x → latest (e x))
 known-last (one-more g l) = l

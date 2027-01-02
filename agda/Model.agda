@@ -16,6 +16,7 @@ open import Model.Numbers using (Numbers)
 open import Model.Transport using (Transport)
 open import Model.Compositions using (Compositions)
 open import Model.Universes using (Universes)
+open import Model.Marked using (MarkedTypes)
 open import Model.Gluings using (GluedTypes)
 
 record Model : Setω₂ where
@@ -35,4 +36,5 @@ record Model : Setω₂ where
     transport : Transport sorts substitutions contexts places faces
     compositions : Compositions sorts substitutions contexts places faces numbers
     universes : Universes sorts substitutions contexts
+    marked : MarkedTypes sorts substitutions contexts
     glued : GluedTypes sorts substitutions contexts places faces functions pairs paths numbers transport compositions universes

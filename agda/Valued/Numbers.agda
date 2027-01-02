@@ -1,13 +1,13 @@
-module Valued.Numbers where
+module Valued.Numbers (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Numbers
-open import Cubes.Base
-open import Cubes.Contexts
+open import Cubes.Base Variables
+open import Cubes.Contexts Variables
 open Contexts contexts
-open import Cubes.Numbers using (ℕᶜ)
-open import Valued.Contexts
+open import Cubes.Numbers Variables using (ℕᶜ)
+open import Valued.Contexts Variables
 
 opaque
   unfolding pᵛ

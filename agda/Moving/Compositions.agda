@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Moving.Compositions (decisions : Decisions) where
+module Moving.Compositions (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
@@ -8,17 +10,17 @@ open import Syntax.Places
 open import Syntax.Faces
 open import Syntax.Kan
 open import Model.Sorts using (Σω; _,_; fstω)
-open import Cubes.KanTypes using (raw)
+open import Cubes.KanTypes Variables using (raw)
 import Cubes.Splits
 import Cubes.Contexts
-open import Moving.Base
-open import Moving.Whole
-open import Moving.Faces decisions
-open import Moving.Numbers decisions using (numbers)
-open import Valued.Contexts using (Whole-ty; Whole-tm; Tmᵛ; both; pIᵛ; _∘ᵛ_; ⌊_⌋ᵗ)
-open import Valued.Faces using (pFᵛ)
-open import Valued.Moves using (type-of; transpᵛ)
-open import Valued.Joins using (Starts; same-terms; compᵛ; comp[]ᵛ; comp-reachedᵛ)
+open import Moving.Base Variables
+open import Moving.Whole Variables
+open import Moving.Faces Variables decisions
+open import Moving.Numbers Variables decisions using (numbers)
+open import Valued.Contexts Variables using (Whole-ty; Whole-tm; Tmᵛ; both; pIᵛ; _∘ᵛ_; ⌊_⌋ᵗ)
+open import Valued.Faces Variables using (pFᵛ)
+open import Valued.Moves Variables using (type-of; transpᵛ)
+open import Valued.Joins Variables using (Starts; same-terms; compᵛ; comp[]ᵛ; comp-reachedᵛ)
 open import Model.Places sorts substitutions contexts
 open Places places
 open import Model.Faces sorts substitutions contexts places

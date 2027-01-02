@@ -1,4 +1,4 @@
-module Valued.JoinedFunctions where
+module Valued.JoinedFunctions (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts hiding (A; B)
@@ -7,12 +7,12 @@ open import Syntax.Faces
 open import Syntax.Functions
 open import Syntax.Kan
 import Terms.JoinedFunctions
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Functions
-open import Valued.Moves
-open import Valued.Joins
-open import Valued.Families
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Functions Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables
+open import Valued.Families Variables
 
 -- What a composition of functions is: a composition at every argument
 module Join-functionᵛ {Γ : Conᵛ} {i : Nat} (F : Familyᵛ Γ i) {r : Int ⌊ Γ ⌋} {s : Int (⌊ Γ ⌋ ▷I)} (c : s ≡ r [ pI ]I)

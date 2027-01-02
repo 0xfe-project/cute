@@ -1,24 +1,26 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Moving.Maps (decisions : Decisions) where
+module Moving.Maps (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
 open import Terms.Equivalences
-open import Cubes.KanTypes using (raw)
+open import Cubes.KanTypes Variables using (raw)
 import Cubes.Contexts
-open import Moving.Base
-open import Moving.Whole
-open import Moving.Functions decisions
-open import Moving.Pairs decisions
-open import Moving.Paths decisions
-open import Moving.Equivalences decisions
-open import Valued.Contexts
-open import Valued.Functions using (Πᵛ)
-open import Valued.Pairs using (Σᵛ; part₁ᵛ)
-open import Valued.Moves using (Kan; Whole-kan; type-of; _[_]ᴷᵛ)
-open import Valued.Equivalences decisions
-open import Valued.EquivalenceTypes decisions
+open import Moving.Base Variables
+open import Moving.Whole Variables
+open import Moving.Functions Variables decisions
+open import Moving.Pairs Variables decisions
+open import Moving.Paths Variables decisions
+open import Moving.Equivalences Variables decisions
+open import Valued.Contexts Variables
+open import Valued.Functions Variables using (Πᵛ)
+open import Valued.Pairs Variables using (Σᵛ; part₁ᵛ)
+open import Valued.Moves Variables using (Kan; Whole-kan; type-of; _[_]ᴷᵛ)
+open import Valued.Equivalences Variables decisions
+open import Valued.EquivalenceTypes Variables decisions
 open import Model.Equivalences sorts substitutions contexts functions pairs paths
 
 -- The first part of a pair stays the same when the type of the pair is given in another way.

@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.Extend (decisions : Decisions) where
+module Valued.Extend (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Agda.Primitive using (Propω)
 open import Equality
@@ -11,15 +13,15 @@ open import Terms.Equivalences
 open import Terms.Nearest
 import Terms.Extension
 open import Terms.Agreeing
-open import Valued.Agreeing
+open import Valued.Agreeing Variables
 open import Terms.Ways using (Meeting; compose)
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Joins using (same-terms; moved-terms)
-open import Valued.Equivalences decisions
-open import Valued.Nearest decisions
-open import Valued.Ways decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables using (same-terms; moved-terms)
+open import Valued.Equivalences Variables decisions
+open import Valued.Nearest Variables decisions
+open import Valued.Ways Variables decisions
 
 opaque
   unfolding approach

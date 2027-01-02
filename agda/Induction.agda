@@ -28,6 +28,7 @@ import Model.Compositions as C
 import Model.Transport as T
 import Model.Universes as Z
 import Model.Equivalences as H
+import Model.Marked as K
 import Model.Gluings as G
 
 -- Whatever a model says holds for everything in the syntax, and is found by following the syntax.
@@ -52,6 +53,7 @@ module Hold (M : Model) where
   open C sorts substitutions contexts places faces numbers
   open C.Compositions compositions
   open Z.Universes universes
+  open K.MarkedTypes marked
   open H sorts substitutions contexts functions pairs paths
   open G sorts substitutions contexts places faces functions pairs paths numbers transport compositions universes
   open G.GluedTypes glued
@@ -151,7 +153,8 @@ module Hold (M : Model) where
     every-ℕ : every-ty (ℕ {Γ}) ≡ω ℕᴹ
     every-U : every-ty (U {Γ} i) ≡ω Uᴹ i
     every-Up : {A : Ty Γ i} → every-ty (Up A) ≡ω Upᴹ (every-ty A)
-  {-# REWRITE every-Π every-Σ every-Sum every-Empty every-Unit every-Path every-ℕ every-U every-Up #-}
+    every-Marked : {n : Nat} {A : Ty Γ i} → every-ty (Marked n A) ≡ω Markedᴹ n (every-ty A)
+  {-# REWRITE every-Π every-Σ every-Sum every-Empty every-Unit every-Path every-ℕ every-U every-Up every-Marked #-}
 
   postulate
     every-El : {a : Tm Γ (U i)} → every-ty (El a) ≡ω Elᴹ (every-tm a)
@@ -175,7 +178,11 @@ module Hold (M : Model) where
       every-tm (raise {A = A} t e) ≡ω raiseᴹ (every-tm t) (equal e)
     every-lower : {A D : Ty Γ i} {X : Ty Γ (suc i)} {t : Tm Γ X} {e : X ≡ Up A} {d : D ≡ A} →
       every-tm (lower {A = A} t e d) ≡ω lowerᴹ (every-tm t) (equal e) (equal d)
-  {-# REWRITE every-lam every-app every-along every-point every-ze every-su every-code every-raise every-lower #-}
+    every-mark : {n : Nat} {A : Ty Γ i} {t : Tm Γ A} {X : Ty Γ i} {e : X ≡ Marked n A} →
+      every-tm (mark {A = A} t e) ≡ω markᴹ (every-tm t) (equal e)
+    every-unmark : {n : Nat} {A D : Ty Γ i} {X : Ty Γ i} {t : Tm Γ X} {e : X ≡ Marked n A} {d : D ≡ A} →
+      every-tm (unmark {A = A} t e d) ≡ω unmarkᴹ (every-tm t) (equal e) (equal d)
+  {-# REWRITE every-lam every-app every-along every-point every-ze every-su every-code every-raise every-lower every-mark every-unmark #-}
 
   postulate
     every-pair : {A : Ty Γ i} {B : Ty (Γ ▷ A) i} {C : Ty Γ i} {t : Tm Γ A} {u : Tm Γ (B [ ⟨ t ⟩ ]T)} {e : C ≡ Σ A B} →

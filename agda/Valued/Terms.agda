@@ -1,18 +1,18 @@
-module Valued.Terms where
+module Valued.Terms (Variables : Prop) where
 
 open import Agda.Primitive using (Propω)
 open import Equality
 open import Syntax.Contexts
-open import Cubes.Base hiding (says)
-open import Cubes.Contexts
+open import Cubes.Base Variables hiding (says)
+open import Cubes.Contexts Variables
 open Contexts contexts
 open import Model.Lifting sorts substitutions contexts
-open import Cubes.KanArrows using (yo; yo-self; to-yo)
-open import Valued.Contexts
-open import Valued.Moves using (whole-tm)
+open import Cubes.KanArrows Variables using (yo; yo-self; to-yo)
+open import Valued.Contexts Variables
+open import Valued.Moves Variables using (whole-tm)
 open import Model.Sorts using (Σω; _,_)
-open import Valued.Cubes
-open import Valued.Operations using (along)
+open import Valued.Cubes Variables
+open import Valued.Operations Variables using (along)
 
 same-with-values : {Γᴹ : Conᴹ Γ} {A : Ty Γ i} {Aᴹ : Tyᴹ Γᴹ i A} {t u : Tm Γ A} (tᴹ : Tmᴹ Γᴹ Aᴹ t) (uᴹ : Tmᴹ Γᴹ Aᴹ u) (e : t ≡ u) →
   (∀ Ψ γ (x : Elem Γᴹ Ψ γ) → carry₀ (λ v _ → of Aᴹ Ψ γ x (v [ γ ] refl)) (value tᴹ Ψ γ x) e ≡ value uᴹ Ψ γ x) → _≡ω_ {A = Σω (Tm Γ A) (Tmᴹ Γᴹ Aᴹ)} (t , tᴹ) (u , uᴹ)
@@ -78,3 +78,8 @@ equal-over-cubes {A = A} t u e h = terms-equal t u e λ Ψ σ →
   carried-through f P v refl = refl
   same-value : ∀ {Ψ} (B : Tyᵛ (yoᵛ Ψ) _) {x y : Tmᵛ (yoᵛ Ψ) B} → x ≡ω y → (e : ⌊ x ⌋ᵗ ≡ ⌊ y ⌋ᵗ) → carry₀ (λ v _ → Holdsᵛ B v) (atᵛ B x) e ≡ atᵛ B y
   same-value B refl e = refl
+
+-- A term of a type described in one way, seen in an equal type
+seen-in : {A B : Tyᵛ (yoᵛ Ψ) i} (E : A ≡ω B) {t : Tm (cube Ψ) ⌊ A ⌋ᵀ} (v : Holdsᵛ A t) (H : Holdsᵛ A t ≡ Holdsᵛ B (t [ id ] sym (same-types E))) →
+  tmᵛ A t v [ idᵛ ]ᵛ symω E ≡ω tmᵛ B (t [ id ] sym (same-types E)) (carry₀ (λ X _ → X) v H)
+seen-in refl v H = refl

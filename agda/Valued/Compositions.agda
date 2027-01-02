@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.Compositions (decisions : Decisions) where
+module Valued.Compositions (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Agda.Primitive using (Propω)
 open import Equality
@@ -10,12 +12,12 @@ open import Syntax.Faces
 open import Syntax.Kan
 open import Terms.Ways using (arrive; Meeting; compose; compose-plain)
 open import Terms.Compositions using (Fitting; fitting; compose-along; plain-along; arrival-meeting)
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Joins using (same-terms; moved-terms)
-open import Valued.Covering decisions
-open import Valued.Ways decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables using (same-terms; moved-terms)
+open import Valued.Covering Variables decisions
+open import Valued.Ways Variables decisions
 
 -- Two lines of elements and a base in a line of types, together with their values
 record Fittingᵛ {Γ : Conᵛ} {i : Nat} (L : Kan (Γ ▷Iᵛ) i) (r o : Int ⌊ Γ ⌋) (x : Tmᵛ (Γ ▷Fᵛ r ▷Iᵛ) (type-of L [ pFᵛ {r = r} ↑Iᵛ ]ᵛᵀ)) (y : Tmᵛ (Γ ▷Fᵛ o ▷Iᵛ) (type-of L [ pFᵛ {r = o} ↑Iᵛ ]ᵛᵀ))

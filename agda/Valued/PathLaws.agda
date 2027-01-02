@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.PathLaws (decisions : Decisions) where
+module Valued.PathLaws (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts hiding (A; B)
@@ -15,17 +17,17 @@ import Terms.PathSides
 import Terms.PathMoves
 import Terms.Along
 open import Syntax.PathOperations
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Paths
-open import Valued.Moves
-open import Valued.Joins
-open import Valued.Along decisions using (module Alongᵛ)
-open import Valued.Changed decisions
-open import Valued.Ends decisions
-open import Valued.PathSides decisions
-open import Valued.PathResults decisions using (same-along; path-reached; syn-sides; at-moved; module After)
-open import Valued.PathMoves decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Paths Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables
+open import Valued.Along Variables decisions using (module Alongᵛ)
+open import Valued.Changed Variables decisions
+open import Valued.Ends Variables decisions
+open import Valued.PathSides Variables decisions
+open import Valued.PathResults Variables decisions using (same-along; path-reached; syn-sides; at-moved; composed-moved; module After)
+open import Valued.PathMoves Variables decisions
 
 -- Without the values, a path given by its points is the path given by the points without values.
 syn-along-ends : (Q : Endsᵛ Δᵛ i) (w : Tmᵛ (Δᵛ ▷Iᵛ) (type-of (over Q))) (e : (k : Int ⌊ Δᵛ ⌋) (h : at-ends k ≡ finish) → w [ ⟨ k ⟩Iᵛ ]ᵛ refl ≡ω ends Q k h)
@@ -56,13 +58,21 @@ module _ {Γ : Conᵛ} {i : Nat} (P : Endsᵛ (Γ ▷Iᵛ) i) (r : Int ⌊ Γ �
   syn-carried-path = syn-along-ends (P [ ⟨ finish ⟩Iᵛ ]ₑᵛ) Here.carried-line (Here.Result.at-end Here.carried-line Here.line-reached) (Plain.Result.at-end Plain.carried-line Plain.line-reached) syn-carried-line
 
   carried-path-reached : r ≡ finish → (e : Pathsᵛ P [ ⟨ finish ⟩Iᵛ ]ᵛᵀ ≡ω Pathsᵛ P [ ⟨ start ⟩Iᵛ ]ᵛᵀ) → Here.carried ≡ω t [ idᵛ ]ᵛ e
-  carried-path-reached f e = path-reached P {r} {r [ pI ]I} refl Here.staying t refl Here.carried-line Here.line-reached f
+  carried-path-reached f e = transω (result-reached f) (given-there e)
+    where
+    given-there : (e : Pathsᵛ P [ ⟨ finish ⟩Iᵛ ]ᵛᵀ ≡ω Pathsᵛ P [ ⟨ start ⟩Iᵛ ]ᵛᵀ) → Here.staying [ sides-finishᵛ {r = r} {r [ pI ]I} refl f ]ᵛ refl ≡ω t [ idᵛ ]ᵛ e
+    given-there e = refl
+    result-reached : (f : r ≡ finish) → Here.carried ≡ω Here.staying [ sides-finishᵛ {r = r} {r [ pI ]I} refl f ]ᵛ refl
+    result-reached f = path-reached P {r} {r [ pI ]I} refl Here.staying t refl Here.carried-line Here.line-reached f
 
   module _ {Δ : Conᵛ} (σ : Subᵛ Δ Γ) where
     module Moved = Carry-pathᵛ (P [ σ ↑Iᵛ ]ₑᵛ) (r [ ⌊ σ ⌋ˢ ]I) (congω (_[ (_↑Fᵛ {r = r} σ) ↑Iᵛ ]ₑᵛ) c) (t [ σ ]ᵛ refl)
 
     carried-line-moved : Here.carried-line [ σ ↑Iᵛ ]ᵛ refl ≡ω Moved.carried-line
-    carried-line-moved = transω (moved-terms (σ ↑Iᵛ) Here.carried-line-is) (transω (along-changed (σ ↑Iᵛ) {Here.face} {Here.faces} Here.on-line Here.line Here.sides Here.base Here.meet Moved.sides Moved.base Moved.meet (at-moved P {r} {r [ pI ]I} refl Here.staying t refl σ) refl) (symω Moved.carried-line-is))
+    carried-line-moved = transω (moved-terms (σ ↑Iᵛ) Here.carried-line-is) (transω points-moved (symω Moved.carried-line-is))
+      where
+      points-moved : Here.carried-points [ σ ↑Iᵛ ]ᵛ refl ≡ω Moved.carried-points
+      points-moved = composed-moved P {r} {r [ pI ]I} refl Here.staying t refl σ
 
     carried-path-moved : Here.carried [ σ ]ᵛ refl ≡ω Moved.carried
     carried-path-moved = along-ends-moved (P [ ⟨ finish ⟩Iᵛ ]ₑᵛ) σ Here.carried-line (Here.Result.at-end Here.carried-line Here.line-reached) (Moved.Result.at-end Moved.carried-line Moved.line-reached) carried-line-moved
@@ -86,8 +96,14 @@ module _ {Γ : Conᵛ} {i : Nat} (Q : Endsᵛ Γ i) {r : Int ⌊ Γ ⌋} {s : In
     module Moved-joining = Join-pathᵛ (Q [ σ ]ₑᵛ) {r [ ⌊ σ ⌋ˢ ]I} {s [ ⌊ σ ⌋ˢ ↑I ]I} (cong (_[ ⌊ σ ⌋ˢ ↑I ]I) c) (u [ _↑Fᵛ {r = s} (σ ↑Iᵛ) ]ᵛ refl) (a [ σ ]ᵛ refl) (moved-terms (_↑Fᵛ {r = r} σ) b)
 
     joined-line-moved : Joining.joined-line [ σ ↑Iᵛ ]ᵛ refl ≡ω Moved-joining.joined-line
-    joined-line-moved = transω (moved-terms (σ ↑Iᵛ) Joining.joined-line-is) (transω (comp-in-changed (σ ↑Iᵛ) (over Q) {Joining.line} Joining.same-line Moved-joining.same-line {Joining.face} {Joining.faces} Joining.on-line Joining.sides Joining.base Joining.meet
-      Moved-joining.sides Moved-joining.base Moved-joining.meet (at-moved (Q [ pIᵛ ]ₑᵛ) {r} {s} c u a b σ) refl) (symω Moved-joining.joined-line-is))
+    joined-line-moved = transω (moved-terms (σ ↑Iᵛ) Joining.joined-line-is) (transω points-moved (symω Moved-joining.joined-line-is))
+      where
+      sides-moved : ∀ {Θ} (τ : Subᵛ Θ (Δ ▷Iᵛ ▷Iᵛ)) (g : Moved-joining.faces [ ⌊ τ ⌋ˢ ]I ≡ finish) →
+        Joining.sides [ _,Fᵛ_ {r = Joining.faces} ((σ ↑Iᵛ ↑Iᵛ) ∘ᵛ τ) g ]ᵛ refl ≡ω Moved-joining.sides [ _,Fᵛ_ {r = Moved-joining.faces} τ g ]ᵛ refl
+      sides-moved τ g = at-moved (Q [ pIᵛ ]ₑᵛ) {r} {s} c u a b σ τ g
+      points-moved : Joining.joined-points [ σ ↑Iᵛ ]ᵛ refl ≡ω Moved-joining.joined-points
+      points-moved = comp-in-changed (σ ↑Iᵛ) (over Q) {Joining.line} Joining.same-line Moved-joining.same-line {Joining.face} {Joining.faces} Joining.on-line Joining.sides Joining.base Joining.meet
+        Moved-joining.sides Moved-joining.base Moved-joining.meet sides-moved refl
 
     joined-path-moved : Joining.joined [ σ ]ᵛ refl ≡ω Moved-joining.joined
     joined-path-moved = along-ends-moved Q σ Joining.joined-line (Joining.Result.at-end Joining.joined-line Joining.line-reached) (Moved-joining.Result.at-end Moved-joining.joined-line Moved-joining.line-reached) joined-line-moved

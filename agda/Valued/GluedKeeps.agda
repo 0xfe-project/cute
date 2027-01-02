@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.GluedKeeps (decisions : Decisions) where
+module Valued.GluedKeeps (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Agda.Primitive using (Propω)
 open import Equality
@@ -9,30 +11,32 @@ open import Syntax.Places
 open import Syntax.Faces
 open import Syntax.Kan
 open import Syntax.Glued
-open import Cubes.Base
-open import Cubes.Kan hiding (sides)
-open import Cubes.KanTypes
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Joins
-open import Valued.Cubes
-open import Valued.CubeLines
-open import Valued.Operations
-open import Valued.Packing
-open import Valued.Points decisions
-open import Valued.Lines decisions
-open import Valued.Kept decisions
-open import Valued.SameMoves decisions
-open import Valued.Gluings decisions
-open import Valued.GluedType decisions
-open import Valued.GluedSides decisions
-open import Valued.GluedJoined decisions
-open import Valued.GluedLine decisions
-open import Valued.GluedMoves decisions
-open import Valued.GluedOperations decisions
-open import Valued.GluedOnTop decisions hiding (joined-there)
+open import Cubes.Base Variables
+open import Cubes.Kan Variables hiding (sides)
+open import Cubes.KanTypes Variables
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables
+open import Valued.Cubes Variables
+open import Valued.CubeLines Variables
+open import Valued.Operations Variables
+open import Valued.Packing Variables
+open import Valued.Points Variables decisions
+open import Valued.Lines Variables decisions
+open import Valued.Kept Variables decisions
+open import Valued.SameMoves Variables decisions
+open import Valued.Gluings Variables decisions
+open import Valued.GluedType Variables decisions
+open import Valued.GluedSides Variables decisions
+open import Valued.GluedJoined Variables decisions
+open import Valued.GluedCompleted Variables decisions using (completed-there)
+open import Valued.GluedLine Variables decisions
+open import Valued.GluedMoves Variables decisions
+open import Valued.GluedOperations Variables decisions
+open import Valued.GluedOnTop Variables decisions hiding (joined-there)
 import Valued.GluedOnTop
+open import Valued.Restrict Variables decisions public
 open Decisions decisions
 
 -- Where the face is reached, the operations are those of the type given there.
@@ -56,12 +60,10 @@ module _ {Ψ : Cube} {i : Nat} (g : Gluingᵛ (yoᵛ Ψ) i) (C : Carryingᵛ g) 
     carried-there Φ ρ r h k t = from-top (g [ onᵛ (ρ ∘ ⟨ finish ⟩I) ]ᴳᵛ) (cong (_[ ρ ∘ ⟨ finish ⟩I ]I) f) (carried-on-top C (onᵛ {yoᵛ Φ ▷Iᵛ} ρ) r (line-unchanging g C Φ ρ r h) t (cong (_[ ρ ]I) f) k)
     joined-there : ∀ Φ ρ {r s} c u a b b' → joinedᵒ (glued-operations g C) Φ ρ {r} {s} c u a b ≡ω
       compᵛ (K [ onᵛ ρ ]ᴷᵛ) {r} {s} c (u [ idᵛ ]ᵛ congω (_[ onᵛ {yoᵛ Φ ▷Iᵛ ▷Fᵛ s} (ρ ∘ pI ∘ pF) ]ᵛᵀ) (symω E)) (a [ idᵛ ]ᵛ congω (_[ onᵛ {yoᵛ Φ} ρ ]ᵛᵀ) (symω E)) b' (congω (_[ onᵛ {yoᵛ Φ} ρ ]ᵛᵀ) E)
-    joined-there Φ ρ {r} {s} c u a b b' = Valued.GluedOnTop.joined-there decisions (g [ onᵛ ρ ]ᴳᵛ) (cong (_[ ρ ]I) f) {r} {s} c u a b b'
+    joined-there Φ ρ {r} {s} c u a b b' = Valued.GluedOnTop.joined-there Variables decisions (g [ onᵛ ρ ]ᴳᵛ) (cong (_[ ρ ]I) f) {r} {s} c u a b b'
   reached-moving : moving-by (glued-operations g C) ≡ movingᵛ K
   reached-moving = like-type K E (glued-operations g C) (λ Φ ρ → same-form Φ ρ (decide Φ (faceᵛ g [ ρ ]I))) (λ Φ ρ → same-stays Φ ρ (decide (Φ +) (faceᵛ g [ ρ ]I))) carried-there joined-there
-restrict : Moving Ψ i → (ρ : Φ ⇒ Ψ) → Moving Φ i
-restrict (moving (about T L) M) ρ = moving (about (T [ ρ ]T) (L ∥ ρ)) (M ∥ᴷ ρ)
-
+    λ v Φ ρ K u → completed-there v (g [ onᵛ ρ ]ᴳᵛ) (cong (_[ ρ ]I) f) K u
 -- The glued type over a cube, with its operations, known by its laws
 opaque
   movingᴳ : (g : Gluingᵛ (yoᵛ Ψ) i) → Carryingᵛ g → Moving Ψ i
@@ -75,9 +77,6 @@ opaque
 
 movingᴳ-reached : (g : Gluingᵛ (yoᵛ Ψ) i) (C : Carryingᵛ g) (f : faceᵛ g ≡ finish) → movingᴳ g C ≡ movingᵛ (top-ofᵛ g f)
 movingᴳ-reached g C f = trans (movingᴳ-is g C) (reached-moving g C f)
-same-types-move : {A B : Kan (yoᵛ Ψ) i} → A ≡ω B → movingᵛ A ≡ movingᵛ B
-same-types-move refl = refl
-
 -- A line of gluings that is equal to its start is carried in the same way.
 Line-determined : (h : Gluingᵛ (yoᵛ (Φ +)) i) → Carryingᵛ h → Prop
 Line-determined h C = h ≡ω h [ onᵛ at-start ]ᴳᵛ → movingᴳ h C ≡ movingᴳ (h [ onᵛ at-start ]ᴳᵛ) (C [ onᵛ at-start ]ᶜʸ)

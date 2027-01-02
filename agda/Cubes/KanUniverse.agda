@@ -1,4 +1,4 @@
-module Cubes.KanUniverse where
+module Cubes.KanUniverse (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
@@ -7,12 +7,12 @@ open import Syntax.Faces
 open import Syntax.Universes
 open import Syntax.Kan
 open import Model.Sorts using (Σω; fst; snd; _,_; fstω)
-open import Cubes.Base
-open import Cubes.Contexts
+open import Cubes.Base Variables
+open import Cubes.Contexts Variables
 open Contexts contexts
 open import Model.Lifting sorts substitutions contexts
-open import Cubes.Kan
-open import Cubes.KanTypes
+open import Cubes.Kan Variables
+open import Cubes.KanTypes Variables
 
 -- What is said about a type over a cube, together with how its elements move
 record Whole (Ψ : Cube) (i : Nat) (A : Ty (cube Ψ) i) : Set (lsuc (lev i)) where

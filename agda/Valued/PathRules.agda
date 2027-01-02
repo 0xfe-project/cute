@@ -1,32 +1,34 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.PathRules (decisions : Decisions) where
+module Valued.PathRules (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts hiding (A; B)
 open import Syntax.Places
 open import Syntax.Faces
 open import Syntax.Kan
-open import Cubes.Base
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Joins
-open import Valued.Cubes
-open import Valued.Operations
-open import Valued.Packing
-open import Valued.Terms
-open import Valued.Points decisions
-open import Valued.Kept decisions
-open import Valued.Computed decisions
+open import Cubes.Base Variables
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables
+open import Valued.Cubes Variables
+open import Valued.Operations Variables
+open import Valued.Packing Variables
+open import Valued.Terms Variables
+open import Valued.Points Variables decisions
+open import Valued.Kept Variables decisions
+open import Valued.Computed Variables decisions
 open import Syntax.Contexts
 open import Syntax.PathOperations
-open import Valued.Ends decisions
-open import Valued.EndPoints decisions
-open import Valued.PathMoves decisions hiding (to-line)
-open import Valued.PathLaws decisions
-open import Valued.PathType decisions
-open import Valued.OverCubes decisions
+open import Valued.Ends Variables decisions
+open import Valued.EndPoints Variables decisions
+open import Valued.PathMoves Variables decisions hiding (to-line)
+open import Valued.PathLaws Variables decisions
+open import Valued.PathType Variables decisions
+open import Valued.OverCubes Variables decisions
 
 reached-ends : (P : Endsᵛ (yoᵛ (Ψ +)) i) (r : Int (cube Ψ)) → Unchangingₑᵛ (P [ onᵛ {yoᵛ Ψ ▷Iᵛ} id ]ₑᵛ) r → ∀ Φ (δ : Φ ⇒ Ψ) → r [ δ ]I ≡ finish → Same-endsᵛ P Φ (δ ↑I)
 reached-ends P r c Φ δ f = congω (_[ on-point {r = r} δ f ]ₑᵛ) c

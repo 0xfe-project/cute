@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.FunctionCarry (decisions : Decisions) where
+module Valued.FunctionCarry (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
@@ -9,14 +11,14 @@ open import Syntax.Faces
 open import Syntax.Functions
 open import Syntax.Kan
 open import Syntax.FunctionTransport
-open import Cubes.Base
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Functions
-open import Valued.Moves
-open import Valued.Families
-open import Valued.CarriedFunctions decisions
-open import Valued.FunctionLaws decisions
+open import Cubes.Base Variables
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Functions Variables
+open import Valued.Moves Variables
+open import Valued.Families Variables
+open import Valued.CarriedFunctions Variables decisions
+open import Valued.FunctionLaws Variables decisions
 
 carried-reachedᵛ : {Γ : Conᵛ} (F : Familyᵛ (Γ ▷Iᵛ) i) (r : Int ⌊ Γ ⌋) (c : Unchangingᶠ F r) (t : Tmᵛ Γ (Πᵛ (type-of (domᵛ F)) (type-of (codᵛ F)) [ ⟨ start ⟩Iᵛ ]ᵛᵀ)) → r ≡ finish →
   (e : Πᵛ (type-of (domᵛ F)) (type-of (codᵛ F)) [ ⟨ finish ⟩Iᵛ ]ᵛᵀ ≡ω Πᵛ (type-of (domᵛ F)) (type-of (codᵛ F)) [ ⟨ start ⟩Iᵛ ]ᵛᵀ) → Carry-functionᵛ.carried F r c t ≡ω t [ idᵛ ]ᵛ e

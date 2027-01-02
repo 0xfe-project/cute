@@ -1,18 +1,20 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.Lines (decisions : Decisions) where
+module Valued.Lines (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Places
 open import Syntax.Faces
-open import Terms.EndsCovered decisions using (unchanging-type)
-open import Cubes.Base
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Cubes
-open import Valued.Points decisions
+open import Terms.EndsCovered Variables decisions using (unchanging-type)
+open import Cubes.Base Variables
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Cubes Variables
+open import Valued.Points Variables decisions
 
 -- A line of types stays the same where r is reached if it does so over every cube.
 Same-typeᵛ : Kan (yoᵛ Ψ) i → ∀ Φ → (Φ +) ⇒ Ψ → Prop

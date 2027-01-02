@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.GluedMove (decisions : Decisions) where
+module Valued.GluedMove (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Agda.Primitive using (Propω)
 open import Equality
@@ -9,20 +11,20 @@ open import Syntax.Places
 open import Syntax.Faces
 import Terms.GluedBack
 open import Terms.GluedMove using (Fit; fit; module Moved)
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Joins using (same-terms; moved-terms)
-open import Valued.Equivalences decisions
-open import Valued.Gluings decisions
-open import Valued.GluedType decisions
-open import Valued.GluedTerms decisions
-open import Valued.GluedWhole decisions
-open import Valued.GluedSides decisions using (at-topᵛ)
-open import Valued.Nearest decisions
-open import Valued.Agreeing
-open import Valued.GluedBack decisions
-open import Valued.GluedReturn decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables using (same-terms; moved-terms)
+open import Valued.Equivalences Variables decisions
+open import Valued.Gluings Variables decisions
+open import Valued.GluedType Variables decisions
+open import Valued.GluedTerms Variables decisions
+open import Valued.GluedWhole Variables decisions
+open import Valued.GluedSides Variables decisions using (at-topᵛ)
+open import Valued.Nearest Variables decisions
+open import Valued.Agreeing Variables
+open import Valued.GluedBack Variables decisions
+open import Valued.GluedReturn Variables decisions
 
 -- Elements on a further face of the face of a gluing
 On-further : (h : Gluingᵛ Γᵛ i) → Int ⌊ Γᵛ ⌋ → Setω

@@ -1,25 +1,27 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Moving.Equivalences (decisions : Decisions) where
+module Moving.Equivalences (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Paths using (Path)
 open import Terms.Equivalences
-open import Cubes.KanTypes using (raw)
+open import Cubes.KanTypes Variables using (raw)
 import Cubes.Contexts
-open import Moving.Base
-open import Moving.Whole
-open import Moving.Functions decisions
-open import Moving.Pairs decisions
-open import Moving.Paths decisions
-open import Valued.Contexts
-open import Valued.Functions using (Πᵛ; appᵛ)
-open import Valued.Pairs using (Σᵛ; part₁ᵛ)
-open import Valued.Paths using (Pathᵛ)
-open import Valued.Moves using (Whole-kan; type-of)
-open import Valued.Equivalences decisions
-open import Valued.EquivalenceTypes decisions
+open import Moving.Base Variables
+open import Moving.Whole Variables
+open import Moving.Functions Variables decisions
+open import Moving.Pairs Variables decisions
+open import Moving.Paths Variables decisions
+open import Valued.Contexts Variables
+open import Valued.Functions Variables using (Πᵛ; appᵛ)
+open import Valued.Pairs Variables using (Σᵛ; part₁ᵛ)
+open import Valued.Paths Variables using (Pathᵛ)
+open import Valued.Moves Variables using (Whole-kan; type-of)
+open import Valued.Equivalences Variables decisions
+open import Valued.EquivalenceTypes Variables decisions
 open import Model.Equivalences sorts substitutions contexts functions pairs paths
 
 opaque

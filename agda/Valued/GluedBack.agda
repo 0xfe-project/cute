@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.GluedBack (decisions : Decisions) where
+module Valued.GluedBack (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Agda.Primitive using (Propω)
 open import Equality
@@ -11,13 +13,13 @@ import Terms.Ways
 open Terms.Ways using (Meeting)
 open import Terms.GluedBack using (module Follow)
 open import Terms.Nearest using (way-back; element)
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Joins using (same-terms; moved-terms)
-open import Valued.Equivalences decisions
-open import Valued.Nearest decisions
-open import Valued.Ways decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables using (same-terms; moved-terms)
+open import Valued.Equivalences Variables decisions
+open import Valued.Nearest Variables decisions
+open import Valued.Ways Variables decisions
 
 -- Following, on a face, the way from an element y to the image of an element there, together with the values
 module Followᵛ {Γ : Conᵛ} {i : Nat} (A : Kan Γ i) (y : Tmᵛ Γ (type-of A)) (r o : Int ⌊ Γ ⌋) (T : Kan (Γ ▷Fᵛ o) i) (f : Tmᵛ (Γ ▷Fᵛ o) (Arrowᵛ (type-of T) (type-of A [ pFᵛ {r = o} ]ᵛᵀ)))

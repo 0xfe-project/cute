@@ -1,15 +1,15 @@
-module Valued.Codes where
+module Valued.Codes (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Universes
-open import Cubes.Base
-open import Cubes.Contexts
+open import Cubes.Base Variables
+open import Cubes.Contexts Variables
 open Contexts contexts
-open import Cubes.KanTypes
-open import Cubes.KanUniverse
-open import Valued.Contexts
-open import Valued.Moves
+open import Cubes.KanTypes Variables
+open import Cubes.KanUniverse Variables
+open import Valued.Contexts Variables
+open import Valued.Moves Variables
 
 -- The universe. The value of a type there says what holds for its elements, and how they are carried and composed.
 opaque

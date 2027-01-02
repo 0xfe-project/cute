@@ -1,14 +1,14 @@
-module Cubes.Newest where
+module Cubes.Newest (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Paths
 open import Model.Sorts using (Σω; fst; snd; _,_; fstω)
-open import Cubes.Base
-open import Cubes.Contexts
+open import Cubes.Base Variables
+open import Cubes.Contexts Variables
 open Contexts contexts
 open import Model.Lifting sorts substitutions contexts
-open import Cubes.Points
+open import Cubes.Points Variables
 
 -- Looking at the newest place of a path that does not depend on it gives the point at that place.
 module _ {Γᴹ : Conᴹ Γ} {A : Ty (Γ ▷I) i} {Aᴹ : Tyᴹ (Γᴹ ▷Iᴹ) i A} {x : Tm Γ (A [ ⟨ start ⟩I ]T)} {y : Tm Γ (A [ ⟨ finish ⟩I ]T)}

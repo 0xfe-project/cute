@@ -22,8 +22,7 @@ CHAPTERS = [
     ("Valued", "Valued", "transport stays computable", "Proves that transport and composition give computable elements in every type"),
     ("Moving", "Moving", "the parts put together", "Makes a model of the parts, so that every term is computable"),
     ("Canonical", "Canonical", "the results", "Reads off that closed numbers are numerals, and that the language is consistent"),
-    ("Built", "Built", "how closed types are built", "Shows that equal types have equal parts if they depend on nothing but places"),
-    ("Fragment", "Fragment", "a smaller language", "Shows that equal types have equal parts in every context of a smaller language, and translates it into the whole one"),
+    ("Built", "Built", "how types are built", "Shows that equal types have equal parts in every context without faces"),
     ("Examples", "Examples", "the proof as a program", "Runs the proof on some terms"),
     ("Kernel", "Kernel", "the program itself", "Proves that the program follows the rules, for functions, pairs, paths, universes and definitions"),
 ]
@@ -34,7 +33,7 @@ KINDS = [
     ("Paths", r"Path"),
     ("Sums", r"Sum"),
     ("Numbers and small types", r"Number|Small"),
-    ("Universes", r"Universe|Raised|Codes"),
+    ("Universes", r"Universe|Raised|Marked|Codes"),
 ]
 SECTIONS = ["General", "Functions", "Pairs", "Paths", "Sums", "Numbers and small types", "Universes", "Glued types"]
 

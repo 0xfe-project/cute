@@ -1,12 +1,13 @@
 module Kernel.AdmitCorrect where
 
 open import Equality
-open import Fragment.Contexts
-open import Fragment.Places
-open import Fragment.Universes
+open import Syntax.Contexts
+open import Syntax.Places
+open import Syntax.Universes
 open import Kernel.Heff hiding (Int; each)
 open import Kernel.LevelCorrect using (level)
 open import Kernel.Worlds
+open import Kernel.SolvedFaces using (outlined-nothing)
 open import Kernel.Meanings
 open import Kernel.Parts
 open import Kernel.EvalCorrect
@@ -53,6 +54,7 @@ private
 
 module _ {means : Definitions} where
   empty-fits : ∀ {ctx at} → Context.faces ctx ≡ [] → Right-globals means (Context.globals ctx) → Fits-in means at ctx (λ _ → nothing {◇})
+  empty-fits e G .outline = outlined-nothing
   empty-fits e G .unused = sure λ k → refl
   empty-fits {ctx} e G .holds = sure (known-face e)
     where

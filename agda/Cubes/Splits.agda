@@ -1,15 +1,17 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Cubes.Splits (decisions : Decisions) where
+module Cubes.Splits (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Places
 open import Syntax.Faces
 open import Model.Sorts using (Σω; fst; snd; _,_; fstω)
-open import Cubes.Base
-open import Cubes.Contexts
-open import Cubes.Faces
+open import Cubes.Base Variables
+open import Cubes.Contexts Variables
+open import Cubes.Faces Variables
 open Contexts contexts
 open Decisions decisions
 open import Model.Places sorts substitutions contexts

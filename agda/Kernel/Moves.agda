@@ -1,14 +1,14 @@
 module Kernel.Moves where
 
 open import Equality
-open import Fragment.Contexts
-open import Fragment.Functions
-open import Fragment.Pairs
-open import Fragment.Paths
-open import Fragment.Places
-open import Fragment.Universes
+open import Syntax.Contexts
+open import Terms.TwoUniverses using (Π; lam; app; Πη; Σ; pair; part₁; part₂; pair-parts)
+open import Syntax.Paths
+open import Syntax.Places
+open import Syntax.Universes
 open import Kernel.Heff hiding (Int; each)
 open import Kernel.Worlds
+open import Kernel.Mentioned
 open import Kernel.Meanings
 import Kernel.Interval as K
 open import Kernel.Value
@@ -16,6 +16,7 @@ open import Kernel.Value
 -- A value keeps its meaning in a later world, where there are more variables or more is known about the old ones.
 past : {ρ : World Γ} {s : K.Substitution} {ρ' : World Δ} {ρ'' : World Θ} {σ : Sub Δ Γ} {δ : Sub Θ Δ} →
   Through ρ s ρ' σ → Through ρ' [] ρ'' δ → Through ρ s ρ'' (σ ∘ δ)
+past h k .puts n p = point-weaken (nothing-put (k .puts)) (h .puts n p)
 past {δ = δ} h k .places ν at a = h .places (δ ∘ ν) at (k .places ν at a)
 past h k .elements n e = k .elements n (h .elements n e)
 

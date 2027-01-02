@@ -1,4 +1,4 @@
-module Cubes.KanTypes where
+module Cubes.KanTypes (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
@@ -6,12 +6,13 @@ open import Syntax.Places
 open import Syntax.Faces
 open import Syntax.Kan
 open import Model.Sorts using (Σω; fst; snd; _,_; fstω)
-open import Cubes.Base
-open import Cubes.Contexts
+open import Cubes.Base Variables
+open import Cubes.Contexts Variables
 open Contexts contexts
 open import Model.Lifting sorts substitutions contexts
-open import Cubes.Faces using (faceᶜ; outᶜ; onto)
-open import Cubes.Kan
+open import Cubes.Faces Variables using (faceᶜ; outᶜ; onto)
+open import Cubes.Kan Variables
+open import Cubes.Regions Variables using (covers; true)
 
 _∥ᴷ_ : {Ψ Φ : Cube} {A : Ty (cube Ψ) i} {L : Local Ψ i A} → Moves L → (ρ : Φ ⇒ Ψ) → Moves (L ∥ ρ)
 form (M ∥ᴷ ρ) Φ δ = form M Φ (ρ ∘ δ)
@@ -25,6 +26,9 @@ move-reached (M ∥ᴷ ρ) Φ δ = move-reached M Φ (ρ ∘ δ)
 join (M ∥ᴷ ρ) Φ δ = join M Φ (ρ ∘ δ)
 join-shift (M ∥ᴷ ρ) Φ δ = join-shift M Φ (ρ ∘ δ)
 join-reached (M ∥ᴷ ρ) Φ δ = join-reached M Φ (ρ ∘ δ)
+complete (M ∥ᴷ ρ) v Φ δ = complete M v Φ (ρ ∘ δ)
+complete-shift (M ∥ᴷ ρ) v Φ δ = complete-shift M v Φ (ρ ∘ δ)
+complete-reached (M ∥ᴷ ρ) v Φ δ = complete-reached M v Φ (ρ ∘ δ)
 
 -- A type over a cube together with what is said about its elements and how they move
 record Moving (Ψ : Cube) (i : Nat) : Set (lsuc (lev i)) where
@@ -82,6 +86,21 @@ module _ {Ψ : Cube} {A : Ty (cube Ψ) i} {L : Local Ψ i A} where
 
   same-join : {M N : Moves L} → M ≡ N → ∀ Φ (ρ : Φ ⇒ Ψ) (O : Open (L ∥ ρ)) → join M Φ ρ O ≡ join N Φ ρ O
   same-join refl Φ ρ O = refl
+
+  same-complete : {M N : Moves L} → M ≡ N → ∀ v Φ (ρ : Φ ⇒ Ψ) t (P : Part (L ∥ ρ) t) → complete M v Φ ρ t P ≡ complete N v Φ ρ t P
+  same-complete refl v Φ ρ t P = refl
+
+-- A value for a term that is known in a region, at an element of the context
+module _ {Γᴹ : Conᴹ Γ} {A : Ty Γ i} (Aᴷ : Tyᴷ Γᴹ i A) (v : Variables) {Ψ : Cube} {γ : Sub (cube Ψ) Γ} (x : Elem Γᴹ Ψ γ) (t : Tm (cube Ψ) (A [ γ ]T)) (P : Part (here (raw Aᴷ) x) t) where
+  complete-at : of (raw Aᴷ) Ψ γ x t
+  complete-at = complete (moves Aᴷ Ψ γ x) v Ψ id t P
+
+  complete-at-reached : (f : covers (known-on P) Ψ id ≡ true) → complete-at ≡ known P Ψ id f
+  complete-at-reached = complete-reached (moves Aᴷ Ψ γ x) v Ψ id t P
+
+complete-at-shift : {Γᴹ : Conᴹ Γ} {A : Ty Γ i} (Aᴷ : Tyᴷ Γᴹ i A) (v : Variables) {Ψ : Cube} {γ : Sub (cube Ψ) Γ} (x : Elem Γᴹ Ψ γ) (t : Tm (cube Ψ) (A [ γ ]T)) (P : Part (here (raw Aᴷ) x) t) →
+  ∀ Φ (ρ : Φ ⇒ Ψ) → of-shift (raw Aᴷ) Ψ γ x t (complete-at Aᴷ v x t P) Φ ρ ≡ complete-at Aᴷ v (x ∣ ρ) (t [ ρ ] refl) (P ∣ᵖ ρ)
+complete-at-shift Aᴷ v {Ψ} {γ} x t P Φ ρ = trans (complete-shift (moves Aᴷ Ψ γ x) v Ψ id t P Φ ρ) (same-complete (moves-shift Aᴷ Ψ γ x Φ ρ) v Φ id (t [ ρ ] refl) (P ∣ᵖ ρ))
 
 -- Carrying a term along a line of types
 module _ {Γᴹ : Conᴹ Γ} {A : Ty (Γ ▷I) i} (Aᴷ : Tyᴷ (Γᴹ ▷Iᴹ) i A) (r : Int Γ) (c : Unchanging A r) (h : Stays Aᴷ r) where

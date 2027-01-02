@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.Changed (decisions : Decisions) where
+module Valued.Changed (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts hiding (A; B)
@@ -8,11 +10,11 @@ open import Syntax.Places
 open import Syntax.Faces
 open import Syntax.Kan
 import Terms.Along
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Joins
-open import Valued.Along decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables
+open import Valued.Along Variables decisions
 
 -- What is composed after replacing the variables is given by any sides that agree with the old ones wherever they are looked at.
 module _ {Γ Δ : Conᵛ} {i : Nat} (σ : Subᵛ Δ Γ) {r : Int ⌊ Γ ⌋} {s : Int (⌊ Γ ⌋ ▷I)} (c : s ≡ r [ pI ]I) where
@@ -56,7 +58,7 @@ comp-onᵛ A {r} {s} c u a b τ f g = comp-reachedᵛ {A = A [ τ ]ᴷᵛ} {r [ 
 syn-along-changed : {Γ : Conᵛ} (L : Kan (Γ ▷Iᵛ) i) {r : Int ⌊ Γ ⌋} {s : Int (⌊ Γ ⌋ ▷I)} (c : s ≡ r [ pI ]I) (u : Tmᵛ (Γ ▷Iᵛ ▷Fᵛ s) (type-of L [ pFᵛ {r = s} ]ᵛᵀ)) (a : Tmᵛ Γ (type-of L [ ⟨ start ⟩Iᵛ ]ᵛᵀ)) (b : a [ pFᵛ {r = r} ]ᵛ refl ≡ω u [ sides-startᵛ {r = r} {s} c ]ᵛ refl)
   {u' : Tm (⌊ Γ ⌋ ▷I ▷F s) (⌊ type-of L ⌋ᵀ [ pF ]T)} {a' : Tm ⌊ Γ ⌋ (⌊ type-of L ⌋ᵀ [ ⟨ start ⟩I ]T)} (b' : a' [ pF {r = r} ] refl ≡ u' [ sides-start c ] refl) → ⌊ u ⌋ᵗ ≡ u' → ⌊ a ⌋ᵗ ≡ a' →
   ⌊ Alongᵛ.composed L {r} {s} c u a b ⌋ᵗ ≡ Terms.Along.Along.composed ⌊ type-of L ⌋ᵀ {r} {s} c u' a' b'
-syn-along-changed L c u a b b' refl refl = refl
+syn-along-changed {Γ = Γ} L {r} {s} c u a b b' refl refl = syn-along {Δ = Γ} L {r} {s} c u a b
 
 -- Sides and a base along a line that is equal to one type everywhere are sides and a base in that type.
 module _ {Γ : Conᵛ} {i : Nat} (A : Kan Γ i) {L : Kan (Γ ▷Iᵛ) i} (e : L ≡ω A [ pIᵛ ]ᴷᵛ) {r : Int ⌊ Γ ⌋} {s : Int (⌊ Γ ⌋ ▷I)} (c : s ≡ r [ pI ]I)

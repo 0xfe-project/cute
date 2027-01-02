@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.GluedOperations (decisions : Decisions) where
+module Valued.GluedOperations (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Agda.Primitive using (Propω)
 open import Equality
@@ -9,28 +11,29 @@ open import Syntax.Places
 open import Syntax.Faces
 open import Syntax.Kan
 open import Syntax.Glued
-open import Cubes.Base
+open import Cubes.Base Variables
 open import Cubes.Forms
-open import Cubes.Kan hiding (sides)
-open import Cubes.KanTypes
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Joins
-open import Valued.Cubes
-open import Valued.CubeLines
-open import Valued.Operations
-open import Valued.Packing
-open import Valued.Points decisions
-open import Valued.Lines decisions
-open import Valued.Kept decisions
-open import Valued.SameMoves decisions
-open import Valued.Gluings decisions
-open import Valued.GluedType decisions
-open import Valued.GluedSides decisions
-open import Valued.GluedJoined decisions
-open import Valued.GluedLine decisions
-open import Valued.GluedMoves decisions
+open import Cubes.Kan Variables hiding (sides)
+open import Cubes.KanTypes Variables
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables
+open import Valued.Cubes Variables
+open import Valued.CubeLines Variables
+open import Valued.Operations Variables
+open import Valued.Packing Variables
+open import Valued.Points Variables decisions
+open import Valued.Lines Variables decisions
+open import Valued.Kept Variables decisions
+open import Valued.SameMoves Variables decisions
+open import Valued.Gluings Variables decisions
+open import Valued.GluedType Variables decisions
+open import Valued.GluedSides Variables decisions
+open import Valued.GluedJoined Variables decisions
+open import Valued.GluedCompleted Variables decisions using (module Complete-glued; completed-moved)
+open import Valued.GluedLine Variables decisions
+open import Valued.GluedMoves Variables decisions
 open Decisions decisions
 
 -- How elements are carried along every line of gluings that comes from g
@@ -78,3 +81,7 @@ module _ {Ψ : Cube} {i : Nat} (g : Gluingᵛ (yoᵛ Ψ) i) (C : Carryingᵛ g) 
   joined-syn glued-operations Φ ρ {r} {s} c u a b b' = joinedᴳ-term (g [ onᵛ ρ ]ᴳᵛ) {r} {s} c u a b b'
   joined-shift glued-operations Φ ρ {r} {s} c u a b Φ' δ b' = joinedᴳ-moved (g [ onᵛ ρ ]ᴳᵛ) {r} {s} c u a b (onᵛ δ) b'
   joined-reached glued-operations Φ ρ {r} {s} c u a b f = joinedᴳ-reached (g [ onᵛ ρ ]ᴳᵛ) {r} {s} c u a b f
+  completedᵒ glued-operations v Φ ρ K u = Complete-glued.completed v (g [ onᵛ ρ ]ᴳᵛ) K u
+  completed-syn glued-operations v Φ ρ K u = Complete-glued.syn-completed v (g [ onᵛ ρ ]ᴳᵛ) K u
+  completed-shift glued-operations v Φ ρ K u Φ' δ = completed-moved v (g [ onᵛ ρ ]ᴳᵛ) K u (onᵛ δ)
+  completed-reached glued-operations v Φ ρ K u f = Complete-glued.completed-reached v (g [ onᵛ ρ ]ᴳᵛ) K u f

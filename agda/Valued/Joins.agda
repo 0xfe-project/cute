@@ -1,4 +1,4 @@
-module Valued.Joins where
+module Valued.Joins (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
@@ -6,18 +6,18 @@ open import Syntax.Places
 open import Syntax.Faces
 open import Syntax.Kan
 open import Model.Sorts using (Σω; _,_; fst; snd; fstω)
-open import Cubes.Base
-open import Cubes.Contexts
+open import Cubes.Base Variables
+open import Cubes.Contexts Variables
 open Contexts contexts
 open import Model.Lifting sorts substitutions contexts
-open import Cubes.Faces
-open import Cubes.Kan
-open import Cubes.KanTypes
-open import Cubes.KanJoin
-open import Cubes.KanReached
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
+open import Cubes.Faces Variables
+open import Cubes.Kan Variables
+open import Cubes.KanTypes Variables
+open import Cubes.KanJoin Variables
+open import Cubes.KanReached Variables
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
 
 sides-startᵛ : {r : Int ⌊ Γᵛ ⌋} {s : Int (⌊ Γᵛ ⌋ ▷I)} → s ≡ r [ pI ]I → Subᵛ (Γᵛ ▷Fᵛ r) (Γᵛ ▷Iᵛ ▷Fᵛ s)
 sides-startᵛ {r = r} {s} c = _,Fᵛ_ {r = s} (pFᵛ {r = r} ,Iᵛ start) (trans (cong (_[ pF ,I start ]I) c) on-face)

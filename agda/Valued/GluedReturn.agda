@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.GluedReturn (decisions : Decisions) where
+module Valued.GluedReturn (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts hiding (A; B)
@@ -8,21 +10,21 @@ open import Syntax.Places
 open import Syntax.Faces
 open import Syntax.Glued using (glue)
 open import Terms.GluedBack using (module Follow; back)
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Joins using (same-terms; moved-terms)
-open import Valued.Equivalences decisions
-open import Valued.Gluings decisions
-open import Valued.GluedType decisions
-open import Valued.Glue decisions
-open import Valued.GluedTerms decisions
-open import Valued.GluedWhole decisions
-open import Valued.GluedSides decisions using (at-topᵛ)
-open import Valued.Nearest decisions
-open import Valued.Ways decisions
-open import Valued.WaysLaws decisions
-open import Valued.GluedBack decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables using (same-terms; moved-terms)
+open import Valued.Equivalences Variables decisions
+open import Valued.Gluings Variables decisions
+open import Valued.GluedType Variables decisions
+open import Valued.Glue Variables decisions
+open import Valued.GluedTerms Variables decisions
+open import Valued.GluedWhole Variables decisions
+open import Valued.GluedSides Variables decisions using (at-topᵛ)
+open import Valued.Nearest Variables decisions
+open import Valued.Ways Variables decisions
+open import Valued.WaysLaws Variables decisions
+open import Valued.GluedBack Variables decisions
 
 -- The element below is moved along a replacement of variables.
 module _ {Γ Δ : Conᵛ} {i : Nat} (A : Kan Γ i) (y : Tmᵛ Γ (type-of A)) (r o : Int ⌊ Γ ⌋) (T : Kan (Γ ▷Fᵛ o) i) (f : Tmᵛ (Γ ▷Fᵛ o) (Arrowᵛ (type-of T) (type-of A [ pFᵛ {r = o} ]ᵛᵀ)))

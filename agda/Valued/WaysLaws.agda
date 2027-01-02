@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.WaysLaws (decisions : Decisions) where
+module Valued.WaysLaws (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts hiding (A; B)
@@ -8,10 +10,10 @@ open import Syntax.Places
 open import Syntax.Faces
 import Terms.Ways
 open Terms.Ways using (Meeting)
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Ways decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Ways Variables decisions
 
 -- The laws of a composition, for lines that are only known to be equal to the ones expected
 syn-compose-from : (A : Kan Γᵛ i) (r o : Int ⌊ Γᵛ ⌋) (x : Tmᵛ (Γᵛ ▷Fᵛ r ▷Iᵛ) (type-of A [ pFᵛ {r = r} ∘ᵛ pIᵛ ]ᵛᵀ)) (y : Tmᵛ (Γᵛ ▷Fᵛ o ▷Iᵛ) (type-of A [ pFᵛ {r = o} ∘ᵛ pIᵛ ]ᵛᵀ)) (a : Tmᵛ Γᵛ (type-of A)) (w : Meetingᵛ A r o x y a) →

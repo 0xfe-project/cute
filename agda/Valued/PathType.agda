@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.PathType (decisions : Decisions) where
+module Valued.PathType (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
@@ -8,21 +10,23 @@ open import Syntax.Places
 open import Syntax.Faces
 open import Syntax.Kan
 open import Syntax.PathOperations
-open import Cubes.Base
+open import Cubes.Base Variables
 open import Cubes.Forms
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Joins
-open import Valued.Cubes
-open import Valued.Operations
-open import Valued.Ends decisions
-open import Valued.EndPoints decisions
-open import Valued.PathMoves decisions
-open import Valued.PathLaws decisions
-open import Valued.Packing
-open import Valued.Kept decisions
-open import Valued.Packed decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables
+open import Valued.Cubes Variables
+open import Valued.Operations Variables
+open import Valued.Ends Variables decisions
+open import Valued.EndPoints Variables decisions
+open import Valued.PathMoves Variables decisions
+open import Valued.PathLaws Variables decisions
+open import Valued.CompletedPaths Variables decisions
+open Complete-path using (complete-path; complete-path-reached)
+open import Valued.Packing Variables
+open import Valued.Kept Variables decisions
+open import Valued.Packed Variables decisions
 
 -- Carrying paths, known only by its laws
 opaque
@@ -77,6 +81,10 @@ module _ (Q : Endsᵛ (yoᵛ Ψ) i) where
   joined-shift path-operations Φ ρ {r} {s} c u a b Φ' δ b' = transω (joinᴱ-moved (Q [ onᵛ ρ ]ₑᵛ) {r} {s} c u a b (onᵛ δ))
     (symω (joinᴱ-is (Q [ onᵛ (ρ ∘ δ) ]ₑᵛ) {r [ δ ]I} {s [ δ ↑I ]I} (cong (_[ δ ↑I ]I) c) (u [ _↑Fᵛ {r = s} (onᵛ δ ↑Iᵛ) ]ᵛ refl) (a [ onᵛ δ ]ᵛ refl) b'))
   joined-reached path-operations Φ ρ {r} {s} c u a b f = joinᴱ-reached (Q [ onᵛ ρ ]ₑᵛ) {r} {s} c u a b f
+  completedᵒ path-operations v Φ ρ K u = complete-path v (Q [ onᵛ ρ ]ₑᵛ) K u
+  completed-syn path-operations v Φ ρ K u = complete-path-syn v (Q [ onᵛ ρ ]ₑᵛ) K u
+  completed-shift path-operations v Φ ρ K u Φ' δ = complete-path-moved v (Q [ onᵛ ρ ]ₑᵛ) K u (onᵛ δ)
+  completed-reached path-operations v Φ ρ K u f = complete-path-reached v (Q [ onᵛ ρ ]ₑᵛ) K u f
 
 -- The type of paths, with its operations
 opaque

@@ -38,6 +38,14 @@ Upη-Upβ : {A D : Ty Γ i} {X Y : Ty Γ (suc i)} {t : Tm Γ A} (e : X ≡ Up A)
   raise {A = A} t e [ id ] a ≡ raise {A = D} (t [ id ] d) e'
 Upη-Upβ refl refl refl e' = refl
 
+Markedβ-Markedη : {m : Nat} {A D E : Ty Γ i} {X Y : Ty Γ i} {t : Tm Γ X} (e : X ≡ Marked m A) (d : D ≡ A) (a : Y ≡ X) (e' : Y ≡ Marked m D) (d' : E ≡ D) →
+  unmark {A = D} (t [ id ] a) e' d' ≡ unmark {A = A} t e d [ id ] d'
+Markedβ-Markedη refl refl refl e' refl = refl
+
+Markedη-Markedβ : {m : Nat} {A D : Ty Γ i} {X Y : Ty Γ i} {t : Tm Γ A} (e : X ≡ Marked m A) (d : D ≡ A) (a : Y ≡ X) (e' : Y ≡ Marked m D) →
+  mark {A = A} t e [ id ] a ≡ mark {A = D} (t [ id ] d) e'
+Markedη-Markedβ refl refl refl e' = refl
+
 split-both : {A C : Ty Γ i} {t u : Tm (Γ ▷F finish) (A [ pF ]T)} (a : t [ pF ] refl ≡ u [ second ] refl) (e : C ≡ A) →
   t [ id ,F refl ] e ≡ u [ id ,F refl ] e
 split-both a refl = cong (λ v → v [ (id ,F refl) ,F refl ] refl) a

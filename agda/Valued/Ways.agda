@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.Ways (decisions : Decisions) where
+module Valued.Ways (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
@@ -8,13 +10,13 @@ open import Syntax.Places
 open import Syntax.Faces
 open import Syntax.Kan
 open import Terms.Ways using (forth; arrive; Meeting; compose; compose-plain; line-problem)
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Joins
-open import Valued.Covering decisions
-open import Valued.TwoFaces decisions
-open import Valued.GroundedTwo decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables
+open import Valued.Covering Variables decisions
+open import Valued.TwoFaces Variables decisions
+open import Valued.GroundedTwo Variables decisions
 
 module _ {Γ : Conᵛ} {i : Nat} (A : Kan (Γ ▷Iᵛ) i) (r : Int ⌊ Γ ⌋) (c : Unchangingᵛ A r) where
   forth-lineᵛ : Kan (Γ ▷Iᵛ ▷Iᵛ) i

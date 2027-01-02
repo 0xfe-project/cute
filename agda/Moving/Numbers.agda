@@ -1,26 +1,25 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Moving.Numbers (decisions : Decisions) where
+module Moving.Numbers (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Numbers
-open import Cubes.KanTypes using (raw)
-open import Cubes.Numbers using (ℕᶜ)
-import Cubes.Numbers
+open import Cubes.KanTypes Variables using (raw)
+open import Cubes.Base Variables using (retype; tm-equal; _[_]ᶜ)
+open import Cubes.Numbers Variables using (ℕᶜ; ze-term; su-term; recᶜ; recᶜ-ze; recᶜ-su)
 import Cubes.Contexts
-open import Moving.Base
-open import Moving.Whole
-open import Moving.Said
+open import Moving.Base Variables
+open import Moving.Whole Variables
+open import Moving.Said Variables
 import Model.Numbers
-open import Valued.Contexts using (pᵛ; both)
-open import Valued.Moves using (Whole-kan; type-of)
-open import Valued.Numbers using (ℕᵛ)
-open import Valued.NumberType decisions using (ℕᴷ; ℕᴷ-[]; ℕᴷ-type)
+open import Valued.Contexts Variables using (pᵛ; both)
+open import Valued.Moves Variables using (Whole-kan; type-of)
+open import Valued.Numbers Variables using (ℕᵛ)
+open import Valued.NumberType Variables decisions using (ℕᴷ; ℕᴷ-[]; ℕᴷ-type)
 open Model.Numbers sorts substitutions contexts
-
-private
-  module O = Model.Numbers.Numbers Cubes.Numbers.numbers
 
 opaque
   unfolding type-of pᵛ ℕᵛ
@@ -40,13 +39,13 @@ opaque
 numbers : Numbers
 numbers = record
   { ℕᴹ = ℕ-with
-  ; zeᴹ = λ {Xᴹ = Xᴷ} e → O.zeᴹ {Xᴹ = raw Xᴷ} (raw-is e)
-  ; suᴹ = λ {Xᴹ = Xᴷ} nᴹ e → O.suᴹ {Xᴹ = raw Xᴷ} nᴹ (raw-is e)
+  ; zeᴹ = λ e → retype {Aᴹ = ℕᶜ} (raw-is e) ze-term
+  ; suᴹ = λ nᴹ e → retype {Aᴹ = ℕᶜ} (raw-is e) (su-term nᴹ)
   ; ℕ[]ᴹ = λ {σᴹ = σᴹ} → said-moved _ (whole-ℕ _) (whole-ℕ-says _) σᴹ _ (whole-ℕ-says _) (whole-ℕ-[] σᴹ)
-  ; ze[]ᴹ = λ {Xᴹ = Xᴷ} {Yᴷ} {σᴹ} e e' e'' → O.ze[]ᴹ {Xᴹ = raw Xᴷ} {raw Yᴷ} {σᴹ} (raw-is e) (raw-is e') (raw-is e'')
-  ; su[]ᴹ = λ {nᴹ = nᴹ} {Xᴷ} {Yᴷ} {σᴹ} e e' f e'' → O.su[]ᴹ {nᴹ = nᴹ} {raw Xᴷ} {raw Yᴷ} {σᴹ} (raw-is e) (raw-is e') (raw-is f) (raw-is e'')
-  ; recᴹ = λ {Dᴹ = Dᴷ} Pᴷ h a b c zᴹ sᴹ nᴹ d → O.recᴹ {Dᴹ = raw Dᴷ} (raw Pᴷ) (raw-is h) (raw-is a) (raw-is b) (raw-is c) zᴹ sᴹ nᴹ (raw-is d)
-  ; reczeᴹ = λ {Pᴹ = Pᴷ} {Dᴷ} h a b c {zᴹ} {tᴹ} e d d' → O.reczeᴹ {Pᴹ = raw Pᴷ} {raw Dᴷ} (raw-is h) (raw-is a) (raw-is b) (raw-is c) {zᴹ} {tᴹ} (raw-is e) (raw-is d) (raw-is d')
-  ; recsuᴹ = λ {Pᴹ = Pᴷ} {Dᴷ} h a b c {zᴹ} {tᴹ} {nᴹ} e d d' → O.recsuᴹ {Pᴹ = raw Pᴷ} {raw Dᴷ} (raw-is h) (raw-is a) (raw-is b) (raw-is c) {zᴹ} {tᴹ} {nᴹ} (raw-is e) (raw-is d) (raw-is d')
+  ; ze[]ᴹ = λ { refl refl e'' → refl }
+  ; su[]ᴹ = λ { refl refl f e'' → refl }
+  ; recᴹ = λ Pᴷ h a b c zᴹ sᴹ nᴹ d → retype {Aᴹ = raw (Pᴷ [ one nᴹ h ]Tᴹ)} (raw-is d) (recᶜ Pᴷ zᴹ sᴹ nᴹ)
+  ; reczeᴹ = λ { {Pᴹ = Pᴷ} h a b c {zᴹ} {sᴹ} e refl d' → tm-equal _ _ λ Ψ γ x → recᶜ-ze Pᴷ zᴹ sᴹ Ψ γ x }
+  ; recsuᴹ = λ { {Pᴹ = Pᴷ} h a b c {zᴹ} {sᴹ} {nᴹ} e refl d' → tm-equal _ _ λ Ψ γ x → recᶜ-su Pᴷ zᴹ sᴹ nᴹ Ψ γ x }
   ; rec[]ᴹ = λ { h a b c refl refl a' k m h' b' c' v l w d' → refl }
   }

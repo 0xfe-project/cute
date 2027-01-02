@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.JoinedPairs (decisions : Decisions) where
+module Valued.JoinedPairs (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts hiding (A; B)
@@ -9,14 +11,14 @@ open import Syntax.Faces
 open import Syntax.Pairs
 open import Syntax.Kan
 import Terms.JoinedPairs
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Pairs
-open import Valued.Moves
-open import Valued.Joins
-open import Valued.Families
-open import Valued.Along decisions
-open import Valued.Fill decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Pairs Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables
+open import Valued.Families Variables
+open import Valued.Along Variables decisions
+open import Valued.Fill Variables decisions
 
 same-secondᵛ : {A : Tyᵛ Γᵛ i} {B : Tyᵛ (Γᵛ ▷ᵛ A) i} {v v' : Tmᵛ Γᵛ (Σᵛ A B)} → v ≡ω v' → {X : Tyᵛ Γᵛ i} (e : X ≡ω B [ ⟨ part₁ᵛ {A = A} {B} v refl refl ⟩ᵛ ]ᵛᵀ) (e' : X ≡ω B [ ⟨ part₁ᵛ {A = A} {B} v' refl refl ⟩ᵛ ]ᵛᵀ) →
   part₂ᵛ {A = A} {B} v refl e ≡ω part₂ᵛ {A = A} {B} v' refl e'

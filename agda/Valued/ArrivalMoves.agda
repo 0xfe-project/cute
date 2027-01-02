@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.ArrivalMoves (decisions : Decisions) where
+module Valued.ArrivalMoves (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
@@ -9,15 +11,15 @@ open import Syntax.Faces
 open import Terms.EndFaces
 open import Syntax.Kan
 open import Terms.Arrival using (turned-twice)
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Joins using (same-terms; moved-terms)
-open import Valued.Covering decisions
-open import Valued.Splits decisions
-open import Valued.Ways decisions
-open import Valued.Compositions decisions
-open import Valued.Arrival decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables using (same-terms; moved-terms)
+open import Valued.Covering Variables decisions
+open import Valued.Splits Variables decisions
+open import Valued.Ways Variables decisions
+open import Valued.Compositions Variables decisions
+open import Valued.Arrival Variables decisions
 
 -- The way home stays the same when variables are replaced.
 module _ {Γ Δ : Conᵛ} {i : Nat} (L : Kan (Γ ▷Iᵛ) i) (w : Int ⌊ Γ ⌋) (y : Tmᵛ Γ (type-of L [ ⟨ finish ⟩Iᵛ ]ᵛᵀ)) (x : Tmᵛ (Γ ▷Fᵛ w) (type-of L [ ⟨ start ⟩Iᵛ ∘ᵛ pFᵛ {r = w} ]ᵛᵀ))

@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.PathSides (decisions : Decisions) where
+module Valued.PathSides (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts hiding (A; B)
@@ -10,12 +12,12 @@ open import Terms.EndFaces
 open import Syntax.Kan
 import Terms.CarriedPaths
 import Terms.PathSides
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Paths
-open import Valued.Moves
-open import Valued.Joins using (same-terms; moved-terms; sides-startᵛ)
-open import Valued.Ends decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Paths Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables using (same-terms; moved-terms; sides-startᵛ)
+open import Valued.Ends Variables decisions
 
 -- A path given by its place on each point, with the ends that it should have
 along-ends : (Q : Endsᵛ Δᵛ i) (w : Tmᵛ (Δᵛ ▷Iᵛ) (type-of (over Q))) → ((k : Int ⌊ Δᵛ ⌋) (h : at-ends k ≡ finish) → w [ ⟨ k ⟩Iᵛ ]ᵛ refl ≡ω ends Q k h) → Tmᵛ Δᵛ (Pathsᵛ Q)

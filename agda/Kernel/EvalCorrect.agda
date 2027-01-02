@@ -1,17 +1,18 @@
 module Kernel.EvalCorrect where
 
 open import Equality
-open import Fragment.Contexts
-open import Fragment.Functions
-open import Fragment.Pairs
-open import Fragment.Paths
-open import Fragment.Places
-open import Fragment.Universes
+open import Syntax.Contexts
+open import Terms.TwoUniverses using (Π; lam; app; Πη; Σ; pair; part₁; part₂; pair-parts)
+open import Syntax.Paths
+open import Syntax.Places
+open import Syntax.Universes
 open import Kernel.Heff hiding (Int; each)
 open import Kernel.IntervalCorrect hiding (within)
 open import Kernel.LevelCorrect using (level; instantiated-right; +-next; +-zero)
 open import Terms.Larger using (larger)
 open import Kernel.Worlds
+open import Kernel.Mentioned
+open import Kernel.SolvedFaces using (Outlined; outlined-faceless)
 open import Kernel.Meanings
 open import Kernel.Moves
 open import Kernel.Parts
@@ -47,42 +48,36 @@ record Sure (P : Prop) : Set where
     known : P
 
 -- Points
-given-by : Entry Γ → Int Γ
-given-by (place r) = r
-given-by _ = start
-
-given : World Γ → Nat → Int Γ
-given ρ n = given-by (ρ n)
-
-given-agrees : (ρ : World Γ) → Agrees ρ id (given ρ)
-given-agrees ρ n e = by (ρ n) e
-  where
-  by : {r : Int Γ} (x : Entry Γ) → x ≡ place r → given-by x ≡ r
-  by x refl = refl
-
 point-at : {ρ : World Γ} {r : K.Interval} {k : Int Γ} → Point-is ρ r k → Meaning.point (given ρ) r ≡ k
 point-at {ρ = ρ} p = p .stands-for id (given ρ) (given-agrees ρ)
 
 module _ {ρ : World Γ} where
   zero-point : Point-is ρ K.zero start
+  zero-point .mentioned = Mentions.zero-in _
   zero-point .stands-for σ at a = refl
 
   one-point : Point-is ρ K.one finish
+  one-point .mentioned = Mentions.one-in _
   one-point .stands-for σ at a = refl
 
   meet-point : ∀ {r s k l} → Point-is ρ r k → Point-is ρ s l → Point-is ρ (K.meet r s) (k ∩ l)
+  meet-point p q .mentioned = Mentions.meet-in _ (p .mentioned) (q .mentioned)
   meet-point {r} {s} p q .stands-for σ at a = trans (meet-right at r s) (cong₂ _∩_ (p .stands-for σ at a) (q .stands-for σ at a))
 
   join-point : ∀ {r s k l} → Point-is ρ r k → Point-is ρ s l → Point-is ρ (K.join r s) (k ∪ l)
+  join-point p q .mentioned = Mentions.join-in _ (p .mentioned) (q .mentioned)
   join-point {r} {s} p q .stands-for σ at a = trans (join-right at r s) (cong₂ _∪_ (p .stands-for σ at a) (q .stands-for σ at a))
 
   opposite-point : ∀ {r k} → Point-is ρ r k → Point-is ρ (K.negate r) (opposite k)
+  opposite-point p .mentioned = Mentions.negate-in _ (p .mentioned)
   opposite-point {r} p .stands-for σ at a = trans (negate-right at r) (cong opposite (p .stands-for σ at a))
 
   restricted : ∀ {f r k} → Face-is ρ f finish → Point-is ρ r k → Point-is ρ (K.restrict f r) k
+  restricted {f} h p .mentioned = Mentions.restrict-in _ f (p .mentioned)
   restricted {f} {r} h p .stands-for σ at a = trans (restrict-right at f r (h .stands-for σ at a)) (p .stands-for σ at a)
 
   new-point : (l : Nat) → Point-is (ρ ▷I[ l ]) (K.dimension l) qI
+  new-point l .mentioned = Mentions.dimension-in _ (placed-by (sym (newest-place ρ l)) placed)
   new-point l .stands-for σ at a = trans (dimension-right at l) (a l (newest-place ρ l))
 
 -- Levels
@@ -135,10 +130,14 @@ module _ (means : Definitions) where
     record Fits-in (ctx : Context) (ρ : World Γ) : Set where
       constructor fits
       field
+        outline : Outlined ρ
         unused : Sure (∀ k → ρ (k + Context.level ctx) ≡ nothing)
         holds : Sure (Face-is ρ (Context.faces ctx) finish)
         globals-are : ∀ n {g} → map-lookup n (Context.globals ctx) ≡ Just g → Global-is at n g
     open Fits-in public
+
+    without-sides : ∀ {ctx} {ρ : World Γ} → Fits-in ctx ρ → Faceless Γ
+    without-sides F = outlined-faceless (F .outline)
 
     later : {ρ : World Γ} {x : Entry Γ} {r : Run Value} → Holds (Gives ρ x) r → Later-is means at ρ r x
     later (yields v) = done-is v
@@ -180,10 +179,12 @@ module _ (means : Definitions) where
     acted-levels f ctx (x ∷ s) env = refl
 
     from-nothing : {ρ : World Γ} → Through (λ _ → nothing) [] ρ ε
+    from-nothing .puts n ()
     from-nothing .places δ at a n ()
     from-nothing .elements n ()
 
     without-faces : ∀ {ctx} {ρ : World Γ} → Fits-in ctx ρ → Fits-in (record ctx { faces = [] }) ρ
+    without-faces F .outline = F .outline
     without-faces F .unused = F .unused
     without-faces F .holds = sure (stands λ σ at a → refl)
     without-faces F .globals-are = F .globals-are
@@ -297,7 +298,7 @@ module _ (means : Definitions) where
     evalDim-right (more f) F vs l t = and-then (evaluated f F vs l t) (intervalOf-right f F)
 
     intervalOf-right none F v = stops
-    intervalOf-right (more f) {ρ = ρ} F (dim-is p e) = yields (sure (restricted (Sure.known (F .holds)) (stands λ σ at a → trans (p .stands-for σ at a) (cong (_[ σ ]I) (sym (same-place e))))))
+    intervalOf-right (more f) {ρ = ρ} F (dim-is p e) = yields (sure (restricted (Sure.known (F .holds)) (stands (p .mentioned) λ σ at a → trans (p .stands-for σ at a) (cong (_[ σ ]I) (sym (same-place e))))))
     intervalOf-right (more f) F (lazy-is r) = and-then (now r) (intervalOf-right f F)
     intervalOf-right (more f) F (univ-is _) = stops
     intervalOf-right (more f) F (pi-is _ _ _) = stops
@@ -410,10 +411,10 @@ module _ (means : Definitions) where
       v@(lazy-is _) → yields v
 
     apply-right none F g a = stops
-    apply-right (more f) {s = s} {a = a} F (lam-is {s = s'} b e) u = instantiate-right f (taken (Closure-is means at _ _) (function-parts {s = s} {s' = s'} e) b) F a u
+    apply-right (more f) {s = s} {a = a} F (lam-is {s = s'} b e) u = instantiate-right f (taken (Closure-is means at _ _) (function-parts (without-sides F) {s = s} {s' = s'} e) b) F a u
     apply-right (more f) {s = s} F (neutral-is n g c) u = yields (neutral-is (app-is {s = s} n u refl) (applying-right f {s = s} F g u) unit)
     apply-right (more f) {s = s} {a = a} F (lazy-is r) u = and-then (exposed-right f F (lazy-is r)) λ where
-      (lam-is {s = s'} b e) → instantiate-right f (taken (Closure-is means at _ _) (function-parts {s = s} {s' = s'} e) b) F a u
+      (lam-is {s = s'} b e) → instantiate-right f (taken (Closure-is means at _ _) (function-parts (without-sides F) {s = s} {s' = s'} e) b) F a u
       (neutral-is n g c) → yields (neutral-is (app-is {s = s} n u refl) (applying-right f {s = s} F g u) unit)
       (univ-is _) → stops
       (pi-is _ _ _) → stops
@@ -442,10 +443,10 @@ module _ (means : Definitions) where
     applying-right f {s = s} F (unfolds-is r) u = unfolding-by (λ v → apply-right f {s = s} F v u) (unfolds-is r)
 
     first-right none F v = stops
-    first-right (more f) {s = s} F (tuple-is {s = s'} a b e) = yields (value-as (first-part {s = s} {s' = s'} e) a)
+    first-right (more f) {s = s} F (tuple-is {s = s'} a b e) = yields (value-as (first-part (without-sides F) {s = s} {s' = s'} e) a)
     first-right (more f) {s = s} F (neutral-is n g c) = yields (neutral-is (fst-is {s = s} n refl) (unfolding-by (first-right f {s = s} F) g) unit)
     first-right (more f) {s = s} F (lazy-is r) = and-then (exposed-right f F (lazy-is r)) λ where
-      (tuple-is {s = s'} a b e) → yields (value-as (first-part {s = s} {s' = s'} e) a)
+      (tuple-is {s = s'} a b e) → yields (value-as (first-part (without-sides F) {s = s} {s' = s'} e) a)
       (neutral-is n g c) → yields (neutral-is (fst-is {s = s} n refl) (unfolding-by (first-right f {s = s} F) g) unit)
       (univ-is _) → stops
       (pi-is _ _ _) → stops
@@ -471,10 +472,10 @@ module _ (means : Definitions) where
     first-right (more (more f)) F (dim-is _ _) = stops
 
     second-right none F v = stops
-    second-right (more f) {s = s} F (tuple-is {s = s'} a b e) = yields (value-as (second-part {s = s} {s' = s'} e) b)
+    second-right (more f) {s = s} F (tuple-is {s = s'} a b e) = yields (value-as (second-part (without-sides F) {s = s} {s' = s'} e) b)
     second-right (more f) {s = s} F (neutral-is n g c) = yields (neutral-is (snd-is {s = s} n refl) (unfolding-by (second-right f {s = s} F) g) unit)
     second-right (more f) {s = s} F (lazy-is r) = and-then (exposed-right f F (lazy-is r)) λ where
-      (tuple-is {s = s'} a b e) → yields (value-as (second-part {s = s} {s' = s'} e) b)
+      (tuple-is {s = s'} a b e) → yields (value-as (second-part (without-sides F) {s = s} {s' = s'} e) b)
       (neutral-is n g c) → yields (neutral-is (snd-is {s = s} n refl) (unfolding-by (second-right f {s = s} F) g) unit)
       (univ-is _) → stops
       (pi-is _ _ _) → stops
@@ -500,11 +501,11 @@ module _ (means : Definitions) where
     second-right (more (more f)) F (dim-is _ _) = stops
 
     pathApply-right none F v a b k = stops
-    pathApply-right (more f) {A = A} {w = w} F (along-is l e) a b k = at-ends {A = A} {w = w} F a b k λ k' → at-right f (taken (Line-is means at _ _) (path-parts e) l) F k'
+    pathApply-right (more f) {A = A} {w = w} F (along-is l e) a b k = at-ends {A = A} {w = w} F a b k λ k' → at-right f (taken (Line-is means at _ _) (path-parts (without-sides F) e) l) F k'
     pathApply-right (more f) {A = A} {w = w} F (neutral-is n g c) a b k = at-ends {A = A} {w = w} F a b k λ k' →
       yields (neutral-is (point-is n a b k' refl) (unfolding-by (λ v → pathApply-right f F v a b k') g) unit)
     pathApply-right (more f) {A = A} {w = w} F (lazy-is r) a b k = at-ends {A = A} {w = w} F a b k λ k' → and-then (exposed-right f F (lazy-is r)) λ where
-      (along-is l e) → at-right f (taken (Line-is means at _ _) (path-parts e) l) F k'
+      (along-is l e) → at-right f (taken (Line-is means at _ _) (path-parts (without-sides F) e) l) F k'
       (neutral-is n g c) → yields (neutral-is (point-is n a b k' refl) (unfolding-by (λ v → pathApply-right f F v a b k') g) unit)
       (univ-is _) → stops
       (pi-is _ _ _) → stops

@@ -66,8 +66,7 @@ def rules_in(folder):
 
 
 syntax = rules_in(ROOT / "Syntax")
-smaller = rules_in(ROOT / "Fragment")
-model, smaller_model = fields(ROOT / "Model"), fields(ROOT / "Fragment/Model")
+model = fields(ROOT / "Model")
 equations = {
     name[:-1]
     for path in (ROOT / "Valued").glob("*.agda")
@@ -76,10 +75,7 @@ equations = {
 computed = [name for name in syntax if name not in model and re.match(r"(transp|comp)-", name)]
 missing = [name for name in syntax if name not in model and name not in computed]
 unproved = [name for name in computed if name not in equations]
-smaller_missing = [name for name in smaller if name not in smaller_model]
-allowed = {Path("Equality.agda"), Path("Induction.agda"), Path("Fragment/Induction.agda")} | {
-    Path("Fragment") / f"{name}.agda" for name in ["Contexts", "Places", "Functions", "Pairs", "Paths", "Universes"]
-}
+allowed = {Path("Equality.agda"), Path("Induction.agda")}
 elsewhere = [
     str(path.relative_to(ROOT))
     for path in ROOT.rglob("*.agda")
@@ -92,12 +88,10 @@ problems = {
     "In Syntax/ but not in Model/": missing,
     "In Syntax/ without an equation in Valued/": unproved,
     "In Syntax/ but not followed by Induction.agda": unfollowed(syntax, ROOT / "Induction.agda"),
-    "In the rules of Fragment/ but not in Fragment/Model/": smaller_missing,
-    "In the rules of Fragment/ but not followed by Fragment/Induction.agda": unfollowed(smaller, ROOT / "Fragment/Induction.agda"),
     "Postulates in other files": elsewhere,
 }
 
-if not syntax or not smaller:
+if not syntax:
     sys.exit("No postulates were found, so nothing was compared.")
 for problem, names in problems.items():
     if names:
@@ -105,4 +99,3 @@ for problem, names in problems.items():
 if any(problems.values()):
     sys.exit(1)
 print(f"Of the {len(syntax)} names of the syntax, {len(syntax) - len(computed)} are in the model and {len(computed)} are proved as equations in Valued/: {', '.join(computed)}.")
-print(f"All {len(smaller)} names of the smaller language are in its model, without exception.")

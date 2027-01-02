@@ -1,17 +1,17 @@
-module Valued.Packing where
+module Valued.Packing (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Places
-open import Cubes.Base
-open import Cubes.Contexts
+open import Cubes.Base Variables
+open import Cubes.Contexts Variables
 open Contexts contexts
-open import Cubes.Kan
-open import Cubes.KanTypes
-open import Cubes.KanArrows using (yo; yo-self; to-yo)
-open import Valued.Contexts
-open import Valued.Moves
-open import Valued.Cubes
+open import Cubes.Kan Variables
+open import Cubes.KanTypes Variables
+open import Cubes.KanArrows Variables using (yo; yo-self; to-yo)
+open import Valued.Contexts Variables
+open import Valued.Moves Variables
+open import Valued.Cubes Variables
 
 -- A type with operations over every cube in its context
 record Packed (Γ : Conᵛ) (i : Nat) : Setω where

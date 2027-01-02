@@ -1,7 +1,7 @@
 module Kernel.Examples where
 
 open import Equality using (_≡_; refl)
-open import Fragment.Contexts using (Nat; zero; suc)
+open import Syntax.Contexts using (Nat; zero; suc)
 open import Kernel.Heff
 open import Kernel.Level
 open import Kernel.Syntax

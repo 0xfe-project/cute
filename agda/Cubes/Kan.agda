@@ -1,4 +1,4 @@
-module Cubes.Kan where
+module Cubes.Kan (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
@@ -6,9 +6,10 @@ open import Syntax.Places
 open import Syntax.Faces
 open import Syntax.Kan
 open import Model.Sorts using (Σω; fst; snd; _,_; fstω)
-open import Cubes.Base
-open import Cubes.Contexts
+open import Cubes.Base Variables
+open import Cubes.Contexts Variables
 open import Cubes.Forms
+open import Cubes.Regions Variables using (Region; covers; covers-stays; _∣ʳ_; true)
 open Contexts contexts
 
 -- A type over a cube together with what is said about its elements
@@ -64,7 +65,20 @@ O ∣ᵒ ρ = open-box {reached = reached O [ ρ ]I} {along-sides O [ ρ ↑I ]I
 composed : {Ψ : Cube} {A : Ty (cube Ψ) i} {L : Local Ψ i A} → Open L → Tm (cube Ψ) A
 composed {A = A} O = comp {A = A} {reached O} {along-sides O} (face-stays O) (sides-term O) (base-term O) (start-agrees O) refl
 
--- How a type is built, how elements are carried along lines, and how sides are composed
+-- What is known about a term that has a value only in a region
+record Part {Ψ : Cube} {A : Ty (cube Ψ) i} (L : Local Ψ i A) (t : Tm (cube Ψ) A) : Set (lev i) where
+  constructor part
+  field
+    known-on : Region Ψ
+    known : ∀ Φ (ρ : Φ ⇒ Ψ) → covers known-on Φ ρ ≡ true → holds L Φ ρ (t [ ρ ] refl)
+    known-shift : ∀ Φ (ρ : Φ ⇒ Ψ) (f : covers known-on Φ ρ ≡ true) Φ' (ρ' : Φ' ⇒ Φ) → shift L Φ ρ (t [ ρ ] refl) (known Φ ρ f) Φ' ρ' ≡ known Φ' (ρ ∘ ρ') (covers-stays known-on Φ ρ f Φ' ρ')
+open Part public
+
+_∣ᵖ_ : {Ψ Φ : Cube} {A : Ty (cube Ψ) i} {L : Local Ψ i A} {t : Tm (cube Ψ) A} → Part L t → (ρ : Φ ⇒ Ψ) → Part (L ∥ ρ) (t [ ρ ] refl)
+P ∣ᵖ ρ = part (known-on P ∣ʳ ρ) (λ Φ' ρ' f → known P Φ' (ρ ∘ ρ') f) (λ Φ' ρ' f → known-shift P Φ' (ρ ∘ ρ') f)
+
+-- How a type is built, how elements are carried along lines, and how sides are composed.
+-- If there are variables, every term has a value, and it is the one that is already known in a region.
 record Moves {Ψ : Cube} {A : Ty (cube Ψ) i} (L : Local Ψ i A) : Set (lsuc (lev i)) where
   field
     form : ∀ Φ → Φ ⇒ Ψ → Form (cube Φ) i
@@ -86,4 +100,7 @@ record Moves {Ψ : Cube} {A : Ty (cube Ψ) i} (L : Local Ψ i A) : Set (lsuc (le
     join-reached : ∀ Φ (ρ : Φ ⇒ Ψ) (O : Open (L ∥ ρ)) (f : reached O ≡ finish) →
       carry₀ (λ v _ → holds L Φ ρ v) (join Φ ρ O) (comp-reached {A = A [ ρ ]T} {reached O} {along-sides O} {face-stays O} {sides-term O} {base-term O} {start-agrees O} {e = refl} f) ≡
         side (all-sides O) Φ (id ,I finish) (trans (cong (_[ id ,I finish ]I) (face-stays O)) f)
+    complete : Variables → ∀ Φ (ρ : Φ ⇒ Ψ) (t : Tm (cube Φ) (A [ ρ ]T)) → Part (L ∥ ρ) t → holds L Φ ρ t
+    complete-shift : ∀ v Φ (ρ : Φ ⇒ Ψ) t (P : Part (L ∥ ρ) t) Φ' (δ : Φ' ⇒ Φ) → shift L Φ ρ t (complete v Φ ρ t P) Φ' δ ≡ complete v Φ' (ρ ∘ δ) (t [ δ ] refl) (P ∣ᵖ δ)
+    complete-reached : ∀ v Φ (ρ : Φ ⇒ Ψ) t (P : Part (L ∥ ρ) t) (f : covers (known-on P) Φ id ≡ true) → complete v Φ ρ t P ≡ known P Φ id f
 open Moves public

@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.Covering (decisions : Decisions) where
+module Valued.Covering (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
@@ -11,18 +13,18 @@ open import Terms.Faces using (on-both; all-equal)
 open import Syntax.Kan
 open import Terms.TypesEqual
 open import Model.Sorts using (Σω; _,_; fst; snd; fstω)
-open import Cubes.Base
-open import Cubes.Contexts
+open import Cubes.Base Variables
+open import Cubes.Contexts Variables
 open Contexts contexts
-open import Cubes.Faces
-open import Cubes.Kan
-open import Cubes.KanTypes
-open import Cubes.KanUniverse
-open import Cubes.KanReached
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Joins using (tm-parts)
+open import Cubes.Faces Variables
+open import Cubes.Kan Variables
+open import Cubes.KanTypes Variables
+open import Cubes.KanUniverse Variables
+open import Cubes.KanReached Variables
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables using (tm-parts)
 open Decisions decisions using (which; ends-apart)
 
 all-of : {Γᴹ : Conᴹ Γ} {A : Ty Γ i} → Tyᴷ Γᴹ i A → ∀ {Ψ} {γ : Sub (cube Ψ) Γ} → Elem Γᴹ Ψ γ → Whole Ψ i (A [ γ ]T)

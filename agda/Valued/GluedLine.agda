@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.GluedLine (decisions : Decisions) where
+module Valued.GluedLine (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts hiding (A; B)
@@ -12,19 +14,19 @@ open import Terms.Gluing using (Gluing; _[_]ᴳ)
 import Terms.Ways
 open Terms.Ways using (Meeting)
 open import Terms.GluedLine using (module Glued-line)
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Joins using (same-terms; moved-terms)
-open import Valued.Equivalences decisions
-open import Valued.Gluings decisions
-open import Valued.GluedType decisions
-open import Valued.Glue decisions
-open import Valued.GluedTerms decisions
-open import Valued.GluedWhole decisions
-open import Valued.GluedSides decisions using (at-topᵛ; mapped; unglue-topᵛ)
-open import Valued.Ways decisions
-open import Valued.Covering decisions using (unchanging-nowhereᵛ)
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables using (same-terms; moved-terms)
+open import Valued.Equivalences Variables decisions
+open import Valued.Gluings Variables decisions
+open import Valued.GluedType Variables decisions
+open import Valued.Glue Variables decisions
+open import Valued.GluedTerms Variables decisions
+open import Valued.GluedWhole Variables decisions
+open import Valued.GluedSides Variables decisions using (at-topᵛ; mapped; unglue-topᵛ)
+open import Valued.Ways Variables decisions
+open import Valued.Covering Variables decisions using (unchanging-nowhereᵛ)
 
 plain-gluing : {g h : Gluingᵛ Γᵛ i} → g ≡ω h → ⌊ g ⌋ᴳ ≡ ⌊ h ⌋ᴳ
 plain-gluing refl = refl

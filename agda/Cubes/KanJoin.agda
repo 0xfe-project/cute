@@ -1,4 +1,4 @@
-module Cubes.KanJoin where
+module Cubes.KanJoin (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
@@ -6,13 +6,13 @@ open import Syntax.Places
 open import Syntax.Faces
 open import Syntax.Kan
 open import Model.Sorts using (Σω; fst; snd; _,_; fstω)
-open import Cubes.Base
-open import Cubes.Contexts
+open import Cubes.Base Variables
+open import Cubes.Contexts Variables
 open Contexts contexts
 open import Model.Lifting sorts substitutions contexts
-open import Cubes.Faces using (faceᶜ; outᶜ; onto; intoᶜ; value-of-same)
-open import Cubes.Kan
-open import Cubes.KanTypes
+open import Cubes.Faces Variables using (faceᶜ; outᶜ; onto; intoᶜ; value-of-same)
+open import Cubes.Kan Variables
+open import Cubes.KanTypes Variables
 
 -- Composing sides in a type
 module _ {Γᴹ : Conᴹ Γ} {A : Ty Γ i} (Aᴷ : Tyᴷ Γᴹ i A) {r : Int Γ} {s : Int (Γ ▷I)} (c : s ≡ r [ pI ]I) where

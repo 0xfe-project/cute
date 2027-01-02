@@ -1,13 +1,13 @@
-module Valued.Raised where
+module Valued.Raised (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Universes
-open import Cubes.Base
-open import Cubes.Contexts
+open import Cubes.Base Variables
+open import Cubes.Contexts Variables
 open Contexts contexts
-open import Cubes.Universes using (Upᶜ; raiseᶜ; lowerᶜ)
-open import Valued.Contexts
+open import Cubes.Universes Variables using (Upᶜ; raiseᶜ; lowerᶜ)
+open import Valued.Contexts Variables
 
 opaque
   unfolding pᵛ

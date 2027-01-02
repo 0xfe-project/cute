@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.PairJoin (decisions : Decisions) where
+module Valued.PairJoin (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts hiding (A; B)
@@ -10,16 +12,16 @@ open import Syntax.Pairs
 open import Syntax.Kan
 import Terms.JoinedPairs
 open import Syntax.PairOperations
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Pairs
-open import Valued.Moves
-open import Valued.Joins
-open import Valued.Families
-open import Valued.PairFamilies
-open import Valued.Along decisions using (module Alongᵛ)
-open import Valued.Fill decisions using (module Fillᵛ; syn-fill; fill-moved)
-open import Valued.JoinedPairs decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Pairs Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables
+open import Valued.Families Variables
+open import Valued.PairFamilies Variables
+open import Valued.Along Variables decisions using (module Alongᵛ)
+open import Valued.Fill Variables decisions using (module Fillᵛ; syn-fill; fill-moved)
+open import Valued.JoinedPairs Variables decisions
 
 module _ {Γ : Conᵛ} {i : Nat} (F : Familyᵛ Γ i) {r : Int ⌊ Γ ⌋} {s : Int (⌊ Γ ⌋ ▷I)} (c : s ≡ r [ pI ]I)
     (u : Tmᵛ (Γ ▷Iᵛ ▷Fᵛ s) (Pairsᵛ F [ pIᵛ ∘ᵛ pFᵛ {r = s} ]ᵛᵀ)) (a : Tmᵛ Γ (Pairsᵛ F)) (b : a [ pFᵛ {r = r} ]ᵛ refl ≡ω u [ sides-startᵛ {r = r} {s} c ]ᵛ refl) where
@@ -29,9 +31,12 @@ module _ {Γ : Conᵛ} {i : Nat} (F : Familyᵛ Γ i) {r : Int ⌊ Γ ⌋} {s : 
   open Fillᵛ (domᵛ F) {r} {s} c fronts (front idᵛ a) Here.fronts-meet using (fill; fill-start)
 
   -- The way of the first parts can be replaced by an equal one.
-  syn-following : (w : Tmᵛ (Γ ▷Iᵛ) (A [ pIᵛ ]ᵛᵀ)) (on : w [ pFᵛ {r = s} ]ᵛ refl ≡ω fronts) (begins : w [ ⟨ start ⟩Iᵛ ]ᵛ refl ≡ω front idᵛ a) {w' : Tm (⌊ Γ ⌋ ▷I) (⌊ A ⌋ᵀ [ pI ]T)} → ⌊ w ⌋ᵗ ≡ w' →
-    (on' : w' [ pF {r = s} ] refl ≡ Plain.fronts) (begins' : w' [ ⟨ start ⟩I ] refl ≡ Plain.front id ⌊ a ⌋ᵗ) → ⌊ Following.joined w on begins ⌋ᵗ ≡ Plain.Following.joined w' on' begins'
-  syn-following w on begins refl on' begins' = refl
+  opaque
+    unfolding Alongᵛ.composed
+
+    syn-following : (w : Tmᵛ (Γ ▷Iᵛ) (A [ pIᵛ ]ᵛᵀ)) (on : w [ pFᵛ {r = s} ]ᵛ refl ≡ω fronts) (begins : w [ ⟨ start ⟩Iᵛ ]ᵛ refl ≡ω front idᵛ a) {w' : Tm (⌊ Γ ⌋ ▷I) (⌊ A ⌋ᵀ [ pI ]T)} → ⌊ w ⌋ᵗ ≡ w' →
+      (on' : w' [ pF {r = s} ] refl ≡ Plain.fronts) (begins' : w' [ ⟨ start ⟩I ] refl ≡ Plain.front id ⌊ a ⌋ᵗ) → ⌊ Following.joined w on begins ⌋ᵗ ≡ Plain.Following.joined w' on' begins'
+    syn-following w on begins refl on' begins' = refl
 
   syn-pairs : ⌊ joined-pairs ⌋ᵗ ≡ Plain.joined-pairs
   syn-pairs = syn-following fill fill-sides fill-start {Plain.fill} same-way Plain.fill-sides Plain.fill-start
@@ -51,10 +56,13 @@ module _ {Γ : Conᵛ} {i : Nat} (F : Familyᵛ Γ i) {r : Int ⌊ Γ ⌋} {s : 
     module After = Pair-sidesᵛ (F [ σ ]ᶠ) {r [ ⌊ σ ⌋ˢ ]I} {s [ ⌊ σ ⌋ˢ ↑I ]I} (cong (_[ ⌊ σ ⌋ˢ ↑I ]I) c) (u [ _↑Fᵛ {r = s} (σ ↑Iᵛ) ]ᵛ refl) (a [ σ ]ᵛ refl) (moved-terms (_↑Fᵛ {r = r} σ) b)
     module After-way = Fillᵛ (domᵛ F [ σ ]ᴷᵛ) {r [ ⌊ σ ⌋ˢ ]I} {s [ ⌊ σ ⌋ˢ ↑I ]I} (cong (_[ ⌊ σ ⌋ˢ ↑I ]I) c) After.fronts (After.front idᵛ (a [ σ ]ᵛ refl)) After.fronts-meet
 
-    following-moved : (w : Tmᵛ (Γ ▷Iᵛ) (A [ pIᵛ ]ᵛᵀ)) (on : w [ pFᵛ {r = s} ]ᵛ refl ≡ω fronts) (begins : w [ ⟨ start ⟩Iᵛ ]ᵛ refl ≡ω front idᵛ a)
-      {w' : Tmᵛ (Δ ▷Iᵛ) (A [ σ ∘ᵛ pIᵛ ]ᵛᵀ)} → w [ σ ↑Iᵛ ]ᵛ refl ≡ω w' → (on' : w' [ pFᵛ {r = s [ ⌊ σ ⌋ˢ ↑I ]I} ]ᵛ refl ≡ω After.fronts) (begins' : w' [ ⟨ start ⟩Iᵛ ]ᵛ refl ≡ω After.front idᵛ (a [ σ ]ᵛ refl)) →
-      Following.joined w on begins [ σ ]ᵛ refl ≡ω After.Following.joined w' on' begins'
-    following-moved w on begins refl on' begins' = refl
+    opaque
+      unfolding Alongᵛ.composed
+
+      following-moved : (w : Tmᵛ (Γ ▷Iᵛ) (A [ pIᵛ ]ᵛᵀ)) (on : w [ pFᵛ {r = s} ]ᵛ refl ≡ω fronts) (begins : w [ ⟨ start ⟩Iᵛ ]ᵛ refl ≡ω front idᵛ a)
+        {w' : Tmᵛ (Δ ▷Iᵛ) (A [ σ ∘ᵛ pIᵛ ]ᵛᵀ)} → w [ σ ↑Iᵛ ]ᵛ refl ≡ω w' → (on' : w' [ pFᵛ {r = s [ ⌊ σ ⌋ˢ ↑I ]I} ]ᵛ refl ≡ω After.fronts) (begins' : w' [ ⟨ start ⟩Iᵛ ]ᵛ refl ≡ω After.front idᵛ (a [ σ ]ᵛ refl)) →
+        Following.joined w on begins [ σ ]ᵛ refl ≡ω After.Following.joined w' on' begins'
+      following-moved w on begins refl on' begins' = refl
 
     pairs-moved : joined-pairs [ σ ]ᵛ refl ≡ω After.joined-pairs
     pairs-moved = following-moved fill fill-sides fill-start (fill-moved (domᵛ F) {r} {s} c fronts (front idᵛ a) Here.fronts-meet σ) After.fill-sides After-way.fill-start

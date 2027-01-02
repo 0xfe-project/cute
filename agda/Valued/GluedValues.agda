@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.GluedValues (decisions : Decisions) where
+module Valued.GluedValues (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
@@ -8,36 +10,19 @@ open import Syntax.Places
 open import Syntax.Faces
 open import Terms.Gluing using (Gluing; face; on; under; map; _[_]ᴳ)
 open import Syntax.Glued
-open import Cubes.Base
-open import Cubes.Kan using (About; about)
-open import Cubes.Contexts
+open import Cubes.Base Variables
+open import Cubes.Kan Variables using (About; about)
+open import Cubes.Contexts Variables
 open Contexts contexts
-open import Cubes.KanArrows using (yo; yo-self)
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Cubes
-open import Valued.Described
-open import Valued.Equivalences decisions
-open import Valued.Gluings decisions
-
-nothing-from : ∀ {ℓ} {A : Set ℓ} → ⊥ᵖ → A
-nothing-from ()
-
-nothing-equal : ∀ {ℓ} {A : Set ℓ} {x y : A} → ⊥ᵖ → x ≡ y
-nothing-equal ()
-
--- Functions on proofs are equal if their values are.
-data Proof (P : Prop) : Set where
-  proof : P → Proof P
-
-on-proofs : ∀ {ℓ} {P : Prop} {B : P → Set ℓ} {x y : ∀ p → B p} → (∀ p → x p ≡ y p) → x ≡ y
-on-proofs {P = P} {B} {x} {y} e = cong (λ h p → h (proof p)) {applied x} {applied y} (pointwise λ { (proof p) → e p })
-  where
-  known : Proof P → P
-  known (proof p) = p
-  applied : (∀ p → B p) → (b : Proof P) → B (known b)
-  applied x (proof p) = x p
+open import Cubes.KanArrows Variables using (yo; yo-self)
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Cubes Variables
+open import Valued.Described Variables
+open import Valued.Equivalences Variables decisions
+open import Valued.Gluings Variables decisions
+open import Cubes.Impossible Variables public
 
 module _ {Ψ : Cube} (g : Gluingᵛ (yoᵛ Ψ) i) where
   -- The type given on the face, over a cube that reaches the face

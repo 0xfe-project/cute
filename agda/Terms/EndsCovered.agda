@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Terms.EndsCovered (decisions : Decisions) where
+module Terms.EndsCovered (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
@@ -10,7 +12,7 @@ open import Syntax.Universes
 open import Syntax.Kan
 open import Terms.CarriedPaths
 open Decisions decisions using (same-on-face)
-open import Cubes.Cube
+open import Cubes.Cube Variables
 
 module _ (Ψ : Cube) (r : Int (cube Ψ)) where
   -- A place can be added before or after going to a face.

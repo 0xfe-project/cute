@@ -1,9 +1,9 @@
-module Valued.Contexts where
+module Valued.Contexts (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
-open import Cubes.Base
-open import Cubes.Contexts
+open import Cubes.Base Variables
+open import Cubes.Contexts Variables
 open Contexts contexts
 
 infixr 7 _∘ᵛ_

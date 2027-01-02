@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.Ends (decisions : Decisions) where
+module Valued.Ends (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts hiding (A; B)
@@ -11,13 +13,13 @@ open import Syntax.Kan
 open import Terms.Faces using (split-equal)
 open import Terms.CarriedPaths using (Ends; ends-of; is-start; apart; Unchangingₑ)
 import Terms.CarriedPaths
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Paths
-open import Valued.Moves
-open import Valued.Joins using (same-terms; moved-terms)
-open import Valued.Splits decisions
-open import Valued.Covering decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Paths Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables using (same-terms; moved-terms)
+open import Valued.Splits Variables decisions
+open import Valued.Covering Variables decisions
 
 -- A type along a path, with its moves, and the two ends
 record Endsᵛ (Γ : Conᵛ) (i : Nat) : Setω where

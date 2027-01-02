@@ -1,13 +1,13 @@
-module Valued.Small where
+module Valued.Small (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Small
-open import Cubes.Base
-open import Cubes.Contexts
+open import Cubes.Base Variables
+open import Cubes.Contexts Variables
 open Contexts contexts
-open import Cubes.Small using (Unitᶜ; Emptyᶜ)
-open import Valued.Contexts
+open import Cubes.Small Variables using (Unitᶜ; Emptyᶜ)
+open import Valued.Contexts Variables
 
 opaque
   unfolding pᵛ

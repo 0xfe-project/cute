@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.EndPoints (decisions : Decisions) where
+module Valued.EndPoints (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
@@ -9,16 +11,16 @@ open import Syntax.Faces
 open import Syntax.Kan
 open import Terms.CarriedPaths using (Ends; ends-of; _[_]ₑ; Unchangingₑ)
 import Terms.CarriedPaths
-open import Terms.EndsCovered decisions using (unchanging-ends)
-open import Cubes.Base
-open import Cubes.Kan
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Joins using (same-terms)
-open import Valued.Cubes
-open import Valued.Points decisions
-open import Valued.Ends decisions
+open import Terms.EndsCovered Variables decisions using (unchanging-ends)
+open import Cubes.Base Variables
+open import Cubes.Kan Variables
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables using (same-terms)
+open import Valued.Cubes Variables
+open import Valued.Points Variables decisions
+open import Valued.Ends Variables decisions
 
 plain-left : {A : Ty (Γ ▷I) i} {x x' : Tm Γ (A [ ⟨ start ⟩I ]T)} {y y' : Tm Γ (A [ ⟨ finish ⟩I ]T)} → ends-of A x y ≡ ends-of A x' y' → x ≡ x'
 plain-left refl = refl

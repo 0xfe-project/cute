@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.RaisedType (decisions : Decisions) where
+module Valued.RaisedType (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
@@ -9,19 +11,21 @@ open import Syntax.Faces
 open import Syntax.Universes
 open import Syntax.Kan
 open import Syntax.RaisedOperations
-open import Cubes.Base
+open import Cubes.Base Variables
 open import Cubes.Forms
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Joins
-open import Valued.Cubes
-open import Valued.Operations
-open import Valued.Raised
-open import Valued.Lines decisions
-open import Valued.Packing
-open import Valued.Kept decisions
-open import Valued.Packed decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables
+open import Valued.Completed Variables
+open import Valued.Regions Variables
+open import Valued.Cubes Variables
+open import Valued.Operations Variables
+open import Valued.Raised Variables
+open import Valued.Lines Variables decisions
+open import Valued.Packing Variables
+open import Valued.Kept Variables decisions
+open import Valued.Packed Variables decisions
 
 downᵛ : (A : Tyᵛ Γᵛ i) → Tmᵛ Γᵛ (Upᵛ A) → Tmᵛ Γᵛ A
 downᵛ A t = lowerᵛ {A = A} t refl refl
@@ -52,6 +56,10 @@ module _ (A : Kan (yoᵛ Ψ) i) where
   joined-syn raised-operations Φ ρ {r} {s} c u a b b' = sym (comp-Up (⌊ T ⌋ᵀ [ ρ ]T) {r} {s} c ⌊ u ⌋ᵗ ⌊ a ⌋ᵗ b')
   joined-shift raised-operations Φ ρ {r} {s} c u a b Φ' δ b' = refl
   joined-reached raised-operations Φ ρ {r} {s} c u a b f = congω (λ v → raiseᵛ {A = T [ onᵛ ρ ]ᵛᵀ} v refl) (comp-reachedᵛ {A = A [ onᵛ ρ ]ᴷᵛ} {r} {s} f)
+  completedᵒ raised-operations v Φ ρ K u = raiseᵛ {A = T [ onᵛ ρ ]ᵛᵀ} (completeᵛ v (A [ onᵛ ρ ]ᴷᵛ) K (downᵛ (T [ onᵛ {yoᵛ Φ ▷Rᵛ K} ρ ]ᵛᵀ) u) refl) refl
+  completed-syn raised-operations v Φ ρ K u = refl
+  completed-shift raised-operations v Φ ρ K u Φ' δ = refl
+  completed-reached raised-operations v Φ ρ K u f = congω (λ w → raiseᵛ {A = T [ onᵛ ρ ]ᵛᵀ} w refl) (complete-everywhere {v = v} {A [ onᵛ ρ ]ᴷᵛ} {K} {downᵛ (T [ onᵛ {yoᵛ Φ ▷Rᵛ K} ρ ]ᵛᵀ) u} f)
 
 -- The raised type, with its operations
 opaque

@@ -1,19 +1,21 @@
-module Valued.Operations where
+module Valued.Operations (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Places
 open import Syntax.Faces
 open import Syntax.Kan
-open import Cubes.Base
-open import Cubes.Kan hiding (sides)
+open import Cubes.Base Variables
+open import Cubes.Kan Variables hiding (sides)
 open import Cubes.Forms using (Form)
-open import Cubes.KanTypes using (Moving; moving; Keeps)
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Joins using (sides-startᵛ; sides-finishᵛ)
-open import Valued.Cubes
-open import Valued.Sides
+open import Cubes.KanTypes Variables using (Moving; moving; Keeps)
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Regions Variables
+open import Cubes.Regions Variables using (Region; covers; _∣ʳ_)
+open import Valued.Joins Variables using (sides-startᵛ; sides-finishᵛ)
+open import Valued.Cubes Variables
+open import Valued.Sides Variables
 
 -- A value of a term that is equal to s
 along : (A : Tyᵛ (yoᵛ Φ) i) (s : Tmᵛ (yoᵛ Φ) A) {u : Tm (cube Φ) ⌊ A ⌋ᵀ} → ⌊ s ⌋ᵗ ≡ u → Holdsᵛ A u
@@ -56,6 +58,10 @@ record Operations {Ψ : Cube} {i : Nat} (T : Tyᵛ (yoᵛ Ψ) i) : Setω where
     joined-shift : ∀ Φ ρ {r s} c u a b Φ' (δ : Φ' ⇒ Φ) b' → joinedᵒ Φ ρ {r} {s} c u a b [ onᵛ δ ]ᵛ refl ≡ω
       joinedᵒ Φ' (ρ ∘ δ) {r [ δ ]I} {s [ δ ↑I ]I} (cong (_[ δ ↑I ]I) c) (u [ _↑Fᵛ {r = s} (onᵛ δ ↑Iᵛ) ]ᵛ refl) (a [ onᵛ δ ]ᵛ refl) b'
     joined-reached : ∀ Φ ρ {r s} c u a b (f : r ≡ finish) → joinedᵒ Φ ρ {r} {s} c u a b ≡ω u [ sides-finishᵛ {r = r} {s} c f ]ᵛ refl
+    completedᵒ : Variables → ∀ Φ (ρ : Φ ⇒ Ψ) (K : Regionᵛ (yoᵛ Φ)) → Tmᵛ (yoᵛ Φ ▷Rᵛ K) (T [ onᵛ ρ ]ᵛᵀ) → Tmᵛ (yoᵛ Φ) (T [ onᵛ ρ ]ᵛᵀ)
+    completed-syn : ∀ v Φ ρ K u → ⌊ completedᵒ v Φ ρ K u ⌋ᵗ ≡ ⌊ u ⌋ᵗ
+    completed-shift : ∀ v Φ ρ K u Φ' (δ : Φ' ⇒ Φ) → completedᵒ v Φ ρ K u [ onᵛ δ ]ᵛ refl ≡ω completedᵒ v Φ' (ρ ∘ δ) (K [ onᵛ δ ]ᴿ) (u [ _↑Rᵛ {K = K} (onᵛ δ) ]ᵛ refl)
+    completed-reached : ∀ v Φ ρ K u (f : Everywhere K) → completedᵒ v Φ ρ K u ≡ω u [ _,Rᵛ_ {K = K} idᵛ f ]ᵛ refl
 open Operations public
 
 module _ {Ψ : Cube} {i : Nat} {T : Tyᵛ (yoᵛ Ψ) i} (O : Operations T) where
@@ -69,6 +75,9 @@ module _ {Ψ : Cube} {i : Nat} {T : Tyᵛ (yoᵛ Ψ) i} (O : Operations T) where
 
   problem-syn : ∀ Φ (ρ : Φ ⇒ Ψ) (B : Open (saysᵛ T ∥ ρ)) → ⌊ problem-of Φ ρ B ⌋ᵗ ≡ composed B
   problem-syn Φ ρ B = joined-syn O Φ ρ {reached B} {along-sides B} (face-stays B) _ _ _ (start-agrees B)
+
+  completion : Variables → ∀ Φ (ρ : Φ ⇒ Ψ) (t : Tm (cube Φ) (⌊ T ⌋ᵀ [ ρ ]T)) → Part (saysᵛ T ∥ ρ) t → Tmᵛ (yoᵛ Φ) (T [ onᵛ ρ ]ᵛᵀ)
+  completion v Φ ρ t P = completedᵒ O v Φ ρ (regionᵛ (known-on P)) (partᵛ (T [ onᵛ ρ ]ᵛᵀ) t P refl)
 
   moves-from : Moves (saysᵛ T)
   form moves-from = built O
@@ -86,6 +95,12 @@ module _ {Ψ : Cube} {i : Nat} {T : Tyᵛ (yoᵛ Ψ) i} (O : Operations T) where
       problem-of Φ ρ B [ onᵛ δ ]ᵛ refl ≡ω joinedᵒ O Φ' (ρ ∘ δ) {reached B [ δ ]I} {along-sides B [ δ ↑I ]I} (cong (_[ δ ↑I ]I) (face-stays B)) u a b
     shifted refl refl {b} = joined-shift O Φ ρ {reached B} {along-sides B} (face-stays B) _ _ _ Φ' δ b
   join-reached moves-from Φ ρ B f = trans (along-same (T [ onᵛ ρ ]ᵛᵀ) (problem-of Φ ρ B) _ (joined-reached O Φ ρ {reached B} {along-sides B} (face-stays B) _ _ _ f) (problem-syn Φ ρ B) _) (finish-at {A = T [ onᵛ ρ ]ᵛᵀ} (face-stays B) (all-sides B) f)
+  complete moves-from v Φ ρ t P = along (T [ onᵛ ρ ]ᵛᵀ) (completion v Φ ρ t P) (completed-syn O v Φ ρ (regionᵛ (known-on P)) _)
+  complete-shift moves-from v Φ ρ t P Φ' δ = along-shift (T [ onᵛ ρ ]ᵛᵀ) (completion v Φ ρ t P) (completed-syn O v Φ ρ (regionᵛ (known-on P)) _) δ (shifted (part-atᵛ {P = P} δ)) _
+    where
+    shifted : ∀ {u} → partᵛ (T [ onᵛ ρ ]ᵛᵀ) t P refl [ _↑Rᵛ {K = regionᵛ (known-on P)} (onᵛ δ) ]ᵛ refl ≡ω u → completion v Φ ρ t P [ onᵛ δ ]ᵛ refl ≡ω completedᵒ O v Φ' (ρ ∘ δ) (regionᵛ (known-on P ∣ʳ δ)) u
+    shifted refl = completed-shift O v Φ ρ (regionᵛ (known-on P)) _ Φ' δ
+  complete-reached moves-from v Φ ρ t P f = trans (along-same (T [ onᵛ ρ ]ᵛᵀ) (completion v Φ ρ t P) _ (completed-reached O v Φ ρ (regionᵛ (known-on P)) _ (everywhere {K = regionᵛ (known-on P)} f)) (completed-syn O v Φ ρ (regionᵛ (known-on P)) _) refl) (part-there {A = T [ onᵛ ρ ]ᵛᵀ} P f)
 
 -- A type over a cube with operations, as a type whose elements move
 moving-by : {Ψ : Cube} {i : Nat} {T : Tyᵛ (yoᵛ Ψ) i} → Operations T → Moving Ψ i

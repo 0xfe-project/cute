@@ -2,9 +2,9 @@ module Kernel.IntervalCorrect where
 
 open import Agda.Builtin.Nat using (div-helper)
 open import Equality
-open import Fragment.Contexts
-open import Fragment.Places
-open import Fragment.PlaceLaws using (∩-swap; ∩-regroup; ∪-over-∩; both; left; right)
+open import Syntax.Contexts
+open import Syntax.Places
+open import Terms.PlaceLaws using (∩-swap; ∩-regroup; ∪-over-∩; both; left; right)
 open import Kernel.Heff hiding (Int; each)
 import Kernel.Interval as K
 

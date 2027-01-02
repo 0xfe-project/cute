@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.TwoFaces (decisions : Decisions) where
+module Valued.TwoFaces (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Agda.Primitive using (Propω)
 open import Equality
@@ -10,12 +12,12 @@ open import Syntax.Faces
 open import Syntax.Kan
 import Terms.TwoFaces
 open Terms.TwoFaces using (Problem; problem; comp₂)
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Joins
-open import Valued.Splits decisions
-open import Valued.Covering decisions using (on-both-terms)
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables
+open import Valued.Splits Variables decisions
+open import Valued.Covering Variables decisions using (on-both-terms)
 
 -- Composing with sides on two faces, together with the values
 module Two-facesᵛ {Γ : Conᵛ} {i : Nat} (A : Kan Γ i) {r : Int ⌊ Γ ⌋} {s : Int (⌊ Γ ⌋ ▷I)} (c : s ≡ r [ pI ]I) (o : Int ⌊ Γ ⌋)

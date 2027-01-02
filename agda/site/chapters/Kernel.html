@@ -20,7 +20,7 @@
 <h2>What terms and values stand for</h2>
 <p>A term of the kernel is a tree that may make no sense, and a term of the language always has a type. This relation says which term of the language a term of the kernel stands for. It has a rule for each form that is covered:</p>
 {{code:Kernel.Meanings#Term-is}}
-<p>The terms here are those of the <a href="Fragment.html">smaller language</a>, because equal types have equal parts there. The last theorem is about the whole language again.</p>
+<p>The two parts of a type of functions can be in different universes, as in the kernel. <a href="#universes">Below</a> is how the language has such types.</p>
 <p>A similar relation says what a value stands for. Evaluation does not change it:</p>
 {{code:Kernel.EvalCorrect#evaluated}}
 <h2>Equal values</h2>
@@ -34,22 +34,21 @@
 {{code:Kernel.CheckCorrect#check-right}}
 <p>If the kernel admits a definition whose type and term are covered, the name of the definition gets a meaning of the right type, and everything that the kernel knew before is still right:</p>
 {{code:Kernel.AdmitCorrect#admit-right}}
-<p>If a term of the kernel stands for a term of the smaller language, it also stands for the translation of that term. The relation for the whole language has the same rules, word for word. Functions and pairs there are <a href="#universes">those with parts in two universes</a>:</p>
-{{code:Kernel.Whole#whole-right}}
-<p>This gives the theorem for a definition, about the whole language. The type of the definition stands for a type of <a href="Syntax.html"><code>Syntax</code></a>, and the term stands for an element of it:</p>
-{{code:Kernel.WholeMeanings#Typed}}
+<p>This gives the theorem for a definition. The type of the definition stands for a type of <a href="Syntax.html"><code>Syntax</code></a>, and the term stands for an element of it:</p>
+{{code:Kernel.AdmitCorrect#Typed}}
 {{code:Kernel.Admitted#definition-right}}
 <p>Before any definition nothing has to be right, so this applies to a program of any number of definitions, one after the other. <a href="Kernel.Examples.html"><code>Kernel.Examples</code></a> runs the translated kernel on some small ones, and <a href="Kernel.Admitted.html"><code>Kernel.Admitted</code></a> applies the theorem to them, for example to the function that gives back an element of any type:</p>
 {{code:Kernel.Examples#same-element-type}}
 {{code:Kernel.Admitted#same-element-typed}}
 <h2 id="universes">Parts in two universes</h2>
-<p>In <code>(A : U) -&gt; A -&gt; A</code> the type of the first argument is in a larger universe than the rest. The kernel puts such a type in the larger one of the two. In <code>Syntax</code> both parts are in one universe, and <code>Up</code> moves a type to the next one. So the type stands for this one, where both parts are moved up as far as needed:</p>
+<p>In <code>(A : U) -&gt; A -&gt; A</code> the type of the first argument is in a larger universe than the rest. The kernel puts such a type in the larger one of the two. In <code>Syntax</code> both parts are in one universe, and <code>Up</code> moves a type to the next one. So the type stands for this one, where both parts are moved up as far as needed. Each part is also marked with the universe that it came from. A marked type has the same elements:</p>
+{{code:Terms.TwoUniverses#in-larger}}
 {{code:Terms.TwoUniverses#Π}}
-<p>It has all rules of a type of functions, and where both parts are in the same universe, it is the one of the language:</p>
-{{code:Terms.TwoUniverses#one-universe}}
+<p>It has all rules of a type of functions. They are proved for it. Where both parts are in the same universe, it is the type of functions between the marked parts.</p>
+<p>The marks are there because the kernel tells the universes of the parts apart. Without them, a small type that is moved up once could not be told from a type <code>Up A</code> of the larger universe. With them, equal types have <a href="Built.html">equal parts in the same universes</a>.</p>
 <h2 id="assumed">What is taken for granted</h2>
-<p>The proofs go through the <a href="Fragment.html">smaller language</a>, which has postulates of its own. Its chapter says why they can be trusted.</p>
-<p>At first these theorems assumed that equal types have equal parts in every context of the whole language. That was contradictory: on a face that never holds, all types of one size are equal, also a universe and a type of functions.</p>
+<p>The proofs use that equal types of functions have equal parts. <a href="Built.html"><code>Built</code></a> proves it with the model of the whole language, so it depends on the rules in <a href="Syntax.html"><code>Syntax</code></a> and on the principle in <a href="Induction.html"><code>Induction</code></a>.</p>
+<p>Equal types have equal parts only in contexts without faces, and the theorems say so where they need it. At first they assumed it for every context. That was contradictory: on a face that never holds, all types of one size are equal, also a universe and a type of functions.</p>
 <p>The functions of heff that the files use, such as those on lists and maps, are written by hand in <a href="Kernel.Heff.html"><code>Kernel.Heff</code></a>. There, whole numbers are natural numbers without a limit. In the kernel they have a limit, and negative numbers stand for levels that are not known yet, which a finished term does not contain. A value that the kernel computes only when it is needed is computed at once there, with the fuel that is left. The script that translates the files has to be correct, and so has the compiler of heff.</p>
 <p>It is not proved that the kernel finds all equal terms equal. If it did not, it would refuse a correct term, and never accept a wrong one.</p>
 <h2>What is left</h2>
@@ -63,14 +62,14 @@
 <tr><td><code>eval.hf</code></td><td>The value of a term stands for an equal term</td><td><a href="Kernel.EvalCorrect.html">Proved</a> for these forms. Transport, composition, glued types and data types are left</td></tr>
 <tr><td><code>conversion.hf</code></td><td>If it answers yes, the two terms are equal</td><td><a href="Kernel.ConversionCorrect.html">Proved</a> for these forms</td></tr>
 <tr><td><code>check.hf</code></td><td>If it accepts a term, the term has the type</td><td><a href="Kernel.CheckCorrect.html">Proved</a> for these forms, and for <a href="Kernel.AdmitCorrect.html">definitions</a></td></tr>
-<tr><td>The language</td><td>Equal types of functions, pairs and paths have equal parts</td><td><a href="Fragment.EqualParts.html">Proved</a> in the smaller language. Left for the rules of transport, composition and glued types</td></tr>
+<tr><td>The language</td><td>Equal types of functions, pairs and paths have equal parts</td><td><a href="Built.EqualParts.html">Proved</a>, in every context without faces</td></tr>
 <tr><td>The program that runs</td><td>It is the code that was proved, and not a second version of it</td><td>All files of this table are translated by a script</td></tr>
 </tbody>
 </table>
 <p>None of this needs a proof that evaluation ends. The theorem is about the answer yes, and a kernel that runs forever does not give it.</p>
 <h2>Where the rules differ from the kernel</h2>
 <ul>
-<li>Six rules for transport ask that the parts of a type stay the same where the face is reached. The kernel asks this only of the whole type. It compares types by their parts, so the second condition should follow, but this is not proved for transport.</li>
+<li>Six rules for transport ask that the parts of a type stay the same where the face is reached. The kernel asks this only of the whole type. For functions, pairs and paths the second condition follows from the first, which <a href="Kernel.PartsStay.html"><code>Kernel.PartsStay</code></a> proves. For the other types this is not proved.</li>
 <li>In cute the two parts of a function type can be in different universes, as in <code>(A : U) -&gt; A -&gt; A</code>. In <code>Syntax</code> they are in the same one. Such a type stands for one whose parts are <a href="#universes">moved up</a>.</li>
 <li>The language here has no names for definitions. A name stands for the term that the definition gives it.</li>
 </ul>

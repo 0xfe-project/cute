@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.Glue (decisions : Decisions) where
+module Valued.Glue (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
@@ -8,19 +10,19 @@ open import Syntax.Places
 open import Syntax.Faces
 open import Terms.Gluing using (Gluing; face; on; under; map; _[_]ᴳ)
 open import Syntax.Glued
-open import Cubes.Base hiding (says)
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Joins using (moved-terms; same-terms)
-open import Valued.Cubes
-open import Valued.Operations using (along; along-shift; along-same)
-open import Valued.Equivalences decisions
-open import Valued.Gluings decisions
-open import Valued.GluedValues decisions
-open import Valued.GluedType decisions
-open import Valued.Gluing decisions
-open import Valued.Terms
+open import Cubes.Base Variables hiding (says)
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables using (moved-terms; same-terms)
+open import Valued.Cubes Variables
+open import Valued.Operations Variables using (along; along-shift; along-same)
+open import Valued.Equivalences Variables decisions
+open import Valued.Gluings Variables decisions
+open import Valued.GluedValues Variables decisions
+open import Valued.GluedType Variables decisions
+open import Valued.Gluing Variables decisions
+open import Valued.Terms Variables
 open Decisions decisions
 
 -- An element on the face fits an element of the type below.

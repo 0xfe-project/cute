@@ -1,19 +1,21 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.Equivalences (decisions : Decisions) where
+module Valued.Equivalences (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
 open import Terms.Equivalences
-open import Valued.Contexts
-open import Valued.Functions
-open import Valued.Pairs
-open import Valued.Moves
-open import Valued.Families
-open import Valued.FunctionType decisions
-open import Valued.PairType decisions
-open import Valued.PathType decisions
-open import Valued.Ends decisions
+open import Valued.Contexts Variables
+open import Valued.Functions Variables
+open import Valued.Pairs Variables
+open import Valued.Moves Variables
+open import Valued.Families Variables
+open import Valued.FunctionType Variables decisions
+open import Valued.PairType Variables decisions
+open import Valued.PathType Variables decisions
+open import Valued.Ends Variables decisions
 
 Arrowᵛ : Tyᵛ Γᵛ i → Tyᵛ Γᵛ i → Tyᵛ Γᵛ i
 Arrowᵛ T B = Πᵛ T (B [ pᵛ ]ᵛᵀ)

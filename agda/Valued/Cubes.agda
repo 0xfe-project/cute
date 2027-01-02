@@ -1,14 +1,14 @@
-module Valued.Cubes where
+module Valued.Cubes (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Places
-open import Cubes.Base
-open import Cubes.Contexts
+open import Cubes.Base Variables
+open import Cubes.Contexts Variables
 open Contexts contexts
 open import Model.Lifting sorts substitutions contexts
-open import Cubes.KanArrows using (yo; yo-self)
-open import Valued.Contexts
+open import Cubes.KanArrows Variables using (yo; yo-self)
+open import Valued.Contexts Variables
 
 -- A cube as a context. A substitution into it is given by its places alone.
 opaque

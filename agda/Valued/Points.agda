@@ -1,28 +1,30 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.Points (decisions : Decisions) where
+module Valued.Points (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Places
 open import Syntax.Faces
 open import Syntax.Kan
-open import Terms.Covered decisions
+open import Terms.Covered Variables decisions
 open import Model.Sorts using (Σω; _,_; fst; snd; fstω)
-open import Cubes.Base
-open import Cubes.Contexts
+open import Cubes.Base Variables
+open import Cubes.Contexts Variables
 open Contexts contexts
-open import Cubes.Faces
-open import Cubes.Kan
-open import Cubes.KanTypes
-open import Cubes.KanReached using (tm-same; valued; kind-at)
-open import Cubes.KanArrows using (yo; yo-self; to-yo)
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Families
-open import Valued.Cubes
-open import Valued.Covering decisions
+open import Cubes.Faces Variables
+open import Cubes.Kan Variables
+open import Cubes.KanTypes Variables
+open import Cubes.KanReached Variables using (tm-same; valued; kind-at)
+open import Cubes.KanArrows Variables using (yo; yo-self; to-yo)
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Families Variables
+open import Valued.Cubes Variables
+open import Valued.Covering Variables decisions
 
 -- An element of a context over a cube, as a substitution
 opaque

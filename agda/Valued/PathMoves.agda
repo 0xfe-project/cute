@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.PathMoves (decisions : Decisions) where
+module Valued.PathMoves (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts hiding (A; B)
@@ -12,16 +14,16 @@ open import Terms.CarriedPaths using (Unchangingₑ)
 import Terms.PathSides
 import Terms.PathMoves
 import Terms.Along
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Paths
-open import Valued.Moves
-open import Valued.Joins
-open import Valued.Along decisions
-open import Valued.Changed decisions
-open import Valued.Ends decisions
-open import Valued.PathSides decisions
-open import Valued.PathResults decisions using (same-along; path-reached; syn-sides; at-moved; module After)
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Paths Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables
+open import Valued.Along Variables decisions
+open import Valued.Changed Variables decisions
+open import Valued.Ends Variables decisions
+open import Valued.PathSides Variables decisions
+open import Valued.PathResults Variables decisions using (same-along; path-reached; syn-sides; at-moved; module After)
 
 to-line : {r : Int ⌊ Γᵛ ⌋} → Subᵛ (Γᵛ ▷Iᵛ ▷Fᵛ r [ pI ]I) (Γᵛ ▷Fᵛ r ▷Iᵛ)
 to-line {r = r} = _,Fᵛ_ {r = r} (pIᵛ ∘ᵛ pFᵛ {r = r [ pI ]I}) on-face ,Iᵛ (qI [ pF ]I)

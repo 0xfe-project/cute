@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.CarriedFunctions (decisions : Decisions) where
+module Valued.CarriedFunctions (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts hiding (A; B)
@@ -9,12 +11,12 @@ open import Syntax.Faces
 open import Syntax.Functions
 open import Syntax.Kan
 import Terms.CarriedFunctions
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Functions
-open import Valued.Moves
-open import Valued.Families
-open import Valued.Covering decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Functions Variables
+open import Valued.Moves Variables
+open import Valued.Families Variables
+open import Valued.Covering Variables decisions
 
 -- What a function is carried to along a line of types of functions, together with its values
 module Carry-functionᵛ {Γ : Conᵛ} {i : Nat} (F : Familyᵛ (Γ ▷Iᵛ) i) (r : Int ⌊ Γ ⌋) (c : Unchangingᶠ F r) where

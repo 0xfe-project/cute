@@ -1,28 +1,30 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Moving.Functions (decisions : Decisions) where
+module Moving.Functions (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Functions
-open import Cubes.Base using (retype)
-open import Cubes.KanTypes using (raw)
-open import Cubes.Functions using (Πᶜ; lamᶜ; applied)
+open import Cubes.Base Variables using (retype)
+open import Cubes.KanTypes Variables using (raw)
+open import Cubes.Functions Variables using (Πᶜ; lamᶜ; applied)
 import Cubes.Functions
 import Cubes.Contexts
-open import Moving.Base
-open import Moving.Whole
-open import Moving.Said
+open import Moving.Base Variables
+open import Moving.Whole Variables
+open import Moving.Said Variables
 import Model.Functions
-open import Valued.Contexts using (pᵛ; both)
-open import Valued.Moves using (Whole-kan; type-of)
-open import Valued.Functions using (Πᵛ)
-open import Valued.Families using (familyᵛ)
-open import Valued.FunctionType decisions using (Πᴷ; Πᴷ-[]; Πᴷ-type)
+open import Valued.Contexts Variables using (pᵛ; both)
+open import Valued.Moves Variables using (Whole-kan; type-of)
+open import Valued.Functions Variables using (Πᵛ)
+open import Valued.Families Variables using (familyᵛ)
+open import Valued.FunctionType Variables decisions using (Πᴷ; Πᴷ-[]; Πᴷ-type)
 open Model.Functions sorts substitutions contexts
 
 private
-  module O = Model.Functions.Functions Cubes.Functions.functions
+  module O = Model.Functions.Functions (Cubes.Functions.functions Variables)
 
 opaque
   unfolding type-of pᵛ Πᵛ

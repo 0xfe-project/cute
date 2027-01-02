@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.Carryings (decisions : Decisions) where
+module Valued.Carryings (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts hiding (A; B)
@@ -13,28 +15,28 @@ open import Syntax.GluedTransport
 open import Terms.GluedLine using (module Glued-line)
 open import Terms.GluedOrigins using (module Origins)
 open import Terms.TypeMove using (Extending; composed-extending)
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Carrying decisions using (plain-kind)
-open import Valued.Joins using (sides-startᵛ; same-terms; moved-terms)
-open import Valued.Cubes
-open import Valued.Operations using (moving-by)
-open import Valued.Equivalences decisions
-open import Valued.Gluings decisions
-open import Valued.GluedType decisions
-open import Valued.GluedSides decisions using (at-topᵛ)
-open import Valued.GluedLine decisions
-open import Valued.GlueMove decisions
-open import Valued.TypeMove decisions
-open import Valued.TypeMoveLaws decisions
-open import Valued.GluedOrigins decisions
-open import Valued.GluedResults decisions
-open import Valued.GluedCarried decisions
-open import Valued.GluedTransport decisions
-open import Valued.GluedTransportMoves decisions
-open import Valued.GluedOperations decisions
-open import Valued.CarryingKinds decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Carrying Variables decisions using (plain-kind)
+open import Valued.Joins Variables using (sides-startᵛ; same-terms; moved-terms)
+open import Valued.Cubes Variables
+open import Valued.Operations Variables using (moving-by)
+open import Valued.Equivalences Variables decisions
+open import Valued.Gluings Variables decisions
+open import Valued.GluedType Variables decisions
+open import Valued.GluedSides Variables decisions using (at-topᵛ)
+open import Valued.GluedLine Variables decisions
+open import Valued.GlueMove Variables decisions
+open import Valued.TypeMove Variables decisions
+open import Valued.TypeMoveLaws Variables decisions
+open import Valued.GluedOrigins Variables decisions
+open import Valued.GluedResults Variables decisions
+open import Valued.GluedCarried Variables decisions
+open import Valued.GluedTransport Variables decisions
+open import Valued.GluedTransportMoves Variables decisions
+open import Valued.GluedOperations Variables decisions
+open import Valued.CarryingKinds Variables decisions
 
 -- Types glued along an equivalence
 module _ {Γ : Conᵛ} {i : Nat} (r : Int ⌊ Γ ⌋) (T : Kan (Γ ▷Fᵛ r) i) (B : Kan Γ i) (e : Tmᵛ (Γ ▷Fᵛ r) (type-of (Equivalenceᴷ T (B [ pFᵛ {r = r} ]ᴷᵛ)))) where

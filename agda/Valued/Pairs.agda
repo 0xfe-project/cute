@@ -1,15 +1,15 @@
-module Valued.Pairs where
+module Valued.Pairs (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Pairs
-open import Cubes.Base
-open import Cubes.Contexts
+open import Cubes.Base Variables
+open import Cubes.Contexts Variables
 open Contexts contexts
 open import Model.Lifting sorts substitutions contexts
-open import Cubes.Pairs hiding (both)
-open import Valued.Contexts
-open import Valued.Moves using (whole-tm)
+open import Cubes.Pairs Variables hiding (both)
+open import Valued.Contexts Variables
+open import Valued.Moves Variables using (whole-tm)
 
 opaque
   unfolding pᵛ

@@ -1,12 +1,12 @@
-module Cubes.Faces where
+module Cubes.Faces (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Places
 open import Syntax.Faces
 open import Model.Sorts using (Σω; fst; snd; _,_; fstω)
-open import Cubes.Base
-open import Cubes.Contexts
+open import Cubes.Base Variables
+open import Cubes.Contexts Variables
 open Contexts contexts
 
 -- A replacement that reaches a face carries the proof itself, so nothing more is said about it.

@@ -1,26 +1,25 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Moving.Sums (decisions : Decisions) where
+module Moving.Sums (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Sums
-open import Cubes.KanTypes using (raw)
-open import Cubes.Sums using (Sumᶜ)
-import Cubes.Sums
+open import Cubes.KanTypes Variables using (raw)
+open import Cubes.Base Variables using (retype; tm-equal; values; go; _[_]ᶜ)
+open import Cubes.Sums Variables using (Sumᶜ; inlᶜ; inrᶜ; casesᶜ; casesᶜ-inl; casesᶜ-inr; by-element-moved)
 import Cubes.Contexts
-open import Moving.Base
-open import Moving.Whole
-open import Moving.Said
+open import Moving.Base Variables
+open import Moving.Whole Variables
+open import Moving.Said Variables
 import Model.Sums
-open import Valued.Contexts using (pᵛ; both)
-open import Valued.Moves using (Whole-kan; type-of)
-open import Valued.Sums using (Sumᵛ)
-open import Valued.SumType decisions using (Sumᴷ; Sumᴷ-[]; Sumᴷ-type)
+open import Valued.Contexts Variables using (pᵛ; both)
+open import Valued.Moves Variables using (Whole-kan; type-of)
+open import Valued.Sums Variables using (Sumᵛ)
+open import Valued.SumType Variables decisions using (Sumᴷ; Sumᴷ-[]; Sumᴷ-type)
 open Model.Sums sorts substitutions contexts
-
-private
-  module O = Model.Sums.Sums Cubes.Sums.sums
 
 opaque
   unfolding type-of pᵛ Sumᵛ
@@ -40,15 +39,13 @@ Sum-with Aᴷ Bᴷ = said-as (Sumᶜ (raw Aᴷ) (raw Bᴷ)) (whole-Sum Aᴷ Bᴷ
 sums : Sums
 sums = record
   { Sumᴹ = Sum-with
-  ; inlᴹ = λ {Aᴹ = Aᴷ} {Bᴷ} tᴹ e → O.inlᴹ {Aᴹ = raw Aᴷ} {raw Bᴷ} tᴹ (raw-is e)
-  ; inrᴹ = λ {Aᴹ = Aᴷ} {Bᴷ} tᴹ e → O.inrᴹ {Aᴹ = raw Aᴷ} {raw Bᴷ} tᴹ (raw-is e)
+  ; inlᴹ = λ {Aᴹ = Aᴷ} {Bᴷ} tᴹ e → retype {Aᴹ = Sumᶜ (raw Aᴷ) (raw Bᴷ)} (raw-is e) (inlᶜ {Aᴹ = raw Aᴷ} {raw Bᴷ} tᴹ)
+  ; inrᴹ = λ {Aᴹ = Aᴷ} {Bᴷ} tᴹ e → retype {Aᴹ = Sumᶜ (raw Aᴷ) (raw Bᴷ)} (raw-is e) (inrᶜ {Aᴹ = raw Aᴷ} {raw Bᴷ} tᴹ)
   ; Sum[]ᴹ = λ {Aᴹ = Aᴷ} {Bᴷ} {σᴹ} → said-moved _ (whole-Sum Aᴷ Bᴷ) (whole-Sum-says Aᴷ Bᴷ) σᴹ _ (whole-Sum-says (Aᴷ [ σᴹ ]Tᴹ) (Bᴷ [ σᴹ ]Tᴹ)) (whole-Sum-[] Aᴷ Bᴷ σᴹ)
-  ; inl[]ᴹ = λ {Aᴹ = Aᴷ} {Bᴷ} {Cᴷ} {tᴹ} {Xᴷ} {σᴹ} e e' e'' → O.inl[]ᴹ {Aᴹ = raw Aᴷ} {raw Bᴷ} {raw Cᴷ} {tᴹ} {raw Xᴷ} {σᴹ} (raw-is e) (raw-is e') (raw-is e'')
-  ; inr[]ᴹ = λ {Aᴹ = Aᴷ} {Bᴷ} {Cᴷ} {tᴹ} {Xᴷ} {σᴹ} e e' e'' → O.inr[]ᴹ {Aᴹ = raw Aᴷ} {raw Bᴷ} {raw Cᴷ} {tᴹ} {raw Xᴷ} {σᴹ} (raw-is e) (raw-is e') (raw-is e'')
-  ; casesᴹ = λ {Aᴹ = Aᴷ} {Bᴷ} {Dᴷ} Pᴷ v w lᴹ rᴹ uᴹ h d → O.casesᴹ {Aᴹ = raw Aᴷ} {raw Bᴷ} {raw Dᴷ} (raw Pᴷ) (raw-is v) (raw-is w) lᴹ rᴹ uᴹ (raw-is h) (raw-is d)
-  ; cases[]ᴹ = λ {Aᴹ = Aᴷ} {Bᴷ} {Dᴷ} {Xᴷ} {σᴹ = σᴹ} {Pᴷ} v w {lᴹ} {rᴹ} {uᴹ} h d e f v' w' a b m n k h' d' →
-      O.cases[]ᴹ {Aᴹ = raw Aᴷ} {raw Bᴷ} {raw Dᴷ} {raw Xᴷ} {σᴹ = σᴹ} {raw Pᴷ} (raw-is v) (raw-is w) {lᴹ} {rᴹ} {uᴹ} (raw-is h) (raw-is d) (raw-is e) (raw-is f) (raw-is v') (raw-is w') (raw-is a) (raw-is b)
-        (raw-is m) (raw-is n) (raw-is k) (raw-is h') (raw-is d')
-  ; cases-inlᴹ = λ {Aᴹ = Aᴷ} {Bᴷ} {Dᴷ} {Pᴹ = Pᴷ} v w {lᴹ} {rᴹ} {tᴹ} e h d a d' → O.cases-inlᴹ {Aᴹ = raw Aᴷ} {raw Bᴷ} {raw Dᴷ} {Pᴹ = raw Pᴷ} (raw-is v) (raw-is w) {lᴹ} {rᴹ} {tᴹ} (raw-is e) (raw-is h) (raw-is d) (raw-is a) (raw-is d')
-  ; cases-inrᴹ = λ {Aᴹ = Aᴷ} {Bᴷ} {Dᴷ} {Pᴹ = Pᴷ} v w {lᴹ} {rᴹ} {tᴹ} e h d a d' → O.cases-inrᴹ {Aᴹ = raw Aᴷ} {raw Bᴷ} {raw Dᴷ} {Pᴹ = raw Pᴷ} (raw-is v) (raw-is w) {lᴹ} {rᴹ} {tᴹ} (raw-is e) (raw-is h) (raw-is d) (raw-is a) (raw-is d')
+  ; inl[]ᴹ = λ { refl refl e'' → refl }
+  ; inr[]ᴹ = λ { refl refl e'' → refl }
+  ; casesᴹ = λ {Aᴹ = Aᴷ} {Bᴷ} Pᴷ v w lᴹ rᴹ uᴹ h d → retype {Aᴹ = raw (Pᴷ [ one uᴹ h ]Tᴹ)} (raw-is d) (casesᶜ (raw Aᴷ) (raw Bᴷ) Pᴷ lᴹ rᴹ uᴹ)
+  ; cases[]ᴹ = λ { {Aᴹ = Aᴷ} {Bᴷ} {σᴹ = σᴹ} {Pᴷ} v w {lᴹ} {rᴹ} {uᴹ} h refl refl f v' w' a b m n k h' d' → tm-equal _ _ λ Ψ γ x → by-element-moved (raw Aᴷ) (raw Bᴷ) Pᴷ lᴹ rᴹ σᴹ x (values uᴹ (go σᴹ x)) }
+  ; cases-inlᴹ = λ { {Aᴹ = Aᴷ} {Bᴷ} {Pᴹ = Pᴷ} v w {lᴹ} {rᴹ} {tᴹ} e h refl a d' → tm-equal _ _ λ Ψ γ x → casesᶜ-inl (raw Aᴷ) (raw Bᴷ) Pᴷ lᴹ rᴹ tᴹ Ψ γ x }
+  ; cases-inrᴹ = λ { {Aᴹ = Aᴷ} {Bᴷ} {Pᴹ = Pᴷ} v w {lᴹ} {rᴹ} {tᴹ} e h refl a d' → tm-equal _ _ λ Ψ γ x → casesᶜ-inr (raw Aᴷ) (raw Bᴷ) Pᴷ lᴹ rᴹ tᴹ Ψ γ x }
   }

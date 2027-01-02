@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.GlueMove (decisions : Decisions) where
+module Valued.GlueMove (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts hiding (A; B)
@@ -8,20 +10,20 @@ open import Syntax.Places
 open import Syntax.Faces
 import Terms.Extension
 open import Terms.Agreeing
-open import Valued.Agreeing
+open import Valued.Agreeing Variables
 open import Terms.GluedMove using (Fit; module Moved)
 open import Terms.GlueMove using (module Given)
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Functions
-open import Valued.Families
-open import Valued.FunctionType decisions
-open import Valued.Moves
-open import Valued.Joins using (same-terms; moved-terms)
-open import Valued.Equivalences decisions
-open import Valued.Gluings decisions
-open import Valued.GluedMove decisions
-open import Valued.Extend decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Functions Variables
+open import Valued.Families Variables
+open import Valued.FunctionType Variables decisions
+open import Valued.Moves Variables
+open import Valued.Joins Variables using (same-terms; moved-terms)
+open import Valued.Equivalences Variables decisions
+open import Valued.Gluings Variables decisions
+open import Valued.GluedMove Variables decisions
+open import Valued.Extend Variables decisions
 
 syn-nearest-from : {Γ : Conᵛ} (F : Kan Γ i) (s : Tmᵛ Γ (type-of (Singleᴷ F))) (r o : Int ⌊ Γ ⌋) (u : Tmᵛ (Γ ▷Fᵛ r) (type-of F [ pFᵛ {r = r} ]ᵛᵀ)) (v : Tmᵛ (Γ ▷Fᵛ o) (type-of F [ pFᵛ {r = o} ]ᵛᵀ))
   (w : Agreeingᵛ (type-of F) r o u v) {u' : Tm (⌊ Γ ⌋ ▷F r) (⌊ type-of F ⌋ᵀ [ pF ]T)} {v' : Tm (⌊ Γ ⌋ ▷F o) (⌊ type-of F ⌋ᵀ [ pF ]T)} → ⌊ u ⌋ᵗ ≡ u' → ⌊ v ⌋ᵗ ≡ v' →

@@ -1,11 +1,11 @@
-module Cubes.Functions where
+module Cubes.Functions (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Functions
 open import Model.Sorts using (Σω; fst; snd; _,_; fstω)
-open import Cubes.Base
-open import Cubes.Contexts
+open import Cubes.Base Variables
+open import Cubes.Contexts Variables
 open Contexts contexts
 open import Model.Lifting sorts substitutions contexts
 open import Model.Functions sorts substitutions contexts

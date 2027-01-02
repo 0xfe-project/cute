@@ -1,12 +1,12 @@
-module Moving.Whole where
+module Moving.Whole (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
 open import Model.Sorts using (Σω; _,_)
-open import Cubes.KanTypes using (Tyᴷ; raw)
-open import Moving.Base
-open import Valued.Contexts using (Whole-con; Whole-sub; Whole-ty; Whole-tm; both)
-open import Valued.Moves using (Whole-kan; both)
+open import Cubes.KanTypes Variables using (Tyᴷ; raw)
+open import Moving.Base Variables
+open import Valued.Contexts Variables using (Whole-con; Whole-sub; Whole-ty; Whole-tm; both)
+open import Valued.Moves Variables using (Whole-kan; both)
 
 -- A context, a substitution, a type or a term, put together with its value
 with-con : Conᴹ Γ → Whole-con

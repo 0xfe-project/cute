@@ -1,17 +1,17 @@
-module Valued.Functions where
+module Valued.Functions (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Functions
-open import Cubes.Base
-open import Cubes.Contexts
+open import Cubes.Base Variables
+open import Cubes.Contexts Variables
 open Contexts contexts
 open import Model.Lifting sorts substitutions contexts
-open import Cubes.Functions
+open import Cubes.Functions Variables
 open import Model.Functions sorts substitutions contexts using (Functions)
 open Functions functions using (Πηᴹ)
 open import Model.Sorts using (Σω; _,_)
-open import Valued.Contexts
+open import Valued.Contexts Variables
 
 opaque
   unfolding pᵛ

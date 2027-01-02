@@ -1,15 +1,15 @@
-module Cubes.Pairs where
+module Cubes.Pairs (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Pairs
 open import Model.Sorts using (Σω; fst; snd; _,_; fstω)
-open import Cubes.Base
-open import Cubes.Contexts
+open import Cubes.Base Variables
+open import Cubes.Contexts Variables
 open Contexts contexts
 open import Model.Lifting sorts substitutions contexts
 open import Model.Pairs sorts substitutions contexts
-open import Cubes.Faces using (same-term)
+open import Cubes.Faces Variables using (same-term)
 
 -- What is said about both parts of a pair
 record Both {ℓ} (F : Set ℓ) (S : F → Set ℓ) : Set ℓ where

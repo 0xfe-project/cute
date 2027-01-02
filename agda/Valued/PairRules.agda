@@ -1,31 +1,33 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.PairRules (decisions : Decisions) where
+module Valued.PairRules (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts hiding (A; B)
 open import Syntax.Places
 open import Syntax.Faces
 open import Syntax.Kan
-open import Cubes.Base
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Joins
-open import Valued.Cubes
-open import Valued.Operations
-open import Valued.Packing
-open import Valued.Terms
-open import Valued.Points decisions
-open import Valued.Kept decisions
-open import Valued.Computed decisions
-open import Valued.Families
-open import Valued.OverCubes decisions
-open import Valued.FamilyLines decisions
-open import Valued.PairFamilies
-open import Valued.PairType decisions
-open import Valued.PairCarry decisions
-open import Valued.PairJoin decisions
+open import Cubes.Base Variables
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables
+open import Valued.Cubes Variables
+open import Valued.Operations Variables
+open import Valued.Packing Variables
+open import Valued.Terms Variables
+open import Valued.Points Variables decisions
+open import Valued.Kept Variables decisions
+open import Valued.Computed Variables decisions
+open import Valued.Families Variables
+open import Valued.OverCubes Variables decisions
+open import Valued.FamilyLines Variables decisions
+open import Valued.PairFamilies Variables
+open import Valued.PairType Variables decisions
+open import Valued.PairCarry Variables decisions
+open import Valued.PairJoin Variables decisions
 
 -- Transport and composition of pairs are what the rules say.
 over-cube-Σ : {F : Familyᵛ (yoᵛ Ψ ▷Iᵛ) i} (F₀ : Familyᵛ (yoᵛ (Ψ +)) i) → F ≡ω F₀ [ onᵛ {yoᵛ Ψ ▷Iᵛ} id ]ᶠ → (r : Int (cube Ψ)) (k : Unchangingᵛ (Σᴷ F) r) (c : Unchangingᶠ F r) (t : Tmᵛ (yoᵛ Ψ) (Pairsᵛ F [ ⟨ start ⟩Iᵛ ]ᵛᵀ)) →

@@ -1,14 +1,14 @@
-module Valued.Described where
+module Valued.Described (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
-open import Cubes.Base hiding (says)
-open import Cubes.Contexts
+open import Cubes.Base Variables hiding (says)
+open import Cubes.Contexts Variables
 open Contexts contexts
 open import Model.Lifting sorts substitutions contexts
-open import Cubes.KanArrows using (yo; yo-self; to-yo)
-open import Valued.Contexts
-open import Valued.Cubes
+open import Cubes.KanArrows Variables using (yo; yo-self; to-yo)
+open import Valued.Contexts Variables
+open import Valued.Cubes Variables
 
 -- A type of the language together with what is said about its elements over every cube in its context
 record Described (Γ : Conᵛ) (i : Nat) : Setω where

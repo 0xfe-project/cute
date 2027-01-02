@@ -2,8 +2,8 @@ module Examples where
 
 open import Equality
 open import Syntax
-open import Cubes.Base using (∙; _+)
 open import Canonical
+open import Cubes.Base ⊥ using (∙; _+)
 open import Terms.TypesEqual using (unchanging-nowhere)
 open import Terms.Gluing
 open import Terms.Equivalences using (Equivalence; map-of; call)

@@ -1,24 +1,26 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.GluedSides (decisions : Decisions) where
+module Valued.GluedSides (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Places
 open import Syntax.Faces
 open import Syntax.Kan
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Joins
-open import Valued.Fill decisions
-open import Valued.TwoFaces decisions
-open import Valued.Equivalences decisions
-open import Valued.Gluings decisions hiding (gluingᵛ)
-open import Valued.GluedType decisions
-open import Valued.Glue decisions
-open import Valued.GluedTerms decisions
-open import Valued.GluedWhole decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables
+open import Valued.Fill Variables decisions
+open import Valued.TwoFaces Variables decisions
+open import Valued.Equivalences Variables decisions
+open import Valued.Gluings Variables decisions hiding (gluingᵛ)
+open import Valued.GluedType Variables decisions
+open import Valued.Glue Variables decisions
+open import Valued.GluedTerms Variables decisions
+open import Valued.GluedWhole Variables decisions
 
 at-topᵛ : (g : Gluingᵛ Γᵛ i) (f : faceᵛ g ≡ finish) → Tmᵛ Γᵛ (Gluedᵛ g) → Tmᵛ Γᵛ (type-of (topᵛ g) [ _,Fᵛ_ {r = faceᵛ g} idᵛ f ]ᵛᵀ)
 at-topᵛ g f t = t [ idᵛ ]ᵛ symω (Glued-reachedᵛ g f)

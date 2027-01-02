@@ -1,13 +1,13 @@
-module Valued.Families where
+module Valued.Families (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Places
 open import Syntax.Faces
 open import Syntax.Kan
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
 
 -- A type that depends on another one, both with their moves
 record Familyᵛ (Γ : Conᵛ) (i : Nat) : Setω where

@@ -1,14 +1,14 @@
-module Moving.Placed where
+module Moving.Placed (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
-open import Cubes.Base using (Tyᶜ; ty; Tmᶜ; tm; value; value-shift; of; of-shift; of-id; of-∘; _∣_)
-open import Cubes.KanTypes using (Tyᴷ; raw)
-open import Moving.Base
-open import Moving.Whole
-open import Moving.Said
-open import Valued.Contexts using (Whole-ty; Whole-tm; both)
-open import Valued.Moves using (Whole-kan; both)
+open import Cubes.Base Variables using (Tyᶜ; ty; Tmᶜ; tm; value; value-shift; of; of-shift; of-id; of-∘; _∣_)
+open import Cubes.KanTypes Variables using (Tyᴷ; raw)
+open import Moving.Base Variables
+open import Moving.Whole Variables
+open import Moving.Said Variables
+open import Valued.Contexts Variables using (Whole-ty; Whole-tm; both)
+open import Valued.Moves Variables using (Whole-kan; both)
 
 -- A type or a term that is given together with its context, at the type or term without values that it is equal to
 module _ {Γ : Con} {i : Nat} {Γᴹ : Conᴹ Γ} {B : Ty Γ i} (R : Tyᶜ Γᴹ i B) where

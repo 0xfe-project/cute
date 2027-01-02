@@ -1,21 +1,26 @@
 module Canonical where
 
 open import Equality
+
+-- Nothing is in it. Here, no context has variables.
+data ⊥ : Prop where
+
 open import Syntax
-open import Cubes using (cube-model)
-open import Decided using (decisions)
-open import Cubes.Base
-open import Cubes.Contexts using (tt)
+open import Cubes ⊥ using (cube-model)
+open import Cubes.Base ⊥
+open import Cubes.KanTypes ⊥ using (raw)
+open import Moving.Elements ⊥ using (places)
 open import Syntax.Kan
 open import Terms.Fill using (module Fill)
 open import Terms.FillEnd using (fill-finish)
-open import Cubes.Recursion using (Number; ze-number; su-number)
-open import Cubes.Sums using (Either; from-inl; from-inr)
-open import Cubes.Small using (Never; Only; only)
+open import Cubes.Recursion ⊥ using (Number; ze-number; su-number; unknown-number)
+open import Cubes.Partial ⊥ using (Partly; known-value; unknown-value)
+open import Cubes.Sums ⊥ using (either; from-inl; from-inr)
+open import Cubes.Small ⊥ using (Never; from-variables; Only; only; only-there)
 open import Induction
 open import Terms.Numerals public
 open import Terms.Faces public using (all-equal)
-open Hold cube-model using (every-con; every-tm)
+open Hold cube-model using (every-ty; every-tm)
 
 record Canonical (t : Tm Γ ℕ) : Set where
   constructor _,_
@@ -24,15 +29,11 @@ record Canonical (t : Tm Γ ℕ) : Set where
     equal : t ≡ numeral number
 open Canonical
 
--- Every replacement of places is an element of the context of the places.
-places : ∀ Ψ {Φ} (ρ : Φ ⇒ Ψ) → Elem (every-con (cube Ψ)) Φ ρ
-places ∙ ρ = elem (λ _ _ → tt) (λ _ _ _ _ → refl)
-places (Ψ +) ρ = elem (λ _ ρ' → places Ψ (pI ∘ ρ) ∣ ρ') (λ _ _ _ _ → refl)
-
 read : ∀ {Ψ} {t : Tm (cube Ψ) ℕ} → Number Ψ t → Canonical t
 read ze-number = zero , refl
 read (su-number n) with read n
 ... | m , e = suc m , cong (λ t → su t refl) e
+read (unknown-number () _ _ _ _)
 
 -- Every number that depends on nothing but places is equal to a numeral.
 canonical-over : ∀ Ψ (t : Tm (cube Ψ) ℕ) → Canonical t
@@ -41,14 +42,12 @@ canonical-over Ψ t = read (value (every-tm t) Ψ id (places Ψ id))
 canonical : (t : Tm ◇ ℕ) → Canonical t
 canonical = canonical-over ∙
 
-data ⊥ : Set where
-
 -- The empty type has no element that depends on nothing but places.
 none-over : ∀ Ψ → Tm (cube Ψ) Empty → ⊥
 none-over Ψ u = nothing (value (every-tm u) Ψ id (places Ψ id))
   where
   nothing : Never → ⊥
-  nothing ()
+  nothing (from-variables ())
 
 none : Tm ◇ Empty → ⊥
 none = none-over ∙
@@ -117,11 +116,12 @@ data One-side {A B : Ty Γ i} : Tm Γ (Sum A B) → Set where
   second-side : (t : Tm Γ B) → One-side (inr t refl)
 
 one-side-over : ∀ Ψ {A B : Ty (cube Ψ) i} (u : Tm (cube Ψ) (Sum A B)) → One-side u
-one-side-over Ψ u = side (value (every-tm u) Ψ id (places Ψ id))
+one-side-over Ψ {A} {B} u = side {L = here (raw (every-ty A)) (places Ψ id)} {here (raw (every-ty B)) (places Ψ id)} (value (every-tm u) Ψ id (places Ψ id))
   where
-  side : ∀ {A B : Ty (cube Ψ) i} {L : Local Ψ i A} {K : Local Ψ i B} {u} → Either L K u → One-side u
-  side (from-inl {t} g) = first-side t
-  side (from-inr {t} g) = second-side t
+  side : ∀ {A B : Ty (cube Ψ) i} {L : Local Ψ i A} {K : Local Ψ i B} {u} → Partly (either L K) u → One-side u
+  side (known-value (from-inl {t} g)) = first-side t
+  side (known-value (from-inr {t} g)) = second-side t
+  side (unknown-value () _ _ _ _)
 
 one-side : {A B : Ty ◇ i} (u : Tm ◇ (Sum A B)) → One-side u
 one-side = one-side-over ∙
@@ -130,8 +130,9 @@ one-side = one-side-over ∙
 only-one-over : ∀ Ψ (u : Tm (cube Ψ) Unit) → u ≡ unit refl
 only-one-over Ψ u = is-unit (value (every-tm u) Ψ id (places Ψ id))
   where
-  is-unit : ∀ {u} → Only Ψ u → u ≡ unit refl
-  is-unit only = refl
+  is-unit : ∀ {u} → Partly (only-there Ψ) u → u ≡ unit refl
+  is-unit (known-value only) = refl
+  is-unit (unknown-value () _ _ _ _)
 
 only-one : (u : Tm ◇ Unit) → u ≡ unit refl
 only-one = only-one-over ∙

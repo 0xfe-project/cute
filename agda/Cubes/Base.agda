@@ -1,9 +1,9 @@
-module Cubes.Base where
+module Cubes.Base (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
 open import Model.Sorts
-open import Cubes.Cube public
+open import Cubes.Cube Variables public
 import Model.Substitutions
 
 lev : Nat → Level

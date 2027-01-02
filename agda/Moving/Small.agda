@@ -1,26 +1,26 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Moving.Small (decisions : Decisions) where
+module Moving.Small (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Small
-open import Cubes.KanTypes using (raw)
-open import Cubes.Small using (Emptyᶜ; Unitᶜ)
-import Cubes.Small
+open import Cubes.KanTypes Variables using (raw)
+open import Model.Sorts using (Σω; _,_)
+open import Cubes.Base Variables using (retype; tm-equal; Tyᶜ; Tmᶜ; _[_]ᶜ; pulled)
+open import Cubes.Small Variables using (Emptyᶜ; Unitᶜ; no-caseᶜ; unitᶜ; one-caseᶜ; one-caseᶜ-unit; one-case-moved)
 import Cubes.Contexts
-open import Moving.Base
-open import Moving.Whole
-open import Moving.Said
+open import Moving.Base Variables
+open import Moving.Whole Variables
+open import Moving.Said Variables
 import Model.Small
-open import Valued.Contexts using (pᵛ; both)
-open import Valued.Moves using (Whole-kan; type-of)
-open import Valued.Small using (Emptyᵛ; Unitᵛ)
-open import Valued.SmallTypes decisions using (Emptyᴷ; Emptyᴷ-[]; Emptyᴷ-type; Unitᴷ; Unitᴷ-[]; Unitᴷ-type)
+open import Valued.Contexts Variables using (pᵛ; both)
+open import Valued.Moves Variables using (Whole-kan; type-of)
+open import Valued.Small Variables using (Emptyᵛ; Unitᵛ)
+open import Valued.SmallTypes Variables decisions using (Emptyᴷ; Emptyᴷ-[]; Emptyᴷ-type; Unitᴷ; Unitᴷ-[]; Unitᴷ-type)
 open Model.Small sorts substitutions contexts
-
-private
-  module O = Model.Small.Small Cubes.Small.small
 
 opaque
   unfolding type-of pᵛ Emptyᵛ
@@ -52,18 +52,23 @@ opaque
 Unit-with : {Γᴹ : Conᴹ Γ} → Tyᴹ Γᴹ zero Unit
 Unit-with {Γᴹ = Γᴹ} = said-as Unitᶜ (whole-Unit Γᴹ) (whole-Unit-says Γᴹ)
 
+-- A term moved after it was seen in an equal type is the moved term in an equal type.
+retyped-moved : {Γᴹ : Conᴹ Γ} {Δᴹ : Conᴹ Δ} {A B : Ty Γ i} {C : Ty Δ i} {R : Tyᶜ Γᴹ i A} {S : Tyᶜ Γᴹ i B} {T : Tyᶜ Δᴹ i C} {t : Tm Γ A} (tᴹ : Tmᶜ Γᴹ R t) {σ : Sub Δ Γ} (σᴹ : Subᴹ Δᴹ Γᴹ σ)
+  (e : _≡ω_ {A = Σω (Ty Γ i) (Tyᶜ Γᴹ i)} (B , S) (A , R)) (e' : _≡ω_ {A = Σω (Ty Δ i) (Tyᶜ Δᴹ i)} (C , T) (B [ σ ]T , S [ σᴹ ]ᶜ)) (e'' : _≡ω_ {A = Σω (Ty Δ i) (Tyᶜ Δᴹ i)} (C , T) (A [ σ ]T , R [ σᴹ ]ᶜ)) →
+  retype {Aᴹ = S [ σᴹ ]ᶜ} e' (pulled {Aᴹ = S} (retype {Aᴹ = R} e tᴹ) σᴹ) ≡ω retype {Aᴹ = R [ σᴹ ]ᶜ} e'' (pulled {Aᴹ = R} tᴹ σᴹ)
+retyped-moved tᴹ σᴹ refl refl e'' = refl
+
 small : Small
 small = record
   { Emptyᴹ = Empty-with
   ; Empty[]ᴹ = λ {σᴹ = σᴹ} → said-moved _ (whole-Empty _) (whole-Empty-says _) σᴹ _ (whole-Empty-says _) (whole-Empty-[] σᴹ)
-  ; no-caseᴹ = λ {Dᴹ = Dᴷ} Pᴷ uᴹ h d → O.no-caseᴹ {Dᴹ = raw Dᴷ} (raw Pᴷ) uᴹ (raw-is h) (raw-is d)
-  ; no-case[]ᴹ = λ {Dᴹ = Dᴷ} {Xᴷ} {σᴹ} {Pᴷ} {uᴹ} h d e a f k h' d' → O.no-case[]ᴹ {Dᴹ = raw Dᴷ} {raw Xᴷ} {σᴹ} {raw Pᴷ} {uᴹ} (raw-is h) (raw-is d) (raw-is e) (raw-is a) (raw-is f) (raw-is k) (raw-is h') (raw-is d')
+  ; no-caseᴹ = λ Pᴷ uᴹ h d → retype {Aᴹ = raw (Pᴷ [ one uᴹ h ]Tᴹ)} (raw-is d) (no-caseᶜ Pᴷ uᴹ)
+  ; no-case[]ᴹ = λ { h refl refl a f k h' d' → refl }
   ; Unitᴹ = Unit-with
   ; Unit[]ᴹ = λ {σᴹ = σᴹ} → said-moved _ (whole-Unit _) (whole-Unit-says _) σᴹ _ (whole-Unit-says _) (whole-Unit-[] σᴹ)
-  ; unitᴹ = λ {Xᴹ = Xᴷ} e → O.unitᴹ {Xᴹ = raw Xᴷ} (raw-is e)
-  ; unit[]ᴹ = λ {Xᴹ = Xᴷ} {Yᴷ} {σᴹ} e e' e'' → O.unit[]ᴹ {Xᴹ = raw Xᴷ} {raw Yᴷ} {σᴹ} (raw-is e) (raw-is e') (raw-is e'')
-  ; one-caseᴹ = λ {Dᴹ = Dᴷ} Pᴷ h tᴹ uᴹ d → O.one-caseᴹ {Dᴹ = raw Dᴷ} (raw Pᴷ) (raw-is h) tᴹ uᴹ (raw-is d)
-  ; one-case[]ᴹ = λ {Dᴹ = Dᴷ} {Xᴷ} {σᴹ} {Pᴷ} h {tᴹ} {uᴹ} d e a f k h' v d' →
-      O.one-case[]ᴹ {Dᴹ = raw Dᴷ} {raw Xᴷ} {σᴹ} {raw Pᴷ} (raw-is h) {tᴹ} {uᴹ} (raw-is d) (raw-is e) (raw-is a) (raw-is f) (raw-is k) (raw-is h') (raw-is v) (raw-is d')
-  ; one-case-unitᴹ = λ {Dᴹ = Dᴷ} {Pᴷ} h {tᴹ} e d d' → O.one-case-unitᴹ {Dᴹ = raw Dᴷ} {raw Pᴷ} (raw-is h) {tᴹ} (raw-is e) (raw-is d) (raw-is d')
+  ; unitᴹ = λ e → retype {Aᴹ = Unitᶜ} (raw-is e) unitᶜ
+  ; unit[]ᴹ = λ {Xᴹ = Xᴷ} {Yᴷ} {σᴹ} e e' e'' → retyped-moved {R = Unitᶜ} {raw Xᴷ} {raw Yᴷ} unitᶜ σᴹ (raw-is e) (raw-is e') (raw-is e'')
+  ; one-caseᴹ = λ Pᴷ h tᴹ uᴹ d → retype {Aᴹ = raw (Pᴷ [ one uᴹ h ]Tᴹ)} (raw-is d) (one-caseᶜ Pᴷ tᴹ uᴹ)
+  ; one-case[]ᴹ = λ { {σᴹ = σᴹ} {Pᴷ} h {tᴹ} {uᴹ} refl refl a f k h' v d' → tm-equal _ _ λ Ψ γ x → one-case-moved Pᴷ tᴹ σᴹ uᴹ Ψ γ x }
+  ; one-case-unitᴹ = λ { {Pᴹ = Pᴷ} h {tᴹ} e refl d' → tm-equal _ _ λ Ψ γ x → one-caseᶜ-unit Pᴷ tᴹ Ψ γ x }
   }

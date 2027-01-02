@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.PathResults (decisions : Decisions) where
+module Valued.PathResults (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts hiding (A; B)
@@ -10,13 +12,15 @@ open import Terms.EndFaces
 open import Syntax.Kan
 import Terms.CarriedPaths
 import Terms.PathSides
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Paths
-open import Valued.Moves
-open import Valued.Joins using (same-terms; moved-terms; sides-startᵛ; sides-finishᵛ)
-open import Valued.Ends decisions
-open import Valued.PathSides decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Paths Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables using (same-terms; moved-terms; sides-startᵛ; sides-finishᵛ)
+open import Valued.Ends Variables decisions
+open import Valued.PathSides Variables decisions
+open import Valued.Along Variables decisions using (module Alongᵛ)
+open import Valued.Changed Variables decisions
 
 same-along : (Q : Endsᵛ Δᵛ i) {w w' : Tmᵛ (Δᵛ ▷Iᵛ) (type-of (over Q))} (e : (k : Int ⌊ Δᵛ ⌋) (h : at-ends k ≡ finish) → w [ ⟨ k ⟩Iᵛ ]ᵛ refl ≡ω ends Q k h)
   (e' : (k : Int ⌊ Δᵛ ⌋) (h : at-ends k ≡ finish) → w' [ ⟨ k ⟩Iᵛ ]ᵛ refl ≡ω ends Q k h) → w ≡ω w' → along-ends Q w e ≡ω along-ends Q w' e'
@@ -73,3 +77,9 @@ module _ {Γ : Conᵛ} {i : Nat} (P : Endsᵛ (Γ ▷Iᵛ) i) {r : Int ⌊ Γ �
 
     at-moved : ∀ {Θ} (τ : Subᵛ Θ (Δ ▷Iᵛ ▷Iᵛ)) (g : After.faces [ ⌊ τ ⌋ˢ ]I ≡ finish) → Here.sides [ _,Fᵛ_ {r = Here.faces} ((σ ↑Iᵛ ↑Iᵛ) ∘ᵛ τ) g ]ᵛ refl ≡ω After.sides [ _,Fᵛ_ {r = After.faces} τ g ]ᵛ refl
     at-moved τ g = transω (Here.sides-at ((σ ↑Iᵛ ↑Iᵛ) ∘ᵛ τ) g) (transω (side-moved (After.past ∘ᵛ τ) (qI [ pI ∘ ⌊ τ ⌋ˢ ]I) g) (symω (After.sides-at τ g)))
+
+    base-moved : Here.base [ σ ↑Iᵛ ]ᵛ refl ≡ω After.base
+    base-moved = refl
+
+    composed-moved : Alongᵛ.composed Here.line {Here.face} {Here.faces} Here.on-line Here.sides Here.base Here.meet [ σ ↑Iᵛ ]ᵛ refl ≡ω Alongᵛ.composed After.line {After.face} {After.faces} After.on-line After.sides After.base After.meet
+    composed-moved = along-changed (σ ↑Iᵛ) {Here.face} {Here.faces} Here.on-line Here.line Here.sides Here.base Here.meet After.sides After.base After.meet at-moved base-moved

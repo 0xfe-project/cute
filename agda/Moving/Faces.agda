@@ -1,22 +1,24 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Moving.Faces (decisions : Decisions) where
+module Moving.Faces (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Places
 open import Syntax.Always
-open import Cubes.Base using (int)
-open import Cubes.KanTypes using (raw)
+open import Cubes.Base Variables using (int)
+open import Cubes.KanTypes Variables using (raw)
 import Cubes.Splits
 import Cubes.Contexts
-open import Moving.Base
+open import Moving.Base Variables
 import Model.Places
 import Model.Faces
 import Model.Always
 
 private
-  module O = Model.Faces.Faces (Cubes.Splits.faces decisions)
+  module O = Model.Faces.Faces (Cubes.Splits.faces Variables decisions)
 open Model.Places sorts substitutions contexts
 
 private

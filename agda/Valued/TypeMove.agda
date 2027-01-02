@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.TypeMove (decisions : Decisions) where
+module Valued.TypeMove (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Agda.Primitive using (Propω)
 open import Equality
@@ -10,18 +12,18 @@ open import Syntax.Faces
 open import Terms.Agreeing
 open import Terms.GluedMove using (Fit; module Moved)
 open import Terms.TypeMove using (Extending; module Extended)
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Functions
-open import Valued.Moves
-open import Valued.Joins using (same-terms; moved-terms)
-open import Valued.Covering decisions using (on-both-terms)
-open import Valued.Agreeing
-open import Valued.JoinedFaces decisions
-open import Valued.Equivalences decisions
-open import Valued.Gluings decisions
-open import Valued.Nearest decisions
-open import Valued.GluedMove decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Functions Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables using (same-terms; moved-terms)
+open import Valued.Covering Variables decisions using (on-both-terms)
+open import Valued.Agreeing Variables
+open import Valued.JoinedFaces Variables decisions
+open import Valued.Equivalences Variables decisions
+open import Valued.Gluings Variables decisions
+open import Valued.Nearest Variables decisions
+open import Valued.GluedMove Variables decisions
 
 module _ {Γ : Conᵛ} {i : Nat} (h : Gluingᵛ Γ i) where
   image-ofᵛ : ∀ {Δ} (σ : Subᵛ Δ (Γ ▷Fᵛ faceᵛ h)) → Tmᵛ Δ (type-of (topᵛ h) [ σ ]ᵛᵀ) → Tmᵛ Δ (type-of (belowᵛ h) [ pFᵛ {r = faceᵛ h} ∘ᵛ σ ]ᵛᵀ)

@@ -1,21 +1,23 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.Splits (decisions : Decisions) where
+module Valued.Splits (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Places
 open import Syntax.Faces
 open import Model.Sorts using (Σω; _,_; fst; snd; fstω)
-open import Cubes.Base
-open import Cubes.Contexts
+open import Cubes.Base Variables
+open import Cubes.Contexts Variables
 open Contexts contexts
-open import Cubes.Faces
-open import Cubes.Splits decisions using (module Parts; values-meet; same-value)
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves using (whole-tm)
-open import Valued.Joins using (tm-parts; same-terms; moved-terms)
+open import Cubes.Faces Variables
+open import Cubes.Splits Variables decisions using (module Parts; values-meet; same-value)
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables using (whole-tm)
+open import Valued.Joins Variables using (tm-parts; same-terms; moved-terms)
 
 secondᵛ : {r s : Int ⌊ Γᵛ ⌋} → Subᵛ (Γᵛ ▷Fᵛ r ▷Fᵛ s [ pF ]I) (Γᵛ ▷Fᵛ s)
 secondᵛ {r = r} {s} = _,Fᵛ_ {r = s} (pFᵛ {r = r} ∘ᵛ pFᵛ {r = s [ pF ]I}) on-face

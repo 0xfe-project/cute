@@ -1,19 +1,21 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.GluedKinds (decisions : Decisions) where
+module Valued.GluedKinds (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts hiding (A; B)
 open import Syntax.Places
 open import Syntax.Faces
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Gluings decisions
-open import Valued.GluedType decisions
-open import Valued.GluedKan decisions
-open import Valued.GluedTypes decisions
-open import Valued.Equivalences decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Gluings Variables decisions
+open import Valued.GluedType Variables decisions
+open import Valued.GluedKan Variables decisions
+open import Valued.GluedTypes Variables decisions
+open import Valued.Equivalences Variables decisions
 
 -- The glued type of any gluing, with its operations
 kind-from : Sourceᵛ Γᵛ i → Kan Γᵛ i

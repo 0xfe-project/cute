@@ -1,12 +1,12 @@
-module Valued.Agreeing where
+module Valued.Agreeing (Variables : Prop) where
 
 open import Agda.Primitive using (Propω)
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Places
 open import Syntax.Faces
-open import Valued.Contexts
-open import Valued.Faces
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
 
 -- Two elements given on faces, together with their values, are the same wherever both faces are reached.
 record Agreeingᵛ {Γ : Conᵛ} {i : Nat} (A : Tyᵛ Γ i) (r o : Int ⌊ Γ ⌋) (u : Tmᵛ (Γ ▷Fᵛ r) (A [ pFᵛ {r = r} ]ᵛᵀ)) (v : Tmᵛ (Γ ▷Fᵛ o) (A [ pFᵛ {r = o} ]ᵛᵀ)) : Propω₁ where

@@ -1,10 +1,10 @@
-module Moving.Base where
+module Moving.Base (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
 open import Model.Sorts
-open import Cubes.Base using (Conᶜ; Subᶜ; Tyᶜ; Tmᶜ; Intᶜ; retype)
-open import Cubes.KanTypes using (Tyᴷ; raw; _[_]ᴷ)
+open import Cubes.Base Variables using (Conᶜ; Subᶜ; Tyᶜ; Tmᶜ; Intᶜ; retype)
+open import Cubes.KanTypes Variables using (Tyᴷ; raw; _[_]ᴷ)
 import Cubes.Base
 import Cubes.Contexts
 import Model.Substitutions
@@ -18,9 +18,9 @@ open Sorts sorts public
 open Model.Substitutions sorts public
 
 private
-  module B = Cubes.Base
+  module B = Cubes.Base Variables
   module K = Model.Substitutions.Substitutions B.substitutions
-  module C = Model.Contexts.Contexts Cubes.Contexts.contexts
+  module C = Model.Contexts.Contexts (Cubes.Contexts.contexts Variables)
 
 raw-is : {Γᴹ : Conᴹ Γ} {A B : Ty Γ i} {Aᴷ : Tyᴷ Γᴹ i A} {Bᴷ : Tyᴷ Γᴹ i B} → Bᴷ is Aᴷ → raw Bᴷ B.is raw Aᴷ
 raw-is refl = refl

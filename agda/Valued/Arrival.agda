@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.Arrival (decisions : Decisions) where
+module Valued.Arrival (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Agda.Primitive using (Propω)
 open import Equality
@@ -11,14 +13,14 @@ open import Terms.EndFaces
 open import Syntax.Kan
 open import Terms.Compositions using (Fitting; compose-along; plain-along)
 open import Terms.Arrival using (turned-twice; module Home)
-open import Valued.Splits decisions
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Joins using (same-terms; moved-terms)
-open import Valued.Covering decisions
-open import Valued.Ways decisions
-open import Valued.Compositions decisions
+open import Valued.Splits Variables decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables using (same-terms; moved-terms)
+open import Valued.Covering Variables decisions
+open import Valued.Ways Variables decisions
+open import Valued.Compositions Variables decisions
 
 -- The way home of an element at the finish of a line of types, together with the values
 module Homeᵛ {Γ : Conᵛ} {i : Nat} (L : Kan (Γ ▷Iᵛ) i) (w : Int ⌊ Γ ⌋) (y : Tmᵛ Γ (type-of L [ ⟨ finish ⟩Iᵛ ]ᵛᵀ)) (x : Tmᵛ (Γ ▷Fᵛ w) (type-of L [ ⟨ start ⟩Iᵛ ∘ᵛ pFᵛ {r = w} ]ᵛᵀ))

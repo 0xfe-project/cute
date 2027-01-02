@@ -1,13 +1,13 @@
-module Valued.CubeLines where
+module Valued.CubeLines (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Places
 open import Syntax.Faces
-open import Cubes.Base
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Cubes
+open import Cubes.Base Variables
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Cubes Variables
 
 -- The identity of a cube with one more place
 opaque

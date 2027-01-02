@@ -1,6 +1,6 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Cubes.KanNumbers (decisions : Decisions) where
+module Cubes.KanNumbers (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
 
 open import Equality
 open import Syntax.Contexts
@@ -9,99 +9,235 @@ open import Syntax.Faces
 open import Syntax.Numbers
 open import Syntax.Kan
 open import Syntax.NumberOperations
-open import Model.Sorts using (Σω; fst; snd; _,_; fstω)
-open import Cubes.Base
-open import Cubes.Contexts
-open Contexts contexts
-open import Model.Lifting sorts substitutions contexts
-open import Cubes.Recursion
-open import Cubes.Numbers
-open import Cubes.Faces
-open Decisions decisions using (same-on-face)
+open import Cubes.Base Variables
+open import Cubes.Decisions Variables
+open Decisions decisions
+open import Cubes.Impossible Variables
+open import Cubes.Regions Variables
+open import Cubes.Parts Variables
+open import Cubes.Kan Variables
+open import Cubes.Joining Variables decisions
+open import Cubes.Heads Variables decisions
+open import Cubes.Corners Variables decisions using (true-on-face)
+open import Cubes.Recursion Variables
 
--- A number on a line is the same at every place of the line, and so is its value.
-module _ {Ψ : Cube} where
-  same-number : {t : Tm (cube (Ψ +)) ℕ} → Number (Ψ +) t → (i j : Int (cube Ψ)) → t [ ⟨ i ⟩I ] refl ≡ t [ ⟨ j ⟩I ] refl
-  same-number ze-number i j = refl
-  same-number (su-number n) i j = cong (λ t → su t refl) (same-number n i j)
+numbers-completion : ∀ Ψ → Completion (Numbers-over Ψ)
+completed (numbers-completion Ψ) Φ ρ t P v = in-region-or t (known-on P) v (known P) (known-shift P) (whether (covers (known-on P) Φ id))
+completed-shift (numbers-completion Ψ) Φ ρ t P v Φ' δ v' = in-region-shift t (known-on P) v (known P) (known-shift P) (whether (covers (known-on P) Φ id)) Φ' δ v' (whether (covers (known-on P) Φ' δ))
+completed-reached (numbers-completion Ψ) Φ ρ t P v f = in-region-reached t (known-on P) v (known P) (known-shift P) (whether (covers (known-on P) Φ id)) f
 
-  carried-su : {m n : Tm (cube Ψ) ℕ} (mᴹ : Number Ψ m) (e : m ≡ n) →
-    carry₀ (λ v _ → Number Ψ v) (su-number mᴹ) (cong (λ t → su t refl) e) ≡ su-number (carry₀ (λ v _ → Number Ψ v) mᴹ e)
-  carried-su mᴹ refl = refl
+number-known? : ∀ {Ψ n} → Number Ψ n → Bool
+number-known? ze-number = true
+number-known? (su-number _) = true
+number-known? (unknown-number _ _ _ _ _) = false
 
-  same-value-on-line : {t : Tm (cube (Ψ +)) ℕ} (n : Number (Ψ +) t) (i j : Int (cube Ψ)) →
-    carry₀ (λ v _ → Number Ψ v) (number-shift n Ψ ⟨ i ⟩I) (same-number n i j) ≡ number-shift n Ψ ⟨ j ⟩I
-  same-value-on-line ze-number i j = refl
-  same-value-on-line (su-number n) i j = trans (carried-su (number-shift n Ψ ⟨ i ⟩I) (same-number n i j)) (cong su-number (same-value-on-line n i j))
+number-known-stays : ∀ {Ψ n} (x : Number Ψ n) → number-known? x ≡ true → ∀ Φ (ρ : Φ ⇒ Ψ) → number-known? (number-shift x Φ ρ) ≡ true
+number-known-stays ze-number e Φ ρ = refl
+number-known-stays (su-number _) e Φ ρ = refl
 
-carried-twice : ∀ {Ψ} {l m n : Tm (cube Ψ) ℕ} (v : Number Ψ l) (e : l ≡ m) (e' : m ≡ n) →
-  carry₀ (λ v _ → Number Ψ v) (carry₀ (λ v _ → Number Ψ v) v e) e' ≡ carry₀ (λ v _ → Number Ψ v) v (trans e e')
-carried-twice v refl refl = refl
+number-not-known : ∀ {Ψ n} (x : Number Ψ n) → (number-known? x ≡ true → ⊥ᵖ) → Variables
+number-not-known ze-number no = no-proof (no refl)
+number-not-known (su-number _) no = no-proof (no refl)
+number-not-known (unknown-number v _ _ _ _) no = v
+
+module NumberHeads (Ψ : Cube) = Heads (Numbers-over Ψ) number-known? (λ x e Φ' δ → number-known-stays x e Φ' δ) number-not-known
+
+Counted : Cube → Set
+Counted Φ = Worth (Numbers-over Φ)
+
+is-su? : ∀ {Ψ n} → Number Ψ n → Bool
+is-su? (su-number _) = true
+is-su? _ = false
+
+is-su-stays : ∀ {Ψ n} (x : Number Ψ n) → is-su? x ≡ true → ∀ Φ (ρ : Φ ⇒ Ψ) → is-su? (number-shift x Φ ρ) ≡ true
+is-su-stays (su-number _) e Φ ρ = refl
+
+not-equal : ∀ {Φ} {X Y : Counted Φ} → X ≡ Y → is-su? (its-value X) ≡ false → is-su? (its-value Y) ≡ true → ⊥ᵖ
+not-equal refl e e' = apart (trans (sym e) e')
+  where
+  apart : false ≡ true → ⊥ᵖ
+  apart ()
+
+-- A number on a line that is known begins like the number at the start of the line.
+line-ze : ∀ {Φ t} (x : Number (Φ +) t) → number-known? x ≡ true → _≡_ {A = Counted Φ} (worth (t [ ⟨ start ⟩I ] refl) (number-shift x Φ ⟨ start ⟩I)) (worth (ze refl) ze-number) → _≡_ {A = Counted (Φ +)} (worth t x) (worth (ze refl) ze-number)
+line-ze ze-number e s = refl
+line-ze (su-number _) e s = nothing-equal (not-equal (sym s) refl refl)
+
+line-su : ∀ {Φ t n} (x : Number (Φ +) t) (m : Number Φ n) → number-known? x ≡ true → _≡_ {A = Counted Φ} (worth (t [ ⟨ start ⟩I ] refl) (number-shift x Φ ⟨ start ⟩I)) (worth (su n refl) (su-number m)) → is-su? x ≡ true
+line-su ze-number m e s = no-proof (not-equal s refl refl)
+line-su (su-number _) m e s = refl
+
+before : ∀ {Ψ n} (x : Number Ψ n) → is-su? x ≡ true → Number Ψ (number-before n)
+before (su-number m) e = m
+
+before-shift : ∀ {Ψ n} (x : Number Ψ n) e Φ (ρ : Φ ⇒ Ψ) → number-shift (before x e) Φ ρ ≡ before (number-shift x Φ ρ) (is-su-stays x e Φ ρ)
+before-shift (su-number m) e Φ ρ = refl
+
+before-same : ∀ {Ψ n} {x y : Number Ψ n} {e e'} → x ≡ y → before x e ≡ before y e'
+before-same refl = refl
+
+su-before : ∀ {Ψ n} (x : Number Ψ n) (e : is-su? x ≡ true) → _≡_ {A = Counted Ψ} (worth n x) (worth (su (number-before n) refl) (su-number (before x e)))
+su-before (su-number m) e = refl
+
+carried-before : ∀ {Ψ m n} (x : Number Ψ m) (e : su m refl ≡ n) {y : Number Ψ n} {h} → carry₀ (λ v _ → Number Ψ v) (su-number x) e ≡ y → carry₀ (λ v _ → Number Ψ v) x (cong number-before e) ≡ before y h
+carried-before x refl refl = refl
+
+carried-su : ∀ {Ψ} {m n : Tm (cube Ψ) ℕ} (x : Number Ψ m) (e : m ≡ n) → carry₀ (λ v _ → Number Ψ v) (su-number x) (cong (λ t → su t refl) e) ≡ su-number (carry₀ (λ v _ → Number Ψ v) x e)
+carried-su x refl = refl
 
 other-sides : {r : Int Γ} {s : Int (Γ ▷I)} {c : s ≡ r [ pI ]I} {u u' : Tm (Γ ▷I ▷F s) ℕ} {a : Tm Γ ℕ}
   {b : a [ pF {r = r} ] refl ≡ u [ sides-start c ] refl} {b' : a [ pF {r = r} ] refl ≡ u' [ sides-start c ] refl} → u ≡ u' →
   comp {A = ℕ} {r} {s} c u a b refl ≡ comp {A = ℕ} {r} {s} c u' a b' refl
 other-sides refl = refl
 
--- If the sides stay at the base, so does the composition.
-stays : ∀ {Ψ} {r : Int (cube Ψ)} {s : Int (cube Ψ ▷I)} (c : s ≡ r [ pI ]I) {a : Tm (cube Ψ) ℕ} → Number Ψ a →
-  comp {A = ℕ} {r} {s} c (a [ pI ∘ pF ] refl) a refl refl ≡ a
-stays c ze-number = refl
-stays {r = r} c (su-number n) = cong (λ t → su t refl) (stays {r = r} c n)
+all-known : ∀ {Ψ a g} → SidesOf (Numbers-over Ψ) a g → Bool
+all-known {Ψ} O = NumberHeads.all-heads Ψ {ρ = id} O
 
-module Sides {Γ : Con} {Γᴹ : Conᴹ Γ} {r : Int Γ} {s : Int (Γ ▷I)} (c : s ≡ r [ pI ]I) {u : Tm (Γ ▷I ▷F s) ℕ} {a : Tm Γ ℕ}
-  (b : a [ pF {r = r} ] refl ≡ u [ sides-start c ] refl) (uᴹ : Tmᴹ (faceᶜ (Γᴹ ▷Iᴹ) s) ℕᶜ u) (aᴹ : Tmᴹ Γᴹ ℕᶜ a) where
+known-side : ∀ {Ψ a g} (O : SidesOf (Numbers-over Ψ) a g) → all-known O ≡ true → ∀ Φ (ρ : Φ ⇒ Ψ +) f → number-known? (side (sides-at-face O) Φ ρ f) ≡ true
+known-side {Ψ} O = NumberHeads.each-head Ψ {ρ = id} O
 
-  reached : ∀ {Δ} (γ : Sub Δ Γ) → r [ γ ]I ≡ finish → (i : Int Δ) → s [ γ ,I i ]I ≡ finish
-  reached γ f i = trans (cong (_[ γ ,I i ]I) c) f
+-- Sides that start at zero
+module FromZero {Ψ : Cube} (O : SidesOf (Numbers-over Ψ) (ze refl) good-ze) (h : all-known O ≡ true) where
+  open Lines O
 
-  side : ∀ {Δ} (γ : Sub Δ Γ) → r [ γ ]I ≡ finish → Int Δ → Tm Δ ℕ
-  side γ f i = u [ (γ ,I i) ,F reached γ f i ] refl
+  ze-side : ∀ Φ (ρ : Φ ⇒ Ψ +) f → _≡_ {A = Counted Φ} (side-worth Φ ρ f) (worth (ze refl) ze-number)
+  ze-side Φ ρ f = trans (sym (side-on-line Φ ρ f)) (cong (λ X → at-place {L = Numbers-over (Φ +)} X ⟨ qI [ ρ ]I ⟩I)
+    (line-ze (its-value (line-worth Φ (pI ∘ ρ) (reached-below ρ f))) (known-side O h (Φ +) _ _) (line-starts Φ (pI ∘ ρ) (reached-below ρ f))))
 
-  side-value : ∀ Ψ γ (x : Elem Γᴹ Ψ γ) (f : r [ γ ]I ≡ finish) (i : Int (cube Ψ)) → Number Ψ (side γ f i)
-  side-value Ψ γ x f i = value uᴹ Ψ ((γ ,I i) ,F reached γ f i) (onto (wholeI x i) (reached γ f i))
+  ze-sides : term-at O ≡ ze refl
+  ze-sides = same-on-face (Ψ +) (along-at O) (term-at O) (ze refl) λ Φ ρ f → cong term (ze-side Φ ρ f)
 
-  whole-side : ∀ Ψ γ (x : Elem Γᴹ Ψ γ) (f : r [ γ ]I ≡ finish) → Number (Ψ +) (side (γ ∘ pI) (cong (_[ pI ]I) f) qI)
-  whole-side Ψ γ x f = side-value (Ψ +) (γ ∘ pI) (x ∣ pI) (cong (_[ pI ]I) f) qI
+  ze-composed : composed (with-base O) ≡ ze refl
+  ze-composed = other-sides {r = reached-at O} {along-at O} {stays-at O} {term-at O} {ze refl} {ze refl} {agrees-at O} {refl} ze-sides
 
-  -- The sides stay at the base over every cube.
-  side-is-base : ∀ Ψ γ (x : Elem Γᴹ Ψ γ) (f : r [ γ ]I ≡ finish) (i : Int (cube Ψ)) → side γ f i ≡ a [ γ ] refl
-  side-is-base Ψ γ x f i = trans (same-number (whole-side Ψ γ x f) i start) (sym (cong (λ v → v [ γ ,F f ] refl) b))
+  ze-join : Number Ψ (composed (with-base O))
+  ze-join = renamed (Numbers-over Ψ) {id} (sym ze-composed) ze-number
 
-  sides-are-base : ∀ Ψ γ → Elem Γᴹ Ψ γ → u [ γ ↑I ↑F ] refl ≡ a [ γ ∘ pI ∘ pF ] refl
-  sides-are-base Ψ γ x = same-on-face (Ψ +) (s [ γ ↑I ]I) _ _ λ Φ δ g →
-    side-is-base Φ (γ ∘ pI ∘ δ) (x ∣ (pI ∘ δ)) (trans (sym (cong (_[ γ ↑I ∘ δ ]I) c)) g) (qI [ δ ]I)
+  ze-join-reached : (f : reached-at O ≡ finish) → renamed (Numbers-over Ψ) {id} (composition-reached (with-base O) f) ze-join ≡ last-side (with-base O) f
+  ze-join-reached f = trans (renamed-twice (Numbers-over Ψ) {id} (sym ze-composed) (composition-reached (with-base O) f) ze-number)
+    (from-worth {L = Numbers-over Ψ} (sym (ze-side Ψ (id ,I finish) _)) _)
 
-  composed : Tm Γ ℕ
-  composed = comp {A = ℕ} {r} {s} c u a b refl
+-- Sides that start at a successor
+module FromSuccessor {Ψ : Cube} {n : Tm (cube Ψ) ℕ} {g : Good (Numbers-over Ψ) n} (O : SidesOf (Numbers-over Ψ) (su n refl) (good-su g)) (h : all-known O ≡ true) where
+  open Lines O
 
-  base-is-composed : ∀ Ψ γ → Elem Γᴹ Ψ γ → a [ γ ] refl ≡ composed [ γ ] refl
-  base-is-composed Ψ γ x = sym (trans (other-sides {r = r [ γ ]I} {s [ γ ↑I ]I} {cong (_[ γ ↑I ]I) c} (sides-are-base Ψ γ x))
-    (stays {r = r [ γ ]I} (cong (_[ γ ↑I ]I) c) (value aᴹ Ψ γ x)))
-
-  composedᶜ : Tmᴹ Γᴹ ℕᶜ composed
-  value composedᶜ Ψ γ x = carry₀ (λ v _ → Number Ψ v) (value aᴹ Ψ γ x) (base-is-composed Ψ γ x)
-  value-shift composedᶜ Ψ γ x Φ ρ = trans (carried-shift (ℕᶜ {Γᴹ = Γᴹ}) Ψ γ x (value aᴹ Ψ γ x) (base-is-composed Ψ γ x) Φ ρ)
-    (cong (λ v → carry₀ (λ v _ → Number Φ v) v (base-is-composed Φ (γ ∘ ρ) (x ∣ ρ))) (value-shift aᴹ Ψ γ x Φ ρ))
-
-  side-values : ∀ Ψ γ (x : Elem Γᴹ Ψ γ) (f : r [ γ ]I ≡ finish) (i j : Int (cube Ψ)) →
-    carry₀ (λ v _ → Number Ψ v) (side-value Ψ γ x f i) (same-number (whole-side Ψ γ x f) i j) ≡ side-value Ψ γ x f j
-  side-values Ψ γ x f i j = trans (cong (λ v → carry₀ (λ v _ → Number Ψ v) v (same-number (whole-side Ψ γ x f) i j)) (sym (at-place i)))
-      (trans (same-value-on-line (whole-side Ψ γ x f) i j) (at-place j))
+  su-side : ∀ Φ (ρ : Φ ⇒ Ψ +) f → is-su? (side (sides-at-face O) Φ ρ f) ≡ true
+  su-side Φ ρ f = same-kind (side-on-line Φ ρ f) (is-su-stays (its-value line) (line-su (its-value line) (val g Φ (pI ∘ ρ)) (known-side O h (Φ +) _ _) (line-starts Φ (pI ∘ ρ) (reached-below ρ f))) Φ ⟨ qI [ ρ ]I ⟩I)
     where
-    at-place : (i : Int (cube Ψ)) → number-shift (whole-side Ψ γ x f) Ψ ⟨ i ⟩I ≡ side-value Ψ γ x f i
-    at-place i = value-shift uᴹ (Ψ +) _ (onto (wholeI (x ∣ pI) qI) (reached (γ ∘ pI) (cong (_[ pI ]I) f) qI)) Ψ ⟨ i ⟩I
+    line = line-worth Φ (pI ∘ ρ) (reached-below ρ f)
+    same-kind : ∀ {X Y : Counted Φ} → X ≡ Y → is-su? (its-value X) ≡ true → is-su? (its-value Y) ≡ true
+    same-kind refl e = e
 
-  module _ (meet : ∀ Ψ γ (x : Elem Γᴹ Ψ γ) (f : r [ γ ]I ≡ finish) →
-      carry₀ (λ v _ → Number Ψ v) (value aᴹ Ψ γ x) (cong (λ v → v [ γ ,F f ] refl) b) ≡ side-value Ψ γ x f start) where
+  sides-before : SidesOf (Numbers-over Ψ) n g
+  sides-before = sides-of {reached-at = reached-at O} {along-at O} (stays-at O) {number-before (term-at O)}
+    (sides (λ Φ ρ f → before (side (sides-at-face O) Φ ρ f) (su-side Φ ρ f))
+      (λ Φ ρ f Φ' δ → trans (before-shift (side (sides-at-face O) Φ ρ f) (su-side Φ ρ f) Φ' δ) (before-same (side-shift (sides-at-face O) Φ ρ f Φ' δ))))
+    (cong number-before (agrees-at O))
+    (λ Φ ρ f → carried-before (val g Φ ρ) _ (meets-at O Φ ρ f))
 
-    composed-reached : ∀ Ψ γ (x : Elem Γᴹ Ψ γ) (f : r ≡ finish) →
-      carry₀ (λ v _ → Number Ψ v) (value composedᶜ Ψ γ x) (cong (λ (v : Tm Γ ℕ) → v [ γ ] refl) (comp-reached {A = ℕ} {r = r} {s} {c} {u} {a} {b} {ℕ} {refl} f)) ≡
-        side-value Ψ γ x (cong (_[ γ ]I) f) finish
-    composed-reached Ψ γ x f = trans (carried-twice (value aᴹ Ψ γ x) (base-is-composed Ψ γ x) _)
-      (trans (sym (carried-twice (value aᴹ Ψ γ x) (cong (λ v → v [ γ ,F g ] refl) b) (same-number (whole-side Ψ γ x g) start finish)))
-      (trans (cong (λ v → carry₀ (λ v _ → Number Ψ v) v (same-number (whole-side Ψ γ x g) start finish)) (meet Ψ γ x g))
-        (side-values Ψ γ x g start finish)))
-      where
-      g : r [ γ ]I ≡ finish
-      g = cong (_[ γ ]I) f
+  su-sides : term-at O ≡ su (number-before (term-at O)) refl
+  su-sides = same-on-face (Ψ +) (along-at O) (term-at O) (su (number-before (term-at O)) refl) λ Φ ρ f → cong term (su-before (side (sides-at-face O) Φ ρ f) (su-side Φ ρ f))
+
+  su-composed : composed (with-base O) ≡ su (composed (with-base sides-before)) refl
+  su-composed = other-sides {r = reached-at O} {along-at O} {stays-at O} {term-at O} {su (number-before (term-at O)) refl} {su n refl} {agrees-at O} {cong (λ t → su t refl) (cong number-before (agrees-at O))} su-sides
+
+  su-join : Number Ψ (composed (with-base sides-before)) → Number Ψ (composed (with-base O))
+  su-join x = renamed (Numbers-over Ψ) {id} (sym su-composed) (su-number x)
+
+  su-join-reached : (x : Number Ψ (composed (with-base sides-before))) (f : reached-at O ≡ finish) → renamed (Numbers-over Ψ) {id} (composition-reached (with-base sides-before) f) x ≡ last-side (with-base sides-before) f →
+    renamed (Numbers-over Ψ) {id} (composition-reached (with-base O) f) (su-join x) ≡ last-side (with-base O) f
+  su-join-reached x f e = from-worth {L = Numbers-over Ψ} (trans (sym (same-worth {L = Numbers-over Ψ} (sym su-composed) refl)) (trans same-su (sym (su-before (last-side (with-base O) f) (su-side Ψ (id ,I finish) _))))) _
+    where
+    same-su : _≡_ {A = Counted Ψ} (worth (su (composed (with-base sides-before)) refl) (su-number x)) (worth (su (number-before (term-at O [ sides-finish (stays-at O) f ] refl)) refl) (su-number (last-side (with-base sides-before) f)))
+    same-su = same-worth {L = Numbers-over Ψ} (cong (λ t → su t refl) (composition-reached (with-base sides-before) f)) (trans (carried-su x (composition-reached (with-base sides-before) f)) (cong su-number e))
+
+-- The values of all compositions of numbers, by recursion on the base
+JoinedNumber : ∀ Φ n → Good (Numbers-over Φ) n → Set
+JoinedNumber Φ n g = Joined (Numbers-over Φ) Φ id n g
+
+joined-number-shift : ∀ Φ n g → JoinedNumber Φ n g → ∀ Φ' (δ : Φ' ⇒ Φ) → JoinedNumber Φ' (n [ δ ] refl) (g ∣ᵍ δ)
+joined-number-shift Φ n g J Φ' δ = over-own {L = Numbers-over Φ} {ρ = δ} (joined-shift (Numbers-over Φ) Φ id n g J Φ' δ)
+
+for-zero : ∀ Φ → For (Numbers-over Φ) (numbers-completion Φ) Φ id (ze refl) good-ze
+for-zero Φ = record
+  { good-sides = λ Φ' δ O → all-known {Φ'} O
+  ; good-stays = λ Φ' δ O h Φ'' ε → NumberHeads.all-heads-stay Φ' {ρ = id} O h ε
+  ; not-good = λ Φ' δ O → NumberHeads.some-head-missing Φ' {ρ = id} O
+  ; join-good = λ Φ' δ O h → FromZero.ze-join O h
+  ; join-good-shift = λ Φ' δ O h Φ'' ε → renamed-shift (Numbers-over Φ') {id} (sym (FromZero.ze-composed O h)) ze-number Φ'' ε
+  ; join-good-reached = λ Φ' δ O h f → FromZero.ze-join-reached O h f
+  }
+
+joined-zero : ∀ Φ → JoinedNumber Φ (ze refl) good-ze
+joined-zero Φ = joined-for (Numbers-over Φ) (numbers-completion Φ) (for-zero Φ)
+
+for-successor : ∀ Φ n g → JoinedNumber Φ n g → For (Numbers-over Φ) (numbers-completion Φ) Φ id (su n refl) (good-su g)
+for-successor Φ n g J = record
+  { good-sides = λ Φ' δ O → all-known {Φ'} O
+  ; good-stays = λ Φ' δ O h Φ'' ε → NumberHeads.all-heads-stay Φ' {ρ = id} O h ε
+  ; not-good = λ Φ' δ O → NumberHeads.some-head-missing Φ' {ρ = id} O
+  ; join-good = λ Φ' δ O h → FromSuccessor.su-join {g = g ∣ᵍ δ} O h (join-of J Φ' δ (FromSuccessor.sides-before {g = g ∣ᵍ δ} O h))
+  ; join-good-shift = λ Φ' δ O h Φ'' ε → trans (renamed-shift (Numbers-over Φ') {id} (sym (FromSuccessor.su-composed {g = g ∣ᵍ δ} O h)) _ Φ'' ε)
+      (cong (λ x → renamed (Numbers-over Φ'') {id} (cong (λ t → t [ ε ] refl) (sym (FromSuccessor.su-composed {g = g ∣ᵍ δ} O h))) (su-number x)) (join-of-shift J Φ' δ (FromSuccessor.sides-before {g = g ∣ᵍ δ} O h) Φ'' ε))
+  ; join-good-reached = λ Φ' δ O h f → FromSuccessor.su-join-reached {g = g ∣ᵍ δ} O h _ f (join-of-reached J Φ' δ (FromSuccessor.sides-before {g = g ∣ᵍ δ} O h) f)
+  }
+
+joined-successor : ∀ Φ n g → JoinedNumber Φ n g → JoinedNumber Φ (su n refl) (good-su g)
+joined-successor Φ n g J = joined-for (Numbers-over Φ) (numbers-completion Φ) (for-successor Φ n g J)
+
+module NumberRecursion (Ψ : Cube) where
+  Result : ∀ Φ (ρ : Φ ⇒ Ψ) n → Good (Numbers-over Φ) n → Set
+  Result Φ ρ = JoinedNumber Φ
+  result-shift : ∀ Φ (ρ : Φ ⇒ Ψ) n g → Result Φ ρ n g → ∀ Φ' (δ : Φ' ⇒ Φ) → Result Φ' (ρ ∘ δ) (n [ δ ] refl) (g ∣ᵍ δ)
+  result-shift Φ ρ = joined-number-shift Φ
+  module Base = Recursion Result result-shift (λ Φ ρ n g r Φ' δ Φ'' ε → refl)
+  open Base public using (Results; res; res-shift; later; Completing)
+
+  zero-shift : ∀ Φ (ρ : Φ ⇒ Ψ) Φ' (δ : Φ' ⇒ Φ) → joined-number-shift Φ (ze refl) good-ze (joined-zero Φ) Φ' δ ≡ joined-zero Φ'
+  zero-shift Φ ρ Φ' δ = joined-equal (Numbers-over Φ') _ _ λ _ _ _ → refl
+
+  successor : ∀ Φ (ρ : Φ ⇒ Ψ) n g → Results Φ ρ n g → JoinedNumber Φ (su n refl) (good-su g)
+  successor Φ ρ n g r = joined-successor Φ n g (res r Φ id)
+
+  successor-shift : ∀ Φ (ρ : Φ ⇒ Ψ) n g (r : Results Φ ρ n g) Φ' (δ : Φ' ⇒ Φ) → joined-number-shift Φ (su n refl) (good-su g) (successor Φ ρ n g r) Φ' δ ≡ successor Φ' (ρ ∘ δ) (n [ δ ] refl) (g ∣ᵍ δ) (later r δ)
+  successor-shift Φ ρ n g r Φ' δ = trans (joined-equal (Numbers-over Φ') _ (joined-successor Φ' (n [ δ ] refl) (g ∣ᵍ δ) (joined-number-shift Φ n g (res r Φ id) Φ' δ)) λ _ _ _ → refl)
+    (cong (joined-successor Φ' (n [ δ ] refl) (g ∣ᵍ δ)) (res-shift r Φ id Φ' δ))
+
+  completing : Completing
+  completing = record
+    { completed = λ v Φ ρ n g K m b → joined-from (Numbers-over Φ) (numbers-completion Φ) v Φ id n g K (λ Φ' δ f → from-own {L = Numbers-over Φ} {ρ = δ} (m Φ' δ f)) (λ Φ' δ f Φ'' ε → own-belongs (b Φ' δ f Φ'' ε))
+    ; completed-shift = λ v Φ ρ n g K m b Φ' δ → joined-equal (Numbers-over Φ') _ _ λ _ _ _ → refl
+    ; completed-reached = λ v Φ ρ n g K m b f → joined-from-there (Numbers-over Φ) (numbers-completion Φ) v Φ id n g K (λ Φ' δ f → from-own {L = Numbers-over Φ} {ρ = δ} (m Φ' δ f)) (λ Φ' δ f Φ'' ε → own-belongs (b Φ' δ f Φ'' ε)) f
+    }
+    where
+    own-belongs : ∀ {Φ Φ'} {δ : Φ' ⇒ Φ} {n g} {J J' : JoinedNumber Φ' n g} → J ≡ J' → _≡_ {A = Joined (Numbers-over Φ) Φ' δ n g} (from-own {L = Numbers-over Φ} {ρ = δ} J) (from-own {L = Numbers-over Φ} {ρ = δ} J')
+    own-belongs refl = refl
+
+  module Every = Base.Steps (λ Φ ρ → joined-zero Φ) zero-shift successor successor-shift completing
+  module Onward {Φ : Cube} (ρ : Φ ⇒ Ψ) = Later Result result-shift (λ Φ ρ n g r Φ' δ Φ'' ε → refl) (λ Φ ρ → joined-zero Φ) zero-shift successor successor-shift completing ρ
+
+every-join : ∀ Ψ {n} (g : Good (Numbers-over Ψ) n) → JoinedNumber Ψ n g
+every-join Ψ g = NumberRecursion.Every.recurse Ψ Ψ id g
+
+join-numbers : ∀ {Ψ} (O : Open (Numbers-over Ψ)) → Number Ψ (composed O)
+join-numbers {Ψ} O = join-of (every-join Ψ (base O)) Ψ id (its-sides O)
+
+join-numbers-shift : ∀ {Ψ} (O : Open (Numbers-over Ψ)) Φ (ρ : Φ ⇒ Ψ) → number-shift (join-numbers O) Φ ρ ≡ join-numbers (O ∣ᵒ ρ)
+join-numbers-shift {Ψ} O Φ ρ = trans (join-of-shift (every-join Ψ (base O)) Ψ id (its-sides O) Φ ρ) (same-join (trans (NumberRecursion.Every.recurse-shift Ψ Ψ id (base O) Φ ρ) (NumberRecursion.Onward.same-results Ψ ρ Φ id (base O ∣ᵍ ρ))))
+  where
+  same-join : ∀ {J J' : JoinedNumber Φ (base-term O [ ρ ] refl) (base O ∣ᵍ ρ)} → J ≡ J' → join-of J Φ id (its-sides (O ∣ᵒ ρ)) ≡ join-of J' Φ id (its-sides (O ∣ᵒ ρ))
+  same-join refl = refl
+
+join-numbers-reached : ∀ {Ψ} (O : Open (Numbers-over Ψ)) (f : reached O ≡ finish) → renamed (Numbers-over Ψ) {id} (composition-reached O f) (join-numbers O) ≡ last-side O f
+join-numbers-reached {Ψ} O f = join-of-reached (every-join Ψ (base O)) Ψ id (its-sides O) f
+
+same-at : ∀ {Ψ n} {g : Good (Numbers-over Ψ) n} {J J' : JoinedNumber Ψ n g} → J ≡ J' → (O : SidesOf (Numbers-over Ψ) n g) → join-of J Ψ id O ≡ join-of J' Ψ id O
+same-at refl O = refl
+
+-- A composition of numbers that all start in the same way starts in that way.
+join-numbers-ze : ∀ {Ψ} (O : SidesOf (Numbers-over Ψ) (ze refl) good-ze) (h : all-known O ≡ true) → join-numbers (with-base O) ≡ FromZero.ze-join O h
+join-numbers-ze {Ψ} O h = trans (same-at (NumberRecursion.Every.recurse-ze Ψ Ψ id) O) (joined-for-good (Numbers-over Ψ) (numbers-completion Ψ) (for-zero Ψ) Ψ id O h)
+
+join-numbers-su : ∀ {Ψ n} {g : Good (Numbers-over Ψ) n} (O : SidesOf (Numbers-over Ψ) (su n refl) (good-su g)) (h : all-known O ≡ true) →
+  join-numbers (with-base O) ≡ FromSuccessor.su-join {g = g} O h (join-numbers (with-base (FromSuccessor.sides-before {g = g} O h)))
+join-numbers-su {Ψ} {n} {g} O h = trans (same-at (NumberRecursion.Every.recurse-su Ψ Ψ id g) O) (joined-for-good (Numbers-over Ψ) (numbers-completion Ψ) (for-successor Ψ n g (every-join Ψ g)) Ψ id O h)

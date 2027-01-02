@@ -1,12 +1,12 @@
-module Valued.Kinds where
+module Valued.Kinds (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Places
-open import Cubes.Base hiding (says)
-open import Valued.Contexts
-open import Valued.Cubes
-open import Valued.Described
+open import Cubes.Base Variables hiding (says)
+open import Valued.Contexts Variables
+open import Valued.Cubes Variables
+open import Valued.Described Variables
 
 same-kindᵛ : {A B : Tyᵛ Γᵛ i} → A ≡ω B → ⌊ A ⌋ᵀ ≡ ⌊ B ⌋ᵀ
 same-kindᵛ refl = refl

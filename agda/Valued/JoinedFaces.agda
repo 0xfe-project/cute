@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.JoinedFaces (decisions : Decisions) where
+module Valued.JoinedFaces (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts hiding (A; B)
@@ -8,11 +10,11 @@ open import Syntax.Places
 open import Syntax.Faces
 open import Terms.Agreeing
 open import Terms.JoinedFaces
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Joins using (same-terms; moved-terms)
-open import Valued.Splits decisions
-open import Valued.Agreeing
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Joins Variables using (same-terms; moved-terms)
+open import Valued.Splits Variables decisions
+open import Valued.Agreeing Variables
 
 -- Two elements given on faces that agree where both are reached, joined on both faces, together with their values
 module Joinedᵛ {Γ : Conᵛ} {i : Nat} (A : Tyᵛ Γ i) (r o : Int ⌊ Γ ⌋) (u : Tmᵛ (Γ ▷Fᵛ r) (A [ pFᵛ {r = r} ]ᵛᵀ)) (v : Tmᵛ (Γ ▷Fᵛ o) (A [ pFᵛ {r = o} ]ᵛᵀ)) (w : Agreeingᵛ A r o u v) where

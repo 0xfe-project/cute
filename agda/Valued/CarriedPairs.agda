@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.CarriedPairs (decisions : Decisions) where
+module Valued.CarriedPairs (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts hiding (A; B)
@@ -9,12 +11,12 @@ open import Syntax.Faces
 open import Syntax.Pairs
 open import Syntax.Kan
 import Terms.CarriedPairs
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Pairs
-open import Valued.Moves
-open import Valued.Families
-open import Valued.Covering decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Pairs Variables
+open import Valued.Moves Variables
+open import Valued.Families Variables
+open import Valued.Covering Variables decisions
 
 -- What a pair is carried to along a line of types of pairs, together with its values
 module Carry-pairᵛ {Γ : Conᵛ} {i : Nat} (F : Familyᵛ (Γ ▷Iᵛ) i) (r : Int ⌊ Γ ⌋) (c : Unchangingᶠ F r) where

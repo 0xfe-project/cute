@@ -1,11 +1,11 @@
-module Covered where
+module Covered (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Places
 open import Syntax.Faces
 open import Terms.Faces
-open import Cubes.Cube
+open import Cubes.Cube Variables
 
 infixr 3 _,_
 
@@ -41,35 +41,46 @@ two-first (a , b) = a
 two-second : {P Q : Prop} → Two P Q → Q
 two-second (a , b) = b
 
--- Places of a cube that are its variables or its ends
+-- Places of a cube that stand in it or are ends
 data Plain : (Ψ : Cube) → Int (cube Ψ) → Prop where
   plain-start  : Plain Ψ start
   plain-finish : Plain Ψ finish
   newest-place : Plain (Ψ +) qI
   older-place  : {r : Int (cube Ψ)} → Plain Ψ r → Plain (Ψ +) (r [ pI ]I)
+  place-under  : {A : Ty (cube Ψ) i} {o : Variables} {r : Int (cube Ψ)} → Plain Ψ r → Plain (Ψ & A [ o ]) (r [ p ]I)
 
 -- Replacements that put plain places everywhere
 data Simple (Φ : Cube) : (Ψ : Cube) → Φ ⇒ Ψ → Prop where
   nothing : {γ : Φ ⇒ ∙} → Simple Φ ∙ γ
   _,_ : {γ : Φ ⇒ Ψ +} → Simple Φ Ψ (pI ∘ γ) → Plain Φ (qI [ γ ]I) → Simple Φ (Ψ +) γ
+  under : {A : Ty (cube Ψ) i} {o : Variables} {γ : Φ ⇒ Ψ & A [ o ]} → Simple Φ Ψ (p ∘ γ) → Simple Φ (Ψ & A [ o ]) γ
 
 plain-replaced : {r : Int (cube Ψ)} {γ : Φ ⇒ Ψ} → Plain Ψ r → Simple Φ Ψ γ → Plain Φ (r [ γ ]I)
 plain-replaced plain-start g = plain-start
 plain-replaced plain-finish g = plain-finish
 plain-replaced newest-place (g , l) = l
 plain-replaced (older-place k) (g , l) = plain-replaced k g
+plain-replaced (place-under k) (under g) = plain-replaced k g
 
 simple-∘ : {γ : Φ ⇒ Ψ} {δ : Ω ⇒ Φ} → Simple Φ Ψ γ → Simple Ω Φ δ → Simple Ω Ψ (γ ∘ δ)
 simple-∘ nothing d = nothing
 simple-∘ (g , l) d = simple-∘ g d , plain-replaced l d
+simple-∘ (under g) d = under (simple-∘ g d)
 
 simple-older : {γ : Φ ⇒ Ψ} → Simple Φ Ψ γ → Simple (Φ +) Ψ (γ ∘ pI)
 simple-older nothing = nothing
 simple-older (g , l) = simple-older g , older-place l
+simple-older (under g) = under (simple-older g)
+
+simple-under : {A : Ty (cube Φ) i} {o : Variables} {γ : Φ ⇒ Ψ} → Simple Φ Ψ γ → Simple (Φ & A [ o ]) Ψ (γ ∘ p)
+simple-under nothing = nothing
+simple-under (g , l) = simple-under g , place-under l
+simple-under (under g) = under (simple-under g)
 
 simple-id : ∀ Ψ → Simple Ψ Ψ id
 simple-id ∙ = nothing
 simple-id (Ψ +) = simple-older (simple-id Ψ) , newest-place
+simple-id (Ψ & A [ o ]) = under (simple-under (simple-id Ψ))
 
 -- A place of a cube where both r and s are at the finish, over a replacement that reaches r
 reaching : {r s : Int (cube Ψ)} (γ : Φ ⇒ Ψ) → r [ γ ]I ≡ finish → Sub (cube Φ ▷F s [ γ ]I) (cube Ψ ▷F r ∩ s)
@@ -80,42 +91,60 @@ Decides : (Ψ : Cube) → Int (cube Ψ) → Prop
 Decides Ψ r = (s : Int (cube Ψ)) {j : Nat} {A : Ty (cube Ψ ▷F r ∩ s) j} (t u : Tm (cube Ψ ▷F r ∩ s) A) →
   (∀ Φ (γ : Φ ⇒ Ψ) → Simple Φ Ψ γ → (f : r [ γ ]I ≡ finish) → t [ reaching {r = r} {s} γ f ] refl ≡ u [ reaching {r = r} {s} γ f ] refl) → t ≡ u
 
--- If a replacement puts everything where the face is, it is enough to look there.
-decides-by : {r : Int (cube Ψ)} (γ : Ψ ⇒ Ψ) → Simple Ψ Ψ γ → r [ γ ]I ≡ finish →
-  (∀ {Δ} (σ : Sub Δ (cube Ψ)) → r [ σ ]I ≡ finish → γ ∘ σ ≡ σ) → Decides Ψ r
-decides-by {Ψ} {r} γ g f back s {A = A} t u h = trans (sym (there t)) (trans (cong (λ v → v [ to-there ] sym (cong (A [_]T) goes)) (h Ψ γ g f)) (there u))
+-- A substitution that is made by going through γ
+data Through {Δ : Con} (γ : Φ ⇒ Ψ) (σ : Sub Δ (cube Ψ)) : Prop where
+  goes-by : (τ : Sub Δ (cube Φ)) → γ ∘ τ ≡ σ → Through γ σ
+
+-- If everything that reaches the face goes through one replacement that reaches it, it is enough to look there.
+decides-by : {r : Int (cube Ψ)} (γ : Φ ⇒ Ψ) → Simple Φ Ψ γ → r [ γ ]I ≡ finish →
+  (∀ {Δ} (σ : Sub Δ (cube Ψ)) → r [ σ ]I ≡ finish → Through γ σ) → Decides Ψ r
+decides-by {Ψ} {Φ} {r} γ g f back s {A = A} t u h = by (back pF first)
   where
   first : r [ pF {r = r ∩ s} ]I ≡ finish
   first = left {r = r [ pF ]I} {s [ pF ]I} on-face
-  goes-back : γ ∘ pF {r = r ∩ s} ≡ pF
-  goes-back = back pF first
-  to-there : Sub (cube Ψ ▷F r ∩ s) (cube Ψ ▷F s [ γ ]I)
-  to-there = pF ,F trans (cong (s [_]I) goes-back) (right {r = r [ pF ]I} {s [ pF ]I} on-face)
-  same : {σ δ : Sub (cube Ψ ▷F r ∩ s) (cube Ψ)} (e : σ ≡ δ) (a : (r ∩ s) [ σ ]I ≡ finish) (b : (r ∩ s) [ δ ]I ≡ finish) →
-    _≡_ {A = Sub (cube Ψ ▷F r ∩ s) (cube Ψ ▷F r ∩ s)} (σ ,F a) (δ ,F b)
-  same refl a b = refl
-  goes : reaching {r = r} {s} γ f ∘ to-there ≡ id
-  goes = same goes-back (cong (_[ to-there ]I) (on-reaching)) on-face
+  by : Through γ (pF {r = r ∩ s}) → t ≡ u
+  by (goes-by τ goes-back) = trans (sym (there t)) (trans (cong (λ v → v [ to-there ] sym (cong (A [_]T) goes)) (h Φ γ g f)) (there u))
     where
-    on-reaching : (r ∩ s) [ γ ∘ pF {r = s [ γ ]I} ]I ≡ finish
-    on-reaching = both {r = r [ γ ∘ pF ]I} {s [ γ ∘ pF ]I} (cong (_[ pF ]I) f) on-face
-  there : (v : Tm (cube Ψ ▷F r ∩ s) A) → v [ reaching {r = r} {s} γ f ∘ to-there ] sym (cong (A [_]T) goes) ≡ v
-  there v = kept goes (sym (cong (A [_]T) goes))
-    where
-    kept : ∀ {σ} → σ ≡ id → (e : A ≡ A [ σ ]T) → v [ σ ] e ≡ v
-    kept refl e = refl
+    to-there : Sub (cube Ψ ▷F r ∩ s) (cube Φ ▷F s [ γ ]I)
+    to-there = τ ,F trans (cong (s [_]I) goes-back) (right {r = r [ pF ]I} {s [ pF ]I} on-face)
+    same : {σ δ : Sub (cube Ψ ▷F r ∩ s) (cube Ψ)} (e : σ ≡ δ) (a : (r ∩ s) [ σ ]I ≡ finish) (b : (r ∩ s) [ δ ]I ≡ finish) →
+      _≡_ {A = Sub (cube Ψ ▷F r ∩ s) (cube Ψ ▷F r ∩ s)} (σ ,F a) (δ ,F b)
+    same refl a b = refl
+    goes : reaching {r = r} {s} γ f ∘ to-there ≡ id
+    goes = same goes-back (cong (_[ to-there ]I) on-reaching) on-face
+      where
+      on-reaching : (r ∩ s) [ γ ∘ pF {r = s [ γ ]I} ]I ≡ finish
+      on-reaching = both {r = r [ γ ∘ pF ]I} {s [ γ ∘ pF ]I} (cong (_[ pF ]I) f) on-face
+    there : (v : Tm (cube Ψ ▷F r ∩ s) A) → v [ reaching {r = r} {s} γ f ∘ to-there ] sym (cong (A [_]T) goes) ≡ v
+    there v = kept goes (sym (cong (A [_]T) goes))
+      where
+      kept : ∀ {σ} → σ ≡ id → (e : A ≡ A [ σ ]T) → v [ σ ] e ≡ v
+      kept refl e = refl
 
--- A replacement that puts a place at an end, and changes nothing where the place is already there
+-- A replacement that puts a place at an end, so that everything that puts it there goes through it
 data Put (Ψ : Cube) (r : Int (cube Ψ)) (end : ∀ {Γ} → Int Γ) : Prop where
-  put : (γ : Ψ ⇒ Ψ) → Simple Ψ Ψ γ → r [ γ ]I ≡ end → (∀ {Δ} (σ : Sub Δ (cube Ψ)) → r [ σ ]I ≡ end → γ ∘ σ ≡ σ) → Put Ψ r end
+  put : ∀ {Φ} (γ : Φ ⇒ Ψ) → Simple Φ Ψ γ → r [ γ ]I ≡ end → (∀ {Δ} (σ : Sub Δ (cube Ψ)) → r [ σ ]I ≡ end → Through γ σ) → Put Ψ r end
 
 put-newest : {end : ∀ {Γ} → Int Γ} → (∀ {Γ Δ} (σ : Sub Δ Γ) → end [ σ ]I ≡ end) → Plain (Ψ +) end → Put (Ψ +) qI end
 put-newest {Ψ} {end} kept l = put (pI ,I end) (simple-older (simple-id Ψ) , l) refl
-  λ σ e → trans (cong ((pI ∘ σ) ,I_) (kept σ)) (cong ((pI ∘ σ) ,I_) (sym e))
+  λ σ e → goes-by σ (trans (cong ((pI ∘ σ) ,I_) (kept σ)) (cong ((pI ∘ σ) ,I_) (sym e)))
 
 put-older : {r : Int (cube Ψ)} {end : ∀ {Γ} → Int Γ} → (∀ {Γ Δ} (σ : Sub Δ Γ) → end [ σ ]I ≡ end) → Put Ψ r end → Put (Ψ +) (r [ pI ]I) end
-put-older kept (put γ g f back) = put (γ ↑I) (simple-older g , newest-place) (trans (cong (_[ pI ]I) f) (kept pI))
-  λ σ e → cong (_,I (qI [ σ ]I)) (back (pI ∘ σ) e)
+put-older {Ψ} kept (put {Φ} γ g f back) = put (γ ↑I) (simple-older g , newest-place) (trans (cong (_[ pI ]I) f) (kept pI))
+  λ σ e → along σ (back (pI ∘ σ) e)
+  where
+  along : ∀ {Δ} (σ : Sub Δ (cube (Ψ +))) → Through γ (pI ∘ σ) → Through {Φ = Φ +} {Ψ +} (γ ↑I) σ
+  along σ (goes-by τ e) = goes-by (τ ,I (qI [ σ ]I)) (cong (_,I (qI [ σ ]I)) e)
+
+put-under : {A : Ty (cube Ψ) i} {o : Variables} {r : Int (cube Ψ)} {end : ∀ {Γ} → Int Γ} → (∀ {Γ Δ} (σ : Sub Δ Γ) → end [ σ ]I ≡ end) → Put Ψ r end → Put (Ψ & A [ o ]) (r [ p ]I) end
+put-under {Ψ} {A = A} {o} kept (put {Φ} γ g f back) = put {Φ = Φ & A [ γ ]T [ o ]} (γ ↑) (under (simple-under g)) (trans (cong (_[ p ]I) f) (kept p))
+  λ σ e → along σ (back (p ∘ σ) e)
+  where
+  along : ∀ {Δ} (σ : Sub Δ (cube Ψ ▷ A)) → Through γ (p ∘ σ) → Through {Φ = Φ & A [ γ ]T [ o ]} {Ψ & A [ o ]} (γ ↑) σ
+  along σ (goes-by τ e) = goes-by (τ , q refl [ σ ] cong (A [_]T) e [ refl ]) (again e)
+    where
+    again : ∀ {δ} (e : δ ≡ p ∘ σ) → _≡_ {A = Sub _ (cube Ψ ▷ A)} (δ , (q refl [ σ ] cong (A [_]T) e) [ refl ]) σ
+    again refl = refl
 
 data Kind (Ψ : Cube) (r : Int (cube Ψ)) : Prop where
   at-the-start : r ≡ start → Kind Ψ r
@@ -126,6 +155,12 @@ kind : {r : Int (cube Ψ)} → Plain Ψ r → Kind Ψ r
 kind plain-start = at-the-start refl
 kind plain-finish = at-the-finish refl
 kind newest-place = between (put-newest (λ _ → refl) plain-start) (put-newest (λ _ → refl) plain-finish)
+kind (place-under {A = A} {o} l) = beneath (kind l)
+  where
+  beneath : {r : Int (cube _)} → Kind _ r → Kind (_ & A [ o ]) (r [ p ]I)
+  beneath (at-the-start e) = at-the-start (cong (_[ p ]I) e)
+  beneath (at-the-finish e) = at-the-finish (cong (_[ p ]I) e)
+  beneath (between a b) = between (put-under (λ _ → refl) a) (put-under (λ _ → refl) b)
 kind (older-place l) = older (kind l)
   where
   older : {r : Int (cube Ψ)} → Kind Ψ r → Kind (Ψ +) (r [ pI ]I)
@@ -134,7 +169,7 @@ kind (older-place l) = older (kind l)
   older (between a b) = between (put-older (λ _ → refl) a) (put-older (λ _ → refl) b)
 
 decides-finish : {r : Int (cube Ψ)} → r ≡ finish → Decides Ψ r
-decides-finish {Ψ} {r} e = decides-by {r = r} id (simple-id Ψ) e (λ _ _ → refl)
+decides-finish {Ψ} {r} e = decides-by {r = r} id (simple-id Ψ) e (λ σ _ → goes-by σ refl)
 
 decides-start : {r : Int (cube Ψ)} → r ≡ start → Decides Ψ r
 decides-start {r = r} e s t u h = all-equal never t u

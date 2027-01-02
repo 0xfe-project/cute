@@ -1,27 +1,29 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Moving.Pairs (decisions : Decisions) where
+module Moving.Pairs (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Pairs
-open import Cubes.KanTypes using (raw)
-open import Cubes.Pairs using (Σᶜ)
+open import Cubes.KanTypes Variables using (raw)
+open import Cubes.Pairs Variables using (Σᶜ)
 import Cubes.Pairs
 import Cubes.Contexts
-open import Moving.Base
-open import Moving.Whole
-open import Moving.Said
+open import Moving.Base Variables
+open import Moving.Whole Variables
+open import Moving.Said Variables
 import Model.Pairs
-open import Valued.Contexts using (pᵛ; both)
-open import Valued.Moves using (Whole-kan; type-of)
-open import Valued.Pairs using (Σᵛ)
-open import Valued.Families using (familyᵛ)
-open import Valued.PairType decisions using (Σᴷ; Σᴷ-[]; Σᴷ-type)
+open import Valued.Contexts Variables using (pᵛ; both)
+open import Valued.Moves Variables using (Whole-kan; type-of)
+open import Valued.Pairs Variables using (Σᵛ)
+open import Valued.Families Variables using (familyᵛ)
+open import Valued.PairType Variables decisions using (Σᴷ; Σᴷ-[]; Σᴷ-type)
 open Model.Pairs sorts substitutions contexts
 
 private
-  module O = Model.Pairs.Pairs Cubes.Pairs.pairs
+  module O = Model.Pairs.Pairs (Cubes.Pairs.pairs Variables)
 
 opaque
   unfolding type-of pᵛ Σᵛ

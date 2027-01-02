@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.GluedLaws (decisions : Decisions) where
+module Valued.GluedLaws (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
@@ -8,23 +10,23 @@ open import Syntax.Places
 open import Syntax.Faces
 open import Terms.Gluing using (Gluing; face; on; under; map; _[_]ᴳ)
 open import Syntax.Glued
-open import Cubes.Base hiding (says)
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Cubes
-open import Valued.Described
-open import Valued.Operations using (along; along-same)
-open import Valued.Equivalences decisions
-open import Valued.Gluings decisions
-open import Valued.GluedValues decisions
-open import Valued.GluedType decisions
-open import Valued.Gluing decisions
-open import Valued.Glue decisions
-open import Valued.GluedTerms decisions
-open import Valued.GluedCubes decisions
-open import Valued.Terms
-open import Valued.Joins using (moved-terms)
+open import Cubes.Base Variables hiding (says)
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Cubes Variables
+open import Valued.Described Variables
+open import Valued.Operations Variables using (along; along-same)
+open import Valued.Equivalences Variables decisions
+open import Valued.Gluings Variables decisions
+open import Valued.GluedValues Variables decisions
+open import Valued.GluedType Variables decisions
+open import Valued.Gluing Variables decisions
+open import Valued.Glue Variables decisions
+open import Valued.GluedTerms Variables decisions
+open import Valued.GluedCubes Variables decisions
+open import Valued.Terms Variables
+open import Valued.Joins Variables using (moved-terms)
 open import Terms.Equivalences using (call)
 open Decisions decisions
 

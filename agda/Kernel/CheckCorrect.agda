@@ -1,12 +1,11 @@
 module Kernel.CheckCorrect where
 
 open import Equality
-open import Fragment.Contexts
-open import Fragment.Functions
-open import Fragment.Pairs
-open import Fragment.Paths
-open import Fragment.Places
-open import Fragment.Universes
+open import Syntax.Contexts
+open import Terms.TwoUniverses using (Π; lam; app; Πη; Σ; pair; part₁; part₂; pair-parts)
+open import Syntax.Paths
+open import Syntax.Places
+open import Syntax.Universes
 open import Kernel.Heff hiding (Int; each)
 import Kernel.Heff as Heff
 open import Kernel.IntervalCorrect using (restrict-right)

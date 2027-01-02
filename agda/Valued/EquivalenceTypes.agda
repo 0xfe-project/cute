@@ -1,21 +1,23 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.EquivalenceTypes (decisions : Decisions) where
+module Valued.EquivalenceTypes (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
 open import Terms.Equivalences
-open import Valued.Contexts
-open import Valued.Functions
-open import Valued.Pairs
-open import Valued.Paths
-open import Valued.Moves
-open import Valued.Families
-open import Valued.Ends decisions
-open import Valued.PathType decisions
-open import Valued.PairType decisions
-open import Valued.FunctionType decisions
-open import Valued.Equivalences decisions
+open import Valued.Contexts Variables
+open import Valued.Functions Variables
+open import Valued.Pairs Variables
+open import Valued.Paths Variables
+open import Valued.Moves Variables
+open import Valued.Families Variables
+open import Valued.Ends Variables decisions
+open import Valued.PathType Variables decisions
+open import Valued.PairType Variables decisions
+open import Valued.FunctionType Variables decisions
+open import Valued.Equivalences Variables decisions
 
 -- The types that equivalences are made of, for types whose operations are left out
 fibre-line : (T B : Tyᵛ Γᵛ i) → Tmᵛ Γᵛ (Arrowᵛ T B) → Tmᵛ Γᵛ B → Tyᵛ (Γᵛ ▷ᵛ T) i
@@ -46,12 +48,23 @@ fibre-type T B f y = congω type-of (Fibreᴷ-is T B f y)
 single-type : (F : Kan Γᵛ i) → type-of (Singleᴷ F) ≡ω Singleʳ (type-of F)
 single-type F = congω type-of (Singleᴷ-is F)
 
+fibres-below : (T B : Kan Γᵛ i) → Tmᵛ Γᵛ (Arrowᵛ (type-of T) (type-of B)) → Kan (Γᵛ ▷ᵛ type-of B) i
+fibres-below T B f = Fibreᴷ (T [ pᵛ ]ᴷᵛ) (B [ pᵛ ]ᴷᵛ) (f [ pᵛ ]ᵛ refl) (qᵛ refl)
+
+fibres-below-type : (T B : Kan Γᵛ i) (f : Tmᵛ Γᵛ (Arrowᵛ (type-of T) (type-of B))) → type-of (fibres-below T B f) ≡ω fibre-below (type-of T) (type-of B) f
+fibres-below-type T B f = fibre-type (T [ pᵛ ]ᴷᵛ) (B [ pᵛ ]ᴷᵛ) (f [ pᵛ ]ᵛ refl) (qᵛ refl)
+
+proven-as-function : (T B : Kan Γᵛ i) (f : Tmᵛ Γᵛ (Arrowᵛ (type-of T) (type-of B))) → type-of (Provenᴷ T B f) ≡ω Πᵛ (type-of B) (type-of (Singleᴷ (fibres-below T B f)))
+proven-as-function T B f = congω type-of (Provenᴷ-is T B f)
+
 opaque
   unfolding Provenʳ
 
-  proven-type : (T B : Kan Γᵛ i) (f : Tmᵛ Γᵛ (Arrowᵛ (type-of T) (type-of B))) → type-of (Provenᴷ T B f) ≡ω Provenʳ (type-of T) (type-of B) f
-  proven-type T B f = transω (congω type-of (Provenᴷ-is T B f)) (congω (Πᵛ (type-of B)) (transω (single-type (Fibreᴷ (T [ pᵛ ]ᴷᵛ) (B [ pᵛ ]ᴷᵛ) (f [ pᵛ ]ᵛ refl) (qᵛ refl)))
-    (congω Singleʳ (fibre-type (T [ pᵛ ]ᴷᵛ) (B [ pᵛ ]ᴷᵛ) (f [ pᵛ ]ᵛ refl) (qᵛ refl)))))
+  proven-by : (T B : Tyᵛ Γᵛ i) (f : Tmᵛ Γᵛ (Arrowᵛ T B)) {Z : Tyᵛ Γᵛ i} {X Y : Tyᵛ (Γᵛ ▷ᵛ B) i} → Z ≡ω Πᵛ B X → X ≡ω Singleʳ Y → Y ≡ω fibre-below T B f → Z ≡ω Provenʳ T B f
+  proven-by T B f refl refl refl = refl
+
+proven-type : (T B : Kan Γᵛ i) (f : Tmᵛ Γᵛ (Arrowᵛ (type-of T) (type-of B))) → type-of (Provenᴷ T B f) ≡ω Provenʳ (type-of T) (type-of B) f
+proven-type T B f = proven-by (type-of T) (type-of B) f (proven-as-function T B f) (single-type (fibres-below T B f)) (fibres-below-type T B f)
 
 same-second : (A : Tyᵛ Γᵛ i) {P Q : Tyᵛ (Γᵛ ▷ᵛ A) i} {X : Tyᵛ Γᵛ i} → X ≡ω Σᵛ A P → P ≡ω Q → X ≡ω Σᵛ A Q
 same-second A refl refl = refl

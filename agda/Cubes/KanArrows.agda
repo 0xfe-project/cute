@@ -1,4 +1,4 @@
-module Cubes.KanArrows where
+module Cubes.KanArrows (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
@@ -7,13 +7,13 @@ open import Syntax.Faces
 open import Syntax.Functions
 open import Syntax.Kan
 open import Model.Sorts using (Σω; fst; snd; _,_; fstω)
-open import Cubes.Base
-open import Cubes.Contexts
+open import Cubes.Base Variables
+open import Cubes.Contexts Variables
 open Contexts contexts
 open import Model.Lifting sorts substitutions contexts
-open import Cubes.Functions
-open import Cubes.Kan
-open import Cubes.KanTypes
+open import Cubes.Functions Variables
+open import Cubes.Kan Variables
+open import Cubes.KanTypes Variables
 
 -- A cube as a context: every replacement is an element of it.
 yo : (Ψ : Cube) → Conᴹ (cube Ψ)

@@ -1,30 +1,32 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Moving.Universes (decisions : Decisions) where
+module Moving.Universes (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Universes
-open import Cubes.Base using (Tyᶜ; Tmᶜ; Elem; retype; tm-equal)
-open import Cubes.KanTypes using (raw)
-open import Cubes.KanUniverse using (Uʳ; codeʷ; Elʷ; El-code; code-El)
-open import Cubes.Universes using (Upᶜ)
+open import Cubes.Base Variables using (Tyᶜ; Tmᶜ; Elem; retype; tm-equal)
+open import Cubes.KanTypes Variables using (raw)
+open import Cubes.KanUniverse Variables using (Uʳ; codeʷ; Elʷ; El-code; code-El)
+open import Cubes.Universes Variables using (Upᶜ)
 import Cubes.Universes
 import Cubes.Contexts
-open import Moving.Base
-open import Moving.Whole
-open import Moving.Said
+open import Moving.Base Variables
+open import Moving.Whole Variables
+open import Moving.Said Variables
 import Model.Universes
-open import Valued.Contexts using (pᵛ; both)
-open import Valued.Moves using (Whole-kan; type-of)
-open import Valued.Raised using (Upᵛ)
-open import Valued.Codes using (Uᵛ)
-open import Valued.RaisedType decisions using (Upᴷ; Upᴷ-[]; Upᴷ-type)
-open import Valued.UniverseType decisions using (Uᴷ; Uᴷ-type; Uᴷ-[])
+open import Valued.Contexts Variables using (pᵛ; both)
+open import Valued.Moves Variables using (Whole-kan; type-of)
+open import Valued.Raised Variables using (Upᵛ)
+open import Valued.Codes Variables using (Uᵛ)
+open import Valued.RaisedType Variables decisions using (Upᴷ; Upᴷ-[]; Upᴷ-type)
+open import Valued.UniverseType Variables decisions using (Uᴷ; Uᴷ-type; Uᴷ-[])
 open Model.Universes sorts substitutions contexts
 
 private
-  module O = Model.Universes.Universes Cubes.Universes.universes
+  module O = Model.Universes.Universes (Cubes.Universes.universes Variables)
 
 opaque
   unfolding type-of pᵛ Upᵛ Uᵛ

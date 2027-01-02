@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.TypeMoveLaws (decisions : Decisions) where
+module Valued.TypeMoveLaws (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Agda.Primitive using (Propω)
 open import Equality
@@ -14,20 +16,20 @@ open import Terms.Gluing
 open import Syntax.Glued
 open import Terms.GluedMove using (Fit; module Moved)
 open import Terms.TypeMove using (Extending; module Extended; composed-extending)
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Joins using (same-terms; moved-terms; sides-startᵛ)
-open import Valued.Agreeing
-open import Valued.JoinedFaces decisions
-open import Valued.Equivalences decisions
-open import Valued.Carrying decisions
-open import Valued.Gluings decisions
-open import Valued.GluedType decisions
-open import Valued.Nearest decisions
-open import Valued.Arrived decisions
-open import Valued.GluedMove decisions
-open import Valued.TypeMove decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables using (same-terms; moved-terms; sides-startᵛ)
+open import Valued.Agreeing Variables
+open import Valued.JoinedFaces Variables decisions
+open import Valued.Equivalences Variables decisions
+open import Valued.Carrying Variables decisions
+open import Valued.Gluings Variables decisions
+open import Valued.GluedType Variables decisions
+open import Valued.Nearest Variables decisions
+open import Valued.Arrived Variables decisions
+open import Valued.GluedMove Variables decisions
+open import Valued.TypeMove Variables decisions
 
 -- The terms of an extension with values are those of an extension without.
 record Plain-extending {Γ : Conᵛ} {i : Nat} (h : Gluingᵛ Γ i) (e : Extendingᵛ h) (e' : Extending ⌊ h ⌋ᴳ) : Propω where

@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.GluedJoin (decisions : Decisions) where
+module Valued.GluedJoin (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
@@ -15,19 +17,19 @@ import Terms.Equivalences
 import Terms.FillEnd
 import Syntax.GluedCompositions
 open Syntax.GluedCompositions using (comp-Glued)
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Joins
-open import Valued.Fill decisions using (module Fillᵛ; syn-fill; fill-moved)
-open import Valued.FillEnd decisions
-open import Valued.TwoFaces decisions
-open import Valued.Gluings decisions
-open import Valued.GluedType decisions
-open import Valued.Glue decisions
-open import Valued.GluedTerms decisions
-open import Valued.GluedWhole decisions
-open import Valued.GluedSides decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables
+open import Valued.Fill Variables decisions using (module Fillᵛ; syn-fill; fill-moved)
+open import Valued.FillEnd Variables decisions
+open import Valued.TwoFaces Variables decisions
+open import Valued.Gluings Variables decisions
+open import Valued.GluedType Variables decisions
+open import Valued.Glue Variables decisions
+open import Valued.GluedTerms Variables decisions
+open import Valued.GluedWhole Variables decisions
+open import Valued.GluedSides Variables decisions
 
 same-glue : {g : Gluing Γ i} {t t' : Tm (Γ ▷F face g) (on g)} {b b' : Tm Γ (under g)} → t ≡ t' → b ≡ b' → (h : Fits g t b) (h' : Fits g t' b') → glue {g = g} t b h refl ≡ glue {g = g} t' b' h' refl
 same-glue refl refl h h' = refl

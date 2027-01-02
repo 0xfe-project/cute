@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Terms.Covered (decisions : Decisions) where
+module Terms.Covered (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
@@ -11,7 +13,7 @@ open import Syntax.Pairs
 open import Syntax.Universes
 open import Syntax.Kan
 open Decisions decisions using (same-on-face)
-open import Cubes.Cube
+open import Cubes.Cube Variables
 
 -- A dependent type can be written as a term of a type that does not depend on anything.
 Families : (i : Nat) → Ty Γ (suc i)

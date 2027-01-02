@@ -1,14 +1,14 @@
-module Moving.Said where
+module Moving.Said (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
-open import Cubes.Base using (Tyᶜ; _[_]ᶜ; Elem; here; _∣_)
-open import Cubes.Kan using (Moves)
-open import Cubes.KanTypes using (Tyᴷ; ty; raw; moves; moves-shift; keeps; Keeps; _∥ᴷ_)
-open import Moving.Base
-open import Moving.Whole
-open import Valued.Contexts using (Whole-ty; both)
-open import Valued.Moves using (Whole-kan; both)
+open import Cubes.Base Variables using (Tyᶜ; _[_]ᶜ; Elem; here; _∣_)
+open import Cubes.Kan Variables using (Moves)
+open import Cubes.KanTypes Variables using (Tyᴷ; ty; raw; moves; moves-shift; keeps; Keeps; _∥ᴷ_)
+open import Moving.Base Variables
+open import Moving.Whole Variables
+open import Valued.Contexts Variables using (Whole-ty; both)
+open import Valued.Moves Variables using (Whole-kan; both)
 
 plain : {Γᴹ : Conᴹ Γ} → Whole-kan (with-con Γᴹ) i → Whole-ty (with-con Γᴹ) i
 plain X = both (Whole-kan.syn X) (raw (Whole-kan.val X))

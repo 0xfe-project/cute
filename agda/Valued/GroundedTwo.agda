@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.GroundedTwo (decisions : Decisions) where
+module Valued.GroundedTwo (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
@@ -10,12 +12,12 @@ open import Syntax.Kan
 import Terms.TwoFaces
 open Terms.TwoFaces using (Problem)
 open import Terms.Grounded using (gcomp; gcomp₂)
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Joins
-open import Valued.TwoFaces decisions
-open import Valued.Grounded decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables
+open import Valued.TwoFaces Variables decisions
+open import Valued.Grounded Variables decisions
 
 module _ {Γ : Conᵛ} {i : Nat} (A : Kan Γ i) {r : Int ⌊ Γ ⌋} {s : Int (⌊ Γ ⌋ ▷I)} (c : s ≡ r [ pI ]I) (o : Int ⌊ Γ ⌋)
     (x : Tmᵛ (Γ ▷Iᵛ ▷Fᵛ s) (type-of A [ pIᵛ ∘ᵛ pFᵛ {r = s} ]ᵛᵀ)) (y : Tmᵛ (Γ ▷Fᵛ o ▷Iᵛ) (type-of A [ pFᵛ {r = o} ∘ᵛ pIᵛ ]ᵛᵀ)) (a : Tmᵛ Γ (type-of A)) (w : Problemᵛ A {r} {s} c o x y a) where

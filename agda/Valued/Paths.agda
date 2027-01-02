@@ -1,18 +1,17 @@
-module Valued.Paths where
+module Valued.Paths (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Paths
 open import Model.Sorts using (Σω; _,_; fst; snd; fstω)
-open import Cubes.Base
-open import Cubes.Contexts
+open import Cubes.Base Variables
+open import Cubes.Contexts Variables
 open Contexts contexts
 open import Model.Lifting sorts substitutions contexts
-open import Cubes.Points
-open import Cubes.Extensionality
-open import Valued.Contexts
-open import Valued.Moves using (whole-tm)
-open import Valued.Joins using (tm-parts; same-terms; moved-terms)
+open import Cubes.Points Variables
+open import Valued.Contexts Variables
+open import Valued.Moves Variables using (whole-tm)
+open import Valued.Joins Variables using (tm-parts; same-terms; moved-terms)
 
 opaque
   unfolding pIᵛ
@@ -58,8 +57,9 @@ opaque
   Pathβᵛ {a = refl} {refl} {refl} {d = refl} = refl
 {-# REWRITE syn-along syn-point along[]ᵛ point[]ᵛ Pathβᵛ #-}
 
-at-newest : (A : Tyᵛ (Γᵛ ▷Iᵛ) i) → A ≡ω A [ pIᵛ ↑Iᵛ ]ᵛᵀ [ ⟨ qI ⟩Iᵛ ]ᵛᵀ
-at-newest A = refl
+-- The point of a path at the newest place
+at-newest-place : {A : Tyᵛ (Γᵛ ▷Iᵛ) i} {x : Tmᵛ Γᵛ (A [ ⟨ start ⟩Iᵛ ]ᵛᵀ)} {y : Tmᵛ Γᵛ (A [ ⟨ finish ⟩Iᵛ ]ᵛᵀ)} → Tmᵛ Γᵛ (Pathᵛ A x y) → Tmᵛ (Γᵛ ▷Iᵛ) A
+at-newest-place {A = A} {x} {y} t = pointᵛ {A = A [ pIᵛ ↑Iᵛ ]ᵛᵀ} {x [ pIᵛ ]ᵛ refl} {y [ pIᵛ ]ᵛ refl} (t [ pIᵛ ]ᵛ refl) refl qI refl
 
 same-value : {Γ : Whole-con} {A : Whole-ty Γ i} {t : Tm (Whole-con.syn Γ) (Whole-ty.syn A)} {tᴹ uᴹ : Tmᴹ (Whole-con.val Γ) (Whole-ty.val A) t} → tᴹ ≡ω uᴹ → _≡ω_ {A = Whole-tm Γ A} (both t tᴹ) (both t uᴹ)
 same-value refl = refl
@@ -76,5 +76,5 @@ opaque
 
   Pathηᵛ : {A : Tyᵛ (Γᵛ ▷Iᵛ) i} {x : Tmᵛ Γᵛ (A [ ⟨ start ⟩Iᵛ ]ᵛᵀ)} {y : Tmᵛ Γᵛ (A [ ⟨ finish ⟩Iᵛ ]ᵛᵀ)} {t : Tmᵛ Γᵛ (Pathᵛ A x y)} {a : _ ≡ω x} {b : _ ≡ω y} →
     alongᵛ {A = A} {x} {y} (pointᵛ {A = A [ pIᵛ ↑Iᵛ ]ᵛᵀ} {x [ pIᵛ ]ᵛ refl} {y [ pIᵛ ]ᵛ refl} (t [ pIᵛ ]ᵛ refl) refl qI refl) a b refl ≡ω t
-  Pathηᵛ {A = A} {x} {y} {t} {a} {b} = whole-tm (through-newest {Aᴹ = Whole-ty.val A} {xᴹ = Whole-tm.val x} {Whole-tm.val y} (Whole-tm.val t) refl (is-type (at-newest A)) (tm-parts a) (tm-parts b))
+  Pathηᵛ {A = A} {x} {y} {t} {a} {b} = whole-tm (through-points {Aᴹ = Whole-ty.val A} {xᴹ = Whole-tm.val x} {Whole-tm.val y} (Whole-tm.val (at-newest-place {A = A} {x} {y} t)) (tm-parts a) (tm-parts b) (Whole-tm.val t) Pathη λ Φ γ z r → refl)
 {-# REWRITE point-startᵛ point-finishᵛ #-}

@@ -1,19 +1,21 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.Between (decisions : Decisions) where
+module Valued.Between (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Places
 open import Terms.Equivalences
 open import Terms.Between
-open import Valued.Contexts
-open import Valued.Functions
-open import Valued.Pairs
-open import Valued.Paths
-open import Valued.Moves
-open import Valued.Joins using (same-terms; moved-terms)
-open import Valued.Equivalences decisions
+open import Valued.Contexts Variables
+open import Valued.Functions Variables
+open import Valued.Pairs Variables
+open import Valued.Paths Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables using (same-terms; moved-terms)
+open import Valued.Equivalences Variables decisions
 
 -- Paths between two elements of one type together with their values
 opaque

@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.GluedTransportMoves (decisions : Decisions) where
+module Valued.GluedTransportMoves (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Agda.Primitive using (Propω)
 open import Equality
@@ -15,22 +17,22 @@ open import Terms.GluedMove using (Fit; fit)
 open import Terms.GluedOrigins using (module Origins)
 open import Terms.GlueMove using (module Given)
 open import Terms.TypeMove using (Extending; module Extended)
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Joins using (same-terms; moved-terms)
-open import Valued.Gluings decisions
-open import Valued.GluedType decisions
-open import Valued.GluedLine decisions
-open import Valued.GluedLineLaws decisions
-open import Valued.GluedMove decisions
-open import Valued.GluedOrigins decisions
-open import Valued.GluedOriginsLaws decisions
-open import Valued.GlueMove decisions
-open import Valued.TypeMove decisions
-open import Valued.TypeMoveLaws decisions
-open import Valued.GluedResults decisions
-open import Valued.GluedTransport decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables using (same-terms; moved-terms)
+open import Valued.Gluings Variables decisions
+open import Valued.GluedType Variables decisions
+open import Valued.GluedLine Variables decisions
+open import Valued.GluedLineLaws Variables decisions
+open import Valued.GluedMove Variables decisions
+open import Valued.GluedOrigins Variables decisions
+open import Valued.GluedOriginsLaws Variables decisions
+open import Valued.GlueMove Variables decisions
+open import Valued.TypeMove Variables decisions
+open import Valued.TypeMoveLaws Variables decisions
+open import Valued.GluedResults Variables decisions
+open import Valued.GluedTransport Variables decisions
 
 -- What an element is carried to is moved along a replacement of variables.
 module _ {Γ Δ : Conᵛ} {i : Nat} (g : Gluingᵛ (Γ ▷Iᵛ) i) (r : Int ⌊ Γ ⌋) (c : Unchangingᴳᵛ g r) (t : Tmᵛ Γ (Gluedᵛ (g [ ⟨ start ⟩Iᵛ ]ᴳᵛ))) (σ : Subᵛ Δ Γ) (c' : Unchangingᴳᵛ (g [ σ ↑Iᵛ ]ᴳᵛ) (r [ ⌊ σ ⌋ˢ ]I)) where

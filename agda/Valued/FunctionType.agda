@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.FunctionType (decisions : Decisions) where
+module Valued.FunctionType (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
@@ -8,22 +10,23 @@ open import Syntax.Places
 open import Syntax.Faces
 open import Syntax.Functions
 open import Syntax.Kan
-open import Cubes.Base
+open import Cubes.Base Variables
 open import Cubes.Forms
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Functions
-open import Valued.Moves
-open import Valued.Joins
-open import Valued.Families
-open import Valued.Cubes
-open import Valued.Operations
-open import Valued.Points decisions
-open import Valued.FunctionCarry decisions
-open import Valued.FunctionJoin
-open import Valued.Packing
-open import Valued.Kept decisions
-open import Valued.Packed decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Functions Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables
+open import Valued.Families Variables
+open import Valued.Cubes Variables
+open import Valued.Operations Variables
+open import Valued.Points Variables decisions
+open import Valued.FunctionCarry Variables decisions
+open import Valued.FunctionJoin Variables
+open import Valued.CompletedFunctions Variables
+open import Valued.Packing Variables
+open import Valued.Kept Variables decisions
+open import Valued.Packed Variables decisions
 
 -- The type of functions over a cube, with its operations
 module _ (F : Familyᵛ (yoᵛ Ψ) i) where
@@ -44,6 +47,10 @@ module _ (F : Familyᵛ (yoᵛ Ψ) i) where
   joined-syn function-operations Φ ρ {r} {s} c u a b b' = join-syn (F [ onᵛ ρ ]ᶠ) {r} {s} c u a b b'
   joined-shift function-operations Φ ρ {r} {s} c u a b Φ' δ b' = join-movedᶠ (F [ onᵛ ρ ]ᶠ) {r} {s} c u a b (onᵛ δ) b'
   joined-reached function-operations Φ ρ {r} {s} c u a b f = join-reachedᶠ (F [ onᵛ ρ ]ᶠ) {r} {s} c u a b f
+  completedᵒ function-operations v Φ ρ K u = complete-function v (F [ onᵛ ρ ]ᶠ) K u
+  completed-syn function-operations v Φ ρ K u = complete-function-syn v (F [ onᵛ ρ ]ᶠ) K u
+  completed-shift function-operations v Φ ρ K u Φ' δ = complete-function-moved v (F [ onᵛ ρ ]ᶠ) K u (onᵛ δ)
+  completed-reached function-operations v Φ ρ K u f = complete-function-reached v (F [ onᵛ ρ ]ᶠ) K u f
 
 -- The type of functions, with its operations
 opaque

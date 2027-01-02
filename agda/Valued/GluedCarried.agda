@@ -1,26 +1,28 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.GluedCarried (decisions : Decisions) where
+module Valued.GluedCarried (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts hiding (A; B)
 open import Syntax.Places
 open import Syntax.Faces
 open import Syntax.Always
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Joins using (same-terms; moved-terms)
-open import Valued.Equivalences decisions
-open import Valued.Gluings decisions
-open import Valued.GluedType decisions
-open import Valued.GluedTerms decisions
-open import Valued.GluedWhole decisions
-open import Valued.GluedSides decisions using (at-topᵛ)
-open import Valued.Ways decisions
-open import Valued.GluedLine decisions
-open import Valued.GluedMove decisions
-open import Valued.GluedOrigins decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables using (same-terms; moved-terms)
+open import Valued.Equivalences Variables decisions
+open import Valued.Gluings Variables decisions
+open import Valued.GluedType Variables decisions
+open import Valued.GluedTerms Variables decisions
+open import Valued.GluedWhole Variables decisions
+open import Valued.GluedSides Variables decisions using (at-topᵛ)
+open import Valued.Ways Variables decisions
+open import Valued.GluedLine Variables decisions
+open import Valued.GluedMove Variables decisions
+open import Valued.GluedOrigins Variables decisions
 
 -- The two parts of an element whose glued type is only known to be equal to another
 on-the-face-of : (h : Gluingᵛ Γᵛ i) {X : Tyᵛ Γᵛ i} (t : Tmᵛ Γᵛ X) (e : Gluedᵛ h ≡ω X) → at-topᵛ (h [ pFᵛ {r = faceᵛ h} ]ᴳᵛ) on-face (t [ pFᵛ {r = faceᵛ h} ]ᵛ congω (_[ pFᵛ {r = faceᵛ h} ]ᵛᵀ) e) ≡ω on-the-faceᵛ h (t [ idᵛ ]ᵛ e)

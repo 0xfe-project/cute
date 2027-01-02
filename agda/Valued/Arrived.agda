@@ -1,6 +1,8 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.Arrived (decisions : Decisions) where
+module Valued.Arrived (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Agda.Primitive using (Propω)
 open import Equality
@@ -14,18 +16,18 @@ open import Terms.Nearest
 open import Terms.Carrying
 open import Terms.Arrived using (same-near; module Reached; Known; arrived)
 open import Terms.Arrival using (module Home)
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Joins using (same-terms; moved-terms)
-open import Valued.Covering decisions
-open import Valued.Equivalences decisions
-open import Valued.Between decisions
-open import Valued.Nearest decisions
-open import Valued.Carrying decisions
-open import Valued.Arrival decisions
-open import Valued.ArrivalLaws decisions
-open import Valued.ArrivalMoves decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables using (same-terms; moved-terms)
+open import Valued.Covering Variables decisions
+open import Valued.Equivalences Variables decisions
+open import Valued.Between Variables decisions
+open import Valued.Nearest Variables decisions
+open import Valued.Carrying Variables decisions
+open import Valued.Arrival Variables decisions
+open import Valued.ArrivalLaws Variables decisions
+open import Valued.ArrivalMoves Variables decisions
 
 same-nearᵛ : {T B : Kan Γᵛ i} {f : Tmᵛ Γᵛ (Arrowᵛ (type-of T) (type-of B))} {y : Tmᵛ Γᵛ (type-of B)} {x x' : Tmᵛ Γᵛ (type-of T)} {l l' : Tmᵛ (Γᵛ ▷Iᵛ) (type-of B [ pIᵛ ]ᵛᵀ)} → x ≡ω x' → l ≡ω l' →
   (a : l [ ⟨ start ⟩Iᵛ ]ᵛ refl ≡ω callᵛ {T = type-of T} {type-of B} f x) (b : l [ ⟨ finish ⟩Iᵛ ]ᵛ refl ≡ω y) (a' : l' [ ⟨ start ⟩Iᵛ ]ᵛ refl ≡ω callᵛ {T = type-of T} {type-of B} f x') (b' : l' [ ⟨ finish ⟩Iᵛ ]ᵛ refl ≡ω y) →

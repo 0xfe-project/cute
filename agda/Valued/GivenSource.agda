@@ -1,17 +1,19 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.GivenSource (decisions : Decisions) where
+module Valued.GivenSource (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts hiding (A; B)
 open import Syntax.Faces
 open import Terms.Equivalences
 open import Terms.Gluing using (given)
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Equivalences decisions
-open import Valued.Gluings decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Equivalences Variables decisions
+open import Valued.Gluings Variables decisions
 
 -- An equivalence whose type is given in another way is the same without its values.
 given-syn : (r : Int ⌊ Γᵛ ⌋) (T : Kan (Γᵛ ▷Fᵛ r) i) (B : Kan Γᵛ i) {X : Tyᵛ (Γᵛ ▷Fᵛ r) i} (t : Tmᵛ (Γᵛ ▷Fᵛ r) X) (e : type-of (Equivalenceᴷ T (B [ pFᵛ {r = r} ]ᴷᵛ)) ≡ω X)

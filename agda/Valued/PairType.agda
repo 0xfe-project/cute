@@ -1,29 +1,33 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.PairType (decisions : Decisions) where
+module Valued.PairType (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Places
 open import Syntax.Faces
 open import Syntax.Kan
-open import Cubes.Base
+open import Cubes.Base Variables
 open import Cubes.Forms
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Pairs
-open import Valued.Moves
-open import Valued.Joins
-open import Valued.Families
-open import Valued.PairFamilies
-open import Valued.Cubes
-open import Valued.Operations
-open import Valued.Points decisions
-open import Valued.PairCarry decisions
-open import Valued.PairJoin decisions
-open import Valued.Packing
-open import Valued.Kept decisions
-open import Valued.Packed decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Pairs Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables
+open import Valued.Families Variables
+open import Valued.PairFamilies Variables
+open import Valued.Cubes Variables
+open import Valued.Operations Variables
+open import Valued.Points Variables decisions
+open import Valued.PairCarry Variables decisions
+open import Valued.PairJoin Variables decisions
+open import Valued.CompletedPairs Variables
+open Complete-pair using (complete-pair; complete-pair-syn; complete-pair-reached)
+open import Valued.Packing Variables
+open import Valued.Kept Variables decisions
+open import Valued.Packed Variables decisions
 
 -- The type of pairs over a cube, with its operations
 module _ (F : Familyᵛ (yoᵛ Ψ) i) where
@@ -45,6 +49,10 @@ module _ (F : Familyᵛ (yoᵛ Ψ) i) where
   joined-shift pair-operations Φ ρ {r} {s} c u a b Φ' δ b' = transω (joinᴾ-moved (F [ onᵛ ρ ]ᶠ) {r} {s} c u a b (onᵛ δ))
     (symω (joinᴾ-is (F [ onᵛ (ρ ∘ δ) ]ᶠ) {r [ δ ]I} {s [ δ ↑I ]I} (cong (_[ δ ↑I ]I) c) (u [ _↑Fᵛ {r = s} (onᵛ δ ↑Iᵛ) ]ᵛ refl) (a [ onᵛ δ ]ᵛ refl) b'))
   joined-reached pair-operations Φ ρ {r} {s} c u a b f = joinᴾ-reached (F [ onᵛ ρ ]ᶠ) {r} {s} c u a b f
+  completedᵒ pair-operations v Φ ρ K u = complete-pair v (F [ onᵛ ρ ]ᶠ) K u
+  completed-syn pair-operations v Φ ρ K u = complete-pair-syn v (F [ onᵛ ρ ]ᶠ) K u
+  completed-shift pair-operations v Φ ρ K u Φ' δ = complete-pair-moved v (F [ onᵛ ρ ]ᶠ) K u (onᵛ δ)
+  completed-reached pair-operations v Φ ρ K u f = complete-pair-reached v (F [ onᵛ ρ ]ᶠ) K u f
 
 -- The type of pairs, with its operations
 opaque

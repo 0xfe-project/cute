@@ -1,31 +1,33 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.Computed (decisions : Decisions) where
+module Valued.Computed (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Places
 open import Syntax.Faces
 open import Syntax.Kan
-open import Cubes.Base
-open import Cubes.Contexts
+open import Cubes.Base Variables
+open import Cubes.Contexts Variables
 open Contexts contexts
 open import Model.Lifting sorts substitutions contexts
-open import Cubes.Kan hiding (sides)
-open import Cubes.KanTypes
-open import Cubes.KanArrows using (yo; yo-self; to-yo)
-open import Cubes.MovesEqual
+open import Cubes.Kan Variables hiding (sides)
+open import Cubes.KanTypes Variables
+open import Cubes.KanArrows Variables using (yo; yo-self; to-yo)
+open import Cubes.MovesEqual Variables
 open import Model.Sorts using (Σω; _,_)
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Joins
-open import Valued.Cubes
-open import Valued.Sides
-open import Valued.Operations
-open import Valued.Terms
-open import Valued.Kept decisions
-open import Valued.SameMoves decisions
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables
+open import Valued.Cubes Variables
+open import Valued.Sides Variables
+open import Valued.Operations Variables
+open import Valued.Terms Variables
+open import Valued.Kept Variables decisions
+open import Valued.SameMoves Variables decisions
 
 from-value : (A : Tyᵛ (yoᵛ Ψ) i) (s t : Tmᵛ (yoᵛ Ψ) A) (e : ⌊ t ⌋ᵗ ≡ ⌊ s ⌋ᵗ) → atᵛ A s ≡ along A t e → s ≡ω t
 from-value A s t e h = transω (symω (tm-at A s)) (transω (again h) (tm-along A t e))

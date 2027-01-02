@@ -1,27 +1,29 @@
-open import Cubes.Decisions
+import Cubes.Decisions
 
-module Valued.RaisedRules (decisions : Decisions) where
+module Valued.RaisedRules (Variables : Prop) (decisions : Cubes.Decisions.Decisions Variables) where
+
+open import Cubes.Decisions Variables
 
 open import Equality
 open import Syntax.Contexts hiding (A; B)
 open import Syntax.Places
 open import Syntax.Faces
 open import Syntax.Kan
-open import Cubes.Base
-open import Valued.Contexts
-open import Valued.Faces
-open import Valued.Moves
-open import Valued.Joins
-open import Valued.Cubes
-open import Valued.Operations
-open import Valued.Terms
-open import Valued.Kept decisions
-open import Valued.Computed decisions
-open import Valued.OverCubes decisions
+open import Cubes.Base Variables
+open import Valued.Contexts Variables
+open import Valued.Faces Variables
+open import Valued.Moves Variables
+open import Valued.Joins Variables
+open import Valued.Cubes Variables
+open import Valued.Operations Variables
+open import Valued.Terms Variables
+open import Valued.Kept Variables decisions
+open import Valued.Computed Variables decisions
+open import Valued.OverCubes Variables decisions
 open import Syntax.RaisedOperations
-open import Valued.Lines decisions
-open import Valued.Raised
-open import Valued.RaisedType decisions
+open import Valued.Lines Variables decisions
+open import Valued.Raised Variables
+open import Valued.RaisedType Variables decisions
 
 reached-type : (A : Kan (yoᵛ (Ψ +)) i) (r : Int (cube Ψ)) → Unchangingᵛ (A [ onᵛ {yoᵛ Ψ ▷Iᵛ} id ]ᴷᵛ) r → ∀ Φ (δ : Φ ⇒ Ψ) → r [ δ ]I ≡ finish → Same-typeᵛ A Φ (δ ↑I)
 reached-type A r c Φ δ f = congω (_[ on-point {r = r} δ f ]ᴷᵛ) c

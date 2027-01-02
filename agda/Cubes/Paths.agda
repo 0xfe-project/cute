@@ -1,16 +1,16 @@
-module Cubes.Paths where
+module Cubes.Paths (Variables : Prop) where
 
 open import Equality
 open import Syntax.Contexts
 open import Syntax.Paths
 open import Model.Sorts using (Σω; fst; snd; _,_; fstω)
-open import Cubes.Base
-open import Cubes.Contexts
+open import Cubes.Base Variables
+open import Cubes.Contexts Variables
 open Contexts contexts
 open import Model.Lifting sorts substitutions contexts
 open import Model.Paths sorts substitutions contexts
-open import Cubes.Points
-open import Cubes.Extensionality
+open import Cubes.Points Variables
+open import Cubes.Extensionality Variables
 
 operations : PathOperations
 operations = record
