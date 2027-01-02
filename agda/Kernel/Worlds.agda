@@ -224,3 +224,17 @@ put-place {ρ = ρ} {σ = σ} l {i = i} h p .elements n {A = A} {t} e with answe
   where
   image : (x : Entry _) → ρ n ≡ x → moved pI x ≡ element A t → _ ≡ moved (σ ,I i) (element A t)
   image (element B u) e₁ e₂ = trans (h .elements n e₁) (cong (moved (σ ,I i)) e₂)
+
+-- The same world, seen from somewhere else. What can be seen from further on can be seen from there.
+further-on : {ρ : World Γ} {ω : World Δ} {ρ' : World Θ} {s : K.Substitution} (σ : Sub Δ Γ) {δ : Sub Θ Δ} → (∀ n → ω n ≡ moved σ (ρ n)) → Through ρ s ρ' (σ ∘ δ) → Through ω s ρ' δ
+further-on σ same h .puts n p = h .puts n (placed-before (placed-by (same n) p))
+further-on σ {δ} same h .places δ' at a n e = moved-place (trans (sym (same n)) e) λ e₁ e₂ → trans (h .places δ' at a n e₁) (cong (_[ δ ∘ δ' ]I) e₂)
+further-on {ρ = ρ} {ω} {ρ'} σ {δ} same h .elements n {A = A} {t} e = image (ρ n) refl (trans (sym (same n)) e)
+  where
+  image : (x : Entry _) → ρ n ≡ x → moved σ x ≡ element A t → ρ' n ≡ moved δ (element A t)
+  image (element B u) e₁ e₂ = trans (h .elements n e₁) (cong (moved δ) e₂)
+
+seen-from-there : (ρ : World Γ) (σ : Sub Δ Γ) → Through ρ [] (λ n → moved σ (ρ n)) σ
+seen-from-there ρ σ .puts = puts-nothing λ n → still-placed
+seen-from-there ρ σ .places δ at a n e = a n (cong (moved σ) e)
+seen-from-there ρ σ .elements n e = cong (moved σ) e

@@ -34,11 +34,12 @@ solve-point {o} {ρ} h {K.Join fs} {k} p = carry₀ (λ k _ → Solvable o k) (s
 
 -- So where a type stays the same along a line, its parts do so too.
 module _ {ρ : World Γ} {r : K.Interval} {k : Int Γ} where
-  functions-stay-in : ∀ {n} → Outlined ρ → Point-is ρ r k → (A : Ty (Γ ▷I) i) (B : Ty (Γ ▷I ▷ A) j) (s : n ≡ larger i j) → Unchanging (Π A B s) k → Unchanging-parts (parts A B) k
-  functions-stay-in (outlined o h) p A B s = functions-stay {o = o} A B s (solve-point h p)
+  opaque
+    functions-stay-in : ∀ {n} → Outlined ρ → Point-is ρ r k → (A : Ty (Γ ▷I) i) (B : Ty (Γ ▷I ▷ A) j) (s : n ≡ larger i j) → Unchanging (Π A B s) k → Unchanging-parts (parts A B) k
+    functions-stay-in (outlined o h) p A B s = functions-stay {o = o} A B s (solve-point h p)
 
-  pairs-stay-in : ∀ {n} → Outlined ρ → Point-is ρ r k → (A : Ty (Γ ▷I) i) (B : Ty (Γ ▷I ▷ A) j) (s : n ≡ larger i j) → Unchanging (Σ A B s) k → Unchanging-parts (parts A B) k
-  pairs-stay-in (outlined o h) p A B s = pairs-stay {o = o} A B s (solve-point h p)
+    pairs-stay-in : ∀ {n} → Outlined ρ → Point-is ρ r k → (A : Ty (Γ ▷I) i) (B : Ty (Γ ▷I ▷ A) j) (s : n ≡ larger i j) → Unchanging (Σ A B s) k → Unchanging-parts (parts A B) k
+    pairs-stay-in (outlined o h) p A B s = pairs-stay {o = o} A B s (solve-point h p)
 
-  paths-stay-in : Outlined ρ → Point-is ρ r k → (P : Ends (Γ ▷I) i) → Unchanging (Paths-in P) k → Unchangingₑ P k
-  paths-stay-in (outlined o h) p P c = paths-stay {o = o} {r = k} P (solve-point h p) c
+    paths-stay-in : Outlined ρ → Point-is ρ r k → (P : Ends (Γ ▷I) i) → Unchanging (Paths-in P) k → Unchangingₑ P k
+    paths-stay-in (outlined o h) p P c = paths-stay {o = o} {r = k} P (solve-point h p) c

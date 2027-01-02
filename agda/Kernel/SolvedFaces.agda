@@ -144,6 +144,7 @@ record Where-it-holds (ρ : World Γ) (f : K.Face) : Set where
     and-back : to-it ∘ from-it ≡ pF
     seen-from : Through ρ [] world to-it
     face-holds : Face-is world f finish
+    everything : ∀ n → world n ≡ moved to-it (ρ n)
     made-of : Outlined world
 open Where-it-holds public
 
@@ -170,5 +171,6 @@ solve-world (outlined o {ρ} h) {f} m = by (solve-face (given ρ) f (each-simple
     ; and-back = e
     ; seen-from = record { puts = puts-nothing λ n → still-placed ; places = λ δ at a n e → a n (cong (moved σ) e) ; elements = λ n e → cong (moved σ) e }
     ; face-holds = record { stands-for = λ δ at a → trans (face-given {ρ = ρ} (σ ∘ δ) at (λ n e → a n (cong (moved σ) e)) m) (cong (_[ δ ]I) k) }
+    ; everything = λ n → refl
     ; made-of = outlined o' λ n → simple-after {o'} {ρ = ρ} σ n (λ k → keeps (h n k)) refl
     }

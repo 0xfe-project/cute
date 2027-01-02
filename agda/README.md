@@ -94,8 +94,9 @@ Some rules ask that something holds only on a face. A face says which variables 
 finish. `Terms/SolvedFaces.agda` replaces them by these ends, which gives a context without faces again, and proves that what
 holds there holds on the face. `Kernel/SolvedFaces.agda` does this for the faces of the kernel, and gives the world where such
 a face holds. It needs that a point of the kernel mentions only variables that stand for a place, which
-`Kernel/Mentioned.agda` proves for every operation on points. The proofs about transport and composition in the kernel will use
-this. They are not written yet.
+`Kernel/Mentioned.agda` proves for every operation on points. When the kernel checks a transport, it compares the line of types
+with its start on each face where nothing is carried. `Kernel/LinesOnSolutions.agda` proves that the line then stays the same
+on all of them, as the rule for transport asks.
 
 Functions and pairs whose parts are in two universes are carried along a line by the same rules as those of `Syntax/`.
 `Terms/CarriedFunctionsApplied.agda` proves it for a function that is applied to an argument, and
@@ -165,8 +166,11 @@ proved for a part of the language, and not for all of it.** `definition-right` i
 definition, and its type and its term are covered, then the type stands for a type of `Syntax/` and the term stands for an
 element of it. `covered` in `Kernel/Covered.agda` is a function that says yes or no, and looks only at the term.
 
-- It is about functions, pairs, paths, universes, points of the interval, `let` and definitions.
-- The whole kernel is translated, but nothing is proved about these parts: transport, composition, glued types, data types
+- It is about functions, pairs, universes, points of the interval, `let` and definitions, and about one of these two: types of
+  paths, or transport. A program that has both is not covered. The kernel carries a path along a line with composition, and a
+  composition of types is a glued type. So transport and paths can only be covered together when those two are. Without types of
+  paths there are few lines of types to carry something along, so this is a step on the way and not of much use by itself.
+- The whole kernel is translated, but nothing is proved about these parts: composition, glued types, data types
   with their constructors and eliminations, numerals, operations that are computed on numerals directly, postulates that are
   added, metavariables and holes.
 - The two parts of a type of functions or pairs can be in different universes, as in `(A : U) -> A -> A`. The language of

@@ -5,6 +5,7 @@ open import Syntax.Contexts
 open import Terms.TwoUniverses using (Π; lam; app; Πη; Σ; pair; part₁; part₂; pair-parts)
 open import Syntax.Paths
 open import Syntax.Places
+open import Syntax.Kan using (unchanging-at)
 open import Syntax.Universes
 open import Kernel.Heff hiding (Int; each)
 open import Kernel.Worlds
@@ -61,7 +62,7 @@ module _ (means : Definitions) where
     value-moves h (lam-is b e) = lam-is (closure-moves h b) (cong (moved _) e)
     value-moves h (sigma-is a b e) = sigma-is (value-moves h a) (closure-moves h b) (cong (moved _) e)
     value-moves h (tuple-is a b e) = tuple-is (value-moves h a) (value-moves h b) (cong (moved _) e)
-    value-moves h (path-is a u v e) = path-is (line-moves h a) (value-moves h u) (value-moves h v) (cong (moved _) e)
+    value-moves h (path-is w a u v e) = path-is w (line-moves h a) (value-moves h u) (value-moves h v) (cong (moved _) e)
     value-moves h (along-is b e) = along-is (line-moves h b) (cong (moved _) e)
     value-moves h (dim-is p e) = dim-is (through-point p h) (cong (moved _) e)
     value-moves h (neutral-is n u c) = neutral-is (neutral-moves h n) (unfolding-moves h u) c
@@ -78,6 +79,8 @@ module _ (means : Definitions) where
     neutral-moves h (snd-is n e) = snd-is (neutral-moves h n) (cong (moved _) e)
     neutral-moves h (point-is n u v p e) = point-is (neutral-moves h n) (value-moves h u) (value-moves h v) (through-point p h) (cong (moved _) e)
 
+    neutral-moves {σ = σ} h (transp-is {A = A} {k} {c} w a p u e) = transp-is {c = unchanging-at {A = A} {k} c σ} w (line-moves h a) (through-point p h) (value-moves h u) (cong (moved _) e)
+
     unfolding-moves h rigid-is = rigid-is
     unfolding-moves h (unfolds-is r) = unfolds-is (later-moves h r)
 
@@ -86,6 +89,8 @@ module _ (means : Definitions) where
     closure-moves {σ = δ} h (afterward-is {w' = w'} b k e) = afterward-is b (past k h) (body-on δ w' e)
     closure-moves {σ = δ} h (applied-is v e) = applied-is (value-moves h v) (cong (moved-body δ) e)
     closure-moves {σ = δ} h (applied-too-is v e) = applied-too-is (value-moves h v) (cong (moved-body δ) e)
+
+    closure-moves {σ = δ} h (carried-is {σ = σ} {A} {B} {s} {m} {c} {t} w a b p v k e) = carried-is {σ = σ ∘ δ} {A} {B} {s} {m} {c} {t} w a b p v (past k h) (body-on {σ = σ} δ (carried-body A B s m c t) e)
 
     line-moves {σ = δ} h (line-is {S = S} {σ} {y} vs l t e) = line-is (moved-values σ δ S (values-move h vs)) l t (moved-on (δ ↑I) y e)
     line-moves {σ = δ} h (afterward-is {y = y} b k e) = afterward-is b (past k h) (moved-on (δ ↑I) y e)

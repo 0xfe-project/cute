@@ -5,11 +5,13 @@ open import Syntax.Contexts
 open import Terms.TwoUniverses using (Π; lam; app; Πη; Σ; pair; part₁; part₂; pair-parts)
 open import Syntax.Paths
 open import Syntax.Places
+open import Syntax.Kan using (Unchanging; transp)
 open import Syntax.Universes
 open import Terms.Larger using (larger)
 open import Kernel.Heff hiding (Int; each)
 open import Kernel.LevelCorrect using (level)
 open import Kernel.Worlds
+open import Kernel.Covered using (Uses; With-paths; With-transport)
 import Kernel.Interval as K
 import Kernel.Level as K
 open import Kernel.Syntax hiding (Con; nothing)
@@ -18,6 +20,7 @@ open import Kernel.Value
 -- What a definition stands for at every choice of numbers for its level variables.
 record Definitions : Set where
   field
+    uses : Uses
     entry : String → (Nat → Nat) → Entry ◇
 open Definitions public
 
@@ -65,6 +68,12 @@ data Body (Γ : Con) : Set where
 moved-body : Sub Δ Γ → Body Γ → Body Δ
 moved-body σ (body A x) = body (A [ σ ]T) (moved (σ ↑) x)
 
+-- What is under the binder of a function that was carried along a line
+opaque
+  carried-body : ∀ {i j k} (A : Ty (Γ ▷I) i) (B : Ty (Γ ▷I ▷ A) j) (s : k ≡ larger i j) (m : Int Γ) → Unchanging (Π A B s) m → Tm Γ (Π A B s [ ⟨ start ⟩I ]T) → Body Γ
+  carried-body A B s m c t = body (A [ ⟨ finish ⟩I ]T) (element (B [ ⟨ finish ⟩I ↑ ]T)
+    (app {A = A [ ⟨ finish ⟩I ∘ p ]T} {B [ (⟨ finish ⟩I ∘ p) ↑ ]T} {s} (transp (Π A B s) m c t refl [ p ] refl) refl (q refl) refl))
+
 module _ (means : Definitions) where
   -- A name that means an element of a type at every choice of its level variables, and depends on no others
   record Known (n : String) (count : Nat) : Prop where
@@ -94,7 +103,7 @@ module _ (means : Definitions) where
     snd-is : ∀ {u x i j k} {A : Ty Γ i} {B : Ty (Γ ▷ A) j} {s : k ≡ larger i j} {t : Tm Γ (Σ A B s)} → Term-is count at S u (element (Σ A B s) t) →
       x ≡ element (B [ ⟨ part₁ {B = B} {s} t refl refl ⟩ ]T) (part₂ {B = B} {s} t refl refl) → Term-is count at S (Snd u) x
     path-is : ∀ {n a u v x i} {A : Ty (Γ ▷I) i} {s : Tm Γ (A [ ⟨ start ⟩I ]T)} {e : Tm Γ (A [ ⟨ finish ⟩I ]T)} →
-      Term-is count at (with-place S) a (type A) → Term-is count at S u (element (A [ ⟨ start ⟩I ]T) s) →
+      With-paths (means .uses) → Term-is count at (with-place S) a (type A) → Term-is count at S u (element (A [ ⟨ start ⟩I ]T) s) →
       Term-is count at S v (element (A [ ⟨ finish ⟩I ]T) e) → x ≡ type (Path A s e) → Term-is count at S (PathP n a u v) x
     along-is : ∀ {n b x i} {A : Ty (Γ ▷I) i} {t : Tm (Γ ▷I) A} → Term-is count at (with-place S) b (element A t) →
       x ≡ element (Path A (t [ ⟨ start ⟩I ] refl) (t [ ⟨ finish ⟩I ] refl)) (along t refl refl refl) → Term-is count at S (PLam n b) x
@@ -103,6 +112,9 @@ module _ (means : Definitions) where
       Term-is count at S t (element (Path A s e) w) → Term-is count at S u (element (A [ ⟨ start ⟩I ]T) s) →
       Term-is count at S v (element (A [ ⟨ finish ⟩I ]T) e) → Term-is count at S r (place k) →
       x ≡ element (A [ ⟨ k ⟩I ]T) (point w refl k refl) → Term-is count at S (PApp t u v r) x
+    transp-is : ∀ {n a r u x i} {A : Ty (Γ ▷I) i} {k : Int Γ} {c : Unchanging A k} {t : Tm Γ (A [ ⟨ start ⟩I ]T)} → With-transport (means .uses) →
+      Term-is count at (with-place S) a (type A) → Term-is count at S r (place k) → Term-is count at S u (element (A [ ⟨ start ⟩I ]T) t) →
+      x ≡ element (A [ ⟨ finish ⟩I ]T) (transp A k c t refl) → Term-is count at S (Transp n a r u) x
     start-is : ∀ {x} → x ≡ place start → Term-is count at S DimZero x
     finish-is : ∀ {x} → x ≡ place finish → Term-is count at S DimOne x
     meet-is : ∀ {r s x} {k l : Int Γ} → Term-is count at S r (place k) → Term-is count at S s (place l) → x ≡ place (k ∩ l) →
@@ -139,7 +151,7 @@ module _ (means : Definitions) where
       tuple-is : ∀ {a b x i j k} {A : Ty Γ i} {B : Ty (Γ ▷ A) j} {s : k ≡ larger i j} {t : Tm Γ A} {u : Tm Γ (B [ ⟨ t ⟩ ]T)} → Value-is ρ a (element A t) →
         Value-is ρ b (element (B [ ⟨ t ⟩ ]T) u) → x ≡ element (Σ A B s) (pair {B = B} {s} t u refl) → Value-is ρ (VTuple a b) x
       path-is : ∀ {n a u v x i} {A : Ty (Γ ▷I) i} {s : Tm Γ (A [ ⟨ start ⟩I ]T)} {e : Tm Γ (A [ ⟨ finish ⟩I ]T)} →
-        Line-is ρ a (type A) → Value-is ρ u (element (A [ ⟨ start ⟩I ]T) s) → Value-is ρ v (element (A [ ⟨ finish ⟩I ]T) e) →
+        With-paths (means .uses) → Line-is ρ a (type A) → Value-is ρ u (element (A [ ⟨ start ⟩I ]T) s) → Value-is ρ v (element (A [ ⟨ finish ⟩I ]T) e) →
         x ≡ type (Path A s e) → Value-is ρ (VPathP n a u v) x
       along-is : ∀ {n b x i} {A : Ty (Γ ▷I) i} {t : Tm (Γ ▷I) A} → Line-is ρ b (element A t) →
         x ≡ element (Path A (t [ ⟨ start ⟩I ] refl) (t [ ⟨ finish ⟩I ] refl)) (along t refl refl refl) → Value-is ρ (VPLam n b) x
@@ -167,6 +179,10 @@ module _ (means : Definitions) where
         Value-is ρ v (element (A [ ⟨ finish ⟩I ]T) e) → Point-is ρ r k →
         x ≡ element (A [ ⟨ k ⟩I ]T) (point w refl k refl) → Neutral-is ρ (NPApp n u v r) x
 
+      transp-is : ∀ {n a r u x i} {A : Ty (Γ ▷I) i} {k : Int Γ} {c : Unchanging A k} {t : Tm Γ (A [ ⟨ start ⟩I ]T)} → With-transport (means .uses) →
+        Line-is ρ a (type A) → Point-is ρ r k → Value-is ρ u (element (A [ ⟨ start ⟩I ]T) t) →
+        x ≡ element (A [ ⟨ finish ⟩I ]T) (transp A k c t refl) → Neutral-is ρ (NTransp n a r u) x
+
     data Unfolding-is ρ where
       rigid-is : ∀ {x} → Unfolding-is ρ Rigid x
       unfolds-is : ∀ {h r x} → Later-is ρ r x → Unfolding-is ρ (Unfolds h r) x
@@ -182,6 +198,13 @@ module _ (means : Definitions) where
         w ≡ body A (element B (app {B = B [ p ↑ ]T} {s} (t [ p ] refl) refl (q refl) refl)) → Closure-is ρ (convertRigid-clo n v) w
       applied-too-is : ∀ {n v w i j k} {A : Ty Γ i} {B : Ty (Γ ▷ A) j} {s : k ≡ larger i j} {t : Tm Γ (Π A B s)} → Value-is ρ v (element (Π A B s) t) →
         w ≡ body A (element B (app {B = B [ p ↑ ]T} {s} (t [ p ] refl) refl (q refl) refl)) → Closure-is ρ (convertRigid-clo2 v n) w
+
+      -- A function that was carried along a line whose variable is l
+      carried-is : ∀ {o l a b r v w i j k} {Θ : Con} {ρ' : World Θ} {σ : Sub Γ Θ} {A : Ty (Θ ▷I) i} {B : Ty (Θ ▷I ▷ A) j} {s : k ≡ larger i j} {m : Int Θ} {c : Unchanging (Π A B s) m}
+        {t : Tm Θ (Π A B s [ ⟨ start ⟩I ]T)} → With-transport (means .uses) →
+        Value-is (ρ' ▷I[ l ]) a (type A) → Closure-is (ρ' ▷I[ l ]) b (body A (type B)) → Point-is ρ' r m → Value-is ρ' v (element (Π A B s [ ⟨ start ⟩I ]T) t) → Through ρ' [] ρ σ →
+        w ≡ moved-body σ (carried-body A B s m c t) →
+        Closure-is ρ (transportFunction o l a b r v) w
 
     data Line-is {Γ} ρ where
       line-is : ∀ {env b x count at'} {Θ : Con} {S : Entries Θ} {σ : Sub Γ Θ} {y : Entry (Θ ▷I)} →

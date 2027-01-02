@@ -8,6 +8,7 @@ open import Kernel.Heff hiding (Int; each)
 open import Kernel.LevelCorrect using (level)
 open import Kernel.Worlds
 open import Kernel.Meanings
+open import Kernel.Covered using (Uses; With-paths; With-transport; with-paths; with-transport)
 import Kernel.Level as K
 open import Kernel.Syntax hiding (Con; nothing)
 open import Kernel.Value
@@ -48,9 +49,10 @@ module _ (count : Nat) {at at' : Nat → Nat} (agree : ∀ v → (v < count) ≡
     levels-change (tuple-is a b e) = tuple-is (levels-change a) (levels-change b) e
     levels-change (fst-is a e) = fst-is (levels-change a) e
     levels-change (snd-is a e) = snd-is (levels-change a) e
-    levels-change (path-is a b c e) = path-is (levels-change a) (levels-change b) (levels-change c) e
+    levels-change (path-is w a b c e) = path-is w (levels-change a) (levels-change b) (levels-change c) e
     levels-change (along-is a e) = along-is (levels-change a) e
     levels-change (point-is a b c d e) = point-is (levels-change a) (levels-change b) (levels-change c) (levels-change d) e
+    levels-change (transp-is {c = c} w a b d e) = transp-is {c = c} w (levels-change a) (levels-change b) (levels-change d) e
     levels-change (start-is e) = start-is e
     levels-change (finish-is e) = finish-is e
     levels-change (meet-is a b e) = meet-is (levels-change a) (levels-change b) e
@@ -59,13 +61,19 @@ module _ (count : Nat) {at at' : Nat → Nat} (agree : ∀ v → (v < count) ≡
     levels-change (let-is a b c) = let-is (levels-change a) (levels-change b) (levels-change c)
 
 -- When new names get a meaning, everything keeps the one it had.
-module _ {means means' : Definitions} (grows : ∀ {n k} → Known means n k → ∀ at → means .entry n at ≡ means' .entry n at) where
+module _ {means means' : Definitions} (same-uses : means .uses ≡ means' .uses) (grows : ∀ {n k} → Known means n k → ∀ at → means .entry n at ≡ means' .entry n at) where
   still-known : ∀ {n k} → Known means n k → Known means' n k
   still-known known .an-element at = by (grows known at) (known .an-element at)
     where
     by : ∀ {x y : Entry ◇} → x ≡ y → Is-element x → Is-element y
     by refl h = h
   still-known known .fixed {at} {at'} h = trans (sym (grows known at)) (trans (known .fixed h) (grows known at'))
+
+  paths-still : With-paths (means .uses) → With-paths (means' .uses)
+  paths-still w = carry₀ (λ u _ → With-paths u) w same-uses
+
+  transport-still : With-transport (means .uses) → With-transport (means' .uses)
+  transport-still w = carry₀ (λ u _ → With-transport u) w same-uses
 
   term-grows : ∀ {count at} {S : Entries Γ} {t x} → Term-is means count at S t x → Term-is means' count at S t x
   term-grows (const-is known b e) = const-is (still-known known) b (trans e (cong (moved ε) (grows known _)))
@@ -78,9 +86,10 @@ module _ {means means' : Definitions} (grows : ∀ {n k} → Known means n k →
   term-grows (tuple-is a b e) = tuple-is (term-grows a) (term-grows b) e
   term-grows (fst-is a e) = fst-is (term-grows a) e
   term-grows (snd-is a e) = snd-is (term-grows a) e
-  term-grows (path-is a b c e) = path-is (term-grows a) (term-grows b) (term-grows c) e
+  term-grows (path-is w a b c e) = path-is (paths-still w) (term-grows a) (term-grows b) (term-grows c) e
   term-grows (along-is a e) = along-is (term-grows a) e
   term-grows (point-is a b c d e) = point-is (term-grows a) (term-grows b) (term-grows c) (term-grows d) e
+  term-grows (transp-is {c = c} w a b d e) = transp-is {c = c} (transport-still w) (term-grows a) (term-grows b) (term-grows d) e
   term-grows (start-is e) = start-is e
   term-grows (finish-is e) = finish-is e
   term-grows (meet-is a b e) = meet-is (term-grows a) (term-grows b) e
@@ -102,7 +111,7 @@ module _ {means means' : Definitions} (grows : ∀ {n k} → Known means n k →
     value-grows (lam-is b e) = lam-is (closure-grows b) e
     value-grows (sigma-is a b e) = sigma-is (value-grows a) (closure-grows b) e
     value-grows (tuple-is a b e) = tuple-is (value-grows a) (value-grows b) e
-    value-grows (path-is a u v e) = path-is (line-grows a) (value-grows u) (value-grows v) e
+    value-grows (path-is w a u v e) = path-is (paths-still w) (line-grows a) (value-grows u) (value-grows v) e
     value-grows (along-is b e) = along-is (line-grows b) e
     value-grows (dim-is p e) = dim-is p e
     value-grows (neutral-is {NVar _} {Rigid} n u c) = neutral-is (neutral-grows n) (unfolding-grows u) c
@@ -111,6 +120,7 @@ module _ {means means' : Definitions} (grows : ∀ {n k} → Known means n k →
     value-grows (neutral-is {NFst _} n u c) = neutral-is (neutral-grows n) (unfolding-grows u) unit
     value-grows (neutral-is {NSnd _} n u c) = neutral-is (neutral-grows n) (unfolding-grows u) unit
     value-grows (neutral-is {NPApp _ _ _ _} n u c) = neutral-is (neutral-grows n) (unfolding-grows u) unit
+    value-grows (neutral-is {NTransp _ _ _ _} n u c) = neutral-is (neutral-grows n) (unfolding-grows u) unit
     value-grows (lazy-is r) = lazy-is (later-grows r)
 
     later-grows (done-is v) = done-is (value-grows v)
@@ -124,6 +134,8 @@ module _ {means means' : Definitions} (grows : ∀ {n k} → Known means n k →
     neutral-grows (snd-is n e) = snd-is (neutral-grows n) e
     neutral-grows (point-is n u v p e) = point-is (neutral-grows n) (value-grows u) (value-grows v) p e
 
+    neutral-grows (transp-is {c = c} w a p u e) = transp-is {c = c} (transport-still w) (line-grows a) p (value-grows u) e
+
     unfolding-grows rigid-is = rigid-is
     unfolding-grows (unfolds-is r) = unfolds-is (later-grows r)
 
@@ -131,6 +143,8 @@ module _ {means means' : Definitions} (grows : ∀ {n k} → Known means n k →
     closure-grows (afterward-is b h e) = afterward-is (closure-grows b) h e
     closure-grows (applied-is v e) = applied-is (value-grows v) e
     closure-grows (applied-too-is v e) = applied-too-is (value-grows v) e
+
+    closure-grows (carried-is {A = A} {B} {s} {c = c} w a b p v h e) = carried-is {A = A} {B} {s} {c = c} (transport-still w) (value-grows a) (closure-grows b) p (value-grows v) h e
 
     line-grows (line-is vs l t e) = line-is (values-grow vs) l (term-grows t) e
     line-grows (afterward-is b h e) = afterward-is (line-grows b) h e

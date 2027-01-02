@@ -5,17 +5,26 @@ open import Syntax.Contexts
 open import Terms.TwoUniverses using (Π; lam; app; Πη; Σ; pair; part₁; part₂; pair-parts)
 open import Syntax.Paths
 open import Syntax.Places
+open import Syntax.Kan using (Unchanging; unchanging-at; transp)
 open import Syntax.Universes
 open import Kernel.Heff hiding (Int; each)
-open import Kernel.IntervalCorrect hiding (within)
+open import Kernel.IntervalCorrect hiding (within; +-next)
 open import Kernel.LevelCorrect using (level; instantiated-right; +-next; +-zero)
 open import Terms.Larger using (larger)
 open import Kernel.Worlds
 open import Kernel.Mentioned
-open import Kernel.SolvedFaces using (Outlined; outlined-faceless)
+open import Kernel.SolvedFaces using (Outlined; outlined-faceless; outlined-element; outlined-place)
 open import Kernel.Meanings
+open import Kernel.Covered using (Uses; With-paths; With-transport; with-paths; with-transport)
 open import Kernel.Moves
 open import Kernel.Parts
+open import Kernel.Carried
+open import Kernel.PartsStay using (functions-stay-in; pairs-stay-in)
+open import Terms.CarriedAlong using (carried-back; back-unchanging)
+import Terms.CarriedFunctionsApplied as Functions
+import Terms.CarriedPairParts as Pairs
+open import Terms.CarriedFunctionsApplied using (parts; Unchanging-parts; first-unchanging)
+open import Terms.CarriedPairParts using (carried-forth; forth-unchanging)
 import Kernel.Interval as K
 import Kernel.Level as K
 open import Kernel.Syntax hiding (Con; nothing)
@@ -194,6 +203,61 @@ module _ (means : Definitions) where
     unfolding-by h rigid-is = rigid-is
     unfolding-by h (unfolds-is r) = unfolds-is (later (and-then (now r) h))
 
+    later-number : ∀ k n → k + (n + 1) ≡ suc k + n
+    later-number k n = trans (cong (k +_) (trans (+-next n 0) (cong suc (+-zero n)))) (+-next k n)
+
+    -- A world with one more variable fits when that is the next one.
+    inside : ∀ {ctx} {ρ : World Γ} (A : Ty Γ i) → Fits-in ctx ρ → Fits-in (extend ctx) (ρ ▷[ Context.level ctx ] A)
+    insideI : ∀ {ctx} {ρ : World Γ} → Fits-in ctx ρ → Fits-in (extend ctx) (ρ ▷I[ Context.level ctx ])
+
+    free : ∀ {ctx} {ρ : World Γ} → Fits-in ctx ρ → ρ (Context.level ctx) ≡ nothing
+    free F = Sure.known (F .unused) 0
+
+    not-new : ∀ k n → (n == (k + (n + 1))) ≡ False
+    not-new k n = trans (cong (n ==_) (later-number k n)) (beyond k n)
+      where
+      beyond : ∀ k n → (n == (suc k + n)) ≡ False
+      beyond k zero = refl
+      beyond k (suc n) = trans (cong (λ m → suc n == suc m) (+-next k n)) (beyond k n)
+
+    face-past : ∀ {f} {ρ : World Γ} {ρ' : World Δ} {σ : Sub Δ Γ} → Through ρ [] ρ' σ → Face-is ρ f finish → Face-is ρ' f finish
+    face-past {σ = σ} h p .stands-for δ at a = p .stands-for (σ ∘ δ) at (h .places δ at a)
+
+    inside {ctx = ctx} A F .outline = outlined-element (F .outline) (Context.level ctx) A
+    inside {ctx = ctx} {ρ} A F .unused = sure λ k → trans (if-no (not-new k (Context.level ctx)))
+      (cong (moved p) (trans (cong ρ (later-number k (Context.level ctx))) (Sure.known (F .unused) (suc k))))
+    inside {ctx = ctx} {ρ} A F .holds = sure (face-past (past-element ρ (Context.level ctx) A (free F)) (Sure.known (F .holds)))
+    inside A F .globals-are = F .globals-are
+    insideI {ctx = ctx} F .outline = outlined-place (F .outline) (Context.level ctx)
+    insideI {ctx = ctx} {ρ} F .unused = sure λ k → trans (if-no (not-new k (Context.level ctx)))
+      (cong (moved pI) (trans (cong ρ (later-number k (Context.level ctx))) (Sure.known (F .unused) (suc k))))
+    insideI {ctx = ctx} {ρ} F .holds = sure (face-past (past-place ρ (Context.level ctx) (free F)) (Sure.known (F .holds)))
+    insideI F .globals-are = F .globals-are
+
+    -- A program in the context with one more place gives a line.
+    line-by : ∀ {ctx} {ρ : World Γ} {y : Entry (Γ ▷I)} (g : Context → K.Interval → Run Value) → Holds (Gives (ρ ▷I[ Context.level ctx ]) y) (g (extend ctx) (freshDim ctx)) → Line-is means at ρ (lineBy ctx g) y
+    line-by {y = y} g h = abstracted-is (lazy-is (later h)) (through-same _) (sym (moved-id y))
+
+    moved-body-id : (w : Body Γ) → moved-body id w ≡ w
+    moved-body-id (body A x) = cong (body A) (moved-id x)
+
+    not-both : ∀ {u} {P : Set} → With-paths u → With-transport u → P
+    not-both with-paths ()
+
+    carried-function-right : ∀ {ρ : World Γ} {n o l a b r u} {h i j k} {C : Ty (Γ ▷I) h} {A : Ty (Γ ▷I) i} {B : Ty (Γ ▷I ▷ A) j} {s : k ≡ larger i j} {m : Int Γ} {t : Tm Γ (C [ ⟨ start ⟩I ]T)} → Seen-as C (Π A B s) → With-transport (means .uses) →
+      Value-is means at (ρ ▷I[ l ]) a (type A) → Closure-is means at (ρ ▷I[ l ]) b (body A (type B)) → (c : Unchanging C m) → Point-is ρ r m →
+      Gives ρ (element (C [ ⟨ start ⟩I ]T) t) u → Gives ρ (carried-to C m c t) (VLam n (transportFunction o l a b r u))
+    carried-function-right {A = A} {B} {s} {m} {t} same allowed a b c p u = lam-is {s = s}
+      (carried-is {A = A} {B} {s} {m} {c} {t} allowed a b p u (through-same _) (trans (sym (carried-body-is A B s m c t)) (sym (moved-body-id (carried-body A B s m c t))))) (carried-function A B s m c t)
+
+    opaque
+      unfolding carried-body
+
+      filled-carried : ∀ {i j k} {A : Ty (Γ ▷I) i} {B : Ty (Γ ▷I ▷ A) j} {s : k ≡ larger i j} {m : Int Γ} {c : Unchanging (Π A B s) m} {t : Tm Γ (Π A B s [ ⟨ start ⟩I ]T)} {ρ : World Δ} {v r} (σ : Sub Δ Γ) →
+        ((x : Tm Δ (A [ ⟨ finish ⟩I ∘ σ ]T)) → Gives ρ (element (A [ ⟨ finish ⟩I ∘ σ ]T) x) v →
+          Holds (Gives ρ (applied-at (A [ σ ↑I ]T) (B [ σ ↑I ↑ ]T) s (m [ σ ]I) (unchanging-at {A = Π A B s} {m} c σ) (t [ σ ] refl) x)) r) → Filled ρ σ v r (carried-body A B s m c t)
+      filled-carried σ h = h
+
     -- A path at one of its ends is what it was given there.
     at-ends : ∀ {ctx} {ρ : World Γ} {i} {A : Ty (Γ ▷I) i} {s : Tm Γ (A [ ⟨ start ⟩I ]T)} {e : Tm Γ (A [ ⟨ finish ⟩I ]T)} {w : Tm Γ (Path A s e)} {k a b r m} → Fits-in ctx ρ →
       Gives ρ (element (A [ ⟨ start ⟩I ]T) s) a → Gives ρ (element (A [ ⟨ finish ⟩I ]T) e) b → Point-is ρ r k →
@@ -241,6 +305,11 @@ module _ (means : Definitions) where
       Gives ρ (element (Path A s e) w) v → Gives ρ (element (A [ ⟨ start ⟩I ]T) s) a → Gives ρ (element (A [ ⟨ finish ⟩I ]T) e) b → Point-is ρ r k →
       Holds (Gives ρ (element (A [ ⟨ k ⟩I ]T) (point w refl k refl))) (pathApply f ctx v a b r)
     applyClo-right : ∀ f {ctx} {ρ : World Γ} {s} {ρ' : World Δ} {σ : Sub Δ Γ} {b w v} → Closure-is means at ρ b w → Through ρ s ρ' σ → Fits-in ctx ρ' → Filled ρ' σ v (applyClo f b s ctx v) w
+    transport-right : ∀ f {ctx} {ρ : World Γ} {x a r u} {i} {A : Ty (Γ ▷I) i} {m : Int Γ} {t : Tm Γ (A [ ⟨ start ⟩I ]T)} → With-transport (means .uses) → Fits-in ctx ρ →
+      Line-is means at ρ a (type A) → (c : Unchanging A m) → Point-is ρ r m → Gives ρ (element (A [ ⟨ start ⟩I ]T) t) u → Holds (Gives ρ (carried-to A m c t)) (transport f ctx x a r u)
+    transportPair-right : ∀ f {ctx} {ρ : World Γ} {a b r u} {h i j k} {C : Ty (Γ ▷I) h} {A : Ty (Γ ▷I) i} {B : Ty (Γ ▷I ▷ A) j} {s : k ≡ larger i j} {m : Int Γ} {t : Tm Γ (C [ ⟨ start ⟩I ]T)} → Seen-as C (Σ A B s) → With-transport (means .uses) → Fits-in ctx ρ →
+      Value-is means at (ρ ▷I[ Context.level ctx ]) a (type A) → Closure-is means at (ρ ▷I[ Context.level ctx ]) b (body A (type B)) → (c : Unchanging C m) → Point-is ρ r m →
+      Gives ρ (element (C [ ⟨ start ⟩I ]T) t) u → Gives ρ (carried-to C m c t) (transportPair f ctx a b r u)
     applyLine-right : ∀ f {ctx} {ρ : World Γ} {s} {ρ' : World Δ} {σ : Sub Δ Γ} {b x r k} → Line-is means at ρ b x → Through ρ s ρ' σ → Fits-in ctx ρ' → Point-is ρ' r k →
       Holds (Gives ρ' (moved (σ ,I k) x)) (applyLine f b s ctx r)
 
@@ -258,12 +327,15 @@ module _ (means : Definitions) where
       and-then (delayed-right f F vs l u) λ wu → yields (tuple-is {s = s} vt wu (cong (moved σ) e))
     evaluated (more f) {σ = σ} F vs l (fst-is {u} {s = s} t e) = and-then (evaluated f F vs l t) λ vt → holds-as (sym (cong (moved σ) e)) (first-right f {s = s} F vt)
     evaluated (more f) {σ = σ} F vs l (snd-is {u} {s = s} t e) = and-then (evaluated f F vs l t) λ vt → holds-as (sym (cong (moved σ) e)) (second-right f {s = s} F vt)
-    evaluated (more f) {σ = σ} F vs l (path-is {u = u} {v} a s t e) = and-then (delayed-right f F vs l s) λ ws →
-      and-then (delayed-right f F vs l t) λ zt → yields (path-is (line-is vs l a refl) ws zt (cong (moved σ) e))
+    evaluated (more f) {σ = σ} F vs l (path-is {u = u} {v} allowed a s t e) = and-then (delayed-right f F vs l s) λ ws →
+      and-then (delayed-right f F vs l t) λ zt → yields (path-is allowed (line-is vs l a refl) ws zt (cong (moved σ) e))
     evaluated (more f) {σ = σ} F vs l (along-is b e) = yields (along-is (line-is vs l b refl) (cong (moved σ) e))
     evaluated (more f) {σ = σ} F vs l (point-is {t} {u} {v} {r} w s t' k e) = and-then (evaluated f F vs l w) λ h₁ →
       and-then (delayed-right f F vs l s) λ h₂ → and-then (delayed-right f F vs l t') λ h₃ →
       and-then (evalDim-right f F vs l k) λ h₄ → holds-as (sym (cong (moved σ) e)) (pathApply-right f F h₁ h₂ h₃ (Sure.known h₄))
+    evaluated (more f) {σ = σ} F vs l (transp-is {A = A} {m} {c} allowed a k t e) = and-then (evalDim-right f F vs l k) λ vk →
+      and-then (delayed-right f F vs l t) λ vt → holds-as (sym (cong (moved σ) e))
+        (transport-right f allowed F (line-is vs l a refl) (unchanging-at {A = A} {m} c σ) (Sure.known vk) vt)
     evaluated (more f) {σ = σ} F vs l (start-is e) = yields (dim-is zero-point (cong (moved σ) e))
     evaluated (more f) {σ = σ} F vs l (finish-is e) = yields (dim-is one-point (cong (moved σ) e))
     evaluated (more f) {σ = σ} F vs l (meet-is {r} {s} p q e) = and-then (evalDim-right f F vs l p) λ vp →
@@ -285,8 +357,9 @@ module _ (means : Definitions) where
     delayed-right (more f) F vs l t@(tuple-is _ _ _) = yields (lazy-is (later (evaluated f F vs l t)))
     delayed-right (more f) F vs l t@(fst-is _ _) = yields (lazy-is (later (evaluated f F vs l t)))
     delayed-right (more f) F vs l t@(snd-is _ _) = yields (lazy-is (later (evaluated f F vs l t)))
-    delayed-right (more f) F vs l t@(path-is _ _ _ _) = yields (lazy-is (later (evaluated f F vs l t)))
+    delayed-right (more f) F vs l t@(path-is _ _ _ _ _) = yields (lazy-is (later (evaluated f F vs l t)))
     delayed-right (more f) F vs l t@(point-is _ _ _ _ _) = yields (lazy-is (later (evaluated f F vs l t)))
+    delayed-right (more f) F vs l t@(transp-is _ _ _ _ _) = yields (lazy-is (later (evaluated f F vs l t)))
     delayed-right (more f) F vs l t@(start-is _) = yields (lazy-is (later (evaluated f F vs l t)))
     delayed-right (more f) F vs l t@(finish-is _) = yields (lazy-is (later (evaluated f F vs l t)))
     delayed-right (more f) F vs l t@(meet-is _ _ _) = yields (lazy-is (later (evaluated f F vs l t)))
@@ -305,7 +378,7 @@ module _ (means : Definitions) where
     intervalOf-right (more f) F (lam-is _ _) = stops
     intervalOf-right (more f) F (sigma-is _ _ _) = stops
     intervalOf-right (more f) F (tuple-is _ _ _) = stops
-    intervalOf-right (more f) F (path-is _ _ _ _) = stops
+    intervalOf-right (more f) F (path-is _ _ _ _ _) = stops
     intervalOf-right (more f) F (along-is _ _) = stops
     intervalOf-right (more f) F (neutral-is _ _ _) = stops
 
@@ -332,7 +405,7 @@ module _ (means : Definitions) where
     act-right f {s = y ∷ s} F h v@(lam-is _ _) = lazy-is (later (acted-right f F h v))
     act-right f {s = y ∷ s} F h v@(sigma-is _ _ _) = lazy-is (later (acted-right f F h v))
     act-right f {s = y ∷ s} F h v@(tuple-is _ _ _) = lazy-is (later (acted-right f F h v))
-    act-right f {s = y ∷ s} F h v@(path-is _ _ _ _) = lazy-is (later (acted-right f F h v))
+    act-right f {s = y ∷ s} F h v@(path-is _ _ _ _ _) = lazy-is (later (acted-right f F h v))
     act-right f {s = y ∷ s} F h v@(along-is _ _) = lazy-is (later (acted-right f F h v))
     act-right f {s = y ∷ s} F h v@(lazy-is _) = lazy-is (later (acted-right f F h v))
     act-right f {s = y ∷ s} F h v@(neutral-is (const-is _ _) _ _) = lazy-is (later (acted-right f F h v))
@@ -340,6 +413,7 @@ module _ (means : Definitions) where
     act-right f {s = y ∷ s} F h v@(neutral-is (fst-is _ _) _ _) = lazy-is (later (acted-right f F h v))
     act-right f {s = y ∷ s} F h v@(neutral-is (snd-is _ _) _ _) = lazy-is (later (acted-right f F h v))
     act-right f {s = y ∷ s} F h v@(neutral-is (point-is _ _ _ _ _) _ _) = lazy-is (later (acted-right f F h v))
+    act-right f {s = y ∷ s} F h v@(neutral-is (transp-is _ _ _ _ _) _ _) = lazy-is (later (acted-right f F h v))
 
     acted-right none F h v = stops
     acted-right (more f) {σ = σ} F h (univ-is e) = yields (univ-is (cong (moved σ) e))
@@ -349,7 +423,7 @@ module _ (means : Definitions) where
     acted-right (more f) {σ = σ} F h (lam-is {s = s} b e) = yields (lam-is {s = s} (afterward-is b h refl) (cong (moved σ) e))
     acted-right (more f) {σ = σ} F h (sigma-is {s = s} a b e) = yields (sigma-is {s = s} (act-right f F h a) (afterward-is b h refl) (cong (moved σ) e))
     acted-right (more f) {σ = σ} F h (tuple-is {s = s} a b e) = yields (tuple-is {s = s} (act-right f F h a) (act-right f F h b) (cong (moved σ) e))
-    acted-right (more f) {σ = σ} F h (path-is a u v e) = yields (path-is (afterward-is a h refl) (act-right f F h u) (act-right f F h v) (cong (moved σ) e))
+    acted-right (more f) {σ = σ} F h (path-is allowed a u v e) = yields (path-is allowed (afterward-is a h refl) (act-right f F h u) (act-right f F h v) (cong (moved σ) e))
     acted-right (more f) {σ = σ} F h (along-is b e) = yields (along-is (afterward-is b h refl) (cong (moved σ) e))
     acted-right (more f) F h (neutral-is n u c) = rebuilt-right f F h n
 
@@ -367,6 +441,8 @@ module _ (means : Definitions) where
     rebuilt-right (more f) {σ = σ} F h (snd-is {s = s} n e) = and-then (rebuilt-right f F h n) λ v → holds-as (sym (cong (moved σ) e)) (second-right f {s = s} F v)
     rebuilt-right (more f) {σ = σ} F h (point-is n u w p e) = and-then (rebuilt-right f F h n) λ v →
       holds-as (sym (cong (moved σ) e)) (pathApply-right f F v (act-right f F h u) (act-right f F h w) (through-point p h))
+    rebuilt-right (more f) {σ = σ} F h (transp-is {A = A} {m} {c} allowed a p u e) = holds-as (sym (cong (moved σ) e))
+      (transport-right f allowed F (afterward-is a h refl) (unchanging-at {A = A} {m} c σ) (through-point p h) (act-right f F h u))
 
     exposed-right none F v = stops
     exposed-right (more f) F (lazy-is r) = and-then (now r) (exposed-right f F)
@@ -377,7 +453,7 @@ module _ (means : Definitions) where
     exposed-right (more f) F v@(lam-is _ _) = yields v
     exposed-right (more f) F v@(sigma-is _ _ _) = yields v
     exposed-right (more f) F v@(tuple-is _ _ _) = yields v
-    exposed-right (more f) F v@(path-is _ _ _ _) = yields v
+    exposed-right (more f) F v@(path-is _ _ _ _ _) = yields v
     exposed-right (more f) F v@(along-is _ _) = yields v
     exposed-right (more f) F v@(dim-is _ _) = yields v
 
@@ -388,7 +464,7 @@ module _ (means : Definitions) where
     settled-right (more f) F v@(lam-is _ _) = exposed-right f F v
     settled-right (more f) F v@(sigma-is _ _ _) = exposed-right f F v
     settled-right (more f) F v@(tuple-is _ _ _) = exposed-right f F v
-    settled-right (more f) F v@(path-is _ _ _ _) = exposed-right f F v
+    settled-right (more f) F v@(path-is _ _ _ _ _) = exposed-right f F v
     settled-right (more f) F v@(along-is _ _) = exposed-right f F v
     settled-right (more f) F v@(dim-is _ _) = exposed-right f F v
     settled-right (more f) F v@(lazy-is _) = exposed-right f F v
@@ -404,7 +480,7 @@ module _ (means : Definitions) where
       v@(lam-is _ _) → yields v
       v@(sigma-is _ _ _) → yields v
       v@(tuple-is _ _ _) → yields v
-      v@(path-is _ _ _ _) → yields v
+      v@(path-is _ _ _ _ _) → yields v
       v@(along-is _ _) → yields v
       v@(dim-is _ _) → yields v
       v@(neutral-is _ _ _) → yields v
@@ -420,7 +496,7 @@ module _ (means : Definitions) where
       (pi-is _ _ _) → stops
       (sigma-is _ _ _) → stops
       (tuple-is _ _ _) → stops
-      (path-is _ _ _ _) → stops
+      (path-is _ _ _ _ _) → stops
       (along-is _ _) → stops
       (dim-is _ _) → stops
       (lazy-is _) → stops
@@ -432,8 +508,8 @@ module _ (means : Definitions) where
     apply-right (more (more f)) F (sigma-is _ _ _) u = stops
     apply-right (more none) F (tuple-is _ _ _) u = stops
     apply-right (more (more f)) F (tuple-is _ _ _) u = stops
-    apply-right (more none) F (path-is _ _ _ _) u = stops
-    apply-right (more (more f)) F (path-is _ _ _ _) u = stops
+    apply-right (more none) F (path-is _ _ _ _ _) u = stops
+    apply-right (more (more f)) F (path-is _ _ _ _ _) u = stops
     apply-right (more none) F (along-is _ _) u = stops
     apply-right (more (more f)) F (along-is _ _) u = stops
     apply-right (more none) F (dim-is _ _) u = stops
@@ -452,7 +528,7 @@ module _ (means : Definitions) where
       (pi-is _ _ _) → stops
       (lam-is _ _) → stops
       (sigma-is _ _ _) → stops
-      (path-is _ _ _ _) → stops
+      (path-is _ _ _ _ _) → stops
       (along-is _ _) → stops
       (dim-is _ _) → stops
       (lazy-is _) → stops
@@ -464,8 +540,8 @@ module _ (means : Definitions) where
     first-right (more (more f)) F (lam-is _ _) = stops
     first-right (more none) F (sigma-is _ _ _) = stops
     first-right (more (more f)) F (sigma-is _ _ _) = stops
-    first-right (more none) F (path-is _ _ _ _) = stops
-    first-right (more (more f)) F (path-is _ _ _ _) = stops
+    first-right (more none) F (path-is _ _ _ _ _) = stops
+    first-right (more (more f)) F (path-is _ _ _ _ _) = stops
     first-right (more none) F (along-is _ _) = stops
     first-right (more (more f)) F (along-is _ _) = stops
     first-right (more none) F (dim-is _ _) = stops
@@ -481,7 +557,7 @@ module _ (means : Definitions) where
       (pi-is _ _ _) → stops
       (lam-is _ _) → stops
       (sigma-is _ _ _) → stops
-      (path-is _ _ _ _) → stops
+      (path-is _ _ _ _ _) → stops
       (along-is _ _) → stops
       (dim-is _ _) → stops
       (lazy-is _) → stops
@@ -493,8 +569,8 @@ module _ (means : Definitions) where
     second-right (more (more f)) F (lam-is _ _) = stops
     second-right (more none) F (sigma-is _ _ _) = stops
     second-right (more (more f)) F (sigma-is _ _ _) = stops
-    second-right (more none) F (path-is _ _ _ _) = stops
-    second-right (more (more f)) F (path-is _ _ _ _) = stops
+    second-right (more none) F (path-is _ _ _ _ _) = stops
+    second-right (more (more f)) F (path-is _ _ _ _ _) = stops
     second-right (more none) F (along-is _ _) = stops
     second-right (more (more f)) F (along-is _ _) = stops
     second-right (more none) F (dim-is _ _) = stops
@@ -512,7 +588,7 @@ module _ (means : Definitions) where
       (lam-is _ _) → stops
       (sigma-is _ _ _) → stops
       (tuple-is _ _ _) → stops
-      (path-is _ _ _ _) → stops
+      (path-is _ _ _ _ _) → stops
       (dim-is _ _) → stops
       (lazy-is _) → stops
     pathApply-right (more none) {A = A} {w = w} F (univ-is _) a b k = at-ends {A = A} {w = w} F a b k λ _ → stops
@@ -525,8 +601,8 @@ module _ (means : Definitions) where
     pathApply-right (more (more f)) {A = A} {w = w} F (sigma-is _ _ _) a b k = at-ends {A = A} {w = w} F a b k λ _ → stops
     pathApply-right (more none) {A = A} {w = w} F (tuple-is _ _ _) a b k = at-ends {A = A} {w = w} F a b k λ _ → stops
     pathApply-right (more (more f)) {A = A} {w = w} F (tuple-is _ _ _) a b k = at-ends {A = A} {w = w} F a b k λ _ → stops
-    pathApply-right (more none) {A = A} {w = w} F (path-is _ _ _ _) a b k = at-ends {A = A} {w = w} F a b k λ _ → stops
-    pathApply-right (more (more f)) {A = A} {w = w} F (path-is _ _ _ _) a b k = at-ends {A = A} {w = w} F a b k λ _ → stops
+    pathApply-right (more none) {A = A} {w = w} F (path-is _ _ _ _ _) a b k = at-ends {A = A} {w = w} F a b k λ _ → stops
+    pathApply-right (more (more f)) {A = A} {w = w} F (path-is _ _ _ _ _) a b k = at-ends {A = A} {w = w} F a b k λ _ → stops
     pathApply-right (more none) {A = A} {w = w} F (dim-is _ _) a b k = at-ends {A = A} {w = w} F a b k λ _ → stops
     pathApply-right (more (more f)) {A = A} {w = w} F (dim-is _ _) a b k = at-ends {A = A} {w = w} F a b k λ _ → stops
 
@@ -545,6 +621,87 @@ module _ (means : Definitions) where
       taken (Filled ρ' δ v _) (sym e) (filled-before σ δ w' (applyClo-right f b (through-then k h) F))
     applyClo-right (more f) {ρ' = ρ'} {δ} {v = v} (applied-is {s = s} w e) h F = taken (Filled ρ' δ v _) (sym e) λ a va → apply-right f {s = s} F (act-right f F h w) va
     applyClo-right (more f) {ρ' = ρ'} {δ} {v = v} (applied-too-is {s = s} w e) h F = taken (Filled ρ' δ v _) (sym e) λ a va → apply-right f {s = s} F (act-right f F h w) va
+
+    applyClo-right (more f) {ctx} {s = su} {ρ'} {δ} {v = v} (carried-is {l = l} {av} {bv} {q} {σ = σ} {A} {B} {s} {m} {c} {t} allowed a b p w j e) h F =
+      taken (Filled ρ' δ v _) (sym e) (filled-before σ δ (carried-body A B s m c t) (filled-carried {A = A} {B} {s} {m} {c} {t} (σ ∘ δ) result))
+      where
+      τ = σ ∘ δ
+      H = through-then j h
+      A* = A [ τ ↑I ]T
+      B* = B [ τ ↑I ↑ ]T
+      m* = m [ τ ]I
+      c* : Unchanging (Π A* B* s) m*
+      c* = unchanging-at {A = Π A B s} {m} c τ
+      t* = t [ τ ] refl
+      r* : Point-is ρ' (K.substitute su q) m*
+      r* = through-point p H
+      d : Unchanging-parts (parts A* B*) m*
+      d = functions-stay-in (F .outline) r* A* B* s c*
+      cA : Unchanging A* m*
+      cA = first-unchanging A* B* m* d
+      next-one = Context.level ctx
+      past₁ = past-place ρ' next-one (free F)
+      result : (x : Tm _ (A* [ ⟨ finish ⟩I ]T)) → Gives ρ' (element (A* [ ⟨ finish ⟩I ]T) x) v → Holds (Gives ρ' (applied-at A* B* s m* c* t* x)) _
+      result x vx = and-then (at-right f back-line F zero-point) λ v₂ → and-then (apply-right f {s = s} F (act-right f F h (value-moves means at j w)) v₂) λ v₃ →
+        holds-as (sym (carried-applied A* B* s m* c* d t* x)) (transport-right f allowed F result-line (Functions.result-unchanging A* B* m* d x) r* v₃)
+        where
+        y = carried-back A* m* cA x
+        argument : Context → K.Interval → Run Value
+        argument d k = transport f d "i" (lineBy d (λ e t → done (act f e ((l , K.join k (K.negate t)) ∷ su) av))) (K.join (K.substitute su q) k) v
+        target : Context → K.Interval → Run Value
+        target d k = E.at f (lineBy ctx argument) d k >>= λ v₁ → applyClo f bv ((l , k) ∷ su) d v₁
+        back-line : Line-is means at ρ' (lineBy ctx argument) (element A* y)
+        back-line = line-by {ctx = ctx} argument (holds-as (back-as-carried A* m* cA x) (transport-right f allowed (insideI F)
+          (line-by {ctx = extend ctx} (λ e t → done (act f e ((l , K.join (freshDim ctx) (K.negate t)) ∷ su) av)) (yields (act-right f (insideI (insideI F)) (put-place l (past (past H past₁) (past-place _ _ (free (insideI F)))) (join-point (through-point (new-point next-one) (past-place _ _ (free (insideI F)))) (opposite-point (new-point (Context.level (extend ctx)))))) a)))
+          (back-unchanging (A* [ pI ↑I ]T) (m* [ pI ]I) qI (unchanging-at {A = A*} {m*} cA pI)) (join-point (through-point r* past₁) (new-point next-one)) (value-moves means at past₁ vx)))
+        result-line : Line-is means at ρ' (lineBy ctx target) (type (B* [ ⟨ y ⟩ ]T))
+        result-line = line-by {ctx = ctx} target (and-then (at-right f (line-moves means at past₁ back-line) (insideI F) (new-point next-one)) λ v₁ →
+          applyClo-right f b (put-place l (past H past₁) (new-point next-one)) (insideI F) y v₁)
+
+    transport-right none allowed F a c p u = stops
+    transport-right (more f) {ctx} {ρ} {r = r} {A = A} {m} {t} allowed F a c p u = if-holds (K.isOne r') (λ o → yields (value-as (carried-nowhere A m c t (trans (sym (point-at met)) (isOne-right (given ρ) r' o))) u)) λ _ →
+      and-then (at-right f (line-moves means at (past-place ρ (Context.level ctx) (free F)) a) (insideI F) (new-point (Context.level ctx))) λ v →
+      and-then (whnf-right f (insideI F) v) λ where
+        (univ-is e) → yields (value-as (carried-seen-in-universe (seen-as e) m c t) u)
+        (pi-is {s = s} a' b e) → yields (carried-function-right (seen-as e) allowed a' b c met u)
+        (sigma-is {s = s} a' b e) → yields (transportPair-right f {s = s} (seen-as e) allowed F a' b c met u)
+        (path-is allowed' _ _ _ _) → not-both allowed' allowed
+        (neutral-is _ _ _) → yields (neutral-is (transp-is {c = c} allowed a met u refl) rigid-is unit)
+        (lam-is _ _) → stops
+        (tuple-is _ _ _) → stops
+        (along-is _ _) → stops
+        (dim-is _ _) → stops
+        (lazy-is _) → stops
+      where
+      r' = K.restrict (Context.faces ctx) r
+      met : Point-is ρ r' m
+      met = restricted (Sure.known (F .holds)) p
+
+    transportPair-right f {ctx} {ρ} {a = av} {bv} {rv} {uv} {A = A} {B} {s} {m} {t} same allowed F a b c p u = tuple-is {s = s} (lazy-is (later (at-right f forth-line F one-point)))
+      (lazy-is (later (and-then (second-right f {s = s} F u) λ v → transport-right f allowed F second-line (Pairs.second-unchanging A B m d front) p v)))
+      (carried-pair A B s m c d t)
+      where
+      next-one = Context.level ctx
+      past₁ = past-place ρ next-one (free F)
+      d : Unchanging-parts (parts A B) m
+      d = pairs-stay-in (F .outline) p A B s c
+      cA : Unchanging A m
+      cA = first-unchanging A B m d
+      front : Tm _ (A [ ⟨ start ⟩I ]T)
+      front = Pairs.Carry.front A B s m t
+      y = carried-forth A m cA front
+      forth : Context → K.Interval → Run Value
+      forth d k = first f d uv >>= λ v → transport f d "i" (lineBy d (λ e t → done (act f e ((next-one , K.meet k t) ∷ []) av))) (K.join rv (K.negate k)) v
+      second : Context → K.Interval → Run Value
+      second d k = E.at f (lineBy ctx forth) d k >>= λ v → applyClo f bv ((next-one , k) ∷ []) d v
+      forth-line : Line-is means at ρ (lineBy ctx forth) (element A y)
+      forth-line = line-by {ctx = ctx} forth (and-then (first-right f {s = s} (insideI F) (value-moves means at past₁ u)) λ v → holds-as (forth-as-carried A m cA front) (transport-right f allowed (insideI F)
+        (line-by {ctx = extend ctx} (λ e t → done (act f e ((next-one , K.meet (freshDim ctx) t) ∷ []) av)) (yields (act-right f (insideI (insideI F)) (put-place next-one (past past₁ (past-place _ _ (free (insideI F))))
+          (meet-point (through-point (new-point next-one) (past-place _ _ (free (insideI F)))) (new-point (Context.level (extend ctx))))) a)))
+        (forth-unchanging (A [ pI ↑I ]T) (m [ pI ]I) qI (unchanging-at {A = A} {m} cA pI)) (join-point (through-point p past₁) (opposite-point (new-point next-one))) v))
+      second-line : Line-is means at ρ (lineBy ctx second) (type (B [ ⟨ y ⟩ ]T))
+      second-line = line-by {ctx = ctx} second (and-then (at-right f (line-moves means at past₁ forth-line) (insideI F) (new-point next-one)) λ v →
+        applyClo-right f b (put-place next-one past₁ (new-point next-one)) (insideI F) y v)
 
     applyLine-right none b h F k = stops
     applyLine-right (more f) {ctx} {s = s} {ρ'} {δ} {k = k} (line-is {env} {S = S} {σ} {y} vs l t e) h F p =

@@ -5,6 +5,7 @@ open import Syntax.Contexts
 open import Terms.TwoUniverses using (Π; lam; app; Πη; Σ; pair; part₁; part₂; pair-parts)
 open import Syntax.Paths
 open import Syntax.Places
+open import Syntax.Kan using (Unchanging)
 open import Syntax.Universes
 open import Kernel.Heff hiding (Int; each)
 open import Kernel.IntervalCorrect hiding (within; +-next; compared)
@@ -15,7 +16,9 @@ open import Kernel.SolvedFaces using (outlined-element; outlined-place)
 open import Kernel.Meanings
 open import Kernel.Moves
 open import Kernel.Parts
-open import Kernel.EvalCorrect
+open import Kernel.Carried using (carried-to)
+open import Kernel.EvalCorrect hiding (inside; insideI; free)
+import Kernel.EvalCorrect as Evaluator
 import Kernel.Interval as K
 import Kernel.Level as K
 open import Kernel.Syntax hiding (Con; nothing)
@@ -246,36 +249,15 @@ module _ (means : Definitions) (at : Nat → Nat) where
     element (B [ ⟨ t ⟩ ]T) u ≡ element (B [ ⟨ part₁ {B = B} {s} w refl refl ⟩ ]T) (part₂ {B = B} {s} w refl refl) → element (Σ A B s) (pair {B = B} {s} t u refl) ≡ element (Σ A B s) w
   pair-same {A = A} {B} {s} refl e = trans (cong (λ u → element (Σ A B s) (pair {B = B} {s} _ u refl)) (same-term e)) (cong (element (Σ A B s)) (pair-parts {s = s}))
 
-  later-number : ∀ k n → k + (n + 1) ≡ suc k + n
-  later-number k n = trans (cong (k +_) (trans (+-next n 0) (cong suc (+-zero n)))) (+-next k n)
-
   -- The world under a binder
   inside : ∀ {ctx} {ρ : World Γ} (A : Ty Γ i) → Fits' ctx ρ → Fits' (extend ctx) (ρ ▷[ Context.level ctx ] A)
+  inside = Evaluator.inside means at
+
   insideI : ∀ {ctx} {ρ : World Γ} → Fits' ctx ρ → Fits' (extend ctx) (ρ ▷I[ Context.level ctx ])
+  insideI = Evaluator.insideI means at
 
   free : ∀ {ctx} {ρ : World Γ} → Fits' ctx ρ → ρ (Context.level ctx) ≡ nothing
-  free F = Sure.known (F .unused) 0
-
-  not-new : ∀ k n → (n == (k + (n + 1))) ≡ False
-  not-new k n = trans (cong (n ==_) (later-number k n)) (beyond k n)
-    where
-    beyond : ∀ k n → (n == (suc k + n)) ≡ False
-    beyond k zero = refl
-    beyond k (suc n) = trans (cong (λ m → suc n == suc m) (+-next k n)) (beyond k n)
-
-  face-past : ∀ {f} {ρ : World Γ} {ρ' : World Δ} {σ : Sub Δ Γ} → Through ρ [] ρ' σ → Face-is ρ f finish → Face-is ρ' f finish
-  face-past {σ = σ} h p .stands-for δ at a = p .stands-for (σ ∘ δ) at (h .places δ at a)
-
-  inside {ctx = ctx} A F .outline = outlined-element (F .outline) (Context.level ctx) A
-  inside {ctx = ctx} {ρ} A F .unused = sure λ k → trans (if-no (not-new k (Context.level ctx)))
-    (cong (moved p) (trans (cong ρ (later-number k (Context.level ctx))) (Sure.known (F .unused) (suc k))))
-  inside {ctx = ctx} {ρ} A F .holds = sure (face-past (past-element ρ (Context.level ctx) A (free F)) (Sure.known (F .holds)))
-  inside A F .globals-are = F .globals-are
-  insideI {ctx = ctx} F .outline = outlined-place (F .outline) (Context.level ctx)
-  insideI {ctx = ctx} {ρ} F .unused = sure λ k → trans (if-no (not-new k (Context.level ctx)))
-    (cong (moved pI) (trans (cong ρ (later-number k (Context.level ctx))) (Sure.known (F .unused) (suc k))))
-  insideI {ctx = ctx} {ρ} F .holds = sure (face-past (past-place ρ (Context.level ctx) (free F)) (Sure.known (F .holds)))
-  insideI F .globals-are = F .globals-are
+  free = Evaluator.free means at
 
   fresh-right : ∀ {ctx} {ρ : World Γ} (A : Ty Γ i) → Gives' (ρ ▷[ Context.level ctx ] A) (element (A [ p ]T) (q refl)) (fresh ctx)
   fresh-right {ctx = ctx} {ρ} A = neutral-is (var-is (newest-element ρ (Context.level ctx) A) refl) rigid-is unit
@@ -308,7 +290,7 @@ module _ (means : Definitions) (at : Nat → Nat) where
   folded-right (more f) F v@(lam-is _ _) = whnf-right means at f F v
   folded-right (more f) F v@(sigma-is _ _ _) = whnf-right means at f F v
   folded-right (more f) F v@(tuple-is _ _ _) = whnf-right means at f F v
-  folded-right (more f) F v@(path-is _ _ _ _) = whnf-right means at f F v
+  folded-right (more f) F v@(path-is _ _ _ _ _) = whnf-right means at f F v
   folded-right (more f) F v@(along-is _ _) = whnf-right means at f F v
   folded-right (more f) F v@(dim-is _ _) = whnf-right means at f F v
   resettled-right none F v = stops
@@ -318,7 +300,7 @@ module _ (means : Definitions) (at : Nat → Nat) where
   resettled-right (more f) F v@(lam-is _ _) = folded-right f F v
   resettled-right (more f) F v@(sigma-is _ _ _) = folded-right f F v
   resettled-right (more f) F v@(tuple-is _ _ _) = folded-right f F v
-  resettled-right (more f) F v@(path-is _ _ _ _) = folded-right f F v
+  resettled-right (more f) F v@(path-is _ _ _ _ _) = folded-right f F v
   resettled-right (more f) F v@(along-is _ _) = folded-right f F v
   resettled-right (more f) F v@(dim-is _ _) = folded-right f F v
   resettled-right (more f) F v@(lazy-is _) = folded-right f F v
@@ -338,7 +320,7 @@ module _ (means : Definitions) (at : Nat → Nat) where
     (lam-is _ _) → yields []
     (sigma-is _ _ _) → yields []
     (tuple-is _ _ _) → yields []
-    (path-is _ _ _ _) → yields []
+    (path-is _ _ _ _ _) → yields []
     (along-is _ _) → yields []
     (dim-is _ _) → yields []
     (lazy-is _) → yields []
@@ -419,7 +401,7 @@ module _ (means : Definitions) (at : Nat → Nat) where
   compared-right (more f) F h v@(neutral-is _ _ _) w@(lam-is _ _) = and-then (whnf-right means at f F v) λ v' → rigid-right f F h v' w
   compared-right (more f) F h v@(neutral-is _ _ _) w@(sigma-is _ _ _) = and-then (whnf-right means at f F v) λ v' → rigid-right f F h v' w
   compared-right (more f) F h v@(neutral-is _ _ _) w@(tuple-is _ _ _) = and-then (whnf-right means at f F v) λ v' → rigid-right f F h v' w
-  compared-right (more f) F h v@(neutral-is _ _ _) w@(path-is _ _ _ _) = and-then (whnf-right means at f F v) λ v' → rigid-right f F h v' w
+  compared-right (more f) F h v@(neutral-is _ _ _) w@(path-is _ _ _ _ _) = and-then (whnf-right means at f F v) λ v' → rigid-right f F h v' w
   compared-right (more f) F h v@(neutral-is _ _ _) w@(along-is _ _) = and-then (whnf-right means at f F v) λ v' → rigid-right f F h v' w
   compared-right (more f) F h v@(neutral-is _ _ _) w@(dim-is _ _) = and-then (whnf-right means at f F v) λ v' → rigid-right f F h v' w
   compared-right (more f) F h v@(neutral-is _ _ _) w@(lazy-is _) = and-then (whnf-right means at f F v) λ v' → rigid-right f F h v' w
@@ -428,7 +410,7 @@ module _ (means : Definitions) (at : Nat → Nat) where
   compared-right (more f) F h v@(lam-is _ _) w = and-then (whnf-right means at f F w) λ w' → rigid-right f F h v w'
   compared-right (more f) F h v@(sigma-is _ _ _) w = and-then (whnf-right means at f F w) λ w' → rigid-right f F h v w'
   compared-right (more f) F h v@(tuple-is _ _ _) w = and-then (whnf-right means at f F w) λ w' → rigid-right f F h v w'
-  compared-right (more f) F h v@(path-is _ _ _ _) w = and-then (whnf-right means at f F w) λ w' → rigid-right f F h v w'
+  compared-right (more f) F h v@(path-is _ _ _ _ _) w = and-then (whnf-right means at f F w) λ w' → rigid-right f F h v w'
   compared-right (more f) F h v@(along-is _ _) w = and-then (whnf-right means at f F w) λ w' → rigid-right f F h v w'
   compared-right (more f) F h v@(dim-is _ _) w = and-then (whnf-right means at f F w) λ w' → rigid-right f F h v w'
   compared-right (more f) F h v@(lazy-is _) w = and-then (whnf-right means at f F w) λ w' → rigid-right f F h v w'
@@ -450,6 +432,17 @@ module _ (means : Definitions) (at : Nat → Nat) where
   neutral-right (more f) {ctx} {ρ} F (point-is {r = r} n u v p' e) (point-is {r = s} m w z k d) = same-as (sym e) (sym d)
     (when (K.sameInterval (K.restrict (Context.faces ctx) r) (K.restrict (Context.faces ctx) s)) λ t →
       follows (Same.point-same (without-sides means at F) (places-same F p' k t)) (neutral-right f F n m))
+  neutral-right (more f) {ctx} {ρ} F (transp-is {a = a} {r} {u} {c = c} _ a' p' u' e) (transp-is {a = b} {q} {w} {c = c'} _ b' k w' d) = same-as (sym e) (sym d)
+    (when (K.sameInterval (K.restrict (Context.faces ctx) r) (K.restrict (Context.faces ctx) q)) λ t → by a' b' (places-same F p' k t) c c' u' w')
+    where
+    by : ∀ {i j} {A : Ty (_ ▷I) i} {B : Ty (_ ▷I) j} {m m' t t'} → Line-is means at ρ a (type A) → Line-is means at ρ b (type B) → m ≡ m' → (c : Unchanging A m) (c' : Unchanging B m') →
+      Gives' ρ (element (A [ ⟨ start ⟩I ]T) t) u → Gives' ρ (element (B [ ⟨ start ⟩I ]T) t') w → Holds (Same-if (carried-to A m c t) (carried-to B m' c' t')) (convertLine f ctx a b >>= λ r → if r then convert f ctx u w else done False)
+    by {A = A} {B} {m} {m'} {t} a' b' k c c' u' w' = both (line-right f F (types A B refl refl) a' b') λ h → taken To (types-known {A = A} {B} h) (λ c' w' → follows (λ h → carried-same k (same-term h) c c') (convert-right f F alike u' w')) c' w'
+      where
+      To : Some-type _ → Set
+      To (some-type B) = (c' : Unchanging B m') → ∀ {t'} → Gives' ρ (element (B [ ⟨ start ⟩I ]T) t') w → Holds (Same-if (carried-to A m c t) (carried-to B m' c' t')) (convert f ctx u w)
+      carried-same : ∀ {m m' t t'} → m ≡ m' → t ≡ t' → (c : Unchanging A m) (c' : Unchanging A m') → carried-to A m c t ≡ carried-to A m' c' t'
+      carried-same refl refl c c' = refl
   neutral-right (more f) F (var-is _ _) (const-is _ _) = different
   neutral-right (more f) F (var-is _ _) (app-is _ _ _) = different
   neutral-right (more f) F (var-is _ _) (fst-is _ _) = different
@@ -480,6 +473,18 @@ module _ (means : Definitions) (at : Nat → Nat) where
   neutral-right (more f) F (point-is _ _ _ _ _) (app-is _ _ _) = different
   neutral-right (more f) F (point-is _ _ _ _ _) (fst-is _ _) = different
   neutral-right (more f) F (point-is _ _ _ _ _) (snd-is _ _) = different
+  neutral-right (more f) F (transp-is _ _ _ _ _) (var-is _ _) = different
+  neutral-right (more f) F (var-is _ _) (transp-is _ _ _ _ _) = different
+  neutral-right (more f) F (transp-is _ _ _ _ _) (const-is _ _) = different
+  neutral-right (more f) F (const-is _ _) (transp-is _ _ _ _ _) = different
+  neutral-right (more f) F (transp-is _ _ _ _ _) (app-is _ _ _) = different
+  neutral-right (more f) F (app-is _ _ _) (transp-is _ _ _ _ _) = different
+  neutral-right (more f) F (transp-is _ _ _ _ _) (fst-is _ _) = different
+  neutral-right (more f) F (fst-is _ _) (transp-is _ _ _ _ _) = different
+  neutral-right (more f) F (transp-is _ _ _ _ _) (snd-is _ _) = different
+  neutral-right (more f) F (snd-is _ _) (transp-is _ _ _ _ _) = different
+  neutral-right (more f) F (transp-is _ _ _ _ _) (point-is _ _ _ _ _) = different
+  neutral-right (more f) F (point-is _ _ _ _ _) (transp-is _ _ _ _ _) = different
 
   rigid-right none F h v w = stops
   rigid-right (more f) {ctx} F h (univ-is {l} e) (univ-is {k} d) =
@@ -512,7 +517,7 @@ module _ (means : Definitions) (at : Nat → Nat) where
       where
       To : Some-type _ → Set
       To (some-type {i'} C) = ∀ {D} (s' : k' ≡ larger i' j') → Closure-is means at ρ c (body C (type D)) → Holds (Same-if (type (Σ A B s)) (type (Σ C D s'))) (convertClosure f ctx b c)
-  rigid-right (more f) {ctx} {ρ} F h (path-is {a = a} {u} {v} a' u' v' e) (path-is {a = b} {w} {z} b' w' z' d) = same-as (sym e) (sym d) (by a' b' u' v' w' z')
+  rigid-right (more f) {ctx} {ρ} F h (path-is {a = a} {u} {v} _ a' u' v' e) (path-is {a = b} {w} {z} _ b' w' z' d) = same-as (sym e) (sym d) (by a' b' u' v' w' z')
     where
     by : ∀ {i j} {A : Ty (_ ▷I) i} {s t} {B : Ty (_ ▷I) j} {s' t'} → Line-is means at ρ a (type A) → Line-is means at ρ b (type B) →
       Gives' ρ (element (A [ ⟨ start ⟩I ]T) s) u → Gives' ρ (element (A [ ⟨ finish ⟩I ]T) t) v → Gives' ρ (element (B [ ⟨ start ⟩I ]T) s') w → Gives' ρ (element (B [ ⟨ finish ⟩I ]T) t') z →
@@ -534,7 +539,7 @@ module _ (means : Definitions) (at : Nat → Nat) where
   rigid-right (more f) F h (lam-is {s = s} b e) w@(pi-is _ _ _) = lam-left f {s = s} F h b e w
   rigid-right (more f) F h (lam-is {s = s} b e) w@(sigma-is _ _ _) = lam-left f {s = s} F h b e w
   rigid-right (more f) F h (lam-is {s = s} b e) w@(tuple-is _ _ _) = lam-left f {s = s} F h b e w
-  rigid-right (more f) F h (lam-is {s = s} b e) w@(path-is _ _ _ _) = lam-left f {s = s} F h b e w
+  rigid-right (more f) F h (lam-is {s = s} b e) w@(path-is _ _ _ _ _) = lam-left f {s = s} F h b e w
   rigid-right (more f) F h (lam-is {s = s} b e) w@(along-is _ _) = lam-left f {s = s} F h b e w
   rigid-right (more f) F h (lam-is {s = s} b e) w@(dim-is _ _) = lam-left f {s = s} F h b e w
   rigid-right (more f) F h (lam-is {s = s} b e) w@(neutral-is _ _ _) = lam-left f {s = s} F h b e w
@@ -543,7 +548,7 @@ module _ (means : Definitions) (at : Nat → Nat) where
   rigid-right (more f) F h v@(pi-is _ _ _) (lam-is {s = s} b e) = lam-right f {s = s} F h v b e
   rigid-right (more f) F h v@(sigma-is _ _ _) (lam-is {s = s} b e) = lam-right f {s = s} F h v b e
   rigid-right (more f) F h v@(tuple-is _ _ _) (lam-is {s = s} b e) = lam-right f {s = s} F h v b e
-  rigid-right (more f) F h v@(path-is _ _ _ _) (lam-is {s = s} b e) = lam-right f {s = s} F h v b e
+  rigid-right (more f) F h v@(path-is _ _ _ _ _) (lam-is {s = s} b e) = lam-right f {s = s} F h v b e
   rigid-right (more f) F h v@(along-is _ _) (lam-is {s = s} b e) = lam-right f {s = s} F h v b e
   rigid-right (more f) F h v@(dim-is _ _) (lam-is {s = s} b e) = lam-right f {s = s} F h v b e
   rigid-right (more f) F h v@(neutral-is _ _ _) (lam-is {s = s} b e) = lam-right f {s = s} F h v b e
@@ -551,7 +556,7 @@ module _ (means : Definitions) (at : Nat → Nat) where
   rigid-right (more f) F h (along-is b e) w@(univ-is _) = along-left f F h b e w
   rigid-right (more f) F h (along-is b e) w@(pi-is _ _ _) = along-left f F h b e w
   rigid-right (more f) F h (along-is b e) w@(sigma-is _ _ _) = along-left f F h b e w
-  rigid-right (more f) F h (along-is b e) w@(path-is _ _ _ _) = along-left f F h b e w
+  rigid-right (more f) F h (along-is b e) w@(path-is _ _ _ _ _) = along-left f F h b e w
   rigid-right (more f) F h (along-is b e) w@(along-is _ _) = along-left f F h b e w
   rigid-right (more f) F h (along-is b e) w@(dim-is _ _) = along-left f F h b e w
   rigid-right (more f) F h (along-is b e) w@(neutral-is _ _ _) = along-left f F h b e w
@@ -559,7 +564,7 @@ module _ (means : Definitions) (at : Nat → Nat) where
   rigid-right (more f) F h v@(univ-is _) (along-is b e) = along-right f F h v b e
   rigid-right (more f) F h v@(pi-is _ _ _) (along-is b e) = along-right f F h v b e
   rigid-right (more f) F h v@(sigma-is _ _ _) (along-is b e) = along-right f F h v b e
-  rigid-right (more f) F h v@(path-is _ _ _ _) (along-is b e) = along-right f F h v b e
+  rigid-right (more f) F h v@(path-is _ _ _ _ _) (along-is b e) = along-right f F h v b e
   rigid-right (more f) F h v@(dim-is _ _) (along-is b e) = along-right f F h v b e
   rigid-right (more f) F h v@(neutral-is _ _ _) (along-is b e) = along-right f F h v b e
   rigid-right (more f) F h v@(lazy-is _) (along-is b e) = along-right f F h v b e
@@ -567,7 +572,7 @@ module _ (means : Definitions) (at : Nat → Nat) where
   rigid-right (more f) F h (tuple-is {s = s} a b e) w@(pi-is _ _ _) = tuple-left f {s = s} F h a b e w
   rigid-right (more f) F h (tuple-is {s = s} a b e) w@(sigma-is _ _ _) = tuple-left f {s = s} F h a b e w
   rigid-right (more f) F h (tuple-is {s = s} a b e) w@(tuple-is _ _ _) = tuple-left f {s = s} F h a b e w
-  rigid-right (more f) F h (tuple-is {s = s} a b e) w@(path-is _ _ _ _) = tuple-left f {s = s} F h a b e w
+  rigid-right (more f) F h (tuple-is {s = s} a b e) w@(path-is _ _ _ _ _) = tuple-left f {s = s} F h a b e w
   rigid-right (more f) F h (tuple-is {s = s} a b e) w@(along-is _ _) = tuple-left f {s = s} F h a b e w
   rigid-right (more f) F h (tuple-is {s = s} a b e) w@(dim-is _ _) = tuple-left f {s = s} F h a b e w
   rigid-right (more f) F h (tuple-is {s = s} a b e) w@(neutral-is _ _ _) = tuple-left f {s = s} F h a b e w
@@ -575,51 +580,51 @@ module _ (means : Definitions) (at : Nat → Nat) where
   rigid-right (more f) F h v@(univ-is _) (tuple-is {s = s} a b e) = tuple-right f {s = s} F h v a b e
   rigid-right (more f) F h v@(pi-is _ _ _) (tuple-is {s = s} a b e) = tuple-right f {s = s} F h v a b e
   rigid-right (more f) F h v@(sigma-is _ _ _) (tuple-is {s = s} a b e) = tuple-right f {s = s} F h v a b e
-  rigid-right (more f) F h v@(path-is _ _ _ _) (tuple-is {s = s} a b e) = tuple-right f {s = s} F h v a b e
+  rigid-right (more f) F h v@(path-is _ _ _ _ _) (tuple-is {s = s} a b e) = tuple-right f {s = s} F h v a b e
   rigid-right (more f) F h v@(along-is _ _) (tuple-is {s = s} a b e) = tuple-right f {s = s} F h v a b e
   rigid-right (more f) F h v@(dim-is _ _) (tuple-is {s = s} a b e) = tuple-right f {s = s} F h v a b e
   rigid-right (more f) F h v@(neutral-is _ _ _) (tuple-is {s = s} a b e) = tuple-right f {s = s} F h v a b e
   rigid-right (more f) F h v@(lazy-is _) (tuple-is {s = s} a b e) = tuple-right f {s = s} F h v a b e
   rigid-right (more f) F h (univ-is _) (pi-is _ _ _) = different
   rigid-right (more f) F h (univ-is _) (sigma-is _ _ _) = different
-  rigid-right (more f) F h (univ-is _) (path-is _ _ _ _) = different
+  rigid-right (more f) F h (univ-is _) (path-is _ _ _ _ _) = different
   rigid-right (more f) F h (univ-is _) (dim-is _ _) = different
   rigid-right (more f) F h (univ-is _) (neutral-is _ _ _) = different
   rigid-right (more f) F h (univ-is _) (lazy-is _) = different
   rigid-right (more f) F h (pi-is _ _ _) (univ-is _) = different
   rigid-right (more f) F h (pi-is _ _ _) (sigma-is _ _ _) = different
-  rigid-right (more f) F h (pi-is _ _ _) (path-is _ _ _ _) = different
+  rigid-right (more f) F h (pi-is _ _ _) (path-is _ _ _ _ _) = different
   rigid-right (more f) F h (pi-is _ _ _) (dim-is _ _) = different
   rigid-right (more f) F h (pi-is _ _ _) (neutral-is _ _ _) = different
   rigid-right (more f) F h (pi-is _ _ _) (lazy-is _) = different
   rigid-right (more f) F h (sigma-is _ _ _) (univ-is _) = different
   rigid-right (more f) F h (sigma-is _ _ _) (pi-is _ _ _) = different
-  rigid-right (more f) F h (sigma-is _ _ _) (path-is _ _ _ _) = different
+  rigid-right (more f) F h (sigma-is _ _ _) (path-is _ _ _ _ _) = different
   rigid-right (more f) F h (sigma-is _ _ _) (dim-is _ _) = different
   rigid-right (more f) F h (sigma-is _ _ _) (neutral-is _ _ _) = different
   rigid-right (more f) F h (sigma-is _ _ _) (lazy-is _) = different
-  rigid-right (more f) F h (path-is _ _ _ _) (univ-is _) = different
-  rigid-right (more f) F h (path-is _ _ _ _) (pi-is _ _ _) = different
-  rigid-right (more f) F h (path-is _ _ _ _) (sigma-is _ _ _) = different
-  rigid-right (more f) F h (path-is _ _ _ _) (dim-is _ _) = different
-  rigid-right (more f) F h (path-is _ _ _ _) (neutral-is _ _ _) = different
-  rigid-right (more f) F h (path-is _ _ _ _) (lazy-is _) = different
+  rigid-right (more f) F h (path-is _ _ _ _ _) (univ-is _) = different
+  rigid-right (more f) F h (path-is _ _ _ _ _) (pi-is _ _ _) = different
+  rigid-right (more f) F h (path-is _ _ _ _ _) (sigma-is _ _ _) = different
+  rigid-right (more f) F h (path-is _ _ _ _ _) (dim-is _ _) = different
+  rigid-right (more f) F h (path-is _ _ _ _ _) (neutral-is _ _ _) = different
+  rigid-right (more f) F h (path-is _ _ _ _ _) (lazy-is _) = different
   rigid-right (more f) F h (dim-is _ _) (univ-is _) = different
   rigid-right (more f) F h (dim-is _ _) (pi-is _ _ _) = different
   rigid-right (more f) F h (dim-is _ _) (sigma-is _ _ _) = different
-  rigid-right (more f) F h (dim-is _ _) (path-is _ _ _ _) = different
+  rigid-right (more f) F h (dim-is _ _) (path-is _ _ _ _ _) = different
   rigid-right (more f) F h (dim-is _ _) (neutral-is _ _ _) = different
   rigid-right (more f) F h (dim-is _ _) (lazy-is _) = different
   rigid-right (more f) F h (neutral-is _ _ _) (univ-is _) = different
   rigid-right (more f) F h (neutral-is _ _ _) (pi-is _ _ _) = different
   rigid-right (more f) F h (neutral-is _ _ _) (sigma-is _ _ _) = different
-  rigid-right (more f) F h (neutral-is _ _ _) (path-is _ _ _ _) = different
+  rigid-right (more f) F h (neutral-is _ _ _) (path-is _ _ _ _ _) = different
   rigid-right (more f) F h (neutral-is _ _ _) (dim-is _ _) = different
   rigid-right (more f) F h (neutral-is _ _ _) (lazy-is _) = different
   rigid-right (more f) F h (lazy-is _) (univ-is _) = different
   rigid-right (more f) F h (lazy-is _) (pi-is _ _ _) = different
   rigid-right (more f) F h (lazy-is _) (sigma-is _ _ _) = different
-  rigid-right (more f) F h (lazy-is _) (path-is _ _ _ _) = different
+  rigid-right (more f) F h (lazy-is _) (path-is _ _ _ _ _) = different
   rigid-right (more f) F h (lazy-is _) (dim-is _ _) = different
   rigid-right (more f) F h (lazy-is _) (neutral-is _ _ _) = different
   rigid-right (more f) F h (lazy-is _) (lazy-is _) = different
