@@ -229,7 +229,8 @@ mutual
     convert ctx a b && convert ctx u w && convertSystem ctx bs cs
   convertNeutral ctx (NUnglue t n) (NUnglue s m) =
     if gluedHere ctx t || gluedHere ctx s
-    then convert ctx (rebuilt ctx [] (NUnglue t n)) (rebuilt ctx [] (NUnglue s m))
+    then sameBelow ctx t s
+      && convert ctx (rebuilt ctx [] (NUnglue t n)) (rebuilt ctx [] (NUnglue s m))
     else convertNeutral ctx n m
   convertNeutral ctx (NElim e n) (NElim f m) =
     e.family == f.family
@@ -238,6 +239,13 @@ mutual
     && convertMotive ctx e f
     && convertBranches ctx e e.branches f.branches
   convertNeutral _ _ _ = False
+
+  sameBelow : Context -> Value -> Value -> Bool
+  sameBelow ctx t s = case glueForm { ctx | visible = \_ -> True } t of
+    VGlue _ a _ -> case glueForm { ctx | visible = \_ -> True } s of
+      VGlue _ b _ -> convert ctx a b
+      _ -> False
+    _ -> False
 
   convertMotive : Context -> Eliminator -> Eliminator -> Bool
   convertMotive ctx e f =
