@@ -201,7 +201,7 @@ besideProgram : {e : HFunctor}
 besideProgram = do
   program <- programPath
   let home = Path.dirname (Path.dirname program)
-  let library = Path.join home "lib"
+  let library = Path.join home "builtin"
   here <- exists (Path.join library "Builtin")
   pure (if here then [(Path.render library, Path.render home)] else [])
 
@@ -213,8 +213,8 @@ builtinFor : {e : HFunctor}
 builtinFor above = case above of
   Nothing -> besideProgram
   Just root -> do
-    own <- exists (Path.parse (under root "lib/Builtin"))
-    if own then pure [(under root "lib", root)] else besideProgram
+    own <- exists (Path.parse (under root "builtin/Builtin"))
+    if own then pure [(under root "builtin", root)] else besideProgram
 
 projectAt : {e : HFunctor}
           -> {{disk : filesystem <: e}}
@@ -291,7 +291,7 @@ placeAt from project path =
          if String.startsWith (dir ^ "/") path
          then Just (String.trimPrefix (dir ^ "/") path)
          else Nothing)
-      own
+      (own ++ project.bundled)
   in
   { name = nameOf (fromMaybe (shownFrom from path) (List.head below))
   , path = path

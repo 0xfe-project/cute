@@ -39,9 +39,9 @@ install() {
   tar -xzf "$name.tar.gz"
 
   mkdir -p "$home"
-  for part in bin lib; do
+  for part in bin lib builtin; do
     rm -rf "$home/$part"
-    mv "$name/$part" "$home/$part"
+    if [ -d "$name/$part" ]; then mv "$name/$part" "$home/$part"; fi
   done
   cp "$name/cute.mod" "$home/cute.mod"
   "$home/bin/cute" version

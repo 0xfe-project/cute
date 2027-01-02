@@ -34,7 +34,7 @@ function pageUrl(dir, url) {
   const elsewhere = /^(https:\/\/0xfe-project\.github\.io\/[^#]+)\.md(#.*)?$/.exec(url);
   if (elsewhere) return `${elsewhere[1].toLowerCase()}/${elsewhere[2] ?? ''}`;
   if (url.includes(':')) return url;
-  const source = /^((?:lib|examples|test)\/[^#]+)(#.*)?$/.exec(url);
+  const source = /^((?:builtin|lib|examples|test)\/[^#]+)(#.*)?$/.exec(url);
   if (source) return `${repository}/blob/${ref}/${source[1]}${source[2] ?? ''}`;
   const page = /^([^#]+?)(\/?index)?\.md(#.*)?$/.exec(url);
   if (!page) return url;

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- cute looks for the modules of `Builtin` in the directory `builtin` beside its
+  `bin`, and no longer in `lib`. The cute that `heff install` builds from the
+  source therefore finds them. Before, it said that there is no module
+  `Builtin.Nat`.
+
 ## 0.7.2
 
 - `cute init NAME` makes a new directory `NAME` for the package. Before, it wrote

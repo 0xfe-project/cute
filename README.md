@@ -92,8 +92,8 @@ You need heff 0.9.1 and zig 0.17.1:
 ```sh
 git clone https://github.com/0xfe-project/cute
 cd cute
-heff build
+heff install
 ```
 
-The result is `.heff/bin/cute`. Some tests and examples use the standard library.
-`.heff/bin/cute sync` fetches it.
+This puts `cute` in `~/.heff/bin`, beside `heff`. Run it again after each
+change. Some tests and examples use the standard library. `cute sync` fetches it.

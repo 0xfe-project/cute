@@ -28,7 +28,7 @@ for (const [page, { links }] of pages) {
     count += 1;
     const [to, target] = url.split(/#(.*)/s);
     const found = to === '' ? page : place(path.posix.normalize(path.posix.join(dir, to)));
-    const lives = /^(lib|examples|test)\//.test(to) ? existsSync(to) : pages.has(found) && (!target || pages.get(found).targets.has(target));
+    const lives = /^(builtin|examples|test)\//.test(to) ? existsSync(to) : pages.has(found) && (!target || pages.get(found).targets.has(target));
     if (!lives) dead.add(`${page}: ${url}`);
   }
 }

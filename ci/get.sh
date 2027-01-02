@@ -2,7 +2,7 @@
 set -eu
 
 cute=$PWD/.heff/bin/cute
-library=$PWD/lib/Builtin
+library=$PWD/builtin/Builtin
 version=$("$cute" version | sed 's/^cute //')
 work=$(mktemp -d)
 trap 'chmod -R u+w "$work"; rm -rf "$work"' EXIT
@@ -161,8 +161,8 @@ rm -r proofs
 printf 'open import Cute.Five\n' > lib/Uses.ct
 says 'which is not fetched' "$cute" check
 "$cute" sync
-mkdir -p lib/Builtin
-cp "$library"/*.ct lib/Builtin/
+mkdir -p builtin/Builtin
+cp "$library"/*.ct builtin/Builtin/
 says 'files hold' "$cute" check lib/Uses.ct
 printf 'package begun\ncute %s\n' "$version" > cute.mod
 says 'which cute get github.com/0xfe-project/cute-std adds' "$cute" check lib/Uses.ct
