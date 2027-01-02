@@ -87,7 +87,7 @@ export default defineConfig({
           codeBackground: 'var(--ct-bg)',
           borderColor: 'var(--ct-border)',
           frames: {
-            terminalTitlebarBackground: 'var(--sl-color-accent-low)',
+            terminalTitlebarBackground: 'var(--ct-bar)',
             terminalTitlebarBorderBottomColor: 'var(--ct-border)',
             terminalBackground: 'var(--ct-bg)',
             frameBoxShadowCssValue: 'none',
