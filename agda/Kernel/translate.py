@@ -17,7 +17,7 @@ RUNNING = {
     "conversion": ("Conversion", ["Eval", "Interval", "Level", "Syntax", "Value"]),
     "check": ("Check", ["Conversion", "Equivalence", "Eval", "Interval", "Level", "Syntax", "Value"]),
 }
-LEFT_OUT = {"instanceEqualityLevel", "instanceDebugLevel"}
+LEFT_OUT = {"instanceEqualityLevel", "instanceDebugLevel", "Mistake", "Refusal", "Result"}
 NOT_STRUCTURAL = {"occurs", "intervalOf", "accelerate-domains", "shapeOf", "folded", "unfoldingsOf", "convertRigid"}
 ABORTING = {"settledLevel"}
 RENAMED = {"variable": "level-variable"}

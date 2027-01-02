@@ -87,7 +87,7 @@ unreachable : Value
 unreachable = VLazy stuck
 
 lineBy : Context → (Context → Interval → Run Value) → Line
-lineBy ctx f = abstracted (Context.level ctx) (VLazy (f (extend ctx) (freshDim ctx)))
+lineBy ctx f = abstracted (Context.level ctx) (VLazy (f (extendDim ctx) (freshDim ctx)))
 
 carrier : Context → Line → Interval → Value
 carrier ctx a r = VLam (explicit "x") (carrier-clo a r)
@@ -631,7 +631,7 @@ mapSides fuel ctx g bs = list-map (λ (f , b) → (f , lineBy (under ctx f) (λ 
 transport none _ _ _ _ _ = stuck
 transport (more fuel) ctx x a s u = do
     let r = restrict (Context.faces ctx) s
-    let inner = extend ctx
+    let inner = extendDim ctx
     if isOne r then (done u) else (do
       v1 ← at fuel a inner (freshDim ctx)
       v2 ← whnf fuel inner v1
@@ -767,7 +767,7 @@ composeGlue fuel ctx ty b es bs u = let
 transportGlue none _ _ _ _ _ _ _ _ = stuck
 transportGlue (more fuel) ctx written k b system lines r u = do
     let l = Context.level ctx
-    v1 ← case active (extend ctx) system of λ where
+    v1 ← case active (extendDim ctx) system of λ where
       (Partial fs) → done fs
       (Total _) → stuck
     let es = v1
@@ -785,7 +785,7 @@ transportGlue (more fuel) ctx written k b system lines r u = do
         along = (λ c e k → transport fuel c "i" (lineBy c (λ d t → first fuel d (act fuel d ((l , meet k t) ∷ []) e))) (join r (negate k)) u)
     v5 ← unglue fuel ctx source u
     let start = v5
-    let middle = VLazy (groundedComposition fuel ctx (lineBy ctx (λ c k → done (act fuel c ((l , k) ∷ []) b))) ((sidesOn ctx r (λ _ _ → done start)) ++ (list-map (λ (f , e) → (f , lineBy (under ctx f) (λ c k → do
+    let middle = VLazy (groundedComposition fuel ctx (lineBy ctx (λ c k → done (act fuel c ((l , k) ∷ []) b))) ((sidesOn ctx r (λ c k → unglue fuel c (act fuel c ((l , k) ∷ []) written) u)) ++ (list-map (λ (f , e) → (f , lineBy (under ctx f) (λ c k → do
             v6 ← mapOf fuel c (act fuel c ((l , k) ∷ []) e)
             v7 ← along c e k
             call fuel c v6 v7))) staying)) start)
@@ -913,7 +913,7 @@ sidesOfConstructor (more fuel) _ _ _ [] = done (Just [])
 sidesOfConstructor (more fuel) ctx c count ((f , b) ∷ bs) = do
     v1 ← sidesOfConstructor fuel ctx c count bs
     let others = v1
-    let inner = extend (under ctx f)
+    let inner = extendDim (under ctx f)
     if not (consistent f) then (done (maybeMap (λ rest → ((f , list-replicate count unreachable) ∷ rest)) others)) else (do
       v2 ← at fuel b inner (freshDim ctx)
       v3 ← whnf fuel inner v2

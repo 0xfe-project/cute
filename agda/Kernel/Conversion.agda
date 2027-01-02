@@ -160,7 +160,7 @@ convertClosure (more fuel) ctx b c = do
 
 convertLine none _ _ _ = stuck
 convertLine (more fuel) ctx b c = do
-    let inner = extend ctx
+    let inner = extendDim ctx
     v1 ← at fuel b inner (freshDim ctx)
     v2 ← at fuel c inner (freshDim ctx)
     convert fuel inner v1 v2

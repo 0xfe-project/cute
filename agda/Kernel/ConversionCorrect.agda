@@ -253,7 +253,7 @@ module _ (means : Definitions) (at : Nat → Nat) where
   inside : ∀ {ctx} {ρ : World Γ} (A : Ty Γ i) → Fits' ctx ρ → Fits' (extend ctx) (ρ ▷[ Context.level ctx ] A)
   inside = Evaluator.inside means at
 
-  insideI : ∀ {ctx} {ρ : World Γ} → Fits' ctx ρ → Fits' (extend ctx) (ρ ▷I[ Context.level ctx ])
+  insideI : ∀ {ctx} {ρ : World Γ} → Fits' ctx ρ → Fits' (extendDim ctx) (ρ ▷I[ Context.level ctx ])
   insideI = Evaluator.insideI means at
 
   free : ∀ {ctx} {ρ : World Γ} → Fits' ctx ρ → ρ (Context.level ctx) ≡ nothing
@@ -269,11 +269,11 @@ module _ (means : Definitions) (at : Nat → Nat) where
     (instantiate-right means at f (closure-moves means at (past-element ρ (Context.level ctx) A (free F)) b) (inside A F) (q refl) (fresh-right {ctx = ctx} {ρ} A))
 
   opened-at : ∀ f {ctx} {ρ : World Γ} {b x} → Fits' ctx ρ → Line-is means at ρ b x →
-    Holds (Gives' (ρ ▷I[ Context.level ctx ]) x) (E.at f b (extend ctx) (freshDim ctx))
+    Holds (Gives' (ρ ▷I[ Context.level ctx ]) x) (E.at f b (extendDim ctx) (freshDim ctx))
   opened-at = Evaluator.at-new means at
 
   end-right : ∀ f {ctx} {ρ : World Γ} {b x r k} → Fits' ctx ρ → Line-is means at ρ b x → (∀ {Δ} {ρ : World Δ} → Point-is ρ r (k [ ε ]I)) →
-    Holds (Gives' (ρ ▷I[ Context.level ctx ]) (moved pI (moved ⟨ k [ ε ]I ⟩I x))) (E.at f b (extend ctx) r)
+    Holds (Gives' (ρ ▷I[ Context.level ctx ]) (moved pI (moved ⟨ k [ ε ]I ⟩I x))) (E.at f b (extendDim ctx) r)
   end-right f {ctx} {ρ} {x = x} {k = k} F b h = holds-as means at (trans (moved-twice (pI ↑I) ⟨ k [ ε ]I ⟩I x) (sym (moved-twice ⟨ k [ ε ]I ⟩I pI x)))
     (at-right means at f (line-moves means at (past-place ρ (Context.level ctx) (free F)) b) (insideI F) h)
 

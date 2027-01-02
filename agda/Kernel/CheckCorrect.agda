@@ -104,6 +104,11 @@ module _ (means : Definitions) (count : Nat) (at : Nat → Nat) where
     {True} s → yields (s refl)
     {False} s → refuses
 
+  sure-where : {x y : Entry Γ} {m : Run Bool} → Holds (Same-if x y) m → Holds (λ _ → Sure (x ≡ y)) (m >>= λ b → if b then done unit else refused)
+  sure-where h = and-then h λ where
+    {True} s → yields (s refl)
+    {False} s → refuses
+
   on-type : {S : Entries Γ} {t : Term} {A : Ty Γ i} {B : Ty Γ j} {u : Tm Γ A} {P : Set} → some-type A ≡ some-type B → Term-is means count at S t (element A u) →
     (∀ {u'} → Term-is means count at S t (element B u') → P) → P
   on-type {S = S} {t} {B = B} {P = P} e h k = by (retyped e) h
@@ -138,18 +143,18 @@ module _ (means : Definitions) (count : Nat) (at : Nat → Nat) where
       convert-right means at f (insideI means at F) (types A (A [ pI ,I start ]T) refl refl) v w
       where
       ctx = Scope.ctx s
-      start-at : ∀ f → Holds (λ v → Value-is means at (ρ ▷I[ Context.level ctx ]) v (type (A [ pI ,I start ]T))) (E.at f (infer-line a env) (extend ctx) (freshDim ctx))
+      start-at : ∀ f → Holds (λ v → Value-is means at (ρ ▷I[ Context.level ctx ]) v (type (A [ pI ,I start ]T))) (E.at f (infer-line a env) (extendDim ctx) (freshDim ctx))
       start-at none = stops
       start-at (more none) = stops
       start-at (more (more f)) = at-right means at f (line-moves means at (past-place ρ (Context.level ctx) (free means at F)) l) (insideI means at F) zero-point
 
     -- So the line stays the same where the point is at the finish, if the kernel finds this on each solution.
     stays-right : ∀ f {s a r} {ρ : World Γ} {k} {A : Ty (Γ ▷I) i} → Fits-in means at (Scope.ctx s) ρ → Line-is means at ρ (lineIn s a) (type A) → Point-is ρ r k →
-      Holds (λ _ → Sure (Unchanging A k)) (Heff.each (λ g → onFace s g λ t → sameLines f t (lineIn t a) (infer-line a (Scope.env t)) >>= λ b → require b) (K.solutions r))
+      Holds (λ _ → Sure (Unchanging A k)) (Heff.each (λ g → onFace s g λ t → sameLines f t (lineIn t a) (infer-line a (Scope.env t)) >>= λ b → if b then done unit else refused) (K.solutions r))
     stays-right f {s} {a} {r} {ρ} {A = A} F l p = implied (λ h → sure (unchanging-on-solutions {r = r} A p (Sure.known h))) (all (K.solutions r) (solutions-mentioned r (p .mentioned)))
       where
       step : K.Face → Run Unit
-      step g = onFace s g λ t → sameLines f t (lineIn t a) (infer-line a (Scope.env t)) >>= λ b → require b
+      step g = onFace s g λ t → sameLines f t (lineIn t a) (infer-line a (Scope.env t)) >>= λ b → if b then done unit else refused
       known-there : ∀ {Δ} (σ : Sub Δ _) → Meaning.face (λ n → given ρ n [ σ ]I) (Context.faces (Scope.ctx s)) ≡ finish
       known-there σ = F .holds .Sure.known .stands-for σ (λ n → given ρ n [ σ ]I) λ n e → cong (_[ σ ]I) (given-agrees ρ n e)
       never : ∀ g → K.restrictFace (Context.faces (Scope.ctx s)) g ≡ Nothing → start {_ ▷F Meaning.face (given ρ) g} ≡ finish
@@ -161,10 +166,10 @@ module _ (means : Definitions) (count : Nat) (at : Nat → Nat) where
       ... | Just g' = stays-in W
         where
         t = underFace s g'
-        stays-in : Solved-world ρ g → Holds (λ _ → Sure (Stays-on (given ρ) A g)) (sameLines f t (lineIn t a) (infer-line a (Scope.env t)) >>= λ b → require b)
+        stays-in : Solved-world ρ g → Holds (λ _ → Sure (Stays-on (given ρ) A g)) (sameLines f t (lineIn t a) (infer-line a (Scope.env t)) >>= λ b → if b then done unit else refused)
         stays-in (holds-nowhere n) = anyway _ (sure (unchanging-nowhere {A = A} (n pF on-face)))
         stays-in (holds-in W) = implied (λ h → sure (unchanging-there {A = A} W (type-known {A = A [ W .to-it ↑I ]T} {A [ (W .to-it ∘ pI) ,I start ]T} (Sure.known h))))
-          (sure-if (line-stays-right f {t} {Scope.env s} {a} {A = A [ W .to-it ↑I ]T} (face-fits F W (by-builtin e)) (line-moves means at (W .seen-from) l)))
+          (sure-where (line-stays-right f {t} {Scope.env s} {a} {A = A [ W .to-it ↑I ]T} (face-fits F W (by-builtin e)) (line-moves means at (W .seen-from) l)))
       all : ∀ gs → Every (Mentions.Face-in (Places-of ρ)) gs → Holds (λ _ → Sure (Every (Stays-on (given ρ) A) gs)) (Heff.each step gs)
       all [] ms = yields (sure [])
       all (g ∷ gs) ms = and-then (on-one g (solve-world (F .outline) (first-of ms))) λ h → implied (λ hs → sure (Sure.known h ∷ Sure.known hs)) (all gs (rest-of ms))

@@ -39,7 +39,7 @@ binding : Scope → Value → Scope
 binding s a = defining (record s { ctx = extend (Scope.ctx s) }) (fresh (Scope.ctx s)) (Element a)
 
 bindingDim : Scope → Scope
-bindingDim s = defining (record s { ctx = extend (Scope.ctx s) }) (VDim (freshDim (Scope.ctx s))) Dimension
+bindingDim s = defining (record s { ctx = extendDim (Scope.ctx s) }) (VDim (freshDim (Scope.ctx s))) Dimension
 
 underFace : Scope → Face → Scope
 underFace s f = record s { ctx = under (Scope.ctx s) f }
@@ -111,7 +111,7 @@ partialType l a = VSigma (explicit "T") (VUniv l) (partialType-clo a)
 compatible-agree : {a : Set} → (Scope → a → a → Run Bool) → a → Scope → a → Run Unit
 compatible-agree same x t y = do
     v1 ← same t x y
-    require v1
+    if v1 then (done unit) else refused
 
 compatible : {a : Set} → Scope → (Scope → a → a → Run Bool) → (System a) → Run Unit
 compatible _ _ [] = done unit
@@ -121,7 +121,7 @@ compatible s same ((f , x) ∷ rest) = do
 
 sameLines : Fuel → Scope → Line → Line → Run Bool
 sameLines fuel s a b = do
-    let c = extend (Scope.ctx s)
+    let c = extendDim (Scope.ctx s)
     v1 ← at fuel a c (freshDim (Scope.ctx s))
     v2 ← at fuel b c (freshDim (Scope.ctx s))
     convert fuel c v1 v2
@@ -137,8 +137,11 @@ inScope s l = do
 escapes-unknown : Scope → String → Bool
 escapes-unknown s x = not (map-member x (Context.globals (Scope.ctx s)))
 
+escapes-outOfScope : Scope → Level → Bool
+escapes-outOfScope s l = (not (accepted (inScope s l)))
+
 escapes : Fuel → Scope → Int → Term → Run Bool
-escapes fuel s bound = occurs fuel (record { variable-at = (λ k i → ((i < 0) || (i >= ((k + list-length (Scope.entries s)) + bound)))) ; name = (λ x _ → escapes-unknown s x) ; numeral = escapes-unknown s ; eliminated = escapes-unknown s ; level = (λ l → (not (accepted (inScope s l)))) ; unsolved = True }) 0
+escapes fuel s bound = occurs fuel (record { variable-at = (λ k i → ((i < 0) || (i >= ((k + list-length (Scope.entries s)) + bound)))) ; name = (λ x _ → escapes-unknown s x) ; numeral = escapes-unknown s ; eliminated = escapes-unknown s ; level = escapes-outOfScope s ; unsolved = True }) 0
 
 atLevels : Scope → String → Int → (List Level) → Run Unit
 atLevels s x count ls = do
@@ -321,7 +324,7 @@ infer (more fuel) s (Transp _ a r u) = do
       v22 ← evaluateDim fuel s r
       each (λ f → onFace s f (λ t → do
             v23 ← sameLines fuel t (lineIn t a) (infer-line a (Scope.env t))
-            require v23)) (solutions v22)
+            if v23 then (done unit) else refused)) (solutions v22)
     _ ← do
       v24 ← at fuel (lineIn s a) (Scope.ctx s) zero
       check fuel s u v24
@@ -483,7 +486,7 @@ check (more fuel) s (PLam _ b) ty = do
     case v6 of λ where
       (VPathP _ a u v) → do
           _ ← do
-            v7 ← applyLine fuel a [] (extend (Scope.ctx s)) (freshDim (Scope.ctx s))
+            v7 ← applyLine fuel a [] (extendDim (Scope.ctx s)) (freshDim (Scope.ctx s))
             check fuel (bindingDim s) b v7
           _ ← do
             v8 ← at fuel (lineIn s b) (Scope.ctx s) zero
@@ -531,7 +534,7 @@ checkBranch (more fuel) s d given c names b = do
               v4 ← eval fuel (Scope.ctx t) (Opened.boundary opened) w
               v5 ← eliminate fuel (Scope.ctx t) (Opened.general opened) v4
               v6 ← convert fuel (Scope.ctx t) v3 v5
-              require v6)) (solutions v2)) (Constructor.boundary c)
+              if v6 then (done unit) else refused)) (solutions v2)) (Constructor.boundary c)
 
 uniformIn-agreeing : Int → Int → (List Term) → Int → Int
 uniformIn-agreeing count k [] n = n

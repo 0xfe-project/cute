@@ -208,7 +208,7 @@ module _ (means : Definitions) where
 
     -- A world with one more variable fits when that is the next one.
     inside : ∀ {ctx} {ρ : World Γ} (A : Ty Γ i) → Fits-in ctx ρ → Fits-in (extend ctx) (ρ ▷[ Context.level ctx ] A)
-    insideI : ∀ {ctx} {ρ : World Γ} → Fits-in ctx ρ → Fits-in (extend ctx) (ρ ▷I[ Context.level ctx ])
+    insideI : ∀ {ctx} {ρ : World Γ} → Fits-in ctx ρ → Fits-in (extendDim ctx) (ρ ▷I[ Context.level ctx ])
 
     free : ∀ {ctx} {ρ : World Γ} → Fits-in ctx ρ → ρ (Context.level ctx) ≡ nothing
     free F = Sure.known (F .unused) 0
@@ -235,7 +235,7 @@ module _ (means : Definitions) where
     insideI F .globals-are = F .globals-are
 
     -- A program in the context with one more place gives a line.
-    line-by : ∀ {ctx} {ρ : World Γ} {y : Entry (Γ ▷I)} (g : Context → K.Interval → Run Value) → Holds (Gives (ρ ▷I[ Context.level ctx ]) y) (g (extend ctx) (freshDim ctx)) → Line-is means at ρ (lineBy ctx g) y
+    line-by : ∀ {ctx} {ρ : World Γ} {y : Entry (Γ ▷I)} (g : Context → K.Interval → Run Value) → Holds (Gives (ρ ▷I[ Context.level ctx ]) y) (g (extendDim ctx) (freshDim ctx)) → Line-is means at ρ (lineBy ctx g) y
     line-by {y = y} g h = abstracted-is (lazy-is (later h)) (through-same _) (sym (moved-id y))
 
     moved-body-id : (w : Body Γ) → moved-body id w ≡ w
@@ -304,7 +304,7 @@ module _ (means : Definitions) where
     pathApply-right : ∀ f {ctx} {ρ : World Γ} {i} {A : Ty (Γ ▷I) i} {s : Tm Γ (A [ ⟨ start ⟩I ]T)} {e : Tm Γ (A [ ⟨ finish ⟩I ]T)} {w : Tm Γ (Path A s e)} {k v a b r} → Fits-in ctx ρ →
       Gives ρ (element (Path A s e) w) v → Gives ρ (element (A [ ⟨ start ⟩I ]T) s) a → Gives ρ (element (A [ ⟨ finish ⟩I ]T) e) b → Point-is ρ r k →
       Holds (Gives ρ (element (A [ ⟨ k ⟩I ]T) (point w refl k refl))) (pathApply f ctx v a b r)
-    at-new : ∀ f {ctx} {ρ : World Γ} {b x} → Fits-in ctx ρ → Line-is means at ρ b x → Holds (Gives (ρ ▷I[ Context.level ctx ]) x) (E.at f b (extend ctx) (freshDim ctx))
+    at-new : ∀ f {ctx} {ρ : World Γ} {b x} → Fits-in ctx ρ → Line-is means at ρ b x → Holds (Gives (ρ ▷I[ Context.level ctx ]) x) (E.at f b (extendDim ctx) (freshDim ctx))
     applyClo-right : ∀ f {ctx} {ρ : World Γ} {s} {ρ' : World Δ} {σ : Sub Δ Γ} {b w v} → Closure-is means at ρ b w → Through ρ s ρ' σ → Fits-in ctx ρ' → Filled ρ' σ v (applyClo f b s ctx v) w
     transport-right : ∀ f {ctx} {ρ : World Γ} {x a r u} {i} {A : Ty (Γ ▷I) i} {m : Int Γ} {t : Tm Γ (A [ ⟨ start ⟩I ]T)} → With-transport (means .uses) → Fits-in ctx ρ →
       Line-is means at ρ a (type A) → (c : Unchanging A m) → Point-is ρ r m → Gives ρ (element (A [ ⟨ start ⟩I ]T) t) u → Holds (Gives ρ (carried-to A m c t)) (transport f ctx x a r u)
@@ -657,9 +657,9 @@ module _ (means : Definitions) where
         target d k = E.at f (lineBy ctx argument) d k >>= λ v₁ → applyClo f bv ((l , k) ∷ su) d v₁
         back-line : Line-is means at ρ' (lineBy ctx argument) (element A* y)
         back-line = line-by {ctx = ctx} argument (holds-as (back-as-carried A* m* cA x) (transport-right f allowed (insideI F)
-          (line-by {ctx = extend ctx} (λ e t → done (act f e ((l , K.join (freshDim ctx) (K.negate t)) ∷ su) av)) (yields (act-right f (insideI (insideI F)) (put-place l (past (past H past₁) (past-place _ _ (free (insideI F)))) (join-point (through-point (new-point next-one) (past-place _ _ (free (insideI F)))) (opposite-point (new-point (Context.level (extend ctx)))))) a)))
+          (line-by {ctx = extendDim ctx} (λ e t → done (act f e ((l , K.join (freshDim ctx) (K.negate t)) ∷ su) av)) (yields (act-right f (insideI (insideI F)) (put-place l (past (past H past₁) (past-place _ _ (free (insideI F)))) (join-point (through-point (new-point next-one) (past-place _ _ (free (insideI F)))) (opposite-point (new-point (Context.level (extendDim ctx)))))) a)))
           (back-unchanging (A* [ pI ↑I ]T) (m* [ pI ]I) qI (unchanging-at {A = A*} {m*} cA pI)) (join-point (through-point r* past₁) (new-point next-one)) (value-moves means at past₁ vx)))
-        result-at : (y : Tm _ A*) → ∀ {v₁} → Gives (ρ' ▷I[ next-one ]) (element A* y) v₁ → Holds (Gives (ρ' ▷I[ next-one ]) (type (B* [ ⟨ y ⟩ ]T))) (applyClo f bv ((l , freshDim ctx) ∷ su) (extend ctx) v₁)
+        result-at : (y : Tm _ A*) → ∀ {v₁} → Gives (ρ' ▷I[ next-one ]) (element A* y) v₁ → Holds (Gives (ρ' ▷I[ next-one ]) (type (B* [ ⟨ y ⟩ ]T))) (applyClo f bv ((l , freshDim ctx) ∷ su) (extendDim ctx) v₁)
         result-at y v₁ = applyClo-right f b (put-place l (past H past₁) (new-point next-one)) (insideI F) y v₁
         result-line : Line-is means at ρ' (lineBy ctx target) (type (B* [ ⟨ y ⟩ ]T))
         result-line = line-by {ctx = ctx} target (and-then (at-new f F back-line) (result-at y))
@@ -702,10 +702,10 @@ module _ (means : Definitions) where
       second d k = E.at f (lineBy ctx forth) d k >>= λ v → applyClo f bv ((next-one , k) ∷ []) d v
       forth-line : Line-is means at ρ (lineBy ctx forth) (element A y)
       forth-line = line-by {ctx = ctx} forth (and-then (first-right f {s = s} (insideI F) (value-moves means at past₁ u)) λ v → holds-as (forth-as-carried A m cA front) (transport-right f allowed (insideI F)
-        (line-by {ctx = extend ctx} (λ e t → done (act f e ((next-one , K.meet (freshDim ctx) t) ∷ []) av)) (yields (act-right f (insideI (insideI F)) (put-place next-one (past past₁ (past-place _ _ (free (insideI F))))
-          (meet-point (through-point (new-point next-one) (past-place _ _ (free (insideI F)))) (new-point (Context.level (extend ctx))))) a)))
+        (line-by {ctx = extendDim ctx} (λ e t → done (act f e ((next-one , K.meet (freshDim ctx) t) ∷ []) av)) (yields (act-right f (insideI (insideI F)) (put-place next-one (past past₁ (past-place _ _ (free (insideI F))))
+          (meet-point (through-point (new-point next-one) (past-place _ _ (free (insideI F)))) (new-point (Context.level (extendDim ctx))))) a)))
         (forth-unchanging (A [ pI ↑I ]T) (m [ pI ]I) qI (unchanging-at {A = A} {m} cA pI)) (join-point (through-point p past₁) (opposite-point (new-point next-one))) v))
-      second-at : (y : Tm _ A) → ∀ {v} → Gives (ρ ▷I[ next-one ]) (element A y) v → Holds (Gives (ρ ▷I[ next-one ]) (type (B [ ⟨ y ⟩ ]T))) (applyClo f bv ((next-one , freshDim ctx) ∷ []) (extend ctx) v)
+      second-at : (y : Tm _ A) → ∀ {v} → Gives (ρ ▷I[ next-one ]) (element A y) v → Holds (Gives (ρ ▷I[ next-one ]) (type (B [ ⟨ y ⟩ ]T))) (applyClo f bv ((next-one , freshDim ctx) ∷ []) (extendDim ctx) v)
       second-at y v = applyClo-right f b (put-place next-one past₁ (new-point next-one)) (insideI F) y v
       second-line : Line-is means at ρ (lineBy ctx second) (type (B [ ⟨ y ⟩ ]T))
       second-line = line-by {ctx = ctx} second (and-then (at-new f F forth-line) (second-at y))

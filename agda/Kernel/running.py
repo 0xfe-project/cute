@@ -10,7 +10,8 @@ from heff import (
 CLOSURES = {"Clo": "Value", "Line": "Interval", "Multi": "List Value"}
 PLAIN = {"ContextOver": "Context", "GlobalOver": "Global", "EliminatorOver": "Eliminator"}
 RENAMED = {"abstract": "abstracted", "variable": "level-variable", "done": "finished", "more": "further", "none": "nothing-left"}
-STOPS = {"panicking": "stuck", "abandonWith": "stuck", "refuse": "refused", "wanted": "refused"}
+STOPS = {"panicking": "stuck", "abandonWith": "stuck", "refuse": "refused", "mistaken": "refused", "wanted": "refused"}
+FROM_THE_LIBRARY = {"require", "within"}
 INLINED = {"lineIn"}
 PLACED = {"hypothesisType": "eval"}
 OTHERWISE = {"check": "check-otherwise"}
@@ -169,6 +170,8 @@ class Program:
         read = {module: heff.read_module(text) for module, text in sources.items()}
         for module, found in read.items():
             for each in found:
+                if isinstance(each, (Alias, Data)) and each.name in left_out:
+                    continue
                 if isinstance(each, Alias):
                     self.alias(module, each)
                 elif isinstance(each, Data):
@@ -190,7 +193,7 @@ class Program:
             self.constructors[name] = kinds
         for module, found in read.items():
             for each in found:
-                if isinstance(each, Function) and each.name not in {*left_out, *STOPS}:
+                if isinstance(each, Function) and each.name not in {*left_out, *STOPS, *FROM_THE_LIBRARY}:
                     for part in with_last_way_apart(each):
                         self.declare(module, part)
         self.library()
@@ -602,12 +605,26 @@ class Writer:
         return self.either(source, scope, wanted, writing)
 
     def value_case(self, source, scope, wanted):
+        outcomes = self.outcomes(source.ways)
+
         def writing(inner):
             kind = Unknown()
+            if outcomes:
+                self.program.unify(wanted, BOOL, "whether it is accepted")
+                whether = f"accepted {bracket(self.value(source.subject, inner, later(kind)))}"
+                return f"({whether})" if outcomes == {"Left": "False", "Right": "True"} else f"(not ({whether}))"
             subject = self.value(source.subject, inner, kind)
             return "(" + self.ways(subject, source.ways, kind, inner, lambda body, names: self.value(body, inner.with_names(names), wanted)) + ")"
 
         return self.either(source, scope, wanted, writing)
+
+    def outcomes(self, ways):
+        if not all(isinstance(pattern, Call) and pattern.function in (Name("Left"), Name("Right")) for pattern, _ in ways):
+            return None
+        found = {pattern.function.name: body.name for pattern, body in ways if isinstance(body, Name)}
+        if len(ways) != 2 or sorted(found.values()) != ["False", "True"]:
+            raise SystemExit("a case on a result that does not only say whether it is accepted")
+        return found
 
     def value_let(self, source, scope, wanted):
         names = self.let(source, scope)
@@ -700,8 +717,6 @@ class Writer:
             return f"({bracket(left)} {SIGNS.get(sign, sign)} {bracket(right)})"
         if sign in ("==", "/=", "<", "<=", ">", ">="):
             unify(wanted, BOOL, sign)
-            if isinstance(source.right, Call) and source.right.function == Name("Right"):
-                return f"(not (accepted {bracket(self.value(source.left, scope, later(UNIT)))}))"
             kind = Unknown()
             left = self.value(source.left, scope, kind)
             right = self.value(source.right, scope, kind)

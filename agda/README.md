@@ -58,7 +58,8 @@ induction principle follows every type and term, and reports postulates in any o
 `python3 Kernel/translate.py` writes `Interval.agda`, `Level.agda`, `Syntax.agda`, `Value.agda`, `Equivalence.agda`,
 `Eval.agda`, `Conversion.agda` and `Check.agda` in `Kernel/` from the files of the same names in `src/cute/kernel`. Run it
 after one of them changes. With `--check` it only says whether they still agree. `Kernel/heff.py` reads heff, and
-`Kernel/running.py` translates the parts that may abort or run forever.
+`Kernel/running.py` translates the parts that may abort or run forever. It leaves out why a term was refused, which the kernel
+itself never uses.
 
 ## Reading it in a browser
 

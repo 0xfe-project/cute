@@ -101,6 +101,7 @@ data Global : Set where
 record Context : Set where
   field
     level : Int
+    points : List Int
     faces : Face
     globals : OrdMap String Global
     metas : OrdMap Int Value
@@ -126,6 +127,9 @@ empty = record { values = [] ; levels = [] }
 extend : Context → Context
 extend ctx = record ctx { level = (Context.level ctx + 1) }
 
+extendDim : Context → Context
+extendDim ctx = record ctx { level = (Context.level ctx + 1) ; points = ((Context.level ctx) ∷ (Context.points ctx)) }
+
 fresh : Context → Value
 fresh ctx = VNeutral (NVar (Context.level ctx)) Rigid
 
@@ -136,7 +140,7 @@ under : Context → Face → Context
 under ctx f = record ctx { faces = mergeFaces f (Context.faces ctx) }
 
 emptyContext : Context
-emptyContext = record { level = 0 ; faces = [] ; globals = map-empty ; metas = map-empty ; visible = (λ _ → True) ; volatile = False ; attempts = 4 ; universes = 0 ; solved = (λ _ → Nothing) }
+emptyContext = record { level = 0 ; points = [] ; faces = [] ; globals = map-empty ; metas = map-empty ; visible = (λ _ → True) ; volatile = False ; attempts = 4 ; universes = 0 ; solved = (λ _ → Nothing) }
 
 settledLevel : Context → Level → Run Level
 settledLevel ctx l = if list-all (λ v → (v >= 0)) (variablesIn l) then (done l) else stuck
