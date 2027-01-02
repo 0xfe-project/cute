@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.4
 
 - `cute init` uses version 0.1.2 of the standard library.
 - The kernel no longer accepts a proof of `Empty` made from two `unglue`s whose
