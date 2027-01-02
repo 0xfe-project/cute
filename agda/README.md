@@ -98,6 +98,11 @@ a face holds. It needs that a point of the kernel mentions only variables that s
 with its start on each face where nothing is carried. `Kernel/LinesOnSolutions.agda` proves that the line then stays the same
 on all of them, as the rule for transport asks.
 
+Nothing is proved about composition in the kernel yet. Three files have what it needs. `Terms/Sides.agda` makes one side on a
+union of faces out of sides that agree. `Kernel/WorldsOnFaces.agda` has the world where a side is given, and says how it is seen
+from the world where the face is solved, and back. `Kernel/TermsMove.agda` proves that what was checked in one of them holds
+in the other.
+
 Functions and pairs whose parts are in two universes are carried along a line by the same rules as those of `Syntax/`.
 `Terms/CarriedFunctionsApplied.agda` proves it for a function that is applied to an argument, and
 `Terms/CarriedPairParts.agda` for a pair. In this form the rules say what the kernel computes.
