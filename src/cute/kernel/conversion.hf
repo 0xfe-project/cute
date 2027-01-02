@@ -107,6 +107,13 @@ sameSystem ctx same bs cs = covered same bs cs && covered (\_ _ _ -> True) cs bs
   covered : (Context -> a -> a -> Bool) -> System a -> System a -> Bool
   covered match xs ys = List.all (\(f, x) -> meets match ys f x) xs
 
+gluedHere : Context -> Value -> Bool
+gluedHere ctx t = case glueForm { ctx | visible = \_ -> True } t of
+  VGlue _ _ es -> case active ctx es of
+    Total _ -> True
+    Partial _ -> False
+  _ -> False
+
 mutual
   convert : Context -> Value -> Value -> Bool
   convert ctx v w = compared ctx (folded ctx v) (folded ctx w)
@@ -220,7 +227,10 @@ mutual
     && convert ctx u w
   convertNeutral ctx (NHComp a bs u) (NHComp b cs w) =
     convert ctx a b && convert ctx u w && convertSystem ctx bs cs
-  convertNeutral ctx (NUnglue _ n) (NUnglue _ m) = convertNeutral ctx n m
+  convertNeutral ctx (NUnglue t n) (NUnglue s m) =
+    if gluedHere ctx t || gluedHere ctx s
+    then convert ctx (rebuilt ctx [] (NUnglue t n)) (rebuilt ctx [] (NUnglue s m))
+    else convertNeutral ctx n m
   convertNeutral ctx (NElim e n) (NElim f m) =
     e.family == f.family
     && List.length e.motiveNames == List.length f.motiveNames

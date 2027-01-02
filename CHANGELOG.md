@@ -3,6 +3,9 @@
 ## Unreleased
 
 - `cute init` uses version 0.1.2 of the standard library.
+- The kernel no longer accepts a proof of `Empty` made from two `unglue`s whose
+  glued types have different maps. It compared the two without looking at the maps,
+  also where the glued types had already become the types at their sides.
 
 ## 0.7.3
 

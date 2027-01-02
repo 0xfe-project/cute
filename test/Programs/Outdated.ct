@@ -1,0 +1,44 @@
+open import Builtin.Path
+open import Builtin.Equiv
+open import Builtin.Bool
+open import Builtin.Unit
+
+notE : Bool ≃ Bool
+notE => isoToEquiv not not notnot notnot
+
+ByIdentity : Bool ≡ Glue Bool [ ]
+ByIdentity => λ i → Glue Bool [ i = 0 ↦ Bool , idEquiv Bool ]
+
+ByNot : Bool ≡ Glue Bool [ ]
+ByNot => λ i → Glue Bool [ i = 0 ↦ Bool , notE ]
+
+by-identity : PathP (λ i → ByIdentity i) true (glue [ ] true)
+by-identity => λ i → glue [ i = 0 ↦ true ] true
+
+by-not : PathP (λ i → ByNot i) true (glue [ ] false)
+by-not => λ i → glue [ i = 0 ↦ true ] false
+
+Pointed : Type 1
+Pointed => (T : Type 0) × T
+
+Over : Type 1
+Over => (T : Type 0) × (T × isEquiv {T} {Unit} (λ _ → ⋆))
+
+Both : Type 1
+Both => (x : Bool) × ((y : Bool) × (isTrue x → (isTrue y → Over) → Pointed))
+
+same (g : (T : Type 0) → T → T) (P : (x : Bool) → x ≡ x) : Both
+same <= box k
+  1 ↦ (let K : (x y : Bool) → (isTrue (P x (~ k)) → (isTrue (P y (~ k)) → Over) → Pointed) → Both = λ x y f → (P x (~ k) , (P y (~ k) , f)) in
+    K (unglue (g (ByNot (~ k)) (by-not (~ k)))) (unglue (g (ByNot (~ k)) (by-not (~ k))))
+      (λ z h → (Glue Unit [ k = 1 ↦ (h z).1 , equivalence (λ _ → ⋆) (h z).2.2 ] , glue [ k = 1 ↦ (h z).2.1 ] ⋆)))
+  ────────────────────────────────────────────────────────────
+  (P (unglue (g (ByNot 1) (by-not 1))) 1 , (P (unglue (g (ByNot 1) (by-not 1))) 1 , (λ z h → (Glue Unit [ ] , glue [ ] ⋆))))
+
+different (g : (T : Type 0) → T → T) (P : (x : Bool) → x ≡ x) : Both
+different <= box k
+  1 ↦ (let K : (x y : Bool) → (isTrue (P x (~ k)) → (isTrue (P y (~ k)) → Over) → Pointed) → Both = λ x y f → (P x (~ k) , (P y (~ k) , f)) in
+    K (unglue (g (ByIdentity (~ k)) (by-identity (~ k)))) (unglue (g (ByNot (~ k)) (by-not (~ k))))
+      (λ z h → (Glue Unit [ k = 1 ↦ (h z).1 , equivalence (λ _ → ⋆) (h z).2.2 ] , glue [ k = 1 ↦ (h z).2.1 ] ⋆)))
+  ────────────────────────────────────────────────────────────
+  (P (unglue (g (ByIdentity 1) (by-identity 1))) 1 , (P (unglue (g (ByNot 1) (by-not 1))) 1 , (λ z h → (Glue Unit [ ] , glue [ ] ⋆))))
