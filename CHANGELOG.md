@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `cute init` uses version 0.1.2 of the standard library.
+
 ## 0.7.3
 
 - cute looks for the modules of `Builtin` in the directory `builtin` beside its
